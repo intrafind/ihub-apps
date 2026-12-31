@@ -18735,6 +18735,7 @@
     "INVESTIGATION_NOT_READY": "Für diesen Fall gibt es noch kein Ergebnis.",
     "INVESTIGATION_REVIEW_CONFLICT": "Die Prüfung wurde inzwischen an anderer Stelle gespeichert. Laden Sie den Fall neu und nehmen Sie Ihre Änderung noch einmal vor.",
     "INVESTIGATION_CLOUD_MODEL_REFUSED": "Fälle darf nur ein Modell auswerten, das in Ihrer Organisation läuft. Wählen Sie ein anderes Modell.",
+    "INVESTIGATION_MODEL_NOT_USABLE": "Sie können dieses Modell nicht für einen Fall verwenden. Wählen Sie ein anderes Modell.",
     "INVESTIGATION_MODEL_UNAVAILABLE": "Das Modell ist gerade nicht verfügbar. Versuchen Sie es später erneut.",
     "INVESTIGATION_MODEL_FAILED": "Das Modell hat zu viele unbrauchbare Antworten geliefert. Versuchen Sie es erneut, oder wählen Sie ein anderes Modell.",
     "INVESTIGATION_BLOCKED": "Eine Sicherheitsregel Ihrer Organisation hat die Auswertung gestoppt. Wenden Sie sich an Ihren Administrator.",
@@ -20907,6 +20908,7 @@
       "explained": "Erklärt",
       "notAConflict": "Kein Widerspruch",
       "note": "Ihre Erklärung",
+      "noteKept": "Ihre Erklärung bleibt gespeichert. Im Bericht steht sie nur, solange Sie den Widerspruch als erklärt markieren.",
       "noteInReport": "Erklärung der Sachbearbeitung"
     },
     "links": {
@@ -20953,6 +20955,11 @@
       "save": "Speichern",
       "cancel": "Abbrechen",
       "emptySection": "Die Akte enthält keine Sätze für diesen Abschnitt.",
+      "removedOwn": "Entfernt: {{text}}",
+      "restored": "Wiederhergestellt: {{text}}",
+      "undo": "Rückgängig",
+      "undoKey": "Mit der Taste u machen Sie es rückgängig.",
+      "tooLong": "Längerer Text kann nicht gespeichert werden: höchstens {{max}} Zeichen.",
       "conclusionNote": "Das System schreibt hier nichts.",
       "conclusionMissing": "Noch nicht geschrieben.",
       "decision": "Ihre Feststellung (optional)",

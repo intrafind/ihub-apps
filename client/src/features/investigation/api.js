@@ -26,14 +26,13 @@ export const fetchInvestigation = id => dataOf(apiClient.get(of(id)));
 
 export const deleteInvestigation = id => dataOf(apiClient.delete(of(id)));
 
-/** Every document with the text of its pages. */
-export async function fetchCaseDocuments(id) {
+async function allDocuments(id, params) {
   const items = [];
   let cursor;
   do {
     const page = await dataOf(
       apiClient.get(of(id, '/documents'), {
-        params: { limit: 200, ...(cursor ? { cursor } : {}) },
+        params: { ...params, limit: 200, ...(cursor ? { cursor } : {}) },
         timeout: FILE_TIMEOUT_MS
       })
     );
@@ -42,6 +41,12 @@ export async function fetchCaseDocuments(id) {
   } while (cursor);
   return items;
 }
+
+/** Every document with the text of its pages: many megabytes for a large case. */
+export const fetchCaseDocuments = id => allDocuments(id);
+
+/** Every document without the text of its pages. */
+export const fetchCaseDocumentList = id => allDocuments(id, { fields: 'summary' });
 
 /** @returns {Promise<{ items: Object[], skipped: Array<{ name: string, code: string }> }>} */
 export function uploadCaseFile(id, file) {

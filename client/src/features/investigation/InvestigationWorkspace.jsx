@@ -59,6 +59,9 @@ function InvestigationWorkspace({
   // What the source pane shows: `key` names the sentence or row it belongs to.
   const [focus, setFocus] = useState(null);
   const [target, setTarget] = useState(null);
+  // The person's own sentences they removed, the last one at the end: kept here so that a look at
+  // another tab does not cost the way back.
+  const [removed, setRemoved] = useState([]);
   const review = useMemo(() => withDefaults(storedReview), [storedReview]);
   const latestRef = useRef(review);
   latestRef.current = review;
@@ -200,6 +203,8 @@ function InvestigationWorkspace({
             goTo={goTo}
             target={target}
             readOnly={readOnly}
+            removed={removed}
+            setRemoved={setRemoved}
           />
         </div>
         <SourcePane

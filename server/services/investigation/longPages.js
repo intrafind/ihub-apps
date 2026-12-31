@@ -7,9 +7,9 @@
  *
  * @module services/investigation/longPages
  */
-import { protectedUnits } from './checks.js';
+import { protectedInPages } from './checks.js';
 import { texts } from './report.js';
-import { splitUnits } from './units.js';
+import { marginLines, splitUnits } from './units.js';
 
 /** Longest text a model reads at once, in characters. A dense page of paper has about 5000. */
 export const MAX_PART_CHARS = 6000;
@@ -35,18 +35,23 @@ function partsOf({ page, text }) {
   return parts;
 }
 
-/** The marked passages of a page as `[start, end]`, units that follow each other as one passage. */
-function protectedRanges(text) {
-  const units = splitUnits(text);
-  const secret = protectedUnits(units);
-  const ranges = [];
-  let current = null;
-  for (const unit of units) {
-    if (!secret.has(unit)) current = null;
-    else if (current) current[1] = unit.end;
-    else ranges.push((current = [unit.start, unit.end]));
-  }
-  return ranges;
+/** The marked passages of each page as `[start, end]`, units that follow each other as one passage. */
+function protectedRanges(pages) {
+  const units = pages.map(({ text }) => splitUnits(text));
+  const isMargin = marginLines(pages);
+  const secret = protectedInPages(units, (unit, page) =>
+    isMargin(pages[page].text.slice(unit.start, unit.end))
+  );
+  return units.map(own => {
+    const ranges = [];
+    let current = null;
+    for (const unit of own) {
+      if (!secret.has(unit)) current = null;
+      else if (current) current[1] = unit.end;
+      else ranges.push((current = [unit.start, unit.end]));
+    }
+    return ranges;
+  });
 }
 
 /** The ranges that reach into a part, counted from its start. */
@@ -66,12 +71,12 @@ export function splitLongPages(documents) {
     // A page without text has nothing to read.
     const pages = document.pages.filter(({ text }) => text.trim());
     if (pages.every(({ text }) => text.length <= MAX_PART_CHARS)) return { ...document, pages };
-    const parts = pages.flatMap(page => {
-      const marked = protectedRanges(page.text);
+    const marked = protectedRanges(pages);
+    const parts = pages.flatMap((page, index) => {
       const read = partsOf(page).filter(({ text }) => text.trim());
       return read.map(part => ({
         ...part,
-        protected: rangesIn(marked, part)
+        protected: rangesIn(marked[index], part)
       }));
     });
     places.set(document.id, parts);

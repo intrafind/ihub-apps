@@ -796,6 +796,8 @@ export const KEY_PREFIX_SEGMENTS = Object.freeze({
   'chat-checkpoint-results': 1,
   'translation-files': 1,
   'chat-export-files': 1,
+  /** `<caseId>__<name>`: what belongs to one case. */
+  'investigation-files': 1,
   /** `<runId>__<epoch>` and `<runId>__stop`: the claims of one job. */
   'run-claims': 1,
   /** `<scope>__<seq>` (scope `q_<hash>`): the versions of one principal's quota record. */

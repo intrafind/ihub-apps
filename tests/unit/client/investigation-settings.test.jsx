@@ -157,6 +157,30 @@ test('a number out of range is marked and not sent', async () => {
   expect(bar()).not.toBeInTheDocument();
 });
 
+test.each([
+  [0, 0],
+  [-5, -5],
+  ['180', null]
+])('a stored number the server refuses shows as it is: %j', async (retentionDays, shown) => {
+  stored = { retentionDays };
+  await renderPage();
+  const days = await field('retentionDays');
+  expect(days).toHaveValue(shown);
+  expect(days).toBeInvalid();
+  fireEvent.click(await field('allowCloudModels'));
+  save();
+  expect(days).toHaveFocus();
+  expect(patches()).toEqual([]);
+
+  fireEvent.change(days, { target: { value: '180' } });
+  save();
+  await waitFor(() =>
+    expect(patches()[0]?.body).toEqual({
+      investigations: { retentionDays: 180, allowCloudModels: true }
+    })
+  );
+});
+
 test('a refusal of the server is shown, and the next save sends the setting again', async () => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   await renderPage();

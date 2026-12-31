@@ -36,7 +36,8 @@ export function reportHtml({ caseInfo = {}, documents = [], result, review, t, l
       !state && t('investigation.report.unchecked'),
       state === 'edited' && t('investigation.report.editedByPerson')
     ].filter(Boolean);
-    const note = line.conflict && r.conflicts[line.conflict]?.note;
+    const conflict = line.conflict && r.conflicts[line.conflict];
+    const note = conflict?.state === 'explained' && conflict.note;
     return (
       `<p>${lines(state === 'edited' ? r.sentences[line.id].text : line.text)}${cite(line.sources)}` +
       (marks.length ? ` <span class="note">(${escape(marks.join(', '))})</span>` : '') +

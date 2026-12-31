@@ -206,8 +206,33 @@ defineWalkthrough({
         'The sentence is selected, and the document it comes from is open with the passage marked. No page number, because a text file has none.'
     });
 
-    // 5 · The settings of the installation.
-    await d.step(5, 'Set how long cases are kept and which models may read them');
+    // 5 · An own sentence, removed and offered back.
+    await d.step(5, 'Write your own sentence, and take back a removal');
+    await d.click(
+      page.getByRole('button', { name: t('investigation.report.add'), exact: true }).first()
+    );
+    const sentence = page.getByRole('button', {
+      name: 'The depot was visited on 3 March 2026.',
+      exact: true
+    });
+    const own = page.getByRole('textbox', { name: t('investigation.report.ownSentence') });
+    await d.type(own, 'The depot was visited on 3 March 2026.');
+    await d.click(page.getByRole('button', { name: t('investigation.report.save'), exact: true }));
+    await expect(sentence).toBeVisible();
+    await page.keyboard.press('Backspace');
+    const undo = page.getByRole('button', { name: t('investigation.report.undo') });
+    await expect(undo).toBeVisible();
+    await d.pause();
+    await d.shot({
+      slug: '05-undo',
+      title: 'A removed sentence can come back',
+      description: 'The own sentence is out of the draft. The bar above names it and offers Undo.'
+    });
+    await d.click(undo);
+    await expect(sentence).toBeVisible();
+
+    // 6 · The settings of the installation.
+    await d.step(6, 'Set how long cases are kept and which models may read them');
     await page.goto('/admin/features');
     const settings = page.getByTestId('investigation-settings');
     await expect(
@@ -218,7 +243,7 @@ defineWalkthrough({
       .evaluate(element => element.scrollIntoView({ block: 'start' }));
     await d.pause();
     await d.shot({
-      slug: '05-settings',
+      slug: '06-settings',
       title: 'The settings',
       description:
         'Below the switch: how long cases are kept, how long and how many runs may work, and whether models outside the organization may read a case. That is off, and the page says what it means.'

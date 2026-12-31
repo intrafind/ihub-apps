@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { cleanLink, formLinks, plainName, sameNames } from './links.js';
-import { plainLine, repeatedLines, splitUnits, squash } from './units.js';
+import { marginLines, plainLine, repeatedLines, splitUnits, squash } from './units.js';
 import {
   dateIsIn,
   findDates,
@@ -12,7 +12,7 @@ import {
   weekdayOf,
   weekdaysIn
 } from './dates.js';
-import { checkSentence, isDenial, protectedUnits } from './checks.js';
+import { checkSentence, isDenial, protectedInPages } from './checks.js';
 import * as P from './prompts.js';
 import { buildReport, texts } from './report.js';
 
@@ -226,6 +226,7 @@ export async function buildWorkspace({
   // 5. Conflicting statements
   const contradictions = await findConflicts({
     statements,
+    names,
     docs,
     order,
     ask,
@@ -242,23 +243,23 @@ export async function buildWorkspace({
     const own = statements.filter(s => s.docId === doc.id && !s.verbatim);
     const max = Math.max(4, Math.min(14, doc.pages.length * 5));
     if (own.length <= max) return void chosen.set(doc.id, own);
-    const { numbers = [] } = await ask(
-      'report',
-      '',
-      P.coreFacts(
-        doc,
-        own.map(s => s.text),
-        max
-      ),
-      200
-    );
-    chosen.set(
-      doc.id,
-      [...new Set(numbers)]
-        .map(n => own[n - 1])
-        .filter(Boolean)
-        .slice(0, max)
-    );
+    // A long document in rounds: a choice in each part, then among what was chosen.
+    let left = own;
+    while (left.length > max) {
+      const parts = [];
+      for (let i = 0; i < left.length; i += NOTES_AT_ONCE)
+        parts.push(left.slice(i, i + NOTES_AT_ONCE));
+      const picked = [];
+      for (const part of parts) {
+        const notes = part.map(s => s.text);
+        const { numbers = [] } = await ask('report', '', P.coreFacts(doc, notes, max), 200);
+        const lines = [...new Set(numbers)].map(n => part[n - 1]).filter(Boolean);
+        picked.push(...lines.slice(0, max));
+      }
+      left = picked;
+      if (parts.length === 1) break;
+    }
+    chosen.set(doc.id, left);
   });
   const namedLinks = sameNames(links, docs);
   const entities = buildEntities(namedLinks, docs);
@@ -317,26 +318,33 @@ async function pool(items, size, work) {
 
 function prepareDocument(d) {
   const repeated = repeatedLines(d.pages);
+  const isMargin = marginLines(d.pages);
+  const unitsOf = d.pages.map(p => splitUnits(p.text));
+  const lineOf = (u, page) => d.pages[page].text.slice(u.start, u.end);
+  // Parts of a long page bring the marked passages of the whole document with them.
+  const secret = d.pages.some(p => p.protected)
+    ? new Set()
+    : protectedInPages(unitsOf, (u, page) => isMargin(lineOf(u, page)));
   return {
     id: d.id,
     title: d.title,
-    pages: d.pages.map(p => {
-      const units = splitUnits(p.text);
+    pages: d.pages.map((p, index) => {
+      const units = unitsOf[index];
       const hidden = [];
       const open = [];
-      const secret = protectedUnits(units);
-      // Marked in the whole text, of which this page is one part.
       for (const [start, end] of p.protected || [])
         for (const u of units) if (u.start < end && u.end > start) secret.add(u);
       for (const u of units) {
         if (secret.has(u)) hidden.push(u);
-        else if (d.pages.length < 3 || !repeated.has(plainLine(p.text.slice(u.start, u.end))))
-          open.push(u);
+        else if (d.pages.length < 3 || !repeated.has(plainLine(lineOf(u, index)))) open.push(u);
       }
       return { page: p.page, units, open, hidden };
     })
   };
 }
+
+/** Among how many sentences of a document one question chooses. At least twice what it may choose. */
+const NOTES_AT_ONCE = 100;
 
 /** How many left out lines are asked for in one question. */
 const LINES_AT_ONCE = 8;
@@ -671,6 +679,7 @@ const LISTS_PER_DENIAL = 10;
 
 async function findConflicts({
   statements,
+  names,
   docs,
   order,
   ask,
@@ -841,7 +850,7 @@ async function findConflicts({
   const topics = embed && found.length ? await embed(found.map(c => c.question)) : null;
   const alike = topics
     ? (i, j) => dot(topics[i], topics[j]) > 0.75
-    : (i, j) => found[i].topic.toLowerCase() === found[j].topic.toLowerCase();
+    : (i, j) => found[i].topic?.toLowerCase() === found[j].topic?.toLowerCase();
   const merged = [];
   const where = side =>
     side.source.docId + ':' + side.source.page + ':' + side.source.spans[0]?.[0];
@@ -857,11 +866,18 @@ async function findConflicts({
     twin.members.push(i);
     for (const s of c.sides) if (!twin.sides.some(t => where(t) === where(s))) twin.sides.push(s);
   });
-  return merged.map(({ members: _members, ...c }, i) => ({
-    id: 'W' + String(i + 1).padStart(2, '0'),
-    ...c,
-    text: texts(language).conflict(c)
-  }));
+  const say = texts(language);
+  // The topic is written by the model: its passages must carry it like any other sentence.
+  const topicOf = c => {
+    const sourceText = c.sides.map(s => s.source.quote).join('\n');
+    const isCarried =
+      c.topic?.trim() && !checkSentence({ sentence: c.topic, sourceText, names }).length;
+    return isCarried ? c.topic : say.topics[c.kind] || say.topics.other;
+  };
+  return merged.map(({ members: _members, ...found }, i) => {
+    const c = { ...found, topic: topicOf(found) };
+    return { id: 'W' + String(i + 1).padStart(2, '0'), ...c, text: say.conflict(c) };
+  });
 }
 
 const dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);

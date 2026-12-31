@@ -203,9 +203,9 @@ async function loadFilesOf(files) {
         throw error;
       }
       const header = headerOf(text);
-      if (parts.length ? header !== parts[0].header : !columnsOf(parseRows(header)[0]).id.length) {
-        continue;
-      }
+      // An empty first line has no row at all.
+      const [columns = []] = parseRows(header);
+      if (parts.length ? header !== parts[0].header : !columnsOf(columns).id.length) continue;
       parts.push({ name, header, rows: parseRows(text).slice(1) });
     }
     if (parts.length) return parts;
@@ -303,6 +303,11 @@ export async function readLoadFile(data, context, { maxDocuments, budget = newLo
       throw error;
     }
   };
+  const textIn = async entries => {
+    const texts = [];
+    for (const entry of entries) texts.push(decodeText(await unpack(entry)));
+    return texts.length > 1 ? texts.map(part => part.replace(/\f/g, '')).join('\f') : texts[0];
+  };
   const read = async ({ id, row, folders }) => {
     const values = key => columns[key].map(index => row[index]).filter(Boolean);
     const entries = key =>
@@ -312,14 +317,17 @@ export async function readLoadFile(data, context, { maxDocuments, budget = newLo
     const title = values('title')[0] || id;
     const firstPage = byName(`${id}_0001.txt`);
     const textEntry = entries('text')[0] || byName(`${id}.txt`) || firstPage;
+    let textFailure;
     if (textEntry) {
-      const texts = [];
-      for (const entry of textEntry === firstPage ? pageTextsOf(id) : [textEntry]) {
-        texts.push(decodeText(await unpack(entry)));
+      let text = '';
+      try {
+        text = await textIn(textEntry === firstPage ? pageTextsOf(id) : [textEntry]);
+      } catch (error) {
+        if (budget.isSpent() || !(error instanceof ServiceError)) throw error;
+        textFailure = error;
       }
-      const text =
-        texts.length > 1 ? texts.map(part => part.replace(/\f/g, '')).join('\f') : texts[0];
-      // The text of a scan is an empty file; its PDF or original can still be read.
+      // The text of a scan is an empty file, and a file can hold bytes that are no text; the PDF or
+      // the original can still be read.
       if (text.trim()) {
         const document = { title, ...pagesOfText(text) };
         const [pdf] = document.pagesKnown ? [] : entries('pdf');
@@ -337,12 +345,12 @@ export async function readLoadFile(data, context, { maxDocuments, budget = newLo
         failure ??= error;
       }
     }
-    if (failure) throw failure;
     // Some exports write the text itself into the row, with ® for a line break.
     const written = values('text').find(
       value => value.length > 200 && /\s/.test(value) && !LONG_PATH.test(value)
     );
     if (written) return { title, ...pagesOfText(written.replaceAll('®', '\n')) };
+    if (failure || textFailure) throw failure || textFailure;
     throw new ServiceError('INVESTIGATION_NO_TEXT', 'The row names no text inside the ZIP file');
   };
   const documents = [];

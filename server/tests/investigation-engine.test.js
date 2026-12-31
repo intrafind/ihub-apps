@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
-import { splitUnits, repeatedLines } from '../services/investigation/units.js';
+import { marginLines, splitUnits, repeatedLines } from '../services/investigation/units.js';
 import { cleanLink, formLinks, sameNames } from '../services/investigation/links.js';
 import { findDates, dateIsIn, isRealDate, namesDay } from '../services/investigation/dates.js';
-import { checkSentence, protectedUnits } from '../services/investigation/checks.js';
+import { checkSentence, protectedInPages } from '../services/investigation/checks.js';
 import { splitLongPages } from '../services/investigation/longPages.js';
 import { buildWorkspace, placeOfRole, saidDate } from '../services/investigation/pipeline.js';
 
@@ -44,6 +44,27 @@ describe('investigation: dates', () => {
   test('a short date fits any year, another day does not', () => {
     expect(dateIsIn('2025-03-14', 'am 14.03. abends')).toBe(true);
     expect(dateIsIn('2025-03-15', 'am 14.03. abends')).toBe(false);
+  });
+});
+
+describe('investigation: dates without a full year', () => {
+  test.each([
+    'Am 21.03. 14:30 Uhr kam er.',
+    'Am 21.03. 10 Uhr kam er.',
+    'Am 21.03.14:30 kam er.',
+    'Am 21.03. 1430 Uhr kam er.',
+    'Am 21.03. 10 Personen.'
+  ])('%s names no year', text => {
+    expect(findDates(text)).toEqual([expect.objectContaining({ day: 21, month: 3 })]);
+    expect(findDates(text)[0].year).toBeUndefined();
+    expect(dateIsIn('2024-03-21', text)).toBe(true);
+  });
+
+  test('a year of two digits is of the last century when it would lie far ahead', () => {
+    const near = String((new Date().getFullYear() + 1) % 100).padStart(2, '0');
+    expect(findDates('Vorstrafe vom 03.05.98')[0].iso).toBe('1998-05-03');
+    expect(findDates(`läuft bis 31.12.${near}`)[0].iso).toBe(`20${near}-12-31`);
+    expect(findDates('am 21.03.24 14:30 Uhr')[0].iso).toBe('2024-03-21');
   });
 });
 
@@ -206,6 +227,58 @@ describe('investigation: workspace', () => {
     expect(await conflicts('contradiction')).toBe(1);
     expect(await conflicts('part and whole')).toBe(0);
     expect(await conflicts(undefined)).toBe(0);
+  });
+
+  test('a topic its passages do not carry is replaced by the kind of the difference', async () => {
+    const topicFor = async topic => {
+      const { contradictions } = await buildWorkspace({
+        caseInfo: { caseId: 'c', language: 'de' },
+        documents,
+        complete: async request => ({
+          ...(await complete(request)),
+          ...(request.step === 'conflict' && { topic })
+        })
+      });
+      expect(contradictions[0].text).toContain(`Zu „${contradictions[0].topic}“`);
+      return contradictions[0].topic;
+    };
+    expect(await topicFor('Zahl der Geräte')).toBe('Zahl der Geräte');
+    expect(await topicFor('Falschaussage zur Lieferung')).toBe('Menge oder Betrag');
+    expect(await topicFor('Lieferung von 77 Geräten')).toBe('Menge oder Betrag');
+    expect(await topicFor(undefined)).toBe('Menge oder Betrag');
+  });
+
+  test('chooses the sentences for the draft of a long document in rounds', async () => {
+    const lines = Array.from({ length: 230 }, (_, i) => `Das Gerät ${i + 20} stand in der Halle.`);
+    const offered = [];
+    const r = await buildWorkspace({
+      caseInfo: { caseId: 'c', language: 'de' },
+      documents: [{ id: 'D01', title: 'Vermerk', pages: [{ page: 1, text: lines.join('\n\n') }] }],
+      complete: async ({ step, messages }) => {
+        const text = messages[1].content;
+        if (step === 'support')
+          return {
+            checks: Array.from({ length: 15 }, (_, i) => ({ n: i + 1, ok: true, c: null }))
+          };
+        if (step === 'dates')
+          return {
+            lines: [...text.split('---\n')[1].matchAll(/^\[(\d+)\] (.*)$/gm)].map(([, n, s]) => ({
+              n: Number(n),
+              s,
+              d: null,
+              k: 'finding',
+              u: [Number(n)]
+            }))
+          };
+        if (step !== 'report') return {};
+        offered.push(text.match(/^\d+\. /gm).length);
+        return { numbers: [2, 1, 3, 4, 5, 6] };
+      }
+    });
+    expect(offered).toEqual([100, 100, 30, 15]);
+    const course = r.report.sections.flatMap(s => s.sentences).filter(s => s.statement);
+    expect(course).toHaveLength(5);
+    expect(course[0].text).toBe(lines[0]);
   });
 
   test('asks for each line that was left out, and once more for one without an answer', async () => {
@@ -434,11 +507,52 @@ describe('investigation: what a source does not say', () => {
   });
 
   test('a marked sentence hides its paragraph only, a marked heading the next one as well', () => {
-    const hidden = text => protectedUnits(splitUnits(text)).size;
+    const hidden = text => protectedInPages([splitUnits(text)]).size;
     expect(hidden('VS-NfD: Private Angaben.\n\nDie Halle war leer.')).toBe(1);
     expect(hidden('VS-NfD\n\nHerr X gab den Hinweis.')).toBe(2);
     expect(hidden('VS-NfD – Nur für den Dienstgebrauch.\n\nHerr X gab den Hinweis.')).toBe(2);
     expect(hidden('Verschlusssache.\n\nHerr X gab den Hinweis.\n\nOffen.')).toBe(2);
+  });
+
+  test('a marked passage stays hidden on the next page', () => {
+    const open = pages => {
+      const units = pages.map(splitUnits);
+      const isMargin = marginLines(pages.map(text => ({ text })));
+      const secret = protectedInPages(units, u => isMargin(u.text));
+      return units
+        .flat()
+        .filter(u => !secret.has(u) && !isMargin(u.text))
+        .map(u => u.text);
+    };
+    const rest = 'Die Halle war leer.';
+    // A heading at the end of a page, with page numbers in between.
+    expect(open([`Offen.\n\nVS-NfD\n\nSeite 1`, `- 2 -\n\nHerr X half.\n\n${rest}`])).toEqual([
+      'Offen.',
+      rest
+    ]);
+    // A paragraph over the page break, in a sentence and between two.
+    expect(open(['Sperrvermerk: Die Person', `X half uns.\n\n${rest}`])).toEqual([rest]);
+    expect(open(['Sperrvermerk: X half uns.', `Er kam oft.\n\n${rest}`])).toEqual([rest]);
+    // Over two breaks only in the middle of a sentence.
+    expect(open(['Sperrvermerk: X half', 'uns und', `kam oft.\n\n${rest}`])).toEqual([rest]);
+    expect(open(['Sperrvermerk: X half.', 'Er kam oft.', rest])).toEqual([rest]);
+    // A passage that ended before the end of the page does not reach further.
+    expect(open([`Sperrvermerk: X half.\n\n${rest}`, rest])).toEqual([rest, rest]);
+  });
+
+  test('a marked passage stays hidden after a page that is read in parts', () => {
+    const { documents } = splitLongPages([
+      {
+        id: 'D01',
+        title: 'Vermerk',
+        pages: [
+          { page: 1, text: `${'Die Halle war leer. '.repeat(500)}\n\nVS-NfD` },
+          { page: 2, text: 'Herr X half.\n\nEnde.' }
+        ]
+      }
+    ]);
+    const last = documents[0].pages.at(-1);
+    expect(last.protected.map(([a, b]) => last.text.slice(a, b))).toEqual(['Herr X half.']);
   });
 
   test('a part of a long page gets its own marked passages only, as one range each', () => {

@@ -8,6 +8,7 @@ import '@testing-library/jest-dom';
 import i18next from 'i18next';
 import en from '../../../shared/i18n/en.json';
 import de from '../../../shared/i18n/de.json';
+import { INVESTIGATION_REVIEW_LIMITS } from '../../../shared/investigationReview.js';
 import InvestigationWorkspace from '../../../client/src/features/investigation/InvestigationWorkspace';
 import {
   citedSpans,
@@ -232,6 +233,20 @@ test('the export escapes text, leaves out removed sentences and marks unchecked 
   expect(html).not.toContain('MISSING');
 });
 
+test('an explanation is in the report only while the conflict is explained', () => {
+  const htmlOf = state =>
+    reportHtml({
+      caseInfo: { title: 'T' },
+      documents,
+      result,
+      review: run({ type: 'conflict', id: 'W01', state, note: 'Two clocks' }),
+      t: mockI18n.t,
+      language: 'en'
+    });
+  expect(htmlOf('explained')).toContain('Two clocks');
+  expect(htmlOf('open')).not.toContain('Two clocks');
+});
+
 function Host({ initialView, onReview }) {
   const [review, setReview] = useState(null);
   return (
@@ -319,4 +334,80 @@ test('each conflict passage shows who said it in which role', () => {
   expect(within(list).getByText(/Suspect/)).toBeInTheDocument();
   fireEvent.click(within(list).getByText('Ben Cole'));
   expect(document.querySelector('mark')).toHaveTextContent('22:10');
+});
+
+test('an explanation stays on screen when the conflict is no longer explained', async () => {
+  const user = userEvent.setup();
+  let review;
+  render(<Host initialView="conflicts" onReview={r => (review = r)} />);
+  const press = name => user.click(screen.getByRole('button', { name }));
+  await press('Explained');
+  await user.type(screen.getByLabelText('Your explanation'), 'Two clocks');
+  // Pressed again, the decision is taken back; the text is not.
+  for (const [name, state] of [
+    ['Stays open', 'open'],
+    ['Explained', 'explained'],
+    ['Explained', null]
+  ]) {
+    await press(name);
+    expect(review.conflicts.W01).toEqual({ state, note: 'Two clocks' });
+    const isExplained = state === 'explained';
+    expect(Boolean(screen.queryByText(en.investigation.conflicts.noteKept))).toBe(!isExplained);
+    if (!isExplained) expect(screen.getByText('Two clocks')).toBeVisible();
+  }
+  expect(screen.getByText('0 of 1 decided')).toBeInTheDocument();
+  await press('Explained');
+  expect(screen.getByLabelText('Your explanation')).toHaveValue('Two clocks');
+});
+
+test('own sentences that were removed come back to their place, also after another tab', async () => {
+  const user = userEvent.setup();
+  let review;
+  const { container } = render(<Host initialView="report" onReview={r => (review = r)} />);
+  const line = id => container.querySelector(`[data-line="${id}"]`);
+  const order = () => [...container.querySelectorAll('[data-line]')].map(l => l.textContent);
+  const addAfter = async (id, words) => {
+    await user.click(
+      within(line(id).closest('li')).getByRole('button', { name: /after this one/ })
+    );
+    await user.type(screen.getByLabelText('Your sentence'), `${words}{Control>}{Enter}{/Control}`);
+    return review.added.at(-1).id;
+  };
+  const first = await addAfter('R1', 'Mine one');
+  const second = await addAfter(first, 'Mine two');
+  const before = { order: order(), added: review.added };
+
+  act(() => line(first).focus());
+  await user.keyboard('{Backspace}');
+  expect(line(second)).toHaveFocus();
+  await user.keyboard('{Backspace}');
+  expect(review.added).toEqual([]);
+  expect(screen.getByText('Removed: Mine two')).toBeInTheDocument();
+
+  await user.keyboard('u');
+  expect(line(second)).toHaveFocus();
+  await user.click(screen.getByRole('tab', { name: 'File' }));
+  await user.click(screen.getByRole('tab', { name: 'Report' }));
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(line(first)).toHaveFocus();
+  expect(order()).toEqual(before.order);
+  expect(review.added).toEqual(before.added);
+  expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+});
+
+test('no field takes more than the server accepts, and a full one says so', async () => {
+  const user = userEvent.setup();
+  const { sentence, note, conclusion } = INVESTIGATION_REVIEW_LIMITS;
+  const { container } = render(<Host initialView="report" />);
+  const field = screen.getByRole('textbox', { name: 'Conclusion' });
+  expect(field).toHaveAttribute('maxlength', String(conclusion));
+  expect(screen.queryByText(/longest text/)).not.toBeInTheDocument();
+  fireEvent.change(field, { target: { value: 'x'.repeat(conclusion) } });
+  expect(screen.getByText(/longest text that can be saved: 100,000/)).toBeInTheDocument();
+  act(() => container.querySelector('[data-line="R1"]').focus());
+  await user.keyboard('e');
+  expect(screen.getByLabelText('Edit sentence')).toHaveAttribute('maxlength', String(sentence));
+  await user.click(screen.getByRole('tab', { name: 'Conflicts' }));
+  await user.click(screen.getByRole('button', { name: 'Explained' }));
+  expect(screen.getByLabelText('Your explanation')).toHaveAttribute('maxlength', String(note));
 });

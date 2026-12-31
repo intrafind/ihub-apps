@@ -197,27 +197,48 @@ function isMarkedHeading(text) {
   return words(text.replace(EVERY_MARK, ' ').replace(CLASSIFICATION_WORDS, ' ')).length <= 1;
 }
 
+const endsSentence = text => /[.!?]["“”»«')]*$/.test(text);
+
 /**
- * The units of a page that hold a marked passage: from the mark to the end of its paragraph, and the
- * paragraph after a mark that is only a heading. One pass: a page can hold a whole file.
+ * The units of a document that hold a marked passage: from the mark to the end of its paragraph, and
+ * the paragraph after a mark that is only a heading. Nothing shows whether a paragraph at the end of
+ * a page is complete, so a marked one hides the first paragraph of the next page as well. One pass:
+ * a page can hold a whole file.
  *
- * @param {Array<{ n: number, paragraph: number, text: string }>} units - In the order of the page
+ * @param {Array<Array<{ paragraph: number, text: string }>>} pages - Units in the order of each page
+ * @param {(unit: Object, page: number) => boolean} [isMargin] - Letterheads and page numbers: they
+ *   stand between the parts of a paragraph that runs over a page
+ * @returns {Set<Object>}
  */
-export function protectedUnits(units) {
+export function protectedInPages(pages, isMargin = () => false) {
   const secret = new Set();
   let isSecret = false;
   let hidesNext = false;
-  units.forEach((unit, i) => {
-    if (i === 0 || units[i - 1].paragraph !== unit.paragraph) {
-      isSecret = hidesNext;
-      hidesNext = false;
-    }
-    if (PROTECTED.test(unit.text)) {
-      isSecret = true;
-      const isLast = units[i + 1]?.paragraph !== unit.paragraph;
-      if (isLast && isMarkedHeading(unit.text)) hidesNext = true;
-    }
-    if (isSecret) secret.add(unit);
+  // Hidden only because of the page before. Such a paragraph goes on only in the middle of a sentence.
+  let isCarried = false;
+  let last = null;
+  pages.forEach((units, page) => {
+    const body = units.filter(u => PROTECTED.test(u.text) || !isMargin(u, page));
+    body.forEach((unit, i) => {
+      if (i === 0) {
+        const goesOn = isSecret && !(isCarried && endsSentence(last.text));
+        isCarried = goesOn || hidesNext;
+        isSecret = isCarried;
+        hidesNext = false;
+      } else if (body[i - 1].paragraph !== unit.paragraph) {
+        isSecret = hidesNext;
+        isCarried = false;
+        hidesNext = false;
+      }
+      if (PROTECTED.test(unit.text)) {
+        isSecret = true;
+        isCarried = false;
+        const isLast = body[i + 1]?.paragraph !== unit.paragraph;
+        if (isLast && isMarkedHeading(unit.text)) hidesNext = true;
+      }
+      if (isSecret) secret.add(unit);
+      last = unit;
+    });
   });
   return secret;
 }

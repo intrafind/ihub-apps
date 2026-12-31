@@ -31,6 +31,7 @@ jest.mock('../../../client/src/features/investigation/api', () => ({
   fetchInvestigation: jest.fn(),
   deleteInvestigation: jest.fn(),
   fetchCaseDocuments: jest.fn(),
+  fetchCaseDocumentList: jest.fn(),
   uploadCaseFile: jest.fn(),
   importFromIFinder: jest.fn(),
   removeCaseDocument: jest.fn(),
@@ -119,6 +120,9 @@ beforeAll(async () => {
 beforeEach(() => {
   jest.resetAllMocks();
   api.fetchCaseDocuments.mockResolvedValue(documents);
+  api.fetchCaseDocumentList.mockResolvedValue(
+    documents.map(({ pages: _pages, ...facts }) => facts)
+  );
   api.fetchInvestigation.mockResolvedValue(record);
   api.fetchResult.mockResolvedValue(result);
   api.fetchReview.mockResolvedValue(stored);
@@ -172,8 +176,15 @@ test.each([
   await screen.findByText('Interview');
   const files = [new File(['x'], 'large.pdf'), new File(['y'], 'small.pdf')];
   fireEvent.change(container.querySelector('input[type=file]'), { target: { files } });
-  await waitFor(() => expect(api.fetchCaseDocuments).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(api.fetchCaseDocumentList).toHaveBeenCalledTimes(2));
   expect(api.uploadCaseFile).toHaveBeenCalledTimes(uploads);
+});
+
+test('lists the documents without loading their texts', async () => {
+  open('/investigations/c1');
+  await screen.findByText('Interview');
+  expect(api.fetchCaseDocumentList).toHaveBeenCalledWith('c1');
+  expect(api.fetchCaseDocuments).not.toHaveBeenCalled();
 });
 
 test('does not start while documents come from iFinder', async () => {

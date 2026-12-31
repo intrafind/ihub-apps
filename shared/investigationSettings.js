@@ -33,16 +33,19 @@ export const INVESTIGATION_SETTING_RANGES = Object.freeze({
 });
 
 /**
+ * The settings in force. `platform.json` can be edited by hand, so a number is brought into the
+ * range of {@link INVESTIGATION_SETTING_RANGES} here; what is no number above 0 means the default.
+ *
  * @param {Object} [platform]
  * @returns {typeof DEFAULT_INVESTIGATION_SETTINGS}
  */
 export function investigationSettings(platform) {
   const configured = platform?.investigations || {};
   const numbers = Object.fromEntries(
-    Object.keys(INVESTIGATION_SETTING_RANGES).map(key => [
+    Object.entries(INVESTIGATION_SETTING_RANGES).map(([key, { min, max }]) => [
       key,
       Number.isFinite(configured[key]) && configured[key] > 0
-        ? configured[key]
+        ? Math.min(max, Math.max(min, Math.round(configured[key])))
         : DEFAULT_INVESTIGATION_SETTINGS[key]
     ])
   );

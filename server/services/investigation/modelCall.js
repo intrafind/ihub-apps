@@ -98,9 +98,11 @@ export function createCaseCall({
   const complete = async ({ step, messages, schema, maxTokens }) => {
     signal.throwIfAborted();
     const request = { model: model.id, messages, schema, maxTokens };
+    // Kept answers count too: a run that goes on asks only the unusable ones again, and their share
+    // is of all answers.
+    asked += 1;
     const known = await answers.get(request);
     if (known) return known;
-    asked += 1;
     const answer = await ask(request);
     if (answer) {
       await answers.put(request, answer);

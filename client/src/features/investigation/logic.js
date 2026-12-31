@@ -55,7 +55,7 @@ export function reviewProgress(result, review) {
 
 /**
  * @param {object} review
- * @param {{ type: 'sentence'|'add'|'editAdded'|'removeAdded'|'conflict'|'conclusion' }} action
+ * @param {{ type: 'sentence'|'add'|'editAdded'|'removeAdded'|'restoreAdded'|'conflict'|'conclusion' }} action
  * @param {object} result - the system's result, needed to know when everything is checked
  * @param {() => string} [now]
  * @returns {object} the next review
@@ -99,12 +99,23 @@ function change(r, action) {
           .map(a => (a.afterId === action.id ? { ...a, afterId: gone.afterId } : a))
       };
     }
+    case 'restoreAdded': {
+      const { line, index, followers } = action.removed;
+      if (r.added.some(a => a.id === line.id)) return r;
+      const added = r.added.map(a =>
+        followers.includes(a.id) && a.afterId === line.afterId ? { ...a, afterId: line.id } : a
+      );
+      return { ...r, added: added.toSpliced(index, 0, line) };
+    }
     case 'conflict': {
-      if (!action.state) return { ...r, conflicts: without(r.conflicts, action.id) };
+      // What a person typed stays when they change or take back the decision; it is in the report
+      // only while the conflict is explained.
       const note = action.note ?? r.conflicts[action.id]?.note;
+      const { state = null } = action;
+      if (!state && !note) return { ...r, conflicts: without(r.conflicts, action.id) };
       return {
         ...r,
-        conflicts: { ...r.conflicts, [action.id]: { state: action.state, ...(note && { note }) } }
+        conflicts: { ...r.conflicts, [action.id]: { state, ...(note && { note }) } }
       };
     }
     case 'conclusion': {
@@ -116,6 +127,13 @@ function change(r, action) {
       return r;
   }
 }
+
+/** What `restoreAdded` needs to put a person's own sentence back where it stood. */
+export const removedLine = ({ added }, id) => ({
+  line: added.find(a => a.id === id),
+  index: added.findIndex(a => a.id === id),
+  followers: added.filter(a => a.afterId === id).map(a => a.id)
+});
 
 /** The sentences of a section in reading order, those of the system and those of people. */
 export function sectionLines(section, review) {

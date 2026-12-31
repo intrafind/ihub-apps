@@ -23,6 +23,16 @@ const DE = {
   quoted: (doc, page, quote) => `In „${doc.title}“, S. ${page}, heißt es: „${quote}“`,
   conflict: c =>
     `Zu „${c.topic}“ enthält die Akte unterschiedliche Angaben: ${c.sides.map(s => s.text.replace(/[.\s]+$/, '')).join(' – dagegen: ')}.`,
+  topics: {
+    time: 'Zeitpunkt',
+    place: 'Ort',
+    amount: 'Menge oder Betrag',
+    person: 'Person',
+    object: 'Gegenstand',
+    sequence: 'Ablauf',
+    'yes-no': 'Ob es so war',
+    other: 'Sachverhalt'
+  },
   role: (name, roles) => `${name} wird in der Akte geführt als: ${roles.join('; ')}.`,
   roleAt: (role, title) => `${role} („${title}“)`,
   period: (from, to) =>
@@ -46,6 +56,16 @@ const EN = {
   quoted: (doc, page, quote) => `"${doc.title}", p. ${page}, says: "${quote}"`,
   conflict: c =>
     `On "${c.topic}" the file holds different statements: ${c.sides.map(s => s.text.replace(/[.\s]+$/, '')).join(' – against: ')}.`,
+  topics: {
+    time: 'Time',
+    place: 'Place',
+    amount: 'Quantity or amount',
+    person: 'Person',
+    object: 'Object',
+    sequence: 'Sequence of events',
+    'yes-no': 'Whether it was so',
+    other: 'Facts'
+  },
   role: (name, roles) => `${name} is named in the file as: ${roles.join('; ')}.`,
   roleAt: (role, title) => `${role} ("${title}")`,
   period: (from, to) => `The dated events in the file lie between ${from} and ${to}.`,

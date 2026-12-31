@@ -8,6 +8,7 @@
  *
  * @module services/investigation/exportReport
  */
+import { INVALID_XML_CHARS } from '../documents/ooxml/opcPackage.js';
 import { reviewProgress, sectionLines, sentenceState } from './review.js';
 
 /** Rows of one table; a longer one goes on in the next. */
@@ -65,11 +66,16 @@ const EN = {
   by: ({ name }, at) => `${name}, ${at.slice(0, 10)}`
 };
 
+/** One line of text without the characters a Word file cannot hold. */
+const oneLine = text =>
+  String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .replace(INVALID_XML_CHARS, '')
+    .trim();
+
 /** One line of text that Markdown shows as it is: no emphasis, link, list, table or HTML. */
 export function plain(text) {
-  return String(text ?? '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return oneLine(text)
     .replace(/[\\`*_[\]<>&|~#@]/g, '\\$&')
     .replace(/:(?=\/\/)/g, '\\:')
     .replace(/\bwww\./gi, match => `${match.slice(0, -1)}\\.`)
@@ -135,7 +141,9 @@ export function reportSpec({
         remark(`sentence:${sentence.id}`, state || 'open')
       ]);
     }
-    const note = sentence.conflict && review.conflicts[sentence.conflict]?.note?.trim();
+    const conflict = sentence.conflict && review.conflicts[sentence.conflict];
+    // An explanation stays in the review when the conflict is no longer marked as explained.
+    const note = conflict?.state === 'explained' && conflict.note?.trim();
     if (note) own(`conflict:${sentence.conflict}`, note);
     return (
       lead +
@@ -189,10 +197,12 @@ export function reportSpec({
         .join('\n')
     );
   }
-  const name = [caseInfo.reference, caseInfo.title].filter(Boolean).join(' · ');
+  const title = oneLine(caseInfo.title);
+  const reference = oneLine(caseInfo.reference);
+  const name = [reference, title].filter(Boolean).join(' · ');
   return {
-    title: `${say.draft}: ${caseInfo.title}`,
-    subtitle: [caseInfo.reference, today].filter(Boolean).join(' · '),
+    title: `${say.draft}: ${title}`,
+    subtitle: [reference, today].filter(Boolean).join(' · '),
     header: `${say.draft.toUpperCase()} – ${name}`,
     pageNumbers: true,
     language: caseInfo.language,

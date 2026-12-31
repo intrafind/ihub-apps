@@ -23,6 +23,9 @@ import { ensureMasterKey } from '../crypto/KeyProvider.js';
 import errorHandler from '../middleware/errorHandler.js';
 import registerInvestigationRoutes from '../routes/investigations.js';
 import { Hold, LeaseLostError, runWithHold } from '../services/run/jobs/fencing.js';
+import { INVESTIGATION_REVIEW_LIMITS } from '../../shared/investigationReview.js';
+import { reportSpec } from '../services/investigation/exportReport.js';
+import { newReviewFile, reviewSchema } from '../services/investigation/review.js';
 import { InvestigationService } from '../services/investigation/InvestigationService.js';
 import { getInvestigationRepository } from '../services/investigation/InvestigationRepository.js';
 import {
@@ -295,6 +298,22 @@ describe('the investigation workspace', () => {
     assert.deepEqual(again.body.skipped, [
       { name: 'virus.exe', code: 'INVESTIGATION_FILE_UNSUPPORTED' }
     ]);
+  });
+
+  it('lists the documents without reading their texts when asked for the summary', async t => {
+    const id = await newCase();
+    const { body: whole } = await ada.get(`/${id}/documents`).expect(200);
+    const read = t.mock.method(getInvestigationRepository(), 'readPages');
+    const { body } = await ada.get(`/${id}/documents?fields=summary`).expect(200);
+    assert.equal(read.mock.callCount(), 0);
+    assert.deepEqual(
+      body.items,
+      whole.items.map(({ pages: _pages, ...facts }) => facts)
+    );
+    assert.equal(body.items[0].pageCount, 1);
+    assert.equal(body.nextCursor, null);
+    const { body: problem } = await ada.get(`/${id}/documents?fields=title`).expect(400);
+    assert.equal(problem.code, 'VALIDATION_FAILED');
   });
 
   it('stores nothing of a case in clear text', async () => {
@@ -636,6 +655,60 @@ describe('the investigation workspace', () => {
     assert.ok(body.includes('Mein Schluss.'));
     assert.ok(body.includes('Feststellung der Sachbearbeitung: Nein'));
     assert.ok(!body.includes('noch zu schreiben'));
+  });
+
+  describe('the draft', () => {
+    const source = { docId: 'D01', page: 1, quote: 'Zwei\u0001 Uhren\u000Bgehen falsch' };
+    const specOf = (conflict, title = 'Fall') =>
+      reportSpec({
+        caseInfo: { title, reference: 'A\u0002-1', language: 'de' },
+        documents: [{ id: 'D01', title: 'Vermerk', pagesKnown: true }],
+        result: {
+          documents: [],
+          report: {
+            sections: [
+              {
+                id: 'course',
+                title: 'Verlauf',
+                sentences: [{ id: 'R1', text: 'Satz.', sources: [source], conflict: 'W01' }]
+              }
+            ]
+          }
+        },
+        stored: { ...newReviewFile(), review: reviewSchema.parse({ conflicts: { W01: conflict } }) }
+      });
+
+    it('holds an explanation only while the conflict is explained', () => {
+      const note = 'Uhr ging nach';
+      assert.ok(specOf({ state: 'explained', note }).markdown.includes(note));
+      for (const state of ['open', null]) {
+        assert.ok(!specOf({ state, note }).markdown.includes(note), `state ${state}`);
+      }
+    });
+
+    it('has no character that a Word file cannot hold', () => {
+      const spec = specOf({ state: 'open' }, 'Fall\u0000 eins');
+      assert.ok(spec.markdown.includes('Zwei Uhren gehen falsch'));
+      assert.equal(spec.title, 'Entwurf: Fall eins');
+      assert.doesNotMatch(JSON.stringify(spec), /\\u00[01]/);
+    });
+  });
+
+  it('takes texts up to the shared limits, and an explanation without a decision', async () => {
+    const { sentence, note, conclusion } = INVESTIGATION_REVIEW_LIMITS;
+    const reviewWith = more => ({
+      sentences: { R1: { state: 'edited', text: 'x'.repeat(sentence + more) } },
+      conflicts: { W01: { state: null, note: 'x'.repeat(note + more) } },
+      conclusion: { text: 'x'.repeat(conclusion + more) }
+    });
+    assert.ok(reviewSchema.safeParse(reviewWith(0)).success);
+    assert.equal(reviewSchema.safeParse(reviewWith(1)).error.issues.length, 3);
+
+    const id = await finishedCase();
+    const kept = { conflicts: { W01: { state: null, note: 'Uhr' } } };
+    const { body } = await ada.put(`/${id}/review`).send({ revision: 0, review: kept }).expect(200);
+    assert.deepEqual(body.review.conflicts, kept.conflicts);
+    assert.equal(body.history.at(-1).state, 'withdrawn');
   });
 
   it('puts the passages of a long text without pages at their place', async () => {

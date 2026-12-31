@@ -3,8 +3,9 @@
 
 import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { INVESTIGATION_REVIEW_LIMITS } from '../../../../../shared/investigationReview.js';
 import { formatDate } from '../logic';
-import { EmptyText, FIELD_CLASS, FOCUS_RING } from './parts';
+import { EmptyText, FIELD_CLASS, FOCUS_RING, LengthNote } from './parts';
 import Spoken from './Spoken';
 
 const STATES = ['open', 'explained', 'notAConflict'];
@@ -39,7 +40,7 @@ function ConflictsView({
         {t('investigation.conflicts.empty', 'No conflicting statements were found in the file.')}
       </EmptyText>
     );
-  const decided = conflicts.filter(c => review.conflicts[c.id]).length;
+  const decided = conflicts.filter(c => review.conflicts[c.id]?.state).length;
   return (
     <div className="px-4 py-4">
       <Spoken className="text-sm text-fg-tertiary">
@@ -67,6 +68,8 @@ function Conflict({ language, conflict, decision, act, docById, focus, showSourc
   const { t, i18n } = useTranslation();
   const id = useId();
   const sources = conflict.sides.map(s => s.source);
+  const isExplained = decision?.state === 'explained';
+  const hiddenNote = !isExplained && decision?.note?.trim();
   return (
     <li data-id={conflict.id} className="py-5">
       <div className="flex flex-wrap items-baseline gap-x-3">
@@ -152,9 +155,10 @@ function Conflict({ language, conflict, decision, act, docById, focus, showSourc
             );
           })}
         </div>
-        {decision?.state === 'explained' && (
+        {isExplained && (
           <textarea
             rows={2}
+            maxLength={INVESTIGATION_REVIEW_LIMITS.note}
             readOnly={readOnly}
             value={decision.note || ''}
             onChange={e =>
@@ -166,6 +170,17 @@ function Conflict({ language, conflict, decision, act, docById, focus, showSourc
           />
         )}
       </div>
+      {isExplained && <LengthNote text={decision.note} max={INVESTIGATION_REVIEW_LIMITS.note} />}
+      <Spoken className="mt-2 text-sm text-fg-tertiary empty:hidden">
+        {hiddenNote &&
+          t(
+            'investigation.conflicts.noteKept',
+            'Your explanation is kept. It is in the report only while you mark the conflict as explained.'
+          )}
+      </Spoken>
+      {hiddenNote && (
+        <p className="mt-1 text-sm break-words whitespace-pre-line text-fg">{hiddenNote}</p>
+      )}
     </li>
   );
 }

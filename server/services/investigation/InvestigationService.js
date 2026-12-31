@@ -217,7 +217,7 @@ export class InvestigationService {
     });
     if (!model || !canSearchWith(model) || !canUserAccessResource(user, 'models', model.id)) {
       throw new ServiceError(
-        'INVESTIGATION_MODEL_UNAVAILABLE',
+        'INVESTIGATION_MODEL_NOT_USABLE',
         'This model cannot be used for a case. It needs to answer in a fixed form.'
       );
     }

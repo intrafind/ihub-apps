@@ -10,6 +10,7 @@
  * @module services/investigation/review
  */
 import { z } from 'zod';
+import { INVESTIGATION_REVIEW_LIMITS as LIMITS } from '../../../shared/investigationReview.js';
 
 const text = max => z.string().max(max);
 const id = z.string().min(1).max(100);
@@ -19,7 +20,10 @@ export const reviewSchema = z.object({
     .record(
       id,
       z
-        .object({ state: z.enum(['kept', 'edited', 'removed']), text: text(20_000).optional() })
+        .object({
+          state: z.enum(['kept', 'edited', 'removed']),
+          text: text(LIMITS.sentence).optional()
+        })
         .refine(entry => entry.state !== 'edited' || entry.text?.trim(), {
           message: 'An edited sentence needs its text'
         })
@@ -31,7 +35,7 @@ export const reviewSchema = z.object({
         id,
         sectionId: id,
         afterId: id.nullable().optional(),
-        text: text(20_000).min(1),
+        text: text(LIMITS.sentence).min(1),
         author: z.literal('human').default('human')
       })
     )
@@ -41,13 +45,17 @@ export const reviewSchema = z.object({
     .record(
       id,
       z.object({
-        state: z.enum(['open', 'explained', 'notAConflict']),
-        note: text(20_000).optional()
+        // Null: the person took the decision back, and their explanation is kept.
+        state: z.enum(['open', 'explained', 'notAConflict']).nullable(),
+        note: text(LIMITS.note).optional()
       })
     )
     .default({}),
   conclusion: z
-    .object({ text: text(100_000).default(''), decision: z.enum(['yes', 'no']).optional() })
+    .object({
+      text: text(LIMITS.conclusion).default(''),
+      decision: z.enum(['yes', 'no']).optional()
+    })
     .default({ text: '' })
 });
 
@@ -151,7 +159,7 @@ export function recordReview(stored, review, { by, at, result }) {
     if (isSame && stored.decisions[key]) decisions[key] = stored.decisions[key];
     else {
       decisions[key] = { by, at };
-      note(key, value.state);
+      note(key, value.state ?? 'withdrawn');
     }
   }
   for (const key of before.keys()) if (!now.has(key)) note(key, 'withdrawn');

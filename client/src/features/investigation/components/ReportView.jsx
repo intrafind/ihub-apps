@@ -11,8 +11,9 @@ import {
   XMarkIcon
 } from '@heroicons/react/24/outline';
 import Button from '../../../shared/components/Button';
-import { reviewProgress, sectionLines, sentenceState } from '../logic';
-import { FIELD_CLASS, FOCUS_RING, SourceMarkers } from './parts';
+import { INVESTIGATION_REVIEW_LIMITS } from '../../../../../shared/investigationReview.js';
+import { removedLine, reviewProgress, sectionLines, sentenceState, shortName } from '../logic';
+import { FIELD_CLASS, FOCUS_RING, LengthNote, SourceMarkers } from './parts';
 import Spoken from './Spoken';
 
 const newId = () => 'H' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -31,9 +32,12 @@ function ReportView({
   focus,
   showSources,
   goTo,
-  readOnly
+  readOnly,
+  removed,
+  setRemoved
 }) {
   const { t } = useTranslation();
+  const undoRef = useRef(null);
   const rootRef = useRef(null);
   const hintId = useId();
   const [current, setCurrent] = useState(null);
@@ -55,23 +59,33 @@ function ReportView({
   // Focus moves once the changed list is on the page, for example when an editor has closed.
   useEffect(() => {
     if (!pendingRef.current) return;
-    const id = pendingRef.current;
+    const moveFocus = pendingRef.current;
     pendingRef.current = null;
-    focusLine(id);
+    moveFocus();
   });
 
   const move = (id, step) => {
     const next = lines[lines.findIndex(l => l.id === id) + step];
     if (next) focusLine(next.id);
   };
+  const removedText = line =>
+    t('investigation.report.removedOwn', {
+      text: shortName(line.text, 60),
+      interpolation: { escapeValue: false },
+      defaultValue: 'Removed: {{text}}'
+    });
   const decide = (line, state, { advance = false } = {}) => {
     if (readOnly) return;
     if (line.human) {
       if (state !== 'removed') return;
       const i = lines.findIndex(l => l.id === line.id);
-      pendingRef.current = (lines[i + 1] || lines[i - 1])?.id;
+      const neighbour = lines[i + 1] || lines[i - 1];
+      pendingRef.current = () => (neighbour ? focusLine(neighbour.id) : undoRef.current?.focus());
+      setRemoved([...removed, removedLine(review, line.id)]);
       act({ type: 'removeAdded', id: line.id });
-      return setMessage(t('investigation.report.removed', 'Removed'));
+      return setMessage(
+        `${removedText(line)} ${t('investigation.report.undoKey', 'Press u to undo.')}`
+      );
     }
     const was = sentenceState(line, review);
     act({ type: 'sentence', id: line.id, state });
@@ -88,6 +102,20 @@ function ReportView({
     );
     if (advance) move(line.id, 1);
   };
+  const lastRemoved = removed.at(-1);
+  const undo = () => {
+    const { line } = lastRemoved;
+    act({ type: 'restoreAdded', removed: lastRemoved });
+    setRemoved(removed.slice(0, -1));
+    pendingRef.current = () => focusLine(line.id);
+    setMessage(
+      t('investigation.report.restored', {
+        text: shortName(line.text, 60),
+        interpolation: { escapeValue: false },
+        defaultValue: 'Restored: {{text}}'
+      })
+    );
+  };
   const onLineKey = (event, line) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const does = {
@@ -97,7 +125,8 @@ function ReportView({
       ArrowUp: () => move(line.id, -1),
       Enter: () => (line.human ? move(line.id, 1) : keep(line)),
       e: () => !readOnly && setEditing(line.id),
-      Backspace: () => decide(line, 'removed', { advance: true })
+      Backspace: () => decide(line, 'removed', { advance: true }),
+      u: !readOnly && lastRemoved && undo
     }[event.key];
     if (!does) return;
     event.preventDefault();
@@ -118,16 +147,16 @@ function ReportView({
       else if (['edited', 'removed'].includes(sentenceState(line, review)))
         act({ type: 'sentence', id: line.id, state: 'kept' });
     }
-    pendingRef.current = line.id;
+    pendingRef.current = () => focusLine(line.id);
     setEditing(null);
   };
   const finishAdd = text => {
     if (text?.trim()) {
       const id = newId();
       act({ type: 'add', id, ...adding, text });
-      pendingRef.current = id;
+      pendingRef.current = () => focusLine(id);
       setCurrent(id);
-    } else if (adding.afterId) pendingRef.current = adding.afterId;
+    } else if (adding.afterId) pendingRef.current = () => focusLine(adding.afterId);
     setAdding(null);
   };
 
@@ -180,6 +209,24 @@ function ReportView({
             </p>
           )}
         </div>
+        {!readOnly && lastRemoved && (
+          <div className="mt-1.5 flex items-center gap-3 text-sm text-fg">
+            <span className="min-w-0 flex-1 truncate">{removedText(lastRemoved.line)}</span>
+            <Button
+              ref={undoRef}
+              size="sm"
+              variant="secondary"
+              aria-keyshortcuts="u"
+              onClick={undo}
+            >
+              <ArrowUturnLeftIcon className="h-4 w-4" aria-hidden="true" />
+              {t('investigation.report.undo', 'Undo')}
+              <kbd className={key} aria-hidden="true">
+                u
+              </kbd>
+            </Button>
+          </div>
+        )}
       </div>
       <Spoken className="sr-only">{message}</Spoken>
       <div lang={caseInfo.language} className="mx-auto max-w-3xl px-2">
@@ -328,7 +375,8 @@ function Line({
               className={`min-h-6 rounded-xs text-link underline underline-offset-2 ${FOCUS_RING}`}
             >
               {t('investigation.report.toConflict', 'Compare passages')}
-              {conflict && `: ${t(`investigation.conflicts.${conflict.state}`, conflict.state)}`}
+              {conflict?.state &&
+                `: ${t(`investigation.conflicts.${conflict.state}`, conflict.state)}`}
             </button>
           )}
         </div>
@@ -424,6 +472,7 @@ function SentenceEditor({ label, initial, onDone }) {
       <textarea
         ref={ref}
         rows={Math.min(8, Math.max(2, Math.ceil(text.length / 70)))}
+        maxLength={INVESTIGATION_REVIEW_LIMITS.sentence}
         value={text}
         onChange={e => setText(e.target.value)}
         onKeyDown={onKeyDown}
@@ -431,6 +480,7 @@ function SentenceEditor({ label, initial, onDone }) {
         placeholder={label}
         className={`${FIELD_CLASS} block w-full text-[15px] leading-relaxed`}
       />
+      <LengthNote text={text} max={INVESTIGATION_REVIEW_LIMITS.sentence} />
       <div className="mt-2 flex gap-2">
         <Button size="sm" disabled={!text.trim()} onClick={() => onDone(text)}>
           {t('investigation.report.save', 'Save')}
@@ -456,6 +506,7 @@ function Conclusion({ review, act, readOnly, titleId }) {
       </p>
       <textarea
         rows={5}
+        maxLength={INVESTIGATION_REVIEW_LIMITS.conclusion}
         value={text}
         readOnly={readOnly}
         onChange={e => set({ text: e.target.value })}
@@ -463,6 +514,7 @@ function Conclusion({ review, act, readOnly, titleId }) {
         aria-describedby={noteId}
         className={`${FIELD_CLASS} block w-full text-[15px] leading-relaxed`}
       />
+      <LengthNote text={text} max={INVESTIGATION_REVIEW_LIMITS.conclusion} />
       <fieldset
         disabled={readOnly}
         className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"

@@ -122,6 +122,14 @@ export function repeatedLines(pages) {
   );
 }
 
+const PAGE_NUMBER = /^(?:(?:Seite|Blatt|Page|S\.|p\.) )?#$/i;
+
+/** Tells the lines of a document that belong to the paper and not to its text. */
+export function marginLines(pages) {
+  const repeated = repeatedLines(pages);
+  return line => repeated.has(plainLine(line)) || PAGE_NUMBER.test(plainLine(line));
+}
+
 /** A text without case, spaces and punctuation, to compare values. */
 export const squash = v =>
   String(v)

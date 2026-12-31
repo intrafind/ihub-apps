@@ -3,6 +3,7 @@
 
 import { useTranslation } from 'react-i18next';
 import { shortName } from '../logic';
+import Spoken from './Spoken';
 
 export const FOCUS_RING =
   'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1 focus-visible:ring-offset-bg';
@@ -63,6 +64,20 @@ export function SourceMarkers({ sources = [], docById, focus, focusKey, showSour
         />
       ))}
     </span>
+  );
+}
+
+/** Says that a field is full: the browser drops the rest of a pasted text without a word. */
+export function LengthNote({ text = '', max }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <Spoken className="mt-1 text-sm text-warning empty:hidden">
+      {text.length >= max &&
+        t('investigation.report.tooLong', {
+          max: max.toLocaleString(i18n.language),
+          defaultValue: 'This is the longest text that can be saved: {{max}} characters.'
+        })}
+    </Spoken>
   );
 }
 

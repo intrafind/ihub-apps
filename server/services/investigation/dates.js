@@ -45,7 +45,12 @@ const NAMES = Object.keys(MONTHS)
   .sort((a, b) => b.length - a.length)
   .join('|');
 const pad = n => String(n).padStart(2, '0');
-const year4 = y => (y === undefined ? undefined : y.length === 2 ? '20' + y : y);
+/** How far ahead a year of two digits may lie, as in the end of a contract. Later ones are past. */
+const YEARS_AHEAD = 5;
+const year4 = y => {
+  if (y?.length !== 2) return y;
+  return (+y > (new Date().getFullYear() % 100) + YEARS_AHEAD ? '19' : '20') + y;
+};
 const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const valid = (d, m, y) =>
   m >= 1 && m <= 12 && d >= 1 && d <= DAYS[m - 1] && !(y && m === 2 && d === 29 && !isLeap(+y));
@@ -73,8 +78,10 @@ export function findDates(text) {
     found.push({ text: match[0].trim(), index: match.index, day, month, year: y, iso });
   };
   let m;
-  const numeric = /(?<![\d.,])(\d{1,2})\.\s?(\d{1,2})\.(?:\s?(\d{4}|\d{2})(?!\d|[.,]\d))?/g;
-  while ((m = numeric.exec(text))) push(m, +m[1], +m[2], m[3]);
+  // "21.03. 14:30", "21.03. 10 Uhr" and "21.03. 10 Personen" name no year.
+  const numeric =
+    /(?<![\d.,])(\d{1,2})\.\s?(\d{1,2})\.(?:(?:\s?(\d{4})|(\d{2}))(?!\d|[.,:]\d|\s*(?:Uhr|h)\b))?/g;
+  while ((m = numeric.exec(text))) push(m, +m[1], +m[2], m[3] || m[4]);
   const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
   while ((m = iso.exec(text))) push(m, +m[3], +m[2], m[1]);
   const slash = /\b(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/g;

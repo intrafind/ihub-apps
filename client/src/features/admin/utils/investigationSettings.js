@@ -18,14 +18,17 @@ export const investigationFieldId = key => `investigation-settings-${key}`;
 
 /**
  * @param {Object} platform - platform.json as the admin API returns it
- * @returns {Object} The settings in force, the numbers as text
+ * @returns {Object} The settings in force, the numbers as text. A stored number the server does not
+ *   accept shows as it is stored, not as the default in force: the server checks the whole section,
+ *   so it has to be corrected before anything else can be saved.
  */
 export function investigationForm(platform) {
   const settings = investigationSettings(platform);
-  const numbers = Object.keys(INVESTIGATION_SETTING_RANGES).map(key => [
-    key,
-    String(settings[key])
-  ]);
+  // As JSON, so that the text "180" stays different from the number 180.
+  const numbers = Object.keys(INVESTIGATION_SETTING_RANGES).map(key => {
+    const { [key]: value = settings[key] } = platform?.investigations || {};
+    return [key, JSON.stringify(value)];
+  });
   return {
     ...settings,
     ...Object.fromEntries(numbers),

@@ -11,7 +11,7 @@ import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { fetchModels } from '../../../api/endpoints/models';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { getLocalizedContent } from '../../../utils/localizeContent';
-import { errorCodeOf, fetchCaseDocuments, removeCaseDocument, uploadCaseFile } from '../api';
+import { errorCodeOf, fetchCaseDocumentList, removeCaseDocument, uploadCaseFile } from '../api';
 import { STATUS_TONES } from '../caseStatus';
 import IFinderImport from './IFinderImport';
 import { EmptyText, FIELD_CLASS } from './parts';
@@ -51,7 +51,7 @@ export default function CaseSetup({
 
   const load = useCallback(async () => {
     try {
-      setDocuments(await fetchCaseDocuments(id));
+      setDocuments(await fetchCaseDocumentList(id));
     } catch (caught) {
       setFailure(apiErrorMessage(caught, t));
     }

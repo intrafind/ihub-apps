@@ -32,7 +32,7 @@ People must be signed in. Anonymous visitors have no cases.
 | Word (`.docx`) | The text of each page, if a conversion to PDF is set up. Without it, the text has no page numbers |
 | Text (`.txt`) and email (`.eml`) | The text, without page numbers |
 | ZIP with a load file | The documents that the load file (`.dat` or `.csv`) names |
-| iFinder documents | The PDF view of each document, read with the person's own rights |
+| iFinder documents | The PDF view of each document, read with the person's own rights. If it cannot be read, the text that iFinder has, usually without page numbers |
 
 If a file has no page numbers, iHub names the document only. It never invents a page.
 
@@ -49,7 +49,7 @@ iHub reads the load file of a Concordance export, such as a legal export from Nu
 What you get:
 
 - **One document per row.** An attachment is a document of its own. iHub does not show which email it belongs to.
-- **The text file comes first.** If it is missing, empty or has no page breaks, iHub reads the PDF. The original file comes last.
+- **The text file comes first.** If it is missing, empty, unreadable or has no page breaks, iHub reads the PDF. Then come the original file and, last, a text written into the load file itself.
 - **Page numbers** come from the page breaks in the text file, from one text file per page, or from the PDF. Otherwise the document has none.
 - **A list of what is missing.** iHub names each document it could not read, with the reason.
 
@@ -77,7 +77,7 @@ People open **Cases** in the sidebar (`/investigations`). The entry is only ther
 
 ## Check and Export
 
-A person keeps, changes or removes each sentence, and can add their own. iHub records who decided what, and when. Decisions are saved while you work. If the review was changed in another window, iHub loads it again and tells you.
+A person keeps, changes or removes each sentence, and can add their own. If you remove a sentence you wrote, select **Undo** to get it back. This works until you leave the case. iHub records who decided what, and when. Decisions are saved while you work. If the review was changed in another window, iHub loads it again and tells you.
 
 Select **Export report** for the draft.
 
@@ -87,6 +87,7 @@ The export is a Word file, marked as a draft:
 - Every sentence of iHub is followed by its source, such as `[D03, p. 2]`.
 - A table at the end lists the sources with their quotes. It marks sentences that a person changed or wrote.
 - Removed sentences are left out.
+- Your explanation of a conflict is in the file only while the conflict is marked as **Explained**. If you change that, the page keeps your text and says that it is not in the report.
 - The conclusion holds only what a person typed. Without it, the file says that the conclusion is still to be written.
 
 ## Privacy and Retention
@@ -104,7 +105,7 @@ Services that you connect to iHub see the text they work on: the model, the text
 
 Open **Admin → Features**. While **Investigation workspace** is on, its settings are below the switch. Change them and select **Save Changes**.
 
-Changes apply without a restart. A run that has already started keeps its settings.
+Changes apply without a restart. A run that has already started keeps its settings. If you edit `platform.json` by hand, iHub moves a number outside its range to the nearest limit.
 
 | Setting | Key in `platform.json` | What it does | Default |
 | --- | --- | --- | --- |
@@ -125,7 +126,7 @@ All endpoints need a signed-in person. A case of another person returns `404`.
 | --- | --- |
 | `GET`, `POST /api/investigations` | List your cases, create a case |
 | `GET`, `PATCH`, `DELETE /api/investigations/{id}` | Read a case with its progress, change it, delete it |
-| `GET`, `POST /api/investigations/{id}/documents` | List the documents, add files (form field `files`) |
+| `GET`, `POST /api/investigations/{id}/documents` | List the documents with the text of each page, add files (form field `files`). `GET` with `?fields=summary` leaves the texts out |
 | `POST /api/investigations/{id}/documents/_import-ifinder` | Add documents from iFinder |
 | `DELETE /api/investigations/{id}/documents/{documentId}` | Take a document out |
 | `POST /api/investigations/{id}/_run`, `_stop` | Start a run with `{ "modelId": "…" }`, stop it |
@@ -133,10 +134,12 @@ All endpoints need a signed-in person. A case of another person returns `404`.
 | `GET`, `PUT /api/investigations/{id}/review` | Read and save the decisions |
 | `POST /api/investigations/{id}/_export` | Download the Word draft |
 
+Starting a run returns `400` with the code `INVESTIGATION_MODEL_NOT_USABLE` if you cannot use the model for cases. It returns `403` with `INVESTIGATION_CLOUD_MODEL_REFUSED` if the model runs outside your organization and an admin has not allowed that.
+
 Saving a review needs the `revision` you read. If somebody saved in the meantime, you get `409` with the code `INVESTIGATION_REVIEW_CONFLICT`.
 
 ## Limits You Should Know
 
 - iHub can miss an event or a conflict. Finding none does not mean that there is none.
 - The result says how many answers of the model could not be used, and which documents were read only in part. Look at these places yourself.
-- iHub leaves out passages that are marked as classified, and names where they are.
+- iHub leaves out passages that are marked as classified, and names where they are. If such a passage reaches the end of a page, iHub also leaves out the first paragraph of the next page.

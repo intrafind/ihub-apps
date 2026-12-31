@@ -18736,6 +18736,7 @@
     "INVESTIGATION_NOT_READY": "There is no result for this case yet.",
     "INVESTIGATION_REVIEW_CONFLICT": "The review was saved somewhere else in the meantime. Reload the case and make your change again.",
     "INVESTIGATION_CLOUD_MODEL_REFUSED": "Cases may only be worked through by a model that runs in your organization. Choose another model.",
+    "INVESTIGATION_MODEL_NOT_USABLE": "You cannot use this model for a case. Choose another model.",
     "INVESTIGATION_MODEL_UNAVAILABLE": "The model is not available right now. Try again later.",
     "INVESTIGATION_MODEL_FAILED": "The model returned too many answers that could not be used. Try again, or choose another model.",
     "INVESTIGATION_BLOCKED": "A safety rule of your organization stopped this run. Ask your administrator.",
@@ -20908,6 +20909,7 @@
       "explained": "Explained",
       "notAConflict": "Not a conflict",
       "note": "Your explanation",
+      "noteKept": "Your explanation is kept. It is in the report only while you mark the conflict as explained.",
       "noteInReport": "Explanation by the officer in charge"
     },
     "links": {
@@ -20954,6 +20956,11 @@
       "save": "Save",
       "cancel": "Cancel",
       "emptySection": "The file holds no sentences for this section.",
+      "removedOwn": "Removed: {{text}}",
+      "restored": "Restored: {{text}}",
+      "undo": "Undo",
+      "undoKey": "Press u to undo.",
+      "tooLong": "This is the longest text that can be saved: {{max}} characters.",
       "conclusionNote": "The system writes nothing here.",
       "conclusionMissing": "Not written yet.",
       "decision": "Your finding (optional)",

@@ -10,7 +10,8 @@
  *   GET    /api/investigations/{id}                                one case with its progress
  *   PATCH  /api/investigations/{id}                                change title, reference or language
  *   DELETE /api/investigations/{id}                                remove it with everything in it
- *   GET    /api/investigations/{id}/documents                      its documents with the text of each page
+ *   GET    /api/investigations/{id}/documents                      its documents with the text of each page;
+ *                                                                  `?fields=summary` leaves the texts out
  *   POST   /api/investigations/{id}/documents                      upload files (`files`)
  *   POST   /api/investigations/{id}/documents/_import-ifinder      add documents from iFinder
  *   DELETE /api/investigations/{id}/documents/{documentId}         remove a document
@@ -86,6 +87,8 @@ const importSchema = z
   .refine(({ query, documentIds }) => query || documentIds, {
     message: 'Send a query or document ids'
   });
+/** `summary` leaves out the text of the pages, which is most of the answer. */
+const documentsQuerySchema = z.object({ fields: z.literal('summary').optional() });
 const reviewRequestSchema = z.object({ revision: z.number().int().min(0), review: reviewSchema });
 
 function parsed(schema, body) {
@@ -309,11 +312,14 @@ export default function registerInvestigationRoutes(
    * /api/investigations/{id}/documents:
    *   get:
    *     summary: The documents of a case with the text of each page
+   *     description: With `fields=summary` the items have no `pages`, so a list of many documents is fast.
    *     tags: [Investigations]
    *     parameters:
    *       - { in: query, name: limit, schema: { type: integer, default: 50, maximum: 200 } }
    *       - { in: query, name: cursor, schema: { type: string } }
+   *       - { in: query, name: fields, schema: { type: string, enum: [summary] } }
    *     responses:
+   *       400: { description: "`fields` has another value" }
    *       200: { description: "`{ items, nextCursor }`; `pagesKnown` is false when the file has no pages and `page` 1 is its whole text" }
    *   post:
    *     summary: Add files
@@ -336,11 +342,13 @@ export default function registerInvestigationRoutes(
    *       415: { description: The file type cannot be added }
    */
   app.get(path('/:id/documents'), ofCase, async (req, res) => {
+    const { fields } = parsed(documentsQuerySchema, { fields: req.query.fields });
     const { record, documents } = await service.documents(req.user, req.params.id);
     const page = pageOfList(documents, {
       limit: limitFrom(req.query.limit, { fallback: 50, max: 200 }),
       cursor: req.query.cursor
     });
+    if (fields === 'summary') return res.json({ ...page, items: page.items.map(documentView) });
     const items = [];
     for (const document of page.items) {
       items.push({ ...documentView(document), pages: await service.pages(record, document) });

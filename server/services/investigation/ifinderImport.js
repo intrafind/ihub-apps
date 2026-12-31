@@ -3,7 +3,8 @@
 
 /**
  * Fetches documents from iFinder for a case, with the rights of the person who asks. Each comes as
- * the PDF iFinder makes of it, so its pages are the pages of that PDF.
+ * the PDF iFinder makes of it, so its pages are the pages of that PDF. When that PDF cannot be read,
+ * the text iFinder has is taken, without pages.
  *
  * @module services/investigation/ifinderImport
  */
@@ -113,6 +114,20 @@ export async function importFromIFinder(
   };
 }
 
+/** What can be wrong with the PDF alone: a scan that nothing here may read, or a damaged file. */
+const PDF_FAILURES = new Set([
+  'INVESTIGATION_NO_TEXT',
+  'INVESTIGATION_SCAN_CLOUD_REFUSED',
+  'INVESTIGATION_FILE_UNREADABLE'
+]);
+
+/** Whether iFinder can still have the text, from its own index, when its PDF did not work. */
+function mayHaveText(error) {
+  if (error instanceof ServiceError) return PDF_FAILURES.has(error.code);
+  // The conversion failed or took too long. Without a status the download broke off.
+  return error?.noOriginal === true || !(error?.status < 500);
+}
+
 async function readOne(source, ref, user, title) {
   try {
     const { stream } = await source.content({ ref, user, format: 'pdf' });
@@ -122,18 +137,27 @@ async function readOne(source, ref, user, title) {
       fileName: title
     };
   } catch (error) {
-    if (error?.noOriginal !== true) throw error;
-    // iFinder has only the text of it, which has no pages.
-    const { body, truncated } = await source.content({
-      ref,
-      user,
-      format: 'text',
-      maxTextLength: 10_000_000
-    });
-    const document = await readCaseFile(
-      { name: 'document.txt', data: Buffer.from(body, 'utf8'), title },
-      { user }
-    );
-    return { ...document, fileName: title, truncated: document.truncated || truncated === true };
+    if (!mayHaveText(error)) throw error;
+    try {
+      return await readText(source, ref, user, title);
+    } catch (textError) {
+      // Why the PDF failed says more than that there is no text either.
+      throw error?.noOriginal === true ? textError : error;
+    }
   }
+}
+
+/** The text iFinder has of a document. It has no pages. */
+async function readText(source, ref, user, title) {
+  const { body, truncated } = await source.content({
+    ref,
+    user,
+    format: 'text',
+    maxTextLength: 10_000_000
+  });
+  const document = await readCaseFile(
+    { name: 'document.txt', data: Buffer.from(body, 'utf8'), title },
+    { user }
+  );
+  return { ...document, fileName: title, truncated: document.truncated || truncated === true };
 }

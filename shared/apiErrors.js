@@ -930,6 +930,9 @@ export const INVESTIGATION_ERROR_CODES = Object.freeze({
   /** Someone saved the review meanwhile (another tab, a new run). */
   INVESTIGATION_REVIEW_CONFLICT: 409,
   INVESTIGATION_CLOUD_MODEL_REFUSED: 403,
+  /** The chosen model is unknown, not granted to the person, or cannot answer in a fixed form. */
+  INVESTIGATION_MODEL_NOT_USABLE: 400,
+  /** The model of a run that was started is gone. */
   INVESTIGATION_MODEL_UNAVAILABLE: 503,
   INVESTIGATION_MODEL_FAILED: 502,
   INVESTIGATION_BLOCKED: 400,
