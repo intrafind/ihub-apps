@@ -554,9 +554,15 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
 - `ihub.subagents.started` - counter of the sub-agents a `delegate` call started, by
   `ihub.subagent.mode`: `wait` (the answer waits for the report) or `background` (it goes on after
   the answer).
+- `ihub.subagents.questions_refused` - counter of the questions of a sub-agent that iHub did not
+  show, and of the answers it did not pass on, by `ihub.subagent.question_refusal`: `secret` (the
+  question asked for a password, a key or a code) and `answer_secret` (the answer held a secret of
+  the installation). The count says how often the checks matched, not why: a harmless question
+  that names a password counts too. A steady count is a reason to look at the audit entries.
 - `ihub.subagents.refused` - counter of the `delegate` calls that started no sub-agent, by
   `ihub.subagent.refusal`: `per_answer`, `per_answer_tokens`, `per_user`, `per_model` and `installation` (a limit was reached), `level_off` (the app
-  may not delegate), `background_not_allowed`, `task_rejected`, `duplicate_task`,
+  may not delegate), `background_not_allowed`, `background_outside_content` (the answer had read
+  content from outside iHub, so no sub-agent could continue in the background), `task_rejected`, `duplicate_task`,
   `file_not_allowed`, `agent_paused`, `depth` (a sub-agent asked for one of its own) and
   `unavailable`. A high share of `per_user` means the limit per user is too low for the load, or a
   model starts too many.

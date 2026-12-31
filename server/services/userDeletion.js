@@ -756,6 +756,15 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // The last day the user was active.
+    name: 'userActivity',
+    kind: 'content',
+    run: async userId => {
+      const { forgetUserActivity } = await import('./userActivity.js');
+      return { removed: (await forgetUserActivity(userId)) ? 1 : 0 };
+    }
+  },
+  {
     // The record of what agents changed stays; it no longer names the user.
     name: 'agentChanges',
     kind: 'content',

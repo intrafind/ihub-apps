@@ -279,8 +279,9 @@ images, and no question pays for reading it again.
   of the model, or the service the OCR integration calls. Pick an engine your data may go to.
 
 A large text costs memory and time. The first search after a start, or after any document of the
-project changed, builds the search index of the project: about 1.5 seconds per 10,000,000
+project changed, builds the search index of the project: about 2 seconds per 10,000,000
 characters, during which that worker does nothing else. A 10 MB text needs about 130 MB of heap
+(up to 200 MB for German text, which has more different words)
 while it is searched (its index, the decrypted text and, for `knowledge_read`, a second index of
 that one document). The indexes are kept for at most 30,000,000 characters per worker; past that
 the oldest are dropped and built again when needed. A search of an unchanged project with a warm
@@ -543,6 +544,9 @@ Read a listed document directly with knowledge_read (its id), or search them all
 The block opens with what the projects are to the conversation: a request about "the documents" or
 "the files" means the documents of these projects, unless the user names others or attaches files to
 the message. The second line is only there when a project is searched and the model can call tools.
+A document carries its `id` only while the [knowledge tools](#the-knowledge-tools) are offered, which
+take it; otherwise it is known by its name, with its address (`url`) and the date of its copy
+(`snapshot`) if it has them.
 An app prompt that limits what the model answers from (for example "answer only from the FAQ
 project") is not contradicted by it: the note says which documents a request means, not which ones
 to answer from.
@@ -668,8 +672,8 @@ A **knowledge mode** says how one project reaches the model. There are five:
 
 | Mode (value)           | In the prompt                                                                                                                                      | Knowledge tools | For                                                                                          |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------- |
-| **Automatic** (`auto`) | Everything if it fits the budget; otherwise the pinned documents plus the best sections for the question                                           | yes             | most projects (the default)                                                                  |
-| **Read everything** (`context`) | Everything, up to the hard limit of 75 % of the context window; what is cut stays reachable with `knowledge_read`                            | yes             | small sets that must be read whole: a contract, a policy, a specification                    |
+| **Automatic** (`auto`) | Everything if it fits the budget; otherwise the pinned documents plus the best sections for the question                                           | yes, unless everything is in the prompt | most projects (the default)                                                                  |
+| **Read everything** (`context`) | Everything, up to the hard limit of 75 % of the context window; what is cut stays reachable with `knowledge_read`                            | yes, unless everything is in the prompt | small sets that must be read whole: a contract, a policy, a specification                    |
 | **Best passages** (`relevant`) | The pinned documents plus the best sections for the question across all documents, up to the budget, word for word. Works for iFinder smart collections, which cannot be loaded in full | yes | large projects; models that call tools poorly; saves a tool round trip |
 | **Look things up** (`tools`) | The pinned documents only; the rest through `knowledge_search`                                                                                     | yes             | large libraries; agents and workflows that search on purpose                                 |
 | **Pinned documents only** (`pinned`) | The pinned documents only                                                                                                                      | **no**: the other documents are not reachable | one curated subset of a large project for a given app |
@@ -776,8 +780,10 @@ There is no setting to switch excerpts off.
 
 ### The knowledge tools
 
-Every request that reaches a project gets three tools automatically while the projects feature is
-on. They belong to projects: they are no tool of an app's bindings, are no action of an
+A request that reaches a project gets three tools automatically while the projects feature is on.
+A chat turn does not get them when its prompt already holds all the documents: every project is
+loaded in full, or gives its pinned documents only. The tools stay when a project is searched, was
+cut, cannot be reached or has a document that could not be read. They belong to projects: they are no tool of an app's bindings, are no action of an
 integration and cannot be switched off. The definition ships with iHub
 (`server/defaults/tools/knowledge.json`, read in place, in the request's language); a
 `contents/tools/knowledge.json` is not read.
@@ -791,6 +797,27 @@ integration and cannot be switched off. The definition ships with iHub
 Each tool's description names the projects in scope and whether each one is loaded in full, so
 the model knows which ids it may pass. A tool call can never reach a project the request did not
 bring. Search is keyword search (BM25) over the stored text; there are no embeddings.
+
+#### German word forms and compounds
+
+A German search word also finds its other forms and the compounds it is part of. This holds for
+`knowledge_search`, for the excerpts of long documents and for `read_url` with `focus`. It is always
+on and needs no setting.
+
+| You search for   | It also finds                              |
+| ---------------- | ------------------------------------------ |
+| `Haus`           | Häuser, Hauses, Haeuser, Krankenhaus       |
+| `Buch`           | Bücher, Kinderbuch                         |
+| `Steuer`         | Umsatzsteuer, Steuerberater                |
+| `Arbeitsvertrag` | Vertrag, Arbeit                            |
+
+- **Order:** the word as written counts most, then its other forms, then compounds.
+- **Compounds** are split with the words of the project's own documents; iHub ships no dictionary.
+  In a small project a compound can stay whole because its parts appear nowhere else. Its last part
+  is then still found when it has six letters or more, such as `Steuer` in Umsatzsteuer.
+- **Look-alikes** such as Reis and Reise, or Rat and Heirat, are kept apart. Some wrong matches
+  remain, mostly in names and foreign words. They rank below the word as written.
+- **English** documents and questions are searched as before.
 
 #### What the model knows about a searched project
 

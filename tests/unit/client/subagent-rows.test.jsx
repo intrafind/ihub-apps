@@ -6,7 +6,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { createStreamState, getRun, reduceRunEvents } from '../../../shared/run/runReducer.js';
 import { buildToolActivity } from '../../../shared/run/toolActivity.js';
 import ToolActivity from '../../../client/src/features/chat/components/ToolActivity';
-import { SubAgentRow } from '../../../client/src/features/chat/components/SubAgentRow';
+import {
+  SubAgentGroup,
+  SubAgentRow,
+  subAgentTotals
+} from '../../../client/src/features/chat/components/SubAgentRow';
 import {
   activeSubAgentCount,
   subAgentStateOf,
@@ -87,7 +91,7 @@ const completed = (seq, callId, title, child) =>
   });
 
 /** An answer that started three sub-agents: one done with a report, one running, one refused. */
-function answerRun({ finished = false } = {}) {
+function answerRun({ finished = false, refusalReason = null } = {}) {
   const events = [
     env(1, 'run/started', { kind: 'chat' }),
     started(2, 'c1', 'Find the 2025 travel policy'),
@@ -96,11 +100,16 @@ function answerRun({ finished = false } = {}) {
     completed(5, 'c1', 'Find the 2025 travel policy', {
       state: 'completed',
       report: { id: 'artifact-1', name: 'Sub-agent report', mimeType: 'text/markdown' },
-      openQuestions: 2
+      openQuestions: 2,
+      unanswered: 1
     }),
     completed(6, 'c3', 'x', {
       state: 'refused',
-      refusal: { code: 'DELEGATION_BRIEF_REJECTED', title: 'The task was too short.' }
+      refusal: {
+        code: 'DELEGATION_BRIEF_REJECTED',
+        title: 'The task was too short.',
+        ...(refusalReason ? { reason: refusalReason } : {})
+      }
     })
   ];
   if (finished) {
@@ -123,6 +132,7 @@ describe('the run reducer and the activity rows', () => {
       mimeType: 'text/markdown'
     });
     expect(rows[0].child.openQuestions).toBe(2);
+    expect(rows[0].child.unanswered).toBe(1);
     expect(rows[2].child.refusal.code).toBe('DELEGATION_BRIEF_REJECTED');
   });
 
@@ -155,10 +165,17 @@ describe('the run reducer and the activity rows', () => {
 describe('the sub-agent rows', () => {
   beforeEach(() => fetchRunEvents.mockReset());
 
-  function renderRows({ viewer = { openArtifact: jest.fn() }, finished = false } = {}) {
+  function renderRows({
+    viewer = { openArtifact: jest.fn() },
+    finished = false,
+    refusalReason = null
+  } = {}) {
     render(
       <ArtifactViewerContext.Provider value={viewer}>
-        <ToolActivity activity={buildToolActivity(answerRun({ finished }))} loading={!finished} />
+        <ToolActivity
+          activity={buildToolActivity(answerRun({ finished, refusalReason }))}
+          loading={!finished}
+        />
       </ArtifactViewerContext.Provider>
     );
     return viewer;
@@ -173,6 +190,15 @@ describe('the sub-agent rows', () => {
     // The refused call says why, by its code, with the server's title as fallback.
     expect(within(rows[2]).getByText('The task was too short.')).toBeInTheDocument();
     expect(within(rows[0]).getByText('chat.subAgent.openQuestions|2')).toBeInTheDocument();
+    // A question the person did not answer in time is said on the row.
+    expect(within(rows[0]).getByTestId('subagent-unanswered')).toBeInTheDocument();
+    expect(within(rows[1]).queryByTestId('subagent-unanswered')).not.toBeInTheDocument();
+  });
+
+  it("says why a sub-agent did not start, in the server's word", () => {
+    renderRows({ refusalReason: 'per_user' });
+    const rows = screen.getAllByTestId('subagent-row');
+    expect(within(rows[2]).getByText('chat.subAgent.refusal.per_user')).toBeInTheDocument();
   });
 
   it("says why a sub-agent ended early, in the server's word", () => {
@@ -355,6 +381,69 @@ describe('the sub-agent rows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
     expect(await screen.findByText('Look up a record')).toBeInTheDocument();
     expect(fetchRunEvents).toHaveBeenLastCalledWith('sub-c1', { view: 'sse', cursor: 'c1' });
+  });
+});
+
+describe('many sub-agents under one answer', () => {
+  const row = (n, state, extra = {}) => ({
+    id: `call-${n}`,
+    kind: 'delegate',
+    name: `Task ${n}`,
+    durationMs: 20_000,
+    child: {
+      runId: `child-${n}`,
+      title: `Task ${n}`,
+      state,
+      startedAt: `2026-12-14T10:00:${String(n).padStart(2, '0')}.000Z`,
+      tokens: { inputTokens: 1000, outputTokens: 500 },
+      ...extra
+    }
+  });
+  const group = items =>
+    render(
+      <ul>
+        <SubAgentGroup items={items} />
+      </ul>
+    );
+  const titles = () =>
+    screen.getAllByTestId('subagent-row').map(el => el.textContent.match(/Task \d+/)[0]);
+
+  it('puts the rows that wait or failed first and folds the done ones', () => {
+    group([
+      row(1, 'completed'),
+      row(2, 'completed'),
+      row(3, 'running'),
+      row(4, 'failed'),
+      row(5, 'completed'),
+      row(6, 'running', { waiting: true })
+    ]);
+    expect(titles()).toEqual(['Task 4', 'Task 6', 'Task 3']);
+    const toggle = screen.getByTestId('subagent-done-toggle');
+    expect(toggle).toHaveTextContent('Show 3 done');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(titles()).toEqual(['Task 4', 'Task 6', 'Task 3', 'Task 1', 'Task 2', 'Task 5']);
+    // While one works, the headline has no totals.
+    expect(screen.queryByTestId('subagent-total-time')).not.toBeInTheDocument();
+  });
+
+  it('folds nothing with a few sub-agents', () => {
+    group([row(1, 'completed'), row(2, 'completed'), row(3, 'failed')]);
+    expect(titles()).toEqual(['Task 3', 'Task 1', 'Task 2']);
+    expect(screen.queryByTestId('subagent-done-toggle')).not.toBeInTheDocument();
+  });
+
+  it('says how long they took together and what they used, once none works', () => {
+    const items = [row(1, 'completed'), row(2, 'completed'), row(11, 'failed')];
+    // Side by side: from the first start to the last end, not the sum.
+    expect(subAgentTotals(items)).toEqual({ elapsedMs: 30_000, tokens: 4500 });
+    group(items);
+    expect(screen.getByTestId('subagent-total-time')).toHaveTextContent(
+      'chat.subAgent.elapsedSeconds|30'
+    );
+    expect(screen.getByTestId('subagent-total-tokens')).toHaveTextContent('chat.subAgent.tokens');
+    expect(subAgentTotals([...items, row(4, 'running')])).toBeNull();
   });
 });
 

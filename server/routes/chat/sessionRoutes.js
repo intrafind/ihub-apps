@@ -120,6 +120,7 @@ export function turnRequestOf(req) {
     thinkingThoughts: req.body.thinkingThoughts,
     enabledTools: req.body.enabledTools,
     websearchEnabled: req.body.websearchEnabled,
+    subAgentsEnabled: req.body.subAgentsEnabled,
     imageAspectRatio: req.body.imageAspectRatio,
     imageQuality: req.body.imageQuality,
     integrationScopes: req.body.integrationScopes,
@@ -364,6 +365,11 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
    *           items:
    *             type: string
    *           description: List of tool IDs to enable for this request
+   *         subAgentsEnabled:
+   *           type: boolean
+   *           description: |
+   *             `false`: no sub-agent starts in this chat. Stored with the chat and
+   *             kept until a request sends `true`. Only an app that uses sub-agents reads it.
    *         integrationScopes:
    *           type: object
    *           additionalProperties:

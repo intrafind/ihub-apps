@@ -8,11 +8,14 @@
  */
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { CHILD_REFUSAL_REASONS } from '../../../shared/runEvents.js';
 import {
   initializeMetrics,
   METRIC_LABEL_KEYS,
   recordSubAgentEnded,
+  recordSubAgentQuestionRefused,
   recordSubAgentRefused,
+  SUB_AGENT_QUESTION_REFUSALS,
   recordSubAgentStarted,
   SUB_AGENT_MODES,
   SUB_AGENT_REFUSALS
@@ -51,12 +54,27 @@ describe('the metrics of sub-agents', () => {
     ]);
   });
 
+  it('count a question that was not shown, or an answer not passed on, by its reason', () => {
+    for (const reason of SUB_AGENT_QUESTION_REFUSALS) recordSubAgentQuestionRefused(reason);
+    recordSubAgentQuestionRefused('What is your password?');
+    assert.deepEqual(
+      recorded['ihub.subagents.questions_refused'].map(
+        ([, labels]) => labels['ihub.subagent.question_refusal']
+      ),
+      ['secret', 'answer_secret', 'other']
+    );
+  });
+
   it('count a refusal by its reason', () => {
     for (const reason of SUB_AGENT_REFUSALS) recordSubAgentRefused(reason);
     assert.deepEqual(
       recorded['ihub.subagents.refused'].map(([, labels]) => labels['ihub.subagent.refusal']),
       [...SUB_AGENT_REFUSALS]
     );
+  });
+
+  it('name a refusal to the chat with the same reasons', () => {
+    assert.deepEqual([...CHILD_REFUSAL_REASONS], [...SUB_AGENT_REFUSALS]);
   });
 
   it('count an end and its duration by state and mode', () => {

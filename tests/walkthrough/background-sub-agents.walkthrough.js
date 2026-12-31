@@ -94,6 +94,9 @@ defineWalkthrough({
       visible(page.getByText('The sub-agent is done: three supplier contracts end this year.'))
     ).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('background-sub-agent-chip')).toHaveCount(0);
+    // The line names the sub-agent; its name opens the stored report.
+    await expect(wakeLine.getByTestId('wake-sub-agent')).toHaveCount(1);
+    await expect(wakeLine.getByTestId('wake-sub-agent').getByRole('button')).toBeVisible();
     await wakeLine.evaluate(el => el.scrollIntoView({ block: 'center' }));
     await d.point(wakeLine);
     await d.pause();
@@ -101,7 +104,7 @@ defineWalkthrough({
       slug: '02-woken',
       title: 'The chat continues with the report',
       description:
-        'When the sub-agent is done, its report comes back to the chat and an answer starts by itself. A line above it says "Started because a sub-agent finished". The chip is gone.'
+        'When the sub-agent is done, its report comes back to the chat and an answer starts by itself. A line above it says "Started because a sub-agent finished" and names the sub-agent; the name opens its report. The chip is gone.'
     });
   }
 });

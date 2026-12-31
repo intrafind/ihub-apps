@@ -93,6 +93,7 @@ import {
 } from './childInteractions.js';
 import { tallyRun } from '../chat/chatTokenUsage.js';
 import { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask } from './childRunIds.js';
+import { CHILD_REFUSAL_REASONS } from '../../../shared/runEvents.js';
 
 export { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask };
 export { childOutcomeOf, runningSubAgentsOf };
@@ -436,7 +437,12 @@ export async function delegate(params = {}, options = {}, deps = {}) {
   else if (result?.code) {
     recordOutcome(childRunId, {
       state: 'refused',
-      refusal: { code: result.code, title: fallbackText(result.code) }
+      refusal: {
+        code: result.code,
+        title: fallbackText(result.code),
+        // Why, as one of a closed set: the row words it for the person.
+        ...(CHILD_REFUSAL_REASONS.includes(result.reason) ? { reason: result.reason } : {})
+      }
     });
     const reason = result.reason || 'other';
     recordSubAgentRefused(reason);
@@ -724,9 +730,13 @@ async function backgroundCheck({ run, user, limits, chatId, deps = {} }) {
   ]);
   if (!chatJobs(platform) || !chatOnRunService(platform)) return refuse(BACKGROUND_UNAVAILABLE);
   if (run.taint === true) {
-    return refuse(
-      'This answer read content from outside, so a sub-agent cannot continue in the background from it. Call delegate without background and wait for its report.'
-    );
+    return {
+      refusal: refusal(
+        DELEGATION_CODES.LIMIT_REACHED,
+        'This answer read content from outside, so a sub-agent cannot continue in the background from it. Call delegate without background and wait for its report.',
+        'background_outside_content'
+      )
+    };
   }
   const canUse =
     deps.canUse || (await import('../scheduler/tasks/taskPolicy.js')).canUseScheduledTasks;
@@ -1190,6 +1200,7 @@ async function finishChild({
     ...(reason ? { reason } : {}),
     ...(report ? { report } : {}),
     openQuestions,
+    ...(surface?.unanswered > 0 ? { unanswered: surface.unanswered } : {}),
     ...(outcome?.tokens ? { tokens: outcome.tokens } : {}),
     // Only a sub-agent that reported informs the answer.
     ...(outcome?.status === 'ok' ? { basis: reportedBasis(outcome.basis) } : {})

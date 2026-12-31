@@ -210,6 +210,12 @@ export const E2E_SCRIPTS = {
     }),
     say('E2E script delegate-ask: done')
   ],
+  // tests/walkthrough/sub-agents-switch.walkthrough.js: a task too short for a
+  // sub-agent, so the call starts none and its row says why.
+  'delegate-short': [
+    callTools({ name: 'delegate', args: { task: 'Find the policy.' } }),
+    say('E2E script delegate-short: done')
+  ],
   // tests/e2e-agents/delegate.spec.js: two sub-agents in one step that both report.
   'delegate-two': [
     callTools(
@@ -311,6 +317,49 @@ export const E2E_SCRIPTS = {
       }
     ),
     say('E2E script delegate-two-hold: done')
+  ],
+  // tests/walkthrough/sub-agents-many.walkthrough.js: seven tasks in one step.
+  // Five sub-agents report, one fails at its model, and one task is too short
+  // for a sub-agent, so that call starts none.
+  'delegate-seven': [
+    callTools(
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 travel policy and report its hotel limits.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 travel policy and report its meal allowances per country.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 travel policy and report its rules for rental cars.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 travel policy and report its rules for train tickets.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 travel policy and report its rules for flights.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: { task: 'e2e-fail Find the 2025 travel policy and report its rules for taxis.' }
+      },
+      { name: 'delegate', args: { task: 'Find the policy.' } }
+    ),
+    say('E2E script delegate-seven: done')
   ],
   // tests/e2e-agents/delegate.spec.js: one sub-agent whose model call fails
   // (`e2e-fail` in its task) next to one that reports.
