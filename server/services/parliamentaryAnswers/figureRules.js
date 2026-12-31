@@ -628,10 +628,14 @@ const askedRange = (question, from, to) =>
 const LIMITS = /^(?:über|mehr als|mindestens|bis zu|weniger als|unter)$/;
 const NO_DATA =
   /\b(?:Angaben?|Daten|Erkenntnisse?|Informationen|Kenntnis\w*|Statistik\w*|Zahlen|Auskunft|Übersicht\w*)\b|\bnicht\b[^.]*\b(?:erfasst|erhoben|bekannt|vor|möglich|ermittelt)\b/i;
+const NONE_OF =
+  /(?<!\p{L})(?:[Kk]ein(?:e[rnms]?)?|[Nn]ull)\s+(?:\p{Ll}[\p{L}-]*\s+){0,3}(\p{Lu}[\p{L}-]+)/gu;
 /** Whether a quote states that there were none of what the figure counts, not that nothing is known. */
 function saysNone(quote, f, env) {
-  if (!NEG.test(quote) || NO_DATA.test(quote)) return false;
-  if (f.noun && !cwords(quote).includes(stem(f.noun))) return false;
+  if (NO_DATA.test(quote)) return false;
+  // "keine Anträge", "null neue Anträge"; not "nicht alle Anträge".
+  const none = [...norm(quote).matchAll(NONE_OF)].map(m => stem(m[1]));
+  if (!none.length || (f.noun && !none.includes(stem(f.noun)))) return false;
   const said = scan(quote, env.today).filter(x => x.kind === 'period');
   const asked = f.per?.list ?? [];
   return (

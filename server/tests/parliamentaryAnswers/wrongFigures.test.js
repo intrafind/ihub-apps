@@ -80,7 +80,13 @@ test('missing data is not a zero', () => {
   );
   assert.equal(passes('Im Jahr 2023 wurden keine Anträge bewilligt.', draft), false);
   assert.equal(passes('Im Jahr 2024 wurden keine Beschwerden eingereicht.', draft), false);
+  assert.equal(passes('Im Jahr 2024 wurden nicht alle Anträge bewilligt.', draft), false);
+  assert.equal(
+    passes('Im Jahr 2024 wurden Anträge bewilligt, aber keine Beschwerden eingereicht.', draft),
+    false
+  );
   assert.equal(passes('Im Jahr 2024 wurden keine Anträge bewilligt.', draft), true);
+  assert.equal(passes('Im Jahr 2024 wurden keine neuen Anträge bewilligt.', draft), true);
 });
 
 test('a figure of the question is no evidence, a limit of the question is', () => {
