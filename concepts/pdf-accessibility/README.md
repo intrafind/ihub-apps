@@ -557,6 +557,24 @@ A raised 2 behind `m` reads as "m2", and the year 2024 with the footnote 39 as "
 digits into a Span whose `ActualText` is `²` or `³⁹`. It does so for digits right behind another digit, and for a 2
 or 3 behind a unit of length. A raised number behind a word stays as it is: nothing is lost there.
 
+### Struck-out text
+
+An amount with a line through its middle no longer counts, but a screen reader says it like any other. `struckText.js`
+looks for thin level lines through the middle of the letters that are as long as the words, and gives those words the
+`ActualText` "gestrichen: 90.000,00 €", in the language of the page. A line below the words changes nothing. Words
+that cannot be divided off get `unreadable-text` instead.
+
+### Texts that go on somewhere else
+
+The order of a page is made from its gaps, and a gap can end in the middle of a sentence. After the order is made,
+`layout.js` looks for lines whose sentence is open:
+
+- The next line of the same text stands right below it, but was read later: it is moved behind its line.
+- A column goes on below a picture, and the next column starts with a small letter: the part below the picture is
+  read first.
+- An address beside a block with a head of its own (`Contact:`) is read to its end, not line by line. A column that
+  holds nothing but years belongs to the events right of it.
+
 ### Hyphens that nobody hears
 
 Some programs write each hyphen as U+00AD, which only marks where a word may be divided. It is drawn, but a screen reader

@@ -36,7 +36,8 @@ import { paragraphsOf, readingOrder } from './layout.js';
 import { basesOf, isFullText, isMelted } from './levelRows.js';
 import { marginsOf } from './margins.js';
 import { joinPieces, outlinedBlocks, outlinedLines, withOutlined } from './outlines.js';
-import { withRowsInGaps, withRowsOfFields } from './rowGaps.js';
+import { partedAtNames, withLevelValues, withRowsInGaps, withRowsOfFields } from './rowGaps.js';
+import { ruledTablesOf } from './ruledRows.js';
 import { isNumeric, rowsWithin, spreadNames, TABLE_NAME, textTableOf } from './textTable.js';
 import {
   besideText,
@@ -1879,6 +1880,25 @@ function inOrder(items, state, context, notes) {
   return blocks.flatMap(block => (block.kind === 'group' ? block.blocks : [block]));
 }
 
+/** Coloured bars, as behind a heading. One can be drawn in pieces beside each other. */
+function barsOf({ areas }) {
+  const pieces = areas
+    .filter(({ isBlank, box }) => !isBlank && heightOf(box) > 7 && heightOf(box) < 40)
+    .map(({ box }) => [...box])
+    .sort((a, b) => a[0] - b[0]);
+  if (pieces.length > 300) return [];
+  const bars = [];
+  for (const box of pieces) {
+    const bar = bars.find(
+      own =>
+        Math.abs(own[1] - box[1]) < 1.5 && Math.abs(own[3] - box[3]) < 1.5 && box[0] < own[2] + 3
+    );
+    if (bar) bar[2] = Math.max(bar[2], box[2]);
+    else bars.push(box);
+  }
+  return bars.filter(box => widthOf(box) > 100);
+}
+
 /** Coloured stripes of one width behind every other row of a table: they frame no text. */
 function stripesOf({ areas, sheet }) {
   const flat = areas
@@ -1978,7 +1998,7 @@ export function layPage(state) {
     )
     .map(({ at, from, to }) => ({ u: at, v0: from, v1: to }));
   const body = median(letters.map(({ size }) => size)) || 10;
-  const context = { level: visibleRules(parts), walls, body };
+  const context = { level: visibleRules(parts), walls, body, bars: barsOf(parts) };
 
   const atoms = [];
   const tables = [];
@@ -2032,7 +2052,7 @@ export function layPage(state) {
     }
     const box = table.cut ? around(table.cells.map(cell => cell.box)) : grid.box;
     for (const cell of table.cut || []) if (isFramed(grid, cell.box)) frames.push(cell.box);
-    table = withRowsInGaps(withRowsOfFields(table), walls);
+    table = withLevelValues(withRowsInGaps(withRowsOfFields(table), walls), walls);
     table = splitRows(splitColumns(partRows(splitSpans(table, walls))), walls);
     notes.unsureTable ||= Boolean(table.isMelted);
     for (const cell of table.cells) {
@@ -2041,16 +2061,21 @@ export function layPage(state) {
         ? layRegion(cell.glyphs, [], [], state, { ...context, isCell: true }, { doubt: 0 })
         : [];
     }
-    tables.push(box);
-    atoms.push({
-      kind: 'table',
-      box,
-      cells: table.cells,
-      rows: table.rows,
-      columns: table.columns,
-      isDrawn: true,
-      order: leastOf(table.cells.flatMap(cell => cell.glyphs.map(({ order }) => order)))
-    });
+    const parts = partedAtNames(table, walls);
+    for (const { cells, rows: count, columns, headRows } of parts) {
+      const own = parts.length > 1 ? around(cells.map(cell => cell.box)) : box;
+      tables.push(own);
+      atoms.push({
+        kind: 'table',
+        box: own,
+        cells,
+        rows: count,
+        columns,
+        ...(headRows ? { headRows, isParted: true } : {}),
+        isDrawn: true,
+        order: leastOf(cells.flatMap(cell => cell.glyphs.map(({ order }) => order)))
+      });
+    }
   }
   glyphs = glyphs.filter(glyph => !taken.has(glyph));
   if (!state.isScan) {
@@ -2079,17 +2104,20 @@ export function layPage(state) {
   if (!state.isScan) {
     const open = [
       ...openTablesOf(glyphs, rules, walls, state),
-      ...stripedTablesOf(glyphs, parts, walls, state)
+      ...stripedTablesOf(glyphs, parts, walls, state),
+      ...ruledTablesOf(glyphs, parts, walls)
     ];
     for (const { glyphs: own, ...table } of open) {
       const isInChart = charts.some(({ box, isChart }) => isChart && isCrossing(box, table.box));
       if (isInChart || own.some(glyph => taken.has(glyph))) continue;
+      table.box = withGrounds(table.box, parts.areas);
       for (const glyph of own) taken.add(glyph);
       tables.push(table.box);
       atoms.push(table);
       openAtoms.set(table, own);
     }
     glyphs = glyphs.filter(glyph => !taken.has(glyph));
+    for (const atom of atoms) if (isHeadOnly(atom, glyphs)) openAtoms.set(atom, inCells(atom));
   }
   const margins = marginsOf(
     together
@@ -2278,7 +2306,8 @@ export function layPage(state) {
     const isBetter = find === betterTables;
     const better = find(
       isBetter ? [...glyphs, ...[...openAtoms.values()].flat()] : glyphs,
-      blocks
+      blocks,
+      rules.level
     ).filter(({ atom }) => !isBarChart(parts.areas, atom.box));
     if (!better.length) continue;
     const own = new Set(better.flatMap(table => table.glyphs));
@@ -2795,6 +2824,48 @@ function addRowsBelow(table, glyphs, { level }, walls, state) {
   return added;
 }
 
+/** The box of a table with the coloured bars its rows stand on. */
+function withGrounds(box, areas) {
+  const bars = areas.filter(
+    ({ isBlank, box: own }) =>
+      !isBlank &&
+      heightOf(own) < 40 &&
+      own[1] < box[3] &&
+      own[3] > box[1] &&
+      own[0] > box[0] - 12 &&
+      own[2] < box[2] + 60 &&
+      own[2] > box[0]
+  );
+  return bars.length ? around([box, ...bars.map(({ box: own }) => own)]) : box;
+}
+
+const inCells = ({ cells }) => cells.flatMap(({ glyphs = [] }) => glyphs);
+
+/**
+ * Whether a table with lines may be nothing but the head of the amounts below it: it holds more
+ * names than it has columns, and stands right above more columns of amounts than it has.
+ */
+function isHeadOnly({ isDrawn, rows, columns, cells, box }, glyphs) {
+  if (!isDrawn || rows > 6) return false;
+  const own = cells.filter(cell => cell.glyphs?.some(({ isSpace }) => !isSpace));
+  if (own.length < 2) return false;
+  const below = glyphs.filter(
+    ({ turn, form, isSpace, base, u0, u1 }) =>
+      !turn &&
+      !form &&
+      !isSpace &&
+      base < box[1] &&
+      base > box[1] - 40 &&
+      u0 > box[0] - 3 &&
+      u1 < box[2] + 3
+  );
+  if (!below.length) return false;
+  const first = mostOf(below.map(({ base }) => base));
+  const row = below.filter(({ base, size }) => first - base < 0.4 * size);
+  const values = piecesOf(row.sort((a, b) => a.u0 - b.u0)).filter(isValue);
+  return values.length > Math.max(3, columns);
+}
+
 /** A head with lines and the rows below it without any are one table. */
 function joinHeads(blocks) {
   const result = [];
@@ -2805,6 +2876,7 @@ function joinHeads(blocks) {
     const isSame =
       head?.kind === 'table' &&
       block.kind === 'table' &&
+      !block.isParted &&
       head.isDrawn &&
       block.isDrawn &&
       head.columns === block.columns &&

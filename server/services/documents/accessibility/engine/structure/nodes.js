@@ -418,7 +418,7 @@ function groupLinesOf({ cells, rows, columns }, head) {
 }
 
 /** How many rows and columns of a table name the others. */
-export function headOf({ cells, rows, columns, headRows = 0 }) {
+export function headOf({ cells, rows, columns, headRows = 0, isHeadless = false }) {
   const linesOf = cell => cell.blocks.flatMap(({ lines = [] }) => lines);
   const texts = new Map();
   // A field to fill in says nothing.
@@ -571,6 +571,7 @@ export function headOf({ cells, rows, columns, headRows = 0 }) {
     column(1).every(cell => /\p{L}{3}/u.test(textIn(cell))) &&
     cells.every(cell => cell.column < 2 || !textIn(cell) || isNumeric(textIn(cell)));
   if (isMarked) return { rows: 0, columns: 2 };
+  if (!head && isHeadless) return { rows: 0, columns: isNamed ? 1 : 0 };
   if (!head && !isGroupRow(0)) {
     const isOnlyNames = columns === 2 && (isStrongColumn || isLabel);
     // `Room 3` above `Room 7` is one more row, not the name of the column.

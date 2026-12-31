@@ -51,6 +51,40 @@ const LEADERS = /(?:[.…·]\s?){4,}$/;
  * @returns {Object[][]} The lines of each row; a line that is no clear part of one is alone.
  */
 export function wrappedRows(levels, hasValues) {
+  // The values stand between two lines of their name, half a line away from each.
+  const isHalf = (above, below) => below && above.base - below.base < 0.75 * above.size;
+  const middle = levels.findIndex(
+    (level, at) =>
+      at > 0 &&
+      hasValues(level) &&
+      isHalf(levels[at - 1], level) &&
+      isHalf(level, levels[at + 1]) &&
+      ![levels[at - 1], levels[at + 1]].some(hasValues)
+  );
+  if (middle > 0) {
+    // As many lines above the values as below them.
+    const [high, low] = [levels[middle - 1], levels[middle + 1]];
+    const step = high.base - low.base;
+    const isLine = (upper, lower) =>
+      upper && lower && Math.abs(upper.base - lower.base - step) < 0.1 * step;
+    let count = 1;
+    const isMore = () => {
+      const [above, below] = [levels[middle - count - 1], levels[middle + count + 1]];
+      return (
+        isLine(above, levels[middle - count]) &&
+        isLine(levels[middle + count], below) &&
+        !hasValues(above) &&
+        !hasValues(below)
+      );
+    };
+    while (isMore()) count += 1;
+    const [before, after] = [levels.slice(0, middle - count), levels.slice(middle + count + 1)];
+    return [
+      ...(before.length ? wrappedRows(before, hasValues) : []),
+      levels.slice(middle - count, middle + count + 1),
+      ...(after.length ? wrappedRows(after, hasValues) : [])
+    ];
+  }
   const alone = levels.map(level => [level]);
   const steps = levels.slice(1).map((level, at) => levels[at].base - level.base);
   const inner = steps.filter((_, at) => !hasValues(levels[at]) || !hasValues(levels[at + 1]));
@@ -97,8 +131,19 @@ export function rowsWithin(columns) {
   if (numeric.length && values > 1) {
     // Lines without a value and without a name go on in the row above them.
     const rows = [];
+    // `(in square metres)` below a name, level with the values of both.
+    const isRest = row => {
+      const [above, own] = [last(rows).at(-1), row[0]];
+      const [name] = own.entries.filter(({ column }) => column === first);
+      return (
+        !last(rows).some(hasValues) &&
+        /^\(/.test(name?.line.text) &&
+        above.base - own.base < 1.45 * own.size
+      );
+    };
     for (const row of wrappedRows(levels, hasValues)) {
-      if (rows.length && !isNamed(row) && !row.some(hasValues)) last(rows).push(...row);
+      if (rows.length && ((!isNamed(row) && !row.some(hasValues)) || isRest(row)))
+        last(rows).push(...row);
       else rows.push(row);
     }
     const own = rows.filter(row => row.some(hasValues));

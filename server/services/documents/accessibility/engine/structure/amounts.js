@@ -40,14 +40,28 @@ function wordsIn(glyphs) {
     }
   }
   const joined = [];
-  for (const word of words) {
+  for (const [at, word] of words.entries()) {
     const before = last(joined);
     const isGroup =
       before &&
       /^\d{3}(?:,\d+)?$/.test(word.text) &&
       /^[-–+]?\d{1,3}(?: \d{3})*$/.test(before.text) &&
       word.u0 - before.u1 < 0.45 * word.size;
-    if (isGroup) {
+    const isUnit =
+      before &&
+      /^[€%]$/.test(word.text) &&
+      isAmount(before.text.replaceAll(' ', '')) &&
+      /\d$/.test(before.text) &&
+      word.u0 - before.u1 < 0.45 * word.size;
+    const isMinus =
+      before &&
+      /^[-–]$/.test(before.text) &&
+      /^\d/.test(word.text) &&
+      isAmount(word.text) &&
+      word.u0 - before.u1 < 0.45 * word.size &&
+      // `- 6 -` is the number of a page.
+      !/^[-–]$/.test(words[at + 1]?.text);
+    if (isGroup || isUnit || isMinus) {
       before.text += ` ${word.text}`;
       before.u1 = word.u1;
       before.glyphs = [...before.glyphs, ...word.glyphs];
@@ -77,6 +91,28 @@ function joinDate(words) {
     };
     return [date, ...words.slice(count)];
   }
+  return words;
+}
+
+/**
+ * The words of a row. A long name can go on below the amount beside it, where a reader does not
+ * see it: the letters of both are kept apart, and the name ends where the amount starts.
+ */
+function wordsOf({ glyphs, size }) {
+  const isOver = (glyph, at) => at && glyph.u0 < glyphs[at - 1].u1 - 0.3 * size;
+  if (glyphs.filter(isOver).length < 2) return wordsIn(glyphs);
+  const strands = new Map();
+  for (const glyph of glyphs) {
+    const key = glyph.text?.key;
+    if (!strands.has(key)) strands.set(key, []);
+    strands.get(key).push(glyph);
+  }
+  const words = [...strands.values()].flatMap(wordsIn).sort((a, b) => a.u0 - b.u0);
+  words.slice(1).forEach((word, at) => {
+    const before = words[at];
+    if (word.hasDigit && before.u1 > word.u0 && before.u0 < word.u0 - size)
+      before.u1 = word.u0 - 0.5 * size;
+  });
   return words;
 }
 
@@ -111,23 +147,52 @@ function rowsOf(glyphs) {
   for (const row of rows) {
     row.base = median(row.glyphs.map(({ base }) => base));
     row.size = median(row.glyphs.map(({ size }) => size));
-    row.words = joinDate(wordsIn(row.glyphs));
+    row.words = joinDate(wordsOf(row));
     row.amounts = row.words.filter(({ hasDigit }) => hasDigit).length;
   }
   return rows.sort((a, b) => b.base - a.base);
 }
 
+const SUM = /^(?:gesamt|insgesamt|summe|total)/i;
+
 const isCaption = ({ words: [first, second] }) => TABLE_NAME.test(`${first.text} ${second?.text}`);
 
+/** `1` to `5` or more, and nothing else: the numbers of the columns. */
+function isCount({ words }) {
+  return words.length > 4 && words.every(({ text }, at) => text === String(at + 1));
+}
+
 /** Years, or `1 2 3 4`, right below the names of the columns: no values, but their last line. */
-function areNames({ words, base, size }, above) {
-  if (!(above?.base - base < 1.6 * size)) return false;
+function areNames(row, above) {
+  const { words, base, size } = row;
+  if (isCount(row)) return true;
   const numbers = words.filter(({ hasDigit }) => hasDigit).map(({ text }) => text);
+  // `EU 2019`, `EU 2020`: each year is a part of a name.
+  const isNamed = ({ text, u0 }, at) =>
+    /^(?:19|20)\d\d$/.test(text) &&
+    at > 0 &&
+    /\p{L}/u.test(words[at - 1].text) &&
+    u0 - words[at - 1].u1 < 0.45 * size;
+  if (words.every((word, at) => !word.hasDigit || isNamed(word, at))) return true;
+  if (!(above?.base - base < 1.6 * size)) return false;
   return (
     numbers.every(text => /^(?:19|20)\d\d$/.test(text)) ||
     (numbers.length > 2 &&
       numbers.length === words.length &&
       numbers.slice(1).every((text, at) => Number(text) === Number(numbers[at]) + 1))
+  );
+}
+
+/** A name with one amount, below those of a column: the others have none in this row. */
+function hasOneOf({ full }, { words, size }) {
+  const amount = last(words);
+  const isWord = ({ text }) => /\p{L}{2}/u.test(text);
+  const isApart = ({ u0, hasDigit }, at) =>
+    hasDigit && at > 0 && u0 - words[at - 1].u1 > 0.9 * size;
+  const apart = words.filter(isApart);
+  if (apart.length !== 1 || apart[0] !== amount || !words.some(isWord)) return false;
+  return full.some(row =>
+    row.words.some(({ hasDigit, u1 }) => hasDigit && Math.abs(u1 - amount.u1) < 0.3 * size)
   );
 }
 
@@ -137,7 +202,7 @@ function stretchesOf(rows) {
   let own = null;
   const close = () => {
     if (own && own.full.length >= FEWEST) {
-      stretches.push({ ...own, rows: own.rows.slice(0, own.rows.indexOf(last(own.full)) + 1) });
+      stretches.push({ ...own, rows: own.rows.slice(0, own.rows.indexOf(own.last) + 1) });
     }
     own = null;
   };
@@ -145,13 +210,16 @@ function stretchesOf(rows) {
     if (own) {
       const before = last(own.rows);
       const isFar = before.base - row.base > 5 * row.size;
-      if (isFar || isCaption(row) || own.rows.length - own.rows.indexOf(last(own.full)) > 4)
-        close();
+      if (isFar || isCaption(row) || own.rows.length - own.rows.indexOf(own.last) > 4) close();
     }
-    if (own) own.rows.push(row);
+    if (own) {
+      own.rows.push(row);
+      if (hasOneOf(own, row)) own.last = row;
+    }
     if (row.amounts > 1 && (own || !areNames(row, rows[at - 1]))) {
       own ??= { first: at, rows: [row], full: [] };
       own.full.push(row);
+      own.last = row;
     }
   });
   close();
@@ -163,9 +231,11 @@ function placesOf(full) {
   const size = median(full.map(row => row.size));
   const allowed = Math.floor(0.08 * full.length);
   const ends = full.flatMap(({ words }) => words.slice(1).map(({ u0 }) => u0 - 0.05 * size));
+  // Where a row has nothing but the gap between two words, the place is better beside it.
+  const isTight = (word, before) => word.u0 - before.u1 < 0.45 * size;
   const found = [];
   for (const at of [...new Set(ends)].sort((a, b) => a - b)) {
-    let [parted, amounts, crossing] = [0, 0, 0];
+    let [parted, amounts, crossing, tight] = [0, 0, 0, 0];
     let room = Infinity;
     let isName = true;
     for (const { words } of full) {
@@ -176,6 +246,7 @@ function placesOf(full) {
       else if (word && before) {
         parted += 1;
         if (word.isAmount) amounts += 1;
+        if (isTight(word, before)) tight += 1;
         room = Math.min(room, word.u0 - before.u1);
         // The number of a name, as in `A 12`, follows each time with the gap between two words.
         isName &&= /\p{L}/u.test(before.text) && word.u0 - before.u1 < 0.4 * size;
@@ -183,7 +254,8 @@ function placesOf(full) {
     }
     // Between words a gap has to be wide, or it is one of a text.
     const isGap = amounts >= Math.max(FEWEST, 0.5 * parted) || room > 0.9 * size;
-    if (parted >= FEWEST && isGap && !isName && crossing <= allowed) found.push({ at, parted });
+    if (parted >= FEWEST && isGap && !isName && crossing <= allowed)
+      found.push({ at, parted, tight });
   }
   // Of places without a column of its own between them only the one that most rows share.
   const kept = [];
@@ -195,7 +267,8 @@ function placesOf(full) {
         words.some(({ u0, u1 }) => (u0 + u1) / 2 > before.at && (u0 + u1) / 2 < place.at)
       ).length;
     if (!before || between > Math.max(1, allowed)) kept.push(place);
-    else if (place.parted > before.parted) kept[kept.length - 1] = place;
+    else if (place.parted - place.tight > before.parted - before.tight)
+      kept[kept.length - 1] = place;
   }
   return kept.map(({ at }) => at);
 }
@@ -261,7 +334,41 @@ function isContents(full, places) {
   );
 }
 
-/** Rows right below with an amount in one of the columns: sums. */
+/**
+ * The places between the columns, moved before what starts further left in one row than in all
+ * others: a longer sum, or `D 13-15` below `D 1`.
+ */
+function widened(places, { words, size }, rows) {
+  const moved = [...places];
+  words.forEach(({ u0, hasDigit }, no) => {
+    const start = u0 - 0.05 * size;
+    const isStart = !no ? hasDigit : u0 - words[no - 1].u1 > 0.9 * size;
+    const at = isStart ? places.findIndex(place => start < place) : -1;
+    if (at < 0 || !(start > (places[at - 1] ?? -Infinity))) return;
+    // It goes on over the place, and does not end before it.
+    let end = no;
+    while (words[end + 1]?.u0 - words[end].u1 < 0.45 * size) end += 1;
+    const isOver = words[end].u1 > places[at] + 0.1 * size;
+    // Nothing goes on into the room from before it.
+    const isFree = rows.every(row =>
+      row.words.every((word, own) => {
+        const before = row.words[own - 1];
+        return (
+          word.u1 <= start ||
+          word.u0 >= places[at] ||
+          (word.u0 >= start && !(before?.u1 <= start && word.u0 - before.u1 < 0.9 * size))
+        );
+      })
+    );
+    if (isOver && isFree) moved[at] = start;
+  });
+  return moved;
+}
+
+/**
+ * Rows right below with an amount in one of the columns: sums. The place before a sum that is
+ * longer than all amounts above it is moved.
+ */
 function sumsBelow(rows, stretch, places) {
   const more = [];
   const { rows: own, full } = stretch;
@@ -271,14 +378,18 @@ function sumsBelow(rows, stretch, places) {
     words.filter(({ hasDigit }) => hasDigit).map(({ u1 }) => u1)
   );
   for (const row of rows.slice(start, start + 4)) {
+    const moved = widened(places, row, own);
     const amounts = row.words.filter(({ hasDigit }) => hasDigit);
+    // The sum of all can stand apart from the last row.
+    const isSum = SUM.test(row.words[0].text) && amounts.length > 1;
     const isFit =
-      before.base - row.base < 2.4 * row.size &&
+      before.base - row.base < (isSum ? 6 : 2.4) * row.size &&
       amounts.length > 0 &&
       row.words.length < 9 &&
       amounts.every(({ u1 }) => ends.some(end => Math.abs(end - u1) < 0.5 * row.size)) &&
-      !row.words.some(({ u0, u1 }) => places.some(at => u0 < at && u1 > at + 0.1 * row.size));
+      !row.words.some(({ u0, u1 }) => moved.some(at => u0 < at && u1 > at + 0.1 * row.size));
     if (!isFit) break;
+    places.splice(0, places.length, ...moved);
     more.push(row);
     before = row;
   }
@@ -300,15 +411,30 @@ function dropYears(stretch, places) {
   stretch.full = full.slice(1);
 }
 
-/** Words without a wide gap between them. */
-function phrasesOf({ words }, places) {
+/** Whether a text of many letters goes on a little over the end of its column. */
+const isLongName = ({ u0, u1 }, at, size) =>
+  u1 > at - 0.1 * size && u1 < at + 1.5 * size && u0 < at - 6 * size;
+
+/**
+ * Words without a wide gap between them. In the rows below the head (`isBody`) also those with a
+ * narrow one between a long name and its amount.
+ */
+function phrasesOf({ words }, places, isBody = false) {
   const phrases = [];
   for (const word of words) {
     const phrase = last(phrases);
     const gap = phrase ? word.u0 - phrase.u1 : 0;
     const isCut = phrase && places.some(at => phrase.u1 <= at + 0.1 * word.size && word.u0 > at);
+    // A long name in a row nearly touches the amount beside it.
+    const isBeside =
+      isBody &&
+      phrase &&
+      word.hasDigit &&
+      !phrase.isAmount &&
+      places.some(at => word.u0 >= at - 0.1 * word.size && isLongName(phrase, at, word.size));
     const isNext =
       phrase &&
+      !isBeside &&
       gap < (isCut ? 0.42 : 1.1) * word.size &&
       !(isCut && (word.isAmount || phrase.isAmount));
     if (isNext) {
@@ -335,7 +461,10 @@ function goesOn(line, row, places) {
     !more.length &&
     !own.isAmount &&
     phrasesOf(row, places).some(
-      phrase => !phrase.isAmount && Math.abs(phrase.u0 - own.u0) < 0.3 * line.size
+      // Behind its number or sign, too.
+      phrase =>
+        !phrase.isAmount &&
+        phrase.words.slice(0, 2).some(({ u0 }) => Math.abs(u0 - own.u0) < 0.3 * line.size)
     )
   );
 }
@@ -348,6 +477,18 @@ function restOfLast(rows, stretch, places) {
     before.base - line.base < 1.45 * line.size &&
     Math.abs(line.size - before.size) < 0.05 * line.size &&
     goesOn(line, before, places);
+  // The values of the last row stand in the middle of its name: as far below the first line of it.
+  const [above, values] = own.slice(-2);
+  const next = rows[stretch.first + own.length];
+  const isHalf = (upper, lower) => upper.base - lower.base < 0.75 * lower.size;
+  const isMiddle =
+    next &&
+    own.length > 2 &&
+    !full.includes(above) &&
+    isHalf(above, values) &&
+    isHalf(values, next) &&
+    goesOn(next, above, places);
+  if (isMiddle) return [next];
   const wrapped = own.filter((row, at) => at && !full.includes(row) && isRest(row, own[at - 1]));
   if (wrapped.length < 2) return more;
   const steps = own.slice(1).map((row, at) => own[at].base - row.base);
@@ -368,7 +509,7 @@ function headOf(rows, stretch, places, left, furthest = 2.6) {
   let before = first;
   for (let at = stretch.first - 1; at >= 0 && head.length < HEAD_LINES; at -= 1) {
     const row = rows[at];
-    const reach = before === first ? furthest : 2.6;
+    const reach = isCount(row) ? 5 : before === first ? furthest : 2.6;
     if (row.base - before.base > reach * Math.max(row.size, before.size)) break;
     const phrases = phrasesOf(row, places);
     const isText = row.words.every(
@@ -428,17 +569,20 @@ function cellsIn(lines, places, start) {
   const cells = [];
   // A number among the words of a name is no value.
   const hasValues = row => {
-    const phrases = row.amounts ? phrasesOf(row, places) : [];
-    return phrases.length > 1 || phrases.some(phrase => phrase.isAmount);
+    const phrases = row.amounts ? phrasesOf(row, places, true) : [];
+    return phrases.length > 1 || phrases.some(phrase => phrase.isAmount && phrase.u0 > places[0]);
   };
   const rows = wrappedRows(lines, hasValues);
   rows.forEach((row, at) => {
     const open = Array.from({ length: places.length + 1 }, () => null);
     const phrases = row.flatMap(line =>
-      phrasesOf(line, places).map(phrase => ({ phrase, size: line.size }))
+      phrasesOf(line, places, true).map(phrase => ({ phrase, size: line.size }))
     );
     for (const { phrase, size } of phrases) {
-      const [from, to] = columnsUnder(phrase, places, size);
+      const [from, over] = columnsUnder(phrase, places, size);
+      const isName =
+        over === from + 1 && !phrase.isAmount && isLongName(phrase, places[from], size);
+      const to = isName ? from : over;
       let cell = open.slice(from, to + 1).find(Boolean);
       if (!cell) {
         cell = { row: start + at, column: from, rowSpan: 1, colSpan: to - from + 1, glyphs: [] };
@@ -490,14 +634,11 @@ function spreadGroups(levels, rows, count) {
       return gaps.indexOf(leastOf(gaps));
     });
     const isOrdered = nearest.every((name, at) => !at || name >= nearest[at - 1]);
-    const groups = names.map(({ phrase }, no) => {
-      const columns = below.filter((_, column) => nearest[column] === no);
-      if (!columns.length) return null;
-      const from = below.indexOf(columns[0]);
+    const groupOf = (phrase, from, to, room) => {
+      const columns = below.slice(from, to + 1);
       const range = { u0: columns[0].u0, u1: last(columns).u1 };
       const { size } = phrase.words[0];
-      const isCentred =
-        Math.abs(middle(phrase) - middle(range)) < size + 0.08 * (range.u1 - range.u0);
+      const away = Math.abs(middle(phrase) - middle(range));
       // Over one of them just as well: the first line of its name.
       const isOverOne = columns.some(
         column =>
@@ -505,15 +646,110 @@ function spreadGroups(levels, rows, count) {
           Math.abs(middle(column) - middle(phrase)) < 0.5 * size &&
           phrase.u1 - phrase.u0 < 1.5 * (column.u1 - column.u0)
       );
-      return isCentred && !isOverOne ? { from: from + 1, to: from + columns.length } : null;
+      const isCentred = away < room * (size + 0.08 * (range.u1 - range.u0));
+      return isCentred && !isOverOne ? { from: from + 1, to: to + 1 } : null;
+    };
+    let groups = names.map(({ phrase }, no) =>
+      nearest.includes(no) ? groupOf(phrase, nearest.indexOf(no), nearest.lastIndexOf(no), 1) : null
+    );
+    // A short name in the middle of many columns is not the nearest one to the first of them.
+    if (!isOrdered || !groups.every(Boolean)) groups = partedGroups(names, count, groupOf);
+    if (groups) names.forEach((name, no) => Object.assign(name, groups[no]));
+  }
+}
+
+/** All columns parted among names that each stand right in the middle of theirs, or null. */
+function partedGroups(names, count, groupOf) {
+  const partFrom = (no, from) => {
+    if (no === names.length) return from === count ? [] : null;
+    for (let to = from + 1; to < count; to += 1) {
+      const own = groupOf(names[no].phrase, from, to, 0.4);
+      const others = own && partFrom(no + 1, to + 1);
+      if (others) return [own, ...others];
+    }
+    return null;
+  };
+  return names.length > 1 && names.length < 9 ? partFrom(0, 0) : null;
+}
+
+/**
+ * A line right below a name says which columns it stands over: from where it starts to where it
+ * ends. The name has to be alone above it.
+ */
+function spreadToLines(names, at, { rows, levels, places, rules }) {
+  const { base, size } = rows[at];
+  const left = leastOf(rows.map(({ words }) => words[0].u0));
+  const lineOver = ({ u0, u1 }, high, low) =>
+    rules.find(
+      ({ at: height, from, to }) =>
+        height < high && height > low && from < u0 + 0.2 * size && to > u1 - 0.2 * size
+    );
+  /** The last line of a name that starts above it. */
+  const goesOnFrom = ({ u0, u1 }) =>
+    levels.slice(0, at).some((own, no) => {
+      const higher = rows[no].base;
+      return (
+        higher - base < 1.5 * size &&
+        own.some(({ phrase }) => {
+          const isSame =
+            Math.abs(phrase.u0 + phrase.u1 - u0 - u1) < 2 * size ||
+            Math.abs(phrase.u0 - u0) < 0.5 * size;
+          return isSame && !lineOver({ u0, u1 }, higher, base);
+        })
+      );
     });
-    if (isOrdered && groups.every(Boolean))
-      names.forEach((name, no) => Object.assign(name, groups[no]));
+  const nearest = edge => {
+    const away = places.map(place => Math.abs(place - edge));
+    return away.indexOf(leastOf(away));
+  };
+  const between = (high, low) =>
+    levels.flatMap((own, no) =>
+      rows[no].base < high && rows[no].base > low ? own.map(({ phrase }) => phrase) : []
+    );
+  /** Alone in its line, in the middle of all columns but the first, with a line above it. */
+  const isOfAll = phrase => {
+    const others = levels.flat().filter(({ from }) => from > 0);
+    const above = levels
+      .slice(0, at)
+      .flat()
+      .filter(({ from }) => from > 0);
+    if (names.length > 1 || above.length < places.length || !names[0].from) return false;
+    const [from, to] = [
+      leastOf(others.map(own => own.phrase.u0)),
+      mostOf(others.map(own => own.phrase.u1))
+    ];
+    const isCentred = Math.abs(phrase.u0 + phrase.u1 - from - to) < 2 * size;
+    return isCentred && lineOver(phrase, base + 1.7 * size, base) !== undefined;
+  };
+  // From the first column on it is a line above or below the whole head.
+  const isWhole = line => line.from < (places[0] + left) / 2;
+  for (const name of names) {
+    const { phrase } = name;
+    if (goesOnFrom(phrase)) continue;
+    if (isOfAll(phrase)) {
+      Object.assign(name, { from: 1, to: places.length, isLined: true });
+      continue;
+    }
+    const below = lineOver(phrase, base, base - 1.1 * size);
+    // `in EUR` between the line below the names it belongs to and the one below the head.
+    const line = below && !isWhole(below) ? below : lineOver(phrase, base + 1.7 * size, base);
+    const low = line === below ? base - 1.1 * size : (below?.at ?? base - 2.2 * size);
+    const beside = between(line === below ? base + 1.1 * size : line?.at, low);
+    const isAlone =
+      line &&
+      !isWhole(line) &&
+      beside.every(other => other === phrase || other.u0 > line.to || other.u1 < line.from);
+    if (!isAlone) continue;
+    const from = nearest(line.from) + 1;
+    const isToEnd = line.to > last(places) + 2 * size;
+    const to = isToEnd ? places.length : nearest(line.to);
+    if (to <= from || from > name.from || to < name.to) continue;
+    Object.assign(name, { from, to, isLined: true });
   }
 }
 
 /** Names of columns: the lines of each as one, and those of several columns over their parts. */
-function namesIn(rows, places) {
+function namesIn(rows, places, rules = []) {
   const names = [];
   const middle = ({ u0, u1 }) => (u0 + u1) / 2;
   const isOver = (a, b) => a.from <= b.to && b.from <= a.to;
@@ -524,6 +760,7 @@ function namesIn(rows, places) {
     })
   );
   spreadGroups(levels, rows, places.length);
+  for (const [at, own] of levels.entries()) spreadToLines(own, at, { rows, levels, places, rules });
   for (const [at, own] of levels.entries()) {
     const { base, size } = rows[at];
     for (const next of own) {
@@ -534,7 +771,17 @@ function namesIn(rows, places) {
           isOver(name, next) && !names.some(other => other.over.has(name) && isOver(other, next))
       );
       const [name] = above;
-      const isOne = above.length === 1 && own.filter(other => isOver(name, other)).length === 1;
+      const isParted =
+        name &&
+        rules.some(
+          ({ at: height, from: a, to: b }) =>
+            height < name.base && height > base + 0.5 * size && a < name.u0 && b > name.u1
+        );
+      const isOne =
+        !name?.isLined &&
+        !isParted &&
+        above.length === 1 &&
+        own.filter(other => isOver(name, other)).length === 1;
       const isSame = isOne && name.from === from && name.to === to;
       const isLevel =
         isOne &&
@@ -557,6 +804,7 @@ function namesIn(rows, places) {
         over,
         level,
         base,
+        isLined: next.isLined,
         u0: phrase.u0,
         u1: phrase.u1,
         words: phrase.words
@@ -605,10 +853,11 @@ const roughLines = ({ glyphs }) =>
  * Tables of a page, or a part of it, that its amounts tell of.
  *
  * @param {Object[]} glyphs
+ * @param {Object[]} rules - The level lines of the page.
  * @returns {Object[]} `{ atom, glyphs, amounts }`: the table, what is in it, and the letters of each
  *   amount by the row it stands in.
  */
-function amountTablesOf(glyphs) {
+function amountTablesOf(glyphs, rules) {
   const drawn = glyphs.filter(({ isSpace, turn, form }) => !isSpace && !turn && !form);
   const digits = drawn.filter(({ char }) => char >= '0' && char <= '9').length;
   if (digits < 2 * FEWEST) return [];
@@ -616,6 +865,8 @@ function amountTablesOf(glyphs) {
   return joinedStretches(rows).flatMap(({ places, ...stretch }) => {
     if (!places.length || isContents(stretch.full, places)) return [];
     dropYears(stretch, places);
+    for (const row of stretch.rows)
+      places.splice(0, places.length, ...widened(places, row, stretch.rows));
     for (const row of sumsBelow(rows, stretch, places)) stretch.rows.push(row);
     for (const row of restOfLast(rows, stretch, places)) stretch.rows.push(row);
     const left = leastOf(stretch.full.map(({ words }) => words[0].u0));
@@ -626,11 +877,13 @@ function amountTablesOf(glyphs) {
     const gaps =
       placesIn({ cells: values, columns: places.length + 1 }, above.slice(-HEAD_LINES)) || places;
     const head = headOf(rows, stretch, gaps, left);
-    const top = namesIn(head, gaps);
+    const top = namesIn(head, gaps, rules);
     const body = cellsIn(stretch.rows, places, top.rows);
     const cells = [...top.cells, ...body.cells];
     for (const cell of cells) cell.lines = roughLines(cell);
     const own = cells.flatMap(cell => cell.glyphs);
+    // A number in the name of a row is no amount.
+    const isNamed = ([{ text }]) => /\p{L}/u.test(text);
     const between = stretch.rows.filter(row => !stretch.full.includes(row));
     const box = around(
       own.map(({ u0, u1, base, size }) => [u0, base - 0.2 * size, u1, base + 0.75 * size])
@@ -639,10 +892,14 @@ function amountTablesOf(glyphs) {
       {
         glyphs: own,
         amounts: stretch.full.map(({ words }) =>
-          words.filter(({ hasDigit }) => hasDigit).map(word => word.glyphs)
+          words
+            .filter(({ hasDigit, u1 }) => hasDigit && !(isNamed(words) && u1 < places[0]))
+            .map(word => word.glyphs)
         ),
         // Nothing between its rows but a name for some of them.
-        isWhole: top.rows > 0 && between.every(row => phrasesOf(row, places).length === 1),
+        isWhole:
+          top.rows > 0 &&
+          between.every(row => phrasesOf(row, places).length === 1 || hasOneOf(stretch, row)),
         // The first word of a row and its first amount.
         names: stretch.full.flatMap(({ words }) =>
           /\p{L}{2}/u.test(words[0].text) && words[0].u1 < places[0]
@@ -677,9 +934,12 @@ function standingIn(tables) {
   return places;
 }
 
-/** How many tables have some of the amounts. */
-const partsOf = (places, amounts) =>
-  new Set(amounts.flat().flatMap(([glyph]) => places.get(glyph)?.table || [])).size;
+/** Whether several tables have some of the amounts, one below the other: not two side by side. */
+function isInParts(places, amounts) {
+  const parts = [...new Set(amounts.flat().flatMap(([glyph]) => places.get(glyph)?.table || []))];
+  const isBeside = ({ box: a }, { box: b }) => a && b && (a[2] < b[0] || a[0] > b[2]);
+  return parts.length > 1 && !parts.some(part => parts.some(other => isBeside(part, other)));
+}
 
 /** How many names of rows stand in a row of a table with their amount. */
 const namedIn = (places, names) =>
@@ -712,17 +972,18 @@ const placedIn = (places, amounts) =>
  *
  * @param {Object[]} glyphs
  * @param {Object[]} blocks - What was read, with the tables among it.
+ * @param {Object[]} rules - The level lines of the page.
  */
-export function betterTables(glyphs, blocks) {
+export function betterTables(glyphs, blocks, rules) {
   const read = standingIn(blocks.filter(({ kind }) => kind === 'table'));
-  const better = amountTablesOf(glyphs).filter(({ atom, amounts, names, isWhole }) => {
+  const better = amountTablesOf(glyphs, rules).filter(({ atom, amounts, names, isWhole }) => {
     const all = amounts.reduce((sum, row) => sum + row.length, 0);
     const made = standingIn([atom]);
     const own = placedIn(made, amounts);
     if (own < 0.85 * all || own < 8) return false;
     const isNameless = names.length > 3 && namedIn(read, names) < 0.4 * namedIn(made, names);
     // One table that was read as several.
-    const isSplit = isWhole && own > placedIn(read, amounts) && partsOf(read, amounts) > 1;
+    const isSplit = isWhole && own > placedIn(read, amounts) && isInParts(read, amounts);
     return isNameless || isSplit || placedIn(read, amounts) < 0.8 * own;
   });
   for (const { atom } of better)
@@ -787,10 +1048,11 @@ function placesIn(table, rows) {
  *
  * @param {Object[]} glyphs - What stands outside of the tables.
  * @param {Object[]} blocks - What was read, with the tables among it.
+ * @param {Object[]} rules - The level lines of the page.
  * @returns {Object[]} `{ table, atom, glyphs }`: the table that was read, the one with its head,
  *   and what is in it.
  */
-export function withHeads(glyphs, blocks) {
+export function withHeads(glyphs, blocks, rules) {
   const tables = blocks.flatMap(whole => {
     // What stands above the frame of a drawn table does not belong to it.
     if (whole.kind !== 'table' || whole.isDrawn || whole.columns < 3 || whole.rows < 3) return [];
@@ -850,7 +1112,7 @@ export function withHeads(glyphs, blocks) {
     const isName = ({ words }) => words.reduce((sum, { text }) => sum + text.length, 0) < 60;
     if (named.size < 0.7 * places.length || !phrases.every(isName)) return [];
     if (phrases.some(({ row }) => row.size > 1.35 * size)) return [];
-    const names = namesIn(head, places);
+    const names = namesIn(head, places, rules);
     // With the name of the first rows, where it stands below the head.
     const first = cellsIn(stretch.rows.slice(0, -1), places, names.rows);
     const added = [...names.cells, ...first.cells];

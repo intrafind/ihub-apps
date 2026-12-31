@@ -430,6 +430,17 @@ const standsOver = ({ line, at }, { line: own, at: ownAt }) =>
   Math.abs(at - ownAt) < 2.2 * own.size &&
   Math.min(line.u1, own.u1) > Math.max(line.u0, own.u0);
 
+/** Whether a year stands level with a text right beside it: that is when it happened. */
+const isYearOf = ({ line }, others) =>
+  /^(?:1[5-9]|20)\d\d$/.test(line.text) &&
+  others.some(
+    ({ line: { base, u0, text } }) =>
+      Math.abs(base - line.base) < 0.3 * line.size &&
+      u0 > line.u1 &&
+      u0 - line.u1 < 4 * line.size &&
+      /\p{L}{2}.*\s.*\p{L}{2}/u.test(text)
+  );
+
 /** Numbers of pages: they grow with the page, or say what they are. */
 function markNumbers(edges, drop) {
   const plain = [];
@@ -442,6 +453,7 @@ function markNumbers(edges, drop) {
         if (!PAGE_NUMBER.test(text) && !ROMAN.test(text)) continue;
         // Right below another number: it is one of a column.
         if (!CALLED.test(text) && own.some(other => standsOver(other, entry))) continue;
+        if (isYearOf(entry, own)) continue;
         if (CALLED.test(text)) drop(entry);
         else
           plain.push({

@@ -58,6 +58,17 @@ function bandsOf(items) {
   return bands;
 }
 
+/** The only line on a coloured bar is as wide as the bar: a heading across the columns around it. */
+function spreadOnBar(band, bars, items) {
+  const [{ line }] = band.items;
+  if (band.items.length > 1 || !line || line.turn || !/\p{L}{3}/u.test(line.text)) return;
+  const isOn = ([l, b, r, t], { box }) =>
+    box[2] > l && box[0] < r && (box[1] + box[3]) / 2 > b && (box[1] + box[3]) / 2 < t;
+  const own = bars.find(bar => isOn(bar, band.items[0]) && bar[3] - bar[1] < 2.6 * line.size);
+  const isAlone = own && items.every(item => item === band.items[0] || !isOn(own, item));
+  if (isAlone) band.spans = mergedSpans([...band.spans, [own[0], own[2]]]);
+}
+
 /** Where along the line something stands, as stretches that do not touch. */
 const spansOf = items => mergedSpans(items.map(({ box }) => [box[0], box[2]]));
 
@@ -82,6 +93,15 @@ const guttersOf = (spans, room) => {
   return gutters;
 };
 
+/** Whether a sentence goes on from one band to the next, with one line in each. */
+function isTorn(above, below) {
+  const [[line, ...more], [next, ...others]] = [above, below].map(band =>
+    band ? band.items.map(item => item.line) : []
+  );
+  if (!line || !next || more.length || others.length) return false;
+  return isOpen(line) && startsSmall(next) && line.base - next.base < 1.7 * line.size;
+}
+
 /** Neighbouring bands that have a gutter in common, and those between that have none. */
 function groupsOf(bands, room, size, level) {
   const groups = [];
@@ -100,17 +120,23 @@ function groupsOf(bands, room, size, level) {
     const next = { bands: [band], spans: band.spans, isWide: own.length > 0 };
     if (group && next.isWide && !group.isWide) {
       // A right column that starts higher than the left one.
+      const higher = [];
+      let { spans } = next;
       while (group.bands.length) {
         const before = last(group.bands);
-        const spans = mergedSpans([...next.spans, ...before.spans]);
-        const gutters = guttersOf(spans, room);
+        const all = mergedSpans([...spans, ...before.spans]);
+        const gutters = guttersOf(all, room);
         const isRight = gutters.length && before.spans[0][0] >= gutters[0][1] - 0.1;
-        const isNear = before.low - next.bands[0].top < 2 * size;
+        const isNear = before.low - (higher[0] || next.bands[0]).top < 2 * size;
         if (!isRight || !isNear) break;
-        group.bands.pop();
-        next.bands.unshift(before);
-        next.spans = spans;
+        higher.unshift(group.bands.pop());
+        spans = all;
       }
+      // The end of a sentence stays with its start.
+      while (higher.length && isTorn(last(group.bands), higher[0]))
+        group.bands.push(higher.shift());
+      next.bands.unshift(...higher);
+      next.spans = mergedSpans(next.bands.flatMap(({ spans: own }) => own));
       if (!group.bands.length) groups.pop();
       else group.spans = mergedSpans(group.bands.flatMap(({ spans }) => spans));
     }
@@ -315,12 +341,31 @@ function areLists(columns) {
   return marks > 2 || flows.every(({ count, heads }) => count < 3 || heads > 1);
 }
 
+/** Where a town is: `91154 Roth`. */
+const TOWN = /^(?:[A-Z]{1,2}[- ]?)?\d{5} \p{Lu}/u;
+
+/**
+ * Whether an address stands beside a block with a name of its own: `Contact:` in bold letters and
+ * two persons below. They stand level by chance, or by one table without lines.
+ */
+function areBlocks(columns) {
+  if (columns.length !== 2 || columns.some(({ length }) => length < 3)) return false;
+  const [left, right] = columns.map(column =>
+    column.map(({ line }) => line).sort((a, b) => b.base - a.base)
+  );
+  const isHeaded = ([first, ...others]) =>
+    (isBold(first) || /:$/.test(first.text)) &&
+    !others.some(line => isBold(line) || /:$/.test(line.text) || isNumeric(line.text));
+  return isHeaded(right) && !isHeaded(left) && left.some(({ text }) => TOWN.test(text));
+}
+
 /** Whether two columns are read line by line: names and values, labels and fields. */
 function isRowwise(columns, notes) {
   const [first, ...others] = columns;
   const rest = others.flat();
   const all = columns.flat();
   if (all.some(({ atom }) => atom)) return false;
+  if (areBlocks(columns)) return false;
   if (isFigures(first, rest)) return true;
   if (columns.length === 2 && isBesideNote(first, rest)) return false;
   // Prices and sums at the right edge belong to the line beside them, whatever that is.
@@ -738,12 +783,30 @@ function ruledRows(items, level, gutters) {
   return strips.length > 2 ? strips : null;
 }
 
-/** Names and their numbers in a page of several columns stay together. */
+/** Whether a column is nothing but the dates of the events in the next one. */
+function areDatesOf(dates, events) {
+  if (dates.length < 3 || dates.some(item => item.atom || hasFields(item))) return false;
+  const rows = rowsOfDates(dates);
+  const lines = events.filter(({ line }) => line);
+  if (!rows || lines.length < 1.5 * rows.length) return false;
+  const isText = ({ line }) => /\p{L}{3}/u.test(line.text);
+  return (
+    share(rows, ([{ line }]) => DATE.test(line.text)) === 1 &&
+    share(lines, isText) > 0.7 &&
+    share(rows, label => startsText({ label }, events, sizeOf(events), 'date')) >= 0.75
+  );
+}
+
+/** Names and their numbers in a page of several columns stay together, as do dates and events. */
 function joinPairs(columns, notes) {
   if (columns.length < 3) return columns;
   const result = [];
   for (const column of columns) {
     const before = last(result);
+    if (before && areDatesOf(before, column)) {
+      addTo(before, column);
+      continue;
+    }
     const isNumbers =
       column.length > 1 &&
       column.every(({ line }) => line && /^[\p{N}\p{P}\p{S}\s]+$/u.test(line.text));
@@ -966,22 +1029,129 @@ function insetIn(items, size) {
   return [];
 }
 
+const linesIn = chunk => chunk.flatMap(({ line }) => (line ? [line] : []));
+
+/** Whether the sentence of a line is not over at its end. */
+const isOpen = line => line.text.length > 20 && !ENDED.test(line.text) && !LEADERS.test(line.text);
+const startsSmall = line => /^\p{Ll}{2}/u.test(line.text);
+const isAlike = (a, b) => Math.abs(a.size - b.size) < 0.06 * a.size && isBold(a) === isBold(b);
+
+/**
+ * The next line of a sentence stands right below its line, with the same edge. Where a gap
+ * between columns ends, both can fall into different parts: the rest is read behind its line.
+ */
+function joinTorn(chunks) {
+  const isNext = (line, next) =>
+    line.turn === next.turn &&
+    isAlike(line, next) &&
+    line.base - next.base > 0.8 * line.size &&
+    line.base - next.base < 1.6 * line.size &&
+    Math.min(Math.abs(line.u0 - next.u0), Math.abs(line.u1 - next.u1)) < 0.3 * line.size;
+  // Only the first piece of a line that was read in pieces.
+  const lines = chunks.flatMap(linesIn);
+  const isFirst = ({ line }, { u0 }) =>
+    !lines.some(
+      other =>
+        other !== line &&
+        Math.abs(other.base - line.base) < 0.2 * line.size &&
+        other.u1 <= line.u0 &&
+        other.u1 > u0
+    );
+  for (let at = 0; at < chunks.length - 1; at += 1) {
+    const end = last(chunks[at])?.line;
+    if (!end || !isOpen(end)) continue;
+    // A line that reaches into the next column was read across it.
+    const edge = mostOf(linesIn(chunks[at]).map(({ u1 }) => u1)) + end.size;
+    const isWithin = ({ line }) => line && line.u1 < edge;
+    const from = chunks.findIndex(
+      ([first], index) =>
+        index > at && first && isWithin(first) && isNext(end, first.line) && isFirst(first, end)
+    );
+    if (from < 0) continue;
+    const next = chunks[from][0].line;
+    const isFull =
+      /^\p{Lu}/u.test(next.text) &&
+      !markOf(next) &&
+      end.text.length > 30 &&
+      !isBold(end) &&
+      end.base - next.base < 1.45 * end.size;
+    if (!(startsSmall(next) || /[/-]$/.test(end.text) || isFull)) continue;
+    const rest = chunks[from];
+    let count = 1;
+    while (rest[count] && isWithin(rest[count]) && isNext(rest[count - 1].line, rest[count].line))
+      count += 1;
+    chunks[at].push(...rest.splice(0, count));
+  }
+  return chunks.filter(({ length }) => length);
+}
+
+/**
+ * A picture between the columns of an article: its first column goes on below the picture, and
+ * the second one starts within the sentence that ends there. What stands below is read first.
+ */
+function joinColumns(read) {
+  // What is no text below a column is no part of it: a box over the whole page.
+  const chunks = read.flatMap(chunk => {
+    const end = chunk.findLastIndex(({ line }) => line) + 1;
+    return end && end < chunk.length ? [chunk.slice(0, end), chunk.slice(end)] : [chunk];
+  });
+  const placeOf = chunk => {
+    const lines = linesIn(chunk);
+    return [leastOf(lines.map(({ u0 }) => u0)), mostOf(lines.map(({ u1 }) => u1))];
+  };
+  const sharesPlace = (a, b) => {
+    const [left, right] = [placeOf(a), placeOf(b)];
+    return left.every((edge, side) => Math.abs(edge - right[side]) < 3 * linesIn(a)[0].size);
+  };
+  for (let top = 1; top < chunks.length - 1; top += 1) {
+    const first = chunks[top][0]?.line;
+    const before = last(chunks[top - 1])?.line;
+    if (!first || !startsSmall(first) || !before || !ENDED.test(before.text)) continue;
+    const end = chunks.findIndex((chunk, at) => {
+      const line = last(chunk)?.line;
+      const next = chunks[at + 1]?.[0]?.line;
+      return (
+        at > top &&
+        line &&
+        isOpen(line) &&
+        isAlike(line, first) &&
+        line.turn === first.turn &&
+        line.base < before.base &&
+        line.u1 < first.u0 &&
+        line.u1 > placeOf(chunk)[1] - 2 * line.size &&
+        !(next && startsSmall(next)) &&
+        sharesPlace(chunks[top - 1], chunk)
+      );
+    });
+    if (end < 0) continue;
+    let start = end;
+    const [from, to] = placeOf(chunks[end]);
+    const isWithin = chunk =>
+      chunk.every(({ box }) => box[0] > from - first.size && box[2] < to + first.size);
+    while (start - 1 > top && isWithin(chunks[start - 1])) start -= 1;
+    if (!isWithin(chunks[end])) continue;
+    chunks.splice(top, 0, ...chunks.splice(start, end - start + 1));
+  }
+  return chunks;
+}
+
 /**
  * @param {Object[]} items
  * @param {{ level: Object[] }} context - Rules that part paragraphs and rows.
  * @param {{ doubt: number }} notes - Grows with every decision that was not clear.
  * @returns {Object[]} Lines and atoms in reading order, in groups that are read as one column.
  */
-export function readingOrder(items, context, notes, depth = 0) {
+function orderOf(items, context, notes, depth = 0) {
   if (!items.length) return [];
   const size = sizeOf(items);
   const inset = insetIn(items, size);
   if (inset.length) {
     const rest = items.filter(item => !inset.includes(item));
-    return [rest, inset].flatMap(part => readingOrder(part, context, notes, depth + 1));
+    return [rest, inset].flatMap(part => orderOf(part, context, notes, depth + 1));
   }
   const room = roomBetween(items, size);
   const bands = bandsOf(items);
+  for (const band of bands) spreadOnBar(band, context.bars || [], items);
   const result = [];
   const tableIn = group => {
     const own = group.bands.flatMap(band => band.items);
@@ -1023,7 +1193,7 @@ export function readingOrder(items, context, notes, depth = 0) {
       addTo(result, group.paged);
       continue;
     }
-    const read = part => readingOrder(part, context, notes, depth + 1);
+    const read = part => orderOf(part, context, notes, depth + 1);
     const dated = datedParts(own, gutters, size, group.table, read);
     if (dated) {
       addTo(result, dated);
@@ -1046,7 +1216,7 @@ export function readingOrder(items, context, notes, depth = 0) {
         // One line in each: a name and its value. Otherwise the name stands beside the middle.
         const isLine = parts.every(({ length }) => length === 1) || parts.length === 1;
         for (const part of isLine ? [strip] : parts)
-          addTo(result, readingOrder(part, context, notes, depth + 1));
+          addTo(result, orderOf(part, context, notes, depth + 1));
       }
       continue;
     }
@@ -1064,7 +1234,7 @@ export function readingOrder(items, context, notes, depth = 0) {
       for (const { label, rest } of parts) {
         addTo(result, [
           ...(label.length ? [bandInOrder(label)] : []),
-          ...readingOrder(rest, context, notes, depth + 1)
+          ...orderOf(rest, context, notes, depth + 1)
         ]);
       }
       continue;
@@ -1079,9 +1249,104 @@ export function readingOrder(items, context, notes, depth = 0) {
       notes.doubt += doubtBetween(columns.slice(0, index).flat(), columns[index]) * weight;
       if (gutter[1] - gutter[0] < 1.1 * size) notes.doubt += 0.1 * weight;
     }
-    for (const column of columns) addTo(result, readingOrder(column, context, notes, depth + 1));
+    for (const column of columns) addTo(result, orderOf(column, context, notes, depth + 1));
   }
   return result;
+}
+
+/**
+ * A sentence with a blank to fill in, drawn as a line: `an area of ____ m² is available`. What
+ * comes behind the blank is no column of its own.
+ */
+function joinBlanks(items, level) {
+  const isBlank = (left, right) =>
+    level.some(
+      ({ at, from, to }) =>
+        at < left.base + 0.1 * left.size &&
+        at > left.base - 1.6 * left.size &&
+        from > left.u1 - 0.3 * left.size &&
+        to < right.u0 + 0.3 * right.size &&
+        to - from > 0.6 * (right.u0 - left.u1)
+    );
+  const isRest = (left, right) =>
+    !left.turn &&
+    !right.turn &&
+    Math.abs(left.base - right.base) < 0.15 * left.size &&
+    Math.abs(left.size - right.size) < 0.1 * left.size &&
+    right.u0 > left.u1 &&
+    !ENDED.test(left.text) &&
+    /\p{L}{3}.*\s/u.test(left.text) &&
+    /^(?:\p{Ll}|[€%])/u.test(right.text);
+  let result = items;
+  for (const item of items) {
+    if (!item.line || !result.includes(item)) continue;
+    const isBehind = ({ line }) =>
+      line && line !== item.line && isRest(item.line, line) && isBlank(item.line, line);
+    const next = result.find(isBehind);
+    if (!next) continue;
+    const joined = asItem({ ...rowLine([item, next]), isRow: false });
+    result = result.flatMap(other => (other === item ? [joined] : other === next ? [] : [other]));
+  }
+  return result;
+}
+
+/**
+ * A line with few words that is spread to the full width can have gaps as wide as those between
+ * columns. Its parts are one line when a full line of the text stands right above or below it.
+ */
+function joinSpread(items) {
+  let result = items;
+  for (const { line: full } of items) {
+    if (!full || full.turn || full.isRow || full.text.length < 30) continue;
+    const { size, u0, u1 } = full;
+    const near = (a, b, room = 0.3) => Math.abs(a - b) < room * size;
+    const isWord = ({ line }) =>
+      line && !line.turn && near(line.size, size, 0.06) && /\p{L}/u.test(line.text);
+    for (const side of [1, -1]) {
+      const first = result.find(item => {
+        const step = item.line ? side * (item.line.base - full.base) : 0;
+        return (
+          step > 0.8 * size && step < 1.6 * size && isWord(item) && near(item.line.u0, u0, 1.5)
+        );
+      });
+      if (!first) continue;
+      const row = [first];
+      const gaps = [];
+      const others = result
+        .filter(({ line }) => line && near(line.base, first.line.base, 0.1))
+        .filter(({ line }) => line.u0 > first.line.u1)
+        .sort((a, b) => a.line.u0 - b.line.u0);
+      for (const item of others) {
+        const gap = item.line.u0 - last(row).line.u1;
+        const isLike = [...gaps, gap].every(own => gap < 1.4 * own && own < 1.4 * gap);
+        if (!isWord(item) || !isLike || gap > 4 * size) break;
+        row.push(item);
+        gaps.push(gap);
+      }
+      if (!gaps.length) continue;
+      const end = last(row).line.u1;
+      // Beside a picture lines are of another length: then gaps of one width tell it.
+      const isEven = gaps.length > 1 && mostOf(gaps) < 1.15 * leastOf(gaps);
+      const isSpread =
+        (near(first.line.u0, u0) && near(end, u1)) ||
+        (isEven && near(end, u1, 1.5)) ||
+        (gaps.length > 4 && near(first.line.u0, u0) && end > u1);
+      if (!isSpread) continue;
+      const joined = asItem({ ...rowLine(row), isRow: false });
+      result = result.flatMap(item => {
+        if (item === first) return [joined];
+        return row.includes(item) ? [] : [item];
+      });
+    }
+  }
+  return result;
+}
+
+/** The items of a page in the order they are read: see `orderOf`. */
+export function readingOrder(items, context, notes) {
+  return joinColumns(
+    joinTorn(orderOf(joinBlanks(joinSpread(items), context.level), context, notes))
+  );
 }
 
 function bandInOrder(items) {
@@ -1111,6 +1376,9 @@ const isTick = ({ line }) => {
   if (mark?.kind === 'form') return line.drawn[0].form.fieldType === 'Btn';
   return Boolean(mark?.isBox) || /[☐☑☒□◻]/u.test(mark?.kind ?? '');
 };
+
+/** Whether an item is an answer to give: a box to tick, or a blank to write on. */
+const isAnswer = item => isTick(item) || /_{4}|\.{8}/.test(item.line?.text ?? '');
 
 /** The questions of a form, from the top: lines close below each other, or with one number. */
 function questionsIn(items) {
@@ -1144,8 +1412,14 @@ function answeredParts(items, edge) {
   const [left, answers] = [[], []];
   for (const item of items) (item.box[0] < edge - 1 ? left : answers).push(item);
   const isClean = left.length > 0 && !left.some(isTick) && items.every(({ line }) => line);
-  if (!isClean || answers.filter(isTick).length < 0.6 * answers.length) return null;
-  const questions = questionsIn(left).map(lines => ({
+  if (!isClean || !answers.some(isTick)) return null;
+  // Every line is a question when it has its own answer beside it.
+  const isEach =
+    left.length > 1 &&
+    left.every(item => answers.some(answer => isAnswer(answer) && isLevelWith(answer, item)));
+  if (answers.filter(isEach ? isAnswer : isTick).length < 0.6 * answers.length) return null;
+  const own = isEach ? bandInOrder(left).map(item => [item]) : questionsIn(left);
+  const questions = own.map(lines => ({
     lines,
     top: lines[0].line.base,
     low: last(lines).line.base,
@@ -1165,7 +1439,9 @@ function answeredParts(items, edge) {
     answered.every(isBeside) &&
     (answered.every(hasRow) || (answered.length > 1 && answered.length > 0.7 * questions.length));
   if (!isForm) return null;
-  return questions.flatMap(({ lines, answers: own }) => (own.length ? [lines, own] : [lines]));
+  return questions.flatMap(({ lines, answers: given }) =>
+    given.length ? [lines, given] : [lines]
+  );
 }
 
 /**

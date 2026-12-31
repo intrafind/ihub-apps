@@ -55,7 +55,7 @@ function signOf({ code, text, words, says }) {
 }
 
 /** Letters as text: a space at each new line and gap, words put together again. */
-function spell(letters) {
+export function spell(letters) {
   let text = '';
   let before = null;
   let isPair = false;

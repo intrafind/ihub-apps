@@ -865,7 +865,33 @@ class FormPage {
       const isTornApart = hasTextAlone && row.filter(({ isWritten }) => isWritten).length > 1;
       return !hasFieldBetween || isTornApart || !hasFields(row);
     };
-    const torn = rows.map(row => row.length > 1 && isTorn(row));
+    // Each name is read with what stands right below it, in its own box: that is no torn line.
+    const boxOf = token => (forms.has(token) ? this.fieldOf(token) : token).box;
+    const isStacked = row => {
+      if (!(row?.length > 1) || hasFields(row)) return false;
+      const spans = row.map(member => {
+        const places = placesOf(member);
+        return { box: member.box, from: Math.min(...places), to: Math.max(...places) };
+      });
+      return spans.slice(1).every(({ box, from }, index) => {
+        const { box: name, to } = spans[index];
+        const between = tokens.slice(to + 1, from).map(boxOf);
+        return (
+          between.length > 0 &&
+          between.every(
+            own =>
+              middleOf(own[1], own[3]) < name[1] &&
+              own[1] > name[1] - 4 * this.size &&
+              own[0] > name[0] - this.size &&
+              own[2] < box[0] + 1
+          )
+        );
+      });
+    };
+    const torn = rows.map(
+      (row, index) =>
+        row.length > 1 && !isStacked(row) && !isStacked(rows[index - 1]) && isTorn(row)
+    );
     const chosen = rows.filter(
       (row, index) =>
         torn[index] && (hasFields(row) || (torn[index + 1] && hasFields(rows[index + 1])))

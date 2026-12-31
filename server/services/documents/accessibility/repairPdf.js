@@ -32,6 +32,7 @@ import { dropRepeats, wordsByPage } from './engine/repeatedWords.js';
 import { reviewPlan } from './engine/reviewPlan.js';
 import { sideBySide } from './engine/sideBySide.js';
 import { silentLines } from './engine/silentText.js';
+import { sayStruckText } from './engine/struckText.js';
 import { writeTags } from './engine/tagWriter.js';
 import { tellFieldsApart } from './engine/tellFieldsApart.js';
 import { addTextLayer, pageOfWords, scanOf, withPicturePlace } from './engine/textLayer.js';
@@ -250,6 +251,7 @@ export async function repairPdf(bytes, options = {}) {
     }
     plan.language ||= options.language || DEFAULT_LANGUAGE;
     plan.title ||= options.title || options.fileName?.replace(/\.pdf$/i, '') || 'Dokument';
+    const unsaid = first ? sayStruckText(plan, pages) : [];
     if (first) sayRaisedNumbers(plan, pages);
     onProgress({ step: 'figures' });
     if (old.isKept) findPlaces(plan, pages);
@@ -264,6 +266,7 @@ export async function repairPdf(bytes, options = {}) {
     for (const { page, code } of describeAnnotations(doc, pages, placed)) reasons[page].add(code);
     for (const { page } of silentLines(plan, pages)) reasons[page]?.add(SILENT);
     if (!old.isKept) for (const page of pagesWithDoubt(plan, pages)) reasons[page].add(UNSEEN);
+    for (const page of unsaid) reasons[page]?.add(UNREADABLE);
     for (const figure of withoutWords) reasons[pagesOf(figure)[0]]?.add('picture-text');
     const { incomplete, unmarked, ...marks } = writeTags(doc, plan, pages);
     for (const page of incomplete) reasons[page].add(UNREADABLE);

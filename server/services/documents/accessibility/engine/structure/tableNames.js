@@ -34,7 +34,7 @@ function headEnd({ cells, rows }) {
 
 /**
  * `including:` above the first of the rows it stands for, with the values of that row: it is a row
- * of its own.
+ * of its own. `(per household)` below a name goes on with it.
  */
 function partGroups(table) {
   for (let row = table.rows - 1; row > 0; row -= 1) {
@@ -50,7 +50,8 @@ function partGroups(table) {
     const isLevel = ({ base, size }) =>
       values.every(value => Math.abs(value.base - base) < 0.4 * size);
     const isName =
-      /:$/.test(textOf(name.lines)) || (name.lines.every(isBold) && !isBold(next.lines[0]));
+      /:$/.test(textOf(name.lines)) ||
+      (name.lines.every(isBold) && !isBold(next.lines[0]) && !/^\(/.test(next.lines[0].text));
     if (
       !isName ||
       name.lines.some(isLevel) ||
