@@ -316,6 +316,11 @@ describe('investigation: links', () => {
     ]);
   });
 
+  test('a denied link is no link, a first meeting is one', () => {
+    expect(link('Jan Ost', 'person', 'sprach nicht mit', 'Eva Nord', 'person')).toBeNull();
+    expect(link('Jan Ost', 'person', 'traf zum ersten Mal', 'Eva Nord', 'person')).not.toBeNull();
+  });
+
   test('a long word in capitals is turned down at once', () => {
     const started = Date.now();
     expect(link(`${'A'.repeat(5000)}!`, 'person', 'kennt', 'Jan Ost', 'person')).toBeNull();

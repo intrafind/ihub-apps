@@ -12,7 +12,7 @@ import {
   weekdayOf,
   weekdaysIn
 } from './dates.js';
-import { DENIAL, checkSentence, protectedUnits } from './checks.js';
+import { checkSentence, isDenial, protectedUnits } from './checks.js';
 import * as P from './prompts.js';
 import { buildReport, texts } from './report.js';
 
@@ -756,7 +756,7 @@ async function findConflicts({
   // each denial is held against the whole file, or in a large file against the closest lists.
   const lists = [];
   for (let i = 0; i < items.length; i += LIST_LENGTH) lists.push(items.slice(i, i + LIST_LENGTH));
-  const denials = items.filter(s => DENIAL.test(s.source.quote));
+  const denials = items.filter(s => isDenial(s.source.quote));
   const listsOf = new Map(
     denials.map(s => {
       const own = place.get(s);

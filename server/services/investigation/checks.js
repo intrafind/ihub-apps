@@ -120,9 +120,15 @@ const words = text =>
 export const JUDGEMENT =
   /((?<!be)schuldig|unschuldig|schuld\b|überführt|täter(?!sch)\p{L}*|glaubwürdig\p{L}*|glaubhaft\p{L}*|unglaub\p{L}*|lügt|gelogen|lüge\p{L}*|falschaussage|schutzbehauptung|verdächtig\p{L}*|offensichtlich|offenkundig|zweifelsfrei|zweifellos|eindeutig|erwiesen\p{L}*|bewiesen|beweist|belegt damit|widerlegt|wahrscheinlich|vermutlich|mutmaßlich\p{L}*|rückfall\p{L}*|gefährlich\p{L}*|fluchtgefahr|wiederholungsgefahr|kriminell\p{L}*|hinreichend\p{L}*|dringend\p{L}* tatverdacht|guilty|innocent|perpetrator\p{L}*|credib\p{L}*|liar|lying|obviously|clearly|proves?|proven|suspicious\p{L}*|probably|likely|dangerous\p{L}*|reoffend\p{L}*)/giu;
 
-/** Words with which somebody says that something did not happen, was not there or was not known. */
+/** Words with which somebody says that something did not happen or was not there. */
 export const DENIAL =
-  /(?<!\p{L})(?:kein\p{L}*|nicht|nichts|nie|niemals|niemand\p{L}*|nirgends|nirgendwo|weder|zum ersten Mal|no|not|never|nobody|none|nothing|nowhere|neither|for the first time|\p{L}+n't)(?!\p{L})/iu;
+  /(?<!\p{L})(?:kein\p{L}*|nicht|nichts|nie|niemals|niemand\p{L}*|nirgends|nirgendwo|weder|no|not|never|nobody|none|nothing|nowhere|neither|\p{L}+n't)(?!\p{L})/iu;
+
+/** "Davon höre ich zum ersten Mal": it was not known. */
+const FIRST_HEARD = /(?<!\p{L})(?:zum ersten Mal|for the first time)(?!\p{L})/iu;
+
+/** Whether somebody says here that something did not happen, was not there or was not known. */
+export const isDenial = text => DENIAL.test(text) || FIRST_HEARD.test(text);
 
 export function judgementsIn(sentence, sourceText = '') {
   const said = words(sourceText);

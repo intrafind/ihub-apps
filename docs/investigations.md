@@ -94,7 +94,7 @@ These settings have no admin page yet. Set them in `platform.json` under `invest
 | `investigations.callsPerJob` | Model calls at the same time in one run | 2 |
 | `investigations.maxJobMinutes` | Longest run, in minutes | 480 |
 | `investigations.allowCloudModels` | Accept models outside your organization, also for scans and for guardrails that check with a model | `false` |
-| `investigations.conflictModelId` | A second, larger model that checks each conflict again before it is shown. It makes the run longer and removes many false conflicts | none |
+| `investigations.conflictModelId` | A second, larger model that checks each conflict again before it is shown. It makes the run longer and removes many false conflicts. The check is left out when a person runs the case with this same model | none |
 
 ## API
 
