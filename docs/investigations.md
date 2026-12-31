@@ -21,7 +21,7 @@ This is a preview feature and off by default.
 
 People must be signed in. Anonymous visitors have no cases.
 
-**Cloud models are refused.** A run only accepts a model that iHub recognizes as running in your organization. The same rule applies to the model that reads scans.
+**Cloud models are refused,** unless you [allow them](#settings). A run only accepts a model that iHub recognizes as running in your organization. The same rule applies to the model that reads scans.
 
 ## What Goes into a Case
 
@@ -37,6 +37,23 @@ People must be signed in. Anonymous visitors have no cases.
 If a file has no page numbers, iHub names the document only. It never invents a page.
 
 One case holds up to 2,000 documents and 10,000 pages. A person can have 100 cases. One upload holds up to 20 files of 100 MB each. The [request size limit](limits-and-retention.md) of the server also applies, and is often lower.
+
+### An Export of a Review Platform
+
+iHub reads the load file of a Concordance export, such as a legal export from Nuix. To add one:
+
+1. In the review platform, export to **Concordance** with text files. Add PDF files as well: iHub takes the page numbers from them when the text files have no page breaks.
+2. Pack the load file (`.dat`) and its folders into one ZIP file. Leave the folder with the TIFF or JPEG images out. A ZIP file can hold up to 20,000 files and 500 MB when unpacked.
+3. Add the ZIP file to the case.
+
+What you get:
+
+- **One document per row.** An attachment is a document of its own. iHub does not show which email it belongs to.
+- **The text file comes first.** If it is missing, empty or has no page breaks, iHub reads the PDF. The original file comes last.
+- **Page numbers** come from the page breaks in the text file, from one text file per page, or from the PDF. Otherwise the document has none.
+- **A list of what is missing.** iHub names each document it could not read, with the reason.
+
+iHub does not read image load files (`.opt`, `.lfp`) or Summation load files (`.dii`).
 
 ## What a Run Does
 
@@ -77,7 +94,7 @@ The export is a Word file, marked as a draft:
 - **Only the owner sees a case.** There is no sharing, and administrators cannot open a case in iHub.
 - **Cases are encrypted.** Title, reference, page texts, results and reviews are stored with a key of their own for each case.
 - **iHub does not keep the uploaded files,** only the text of their pages. Keep the originals in your own system.
-- **Cases are deleted 180 days after the last change.** You can change this period. Deleting a user also deletes their cases.
+- **Cases are deleted 180 days after the last change.** You can change this period in the [settings](#settings). Deleting a user also deletes their cases.
 - **The audit log records** who created, ran, exported or deleted a case. It holds no title and no content.
 - **Logs and telemetry hold no text of a case,** even if you record prompts for other calls.
 
@@ -85,16 +102,20 @@ Services that you connect to iHub see the text they work on: the model, the text
 
 ## Settings
 
-These settings have no admin page yet. Set them in `platform.json` under `investigations`, and restart the server.
+Open **Admin → Features**. While **Investigation workspace** is on, its settings are below the switch. Change them and select **Save Changes**.
 
-| Key | What it does | Default |
-| --- | --- | --- |
-| `investigations.retentionDays` | Days a case is kept after its last change | 180 |
-| `investigations.maxConcurrentJobs` | Runs at the same time on this installation | 1 |
-| `investigations.callsPerJob` | Model calls at the same time in one run | 2 |
-| `investigations.maxJobMinutes` | Longest run, in minutes | 480 |
-| `investigations.allowCloudModels` | Accept models outside your organization, also for scans and for guardrails that check with a model | `false` |
-| `investigations.conflictModelId` | A second, larger model that checks each conflict again before it is shown. It makes the run longer and removes many false conflicts. The check is left out when a person runs the case with this same model | none |
+Changes apply without a restart. A run that has already started keeps its settings.
+
+| Setting | Key in `platform.json` | What it does | Default |
+| --- | --- | --- | --- |
+| **Keep cases for (days)** | `investigations.retentionDays` | Days a case is kept after its last change, 1 to 3650. **A shorter period also deletes existing cases that are older,** within an hour | 180 |
+| **Longest run (minutes)** | `investigations.maxJobMinutes` | A run that takes longer is stopped, 10 to 2880 | 480 |
+| **Runs at the same time** | `investigations.maxConcurrentJobs` | Runs at the same time on this installation, 1 to 100. Other runs wait | 1 |
+| **Model calls at the same time in one run** | `investigations.callsPerJob` | More calls make a run faster if your model server can answer them side by side, 1 to 32 | 2 |
+| **Allow models outside your organization** | `investigations.allowCloudModels` | **The texts of the cases then leave your organization.** They are sent to the provider of the model. This also applies to scans and to guardrails that check with a model | off |
+| **Second model for conflicts** | `investigations.conflictModelId` | A larger model that checks each conflict again before it is shown. It makes the run longer and removes many false conflicts. The check is left out when a person runs the case with this same model | Same model as the run |
+
+The page warns you if the second model is not available, or if it runs outside your organization and such models are not allowed. Runs fail until you choose another model.
 
 ## API
 

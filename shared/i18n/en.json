@@ -5113,6 +5113,39 @@
         "help": "The description of a new app is sent to this model, for admin apps and personal apps. It is used only for people whose groups may use it; everyone else gets the automatic choice: the standard chat model among the models they may use.",
         "unavailable": "The model {{model}} is not an enabled chat model. Drafts use the automatic choice until you pick another model."
       },
+      "investigations": {
+        "retentionDays": {
+          "label": "Keep cases for (days)",
+          "help": "Counted from the last change. A shorter period also deletes existing cases that are older, within an hour."
+        },
+        "maxJobMinutes": {
+          "label": "Longest run (minutes)",
+          "help": "A run that takes longer is stopped."
+        },
+        "maxConcurrentJobs": {
+          "label": "Runs at the same time",
+          "help": "For the whole installation. Other runs wait. One person has one run at a time."
+        },
+        "callsPerJob": {
+          "label": "Model calls at the same time in one run",
+          "help": "More calls make a run faster if your model server can answer them side by side."
+        },
+        "outOfRange": "Enter a whole number from {{min}} to {{max}}.",
+        "invalid": "Check the marked settings of the investigation workspace.",
+        "allowCloudModels": {
+          "label": "Allow models outside your organization",
+          "help": "The texts of the cases then leave your organization: they are sent to the provider of the model. This also applies to text recognition in scans and to guardrails that check with a model. Leave it off to read cases only with models of your own."
+        },
+        "conflictModel": {
+          "label": "Second model for conflicts",
+          "same": "Same model as the run",
+          "help": "A larger model that checks each conflict again before it is shown. This makes a run longer and removes many false conflicts.",
+          "unavailable": "The model {{model}} cannot be used for this check. Choose another model, otherwise runs fail.",
+          "cloud": "The model {{model}} runs outside your organization, and such models are not allowed above. Choose another model, otherwise runs fail."
+        },
+        "unavailableOption": "{{model}} (not available)",
+        "applies": "Changes apply without a restart. A run that has already started keeps its settings."
+      },
       "envForced": "Set by the server"
     },
     "iFinder": {

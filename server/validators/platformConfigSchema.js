@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { z } from 'zod';
+import { INVESTIGATION_SETTING_RANGES } from '../../shared/investigationSettings.js';
 import { LANGUAGE_CODE_PATTERN } from '../../shared/validationPatterns.js';
 import { usageLimitBucketSchema } from './common.js';
 import { runsConfigSchema } from './runLimitsSchema.js';
@@ -45,6 +46,9 @@ import {
   VOICE_MAX_SESSION_RANGE_MINUTES,
   VOICE_INSTRUCTION_MAX_CHARS
 } from '../../shared/voiceMode.js';
+
+/** A whole number of the investigation workspace, in the range the admin page offers. */
+const investigationNumber = ({ min, max }) => z.number().int().min(min).max(max);
 
 const jwtProviderSchema = z.object({
   name: z.string(),
@@ -1129,15 +1133,17 @@ export const platformConfigSchema = z
       .passthrough()
       .optional(),
     // Investigation workspace (features.investigations). Absent means the defaults of
-    // `services/investigation/investigationSettings.js`.
+    // `shared/investigationSettings.js`.
     investigations: z
       .object({
-        retentionDays: z.number().int().min(1).max(3650).optional(),
+        retentionDays: investigationNumber(INVESTIGATION_SETTING_RANGES.retentionDays).optional(),
         allowCloudModels: z.boolean().optional(),
         conflictModelId: z.string().max(200).nullable().optional(),
-        maxJobMinutes: z.number().int().min(10).max(2880).optional(),
-        maxConcurrentJobs: z.number().int().min(1).max(100).optional(),
-        callsPerJob: z.number().int().min(1).max(32).optional()
+        maxJobMinutes: investigationNumber(INVESTIGATION_SETTING_RANGES.maxJobMinutes).optional(),
+        maxConcurrentJobs: investigationNumber(
+          INVESTIGATION_SETTING_RANGES.maxConcurrentJobs
+        ).optional(),
+        callsPerJob: investigationNumber(INVESTIGATION_SETTING_RANGES.callsPerJob).optional()
       })
       .passthrough()
       .optional(),

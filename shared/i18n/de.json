@@ -5937,6 +5937,39 @@
         "help": "Die Beschreibung einer neuen App wird an dieses Modell gesendet, für Admin-Apps und persönliche Apps. Es wird nur für Personen verwendet, deren Gruppen es nutzen dürfen; alle anderen erhalten die automatische Auswahl: das Standard-Chatmodell unter den Modellen, die sie nutzen dürfen.",
         "unavailable": "Das Modell {{model}} ist kein aktiviertes Chatmodell. Entwürfe verwenden die automatische Auswahl, bis Sie ein anderes Modell wählen."
       },
+      "investigations": {
+        "retentionDays": {
+          "label": "Fälle aufbewahren (Tage)",
+          "help": "Gezählt ab der letzten Änderung. Ein kürzerer Zeitraum löscht innerhalb einer Stunde auch vorhandene Fälle, die älter sind."
+        },
+        "maxJobMinutes": {
+          "label": "Längster Lauf (Minuten)",
+          "help": "Ein Lauf, der länger dauert, wird gestoppt."
+        },
+        "maxConcurrentJobs": {
+          "label": "Gleichzeitige Läufe",
+          "help": "Für die ganze Installation. Weitere Läufe warten. Jede Person hat höchstens einen Lauf gleichzeitig."
+        },
+        "callsPerJob": {
+          "label": "Gleichzeitige Modellaufrufe in einem Lauf",
+          "help": "Mehr Aufrufe machen einen Lauf schneller, wenn Ihr Modellserver sie nebeneinander beantworten kann."
+        },
+        "outOfRange": "Geben Sie eine ganze Zahl von {{min}} bis {{max}} ein.",
+        "invalid": "Prüfen Sie die markierten Einstellungen der Ermittlungsakte.",
+        "allowCloudModels": {
+          "label": "Modelle außerhalb Ihrer Organisation erlauben",
+          "help": "Die Texte der Fälle verlassen dann Ihre Organisation: Sie werden an den Anbieter des Modells gesendet. Das gilt auch für die Texterkennung in Scans und für Guardrails, die mit einem Modell prüfen. Lassen Sie die Einstellung aus, damit nur eigene Modelle die Fälle lesen."
+        },
+        "conflictModel": {
+          "label": "Zweites Modell für Widersprüche",
+          "same": "Dasselbe Modell wie im Lauf",
+          "help": "Ein größeres Modell, das jeden Widerspruch noch einmal prüft, bevor er angezeigt wird. Der Lauf dauert dadurch länger, und viele falsche Widersprüche fallen weg.",
+          "unavailable": "Das Modell {{model}} kann für diese Prüfung nicht verwendet werden. Wählen Sie ein anderes Modell, sonst schlagen Läufe fehl.",
+          "cloud": "Das Modell {{model}} läuft außerhalb Ihrer Organisation, und solche Modelle sind oben nicht erlaubt. Wählen Sie ein anderes Modell, sonst schlagen Läufe fehl."
+        },
+        "unavailableOption": "{{model}} (nicht verfügbar)",
+        "applies": "Änderungen gelten ohne Neustart. Ein bereits gestarteter Lauf behält seine Einstellungen."
+      },
       "envForced": "Vom Server festgelegt"
     },
     "iFinder": {

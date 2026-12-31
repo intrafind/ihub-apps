@@ -15,20 +15,10 @@ export const INVESTIGATION_JOB_KIND = 'investigation';
 export const INVESTIGATION_SOURCE = 'investigation';
 export const INVESTIGATION_POOL = 'investigation';
 
-export const DEFAULT_INVESTIGATION_SETTINGS = Object.freeze({
-  /** Days a case is kept after its last change. */
-  retentionDays: 180,
-  /** Longest run over one case. */
-  maxJobMinutes: 480,
-  /** Runs at once in the installation; one per person. */
-  maxConcurrentJobs: 1,
-  /** Model calls at once per run. */
-  callsPerJob: 2,
-  /** Whether a run may use a model outside the organisation. */
-  allowCloudModels: false,
-  /** A larger model that has the last word on each conflict; none means the model of the run. */
-  conflictModelId: null
-});
+export {
+  DEFAULT_INVESTIGATION_SETTINGS,
+  investigationSettings
+} from '../../../shared/investigationSettings.js';
 
 /** What one person and one case can hold. */
 export const INVESTIGATION_LIMITS = Object.freeze({
@@ -43,24 +33,3 @@ export const INVESTIGATION_LIMITS = Object.freeze({
 });
 
 export const isActiveInvestigation = status => status === 'queued' || status === 'running';
-
-/**
- * @param {Object} [platform]
- * @returns {typeof DEFAULT_INVESTIGATION_SETTINGS}
- */
-export function investigationSettings(platform) {
-  const configured = platform?.investigations || {};
-  const numbers = Object.fromEntries(
-    Object.entries(DEFAULT_INVESTIGATION_SETTINGS)
-      .filter(([, fallback]) => typeof fallback === 'number')
-      .map(([key, fallback]) => [
-        key,
-        Number.isFinite(configured[key]) && configured[key] > 0 ? configured[key] : fallback
-      ])
-  );
-  return {
-    ...numbers,
-    allowCloudModels: configured.allowCloudModels === true,
-    conflictModelId: configured.conflictModelId || null
-  };
-}

@@ -6,7 +6,7 @@ import { defineWalkthrough } from './kit.js';
 
 /**
  * The investigation workspace (docs/investigations.md): a person creates a case, adds its documents,
- * lets a model read them and checks the draft.
+ * lets a model read them and checks the draft. At the end an administrator looks at the settings.
  *
  * Creating the case and adding the files are real. The model stub cannot read a case, so the browser
  * answers for the run and what it made (`page.route`).
@@ -204,6 +204,24 @@ defineWalkthrough({
       title: 'The draft and its source',
       description:
         'The sentence is selected, and the document it comes from is open with the passage marked. No page number, because a text file has none.'
+    });
+
+    // 5 · The settings of the installation.
+    await d.step(5, 'Set how long cases are kept and which models may read them');
+    await page.goto('/admin/features');
+    const settings = page.getByTestId('investigation-settings');
+    await expect(
+      settings.getByLabel(t('admin.features.investigations.allowCloudModels.label'))
+    ).not.toBeChecked();
+    await page
+      .locator('#feature-name-investigations')
+      .evaluate(element => element.scrollIntoView({ block: 'start' }));
+    await d.pause();
+    await d.shot({
+      slug: '05-settings',
+      title: 'The settings',
+      description:
+        'Below the switch: how long cases are kept, how long and how many runs may work, and whether models outside the organization may read a case. That is off, and the page says what it means.'
     });
   }
 });

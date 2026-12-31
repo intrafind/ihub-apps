@@ -12,20 +12,32 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import AdminSaveBar from '../components/AdminSaveBar';
 import AppDraftModelSetting from '../components/AppDraftModelSetting';
+import InvestigationSettings from '../components/InvestigationSettings';
 import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
+import {
+  changedInvestigationKeys,
+  investigationFieldId,
+  investigationForm,
+  investigationPatch,
+  isValidInvestigationNumber
+} from '../utils/investigationSettings';
+import { INVESTIGATION_SETTING_RANGES } from '../../../../../shared/investigationSettings.js';
 
 /** The feature whose row carries the draft model setting. */
 const APP_GENERATOR_FEATURE = 'appGenerator';
+/** The feature whose row carries the settings of the investigation workspace. */
+const INVESTIGATIONS_FEATURE = 'investigations';
 
 /**
- * The draft model setting as stored (`platform.appGenerator.modelId`) and the
- * models it can name. Rejects when either cannot be loaded: the load hook then
- * leaves the select hidden, so a save can never write over a value the page
- * never read.
+ * The settings shown in the rows of their features, as stored: the draft model
+ * (`platform.appGenerator.modelId`) and those of the investigation workspace
+ * (`platform.investigations`), with the models they can name. Rejects when
+ * either cannot be loaded: the load hook then leaves the settings hidden, so a
+ * save can never write over a value the page never read.
  *
- * @returns {Promise<{ modelId: string, models: object[] }>}
+ * @returns {Promise<{ modelId: string, investigations: object, models: object[] }>}
  */
-async function loadDraftModelSetting() {
+async function loadFeatureSettings() {
   const [platform, models] = await Promise.all([
     makeAdminApiCall('/admin/configs/platform', { method: 'GET' }),
     makeAdminApiCall('/admin/models', { method: 'GET' })
@@ -33,6 +45,7 @@ async function loadDraftModelSetting() {
   const modelId = platform?.data?.appGenerator?.modelId;
   return {
     modelId: typeof modelId === 'string' ? modelId : '',
+    investigations: investigationForm(platform?.data),
     models: Array.isArray(models?.data?.items) ? models.data.items : []
   };
 }
@@ -62,23 +75,44 @@ function AdminFeaturesPage() {
   // and while it cannot be loaded.
   const [draftModel, setDraftModel] = useState(null);
   const [savedDraftModelId, setSavedDraftModelId] = useState(null);
-  // Optional: the features save without it; only the draft model select
-  // waits for it and stays hidden when it cannot be loaded.
-  const draftModelLoad = useAdminConfigLoad({
+  // The settings of the investigation workspace, as typed and as stored: null like the draft model.
+  const [investigations, setInvestigations] = useState(null);
+  const [savedInvestigations, setSavedInvestigations] = useState(null);
+  // The settings a failed write named: the next save sends them again, like the draft model.
+  const uncertainInvestigationKeysRef = useRef([]);
+  // Optional: the features save without them; only the settings in the rows
+  // wait for this and stay hidden when it cannot be loaded.
+  const settingsLoad = useAdminConfigLoad({
     sources: {
-      draftModel: {
-        load: loadDraftModelSetting,
+      settings: {
+        load: loadFeatureSettings,
         required: false,
-        onLoad: setting => {
+        onLoad: ({ investigations: loaded, ...setting }) => {
           setDraftModel(setting);
           setSavedDraftModelId(setting.modelId);
+          setInvestigations(loaded);
+          setSavedInvestigations(loaded);
         }
       }
     }
   });
+  // The settings of the investigation workspace show only while it is on. Hidden ones count as
+  // unchanged: nobody is asked to correct or save a field that is not there.
+  const investigationsShown =
+    !!investigations && features.some(f => f.id === INVESTIGATIONS_FEATURE && f.enabled);
   const { blocker, isDirty } = useUnsavedChanges(
-    savedFeatures ? { features: savedFeatures, draftModelId: savedDraftModelId } : null,
-    { features, draftModelId: draftModel ? draftModel.modelId : null }
+    savedFeatures
+      ? {
+          features: savedFeatures,
+          draftModelId: savedDraftModelId,
+          investigations: savedInvestigations
+        }
+      : null,
+    {
+      features,
+      draftModelId: draftModel ? draftModel.modelId : null,
+      investigations: investigationsShown ? investigations : savedInvestigations
+    }
   );
 
   const loadFeatures = async () => {
@@ -110,18 +144,38 @@ function AdminFeaturesPage() {
   };
 
   const draftModelChanged =
-    draftModelLoad.sourceStatus.draftModel === 'ready' &&
+    settingsLoad.sourceStatus.settings === 'ready' &&
     !!draftModel &&
     draftModel.modelId !== savedDraftModelId;
 
+  const changedKeys = investigationsShown
+    ? changedInvestigationKeys(investigations, savedInvestigations)
+    : [];
+  // The server checks the whole section, so a number stored out of range must be corrected too,
+  // but only once a setting changed: it does not stop an admin from saving a feature switch.
+  const invalidKey =
+    changedKeys.length > 0
+      ? Object.keys(INVESTIGATION_SETTING_RANGES).find(
+          key => !isValidInvestigationNumber(key, investigations[key])
+        )
+      : undefined;
+
   const handleSave = async () => {
+    if (invalidKey) {
+      document.getElementById(investigationFieldId(invalidKey))?.focus();
+      return;
+    }
     const writeDraftModel = (draftModelChanged || draftModelUncertainRef.current) && !!draftModel;
-    if (Object.keys(dirtyFlags).length === 0 && !writeDraftModel) return;
+    const investigationKeys = investigationsShown
+      ? [...new Set([...changedKeys, ...uncertainInvestigationKeysRef.current])]
+      : [];
+    const writeSettings = writeDraftModel || investigationKeys.length > 0;
+    if (Object.keys(dirtyFlags).length === 0 && !writeSettings) return;
 
     // Whether a write went through: then the shared configuration is re-read even
     // when the other write fails, and only the failed change stays unsaved.
     let wrote = false;
-    let writingDraftModel = false;
+    let writingSettings = false;
     try {
       setSaving(true);
       setSaveFailed(false);
@@ -140,18 +194,29 @@ function AdminFeaturesPage() {
         setSavedFeatures(saved);
       }
 
-      if (writeDraftModel) {
-        writingDraftModel = true;
-        // A scoped merge patch of this one field: other sections of
-        // platform.json are not touched. `null` removes the field, which
-        // means the automatic choice.
+      if (writeSettings) {
+        writingSettings = true;
+        // A scoped merge patch of the changed fields: other sections of
+        // platform.json are not touched. `null` removes a field, which
+        // means the automatic choice or the model of the run.
         await makeAdminApiCall('/admin/configs/platform', {
           method: 'PATCH',
-          body: { appGenerator: { modelId: draftModel.modelId || null } }
+          body: {
+            ...(writeDraftModel ? { appGenerator: { modelId: draftModel.modelId || null } } : {}),
+            ...(investigationKeys.length > 0
+              ? { investigations: investigationPatch(investigations, investigationKeys) }
+              : {})
+          }
         });
         wrote = true;
-        draftModelUncertainRef.current = false;
-        setSavedDraftModelId(draftModel.modelId);
+        if (writeDraftModel) {
+          draftModelUncertainRef.current = false;
+          setSavedDraftModelId(draftModel.modelId);
+        }
+        if (investigationKeys.length > 0) {
+          uncertainInvestigationKeysRef.current = [];
+          setSavedInvestigations(investigations);
+        }
       }
 
       setMessage(t('admin.features.saved', 'Features updated successfully'));
@@ -160,9 +225,15 @@ function AdminFeaturesPage() {
       setTimeout(() => setMessage(''), 3000);
     } catch (error) {
       console.error('Error saving features:', error);
-      if (writingDraftModel) draftModelUncertainRef.current = true;
+      if (writingSettings) {
+        if (writeDraftModel) draftModelUncertainRef.current = true;
+        uncertainInvestigationKeysRef.current = investigationKeys;
+      }
       setSaveFailed(true);
-      setMessage(t('admin.features.saveError', 'Failed to save features'));
+      const failed = t('admin.features.saveError', 'Failed to save features');
+      // A refusal says what is wrong with the values; the admin can correct that.
+      const detail = error?.response?.status === 400 ? error.response.data?.detail : null;
+      setMessage(detail ? `${failed}: ${detail}` : failed);
     } finally {
       if (wrote) refreshConfig();
       setSaving(false);
@@ -185,8 +256,15 @@ function AdminFeaturesPage() {
     setDirtyFlags({});
     setDraftModel(prev => (prev ? { ...prev, modelId: savedDraftModelId } : prev));
     draftModelUncertainRef.current = false;
+    setInvestigations(savedInvestigations);
+    uncertainInvestigationKeysRef.current = [];
     setSaveFailed(false);
     setMessage('');
+  };
+
+  const barMessage = () => {
+    if (invalidKey) return t('admin.features.investigations.invalid');
+    return saveFailed ? message : undefined;
   };
 
   return (
@@ -269,6 +347,13 @@ function AdminFeaturesPage() {
                           onChange={modelId => setDraftModel(prev => ({ ...prev, modelId }))}
                         />
                       )}
+                      {feature.id === INVESTIGATIONS_FEATURE && investigationsShown && (
+                        <InvestigationSettings
+                          value={investigations}
+                          models={draftModel?.models || []}
+                          onChange={change => setInvestigations(prev => ({ ...prev, ...change }))}
+                        />
+                      )}
                     </div>
                   ))}
                 </div>
@@ -283,7 +368,7 @@ function AdminFeaturesPage() {
         saving={saving}
         onSave={() => void handleSave()}
         onDiscard={handleDiscard}
-        message={saveFailed ? message : undefined}
+        message={barMessage()}
       />
       <UnsavedChangesDialog blocker={blocker} />
     </div>
