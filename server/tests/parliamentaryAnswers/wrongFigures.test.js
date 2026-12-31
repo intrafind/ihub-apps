@@ -50,7 +50,10 @@ for (const [name, source, wrong, right] of [
   ['a compound word', SPENDING, 'fünfundzwanzig Millionen Euro', 'zwei Millionen Euro'],
   ['one and a half', SPENDING, 'anderthalb Millionen Euro', '2 Millionen Euro'],
   ['one million', SPENDING, 'eine Million Euro', '2 Millionen Euro'],
-  ['a scale without a blank', SPENDING, '3Mio. Euro', '2Mio. Euro']
+  ['a scale without a blank', SPENDING, '3Mio. Euro', '2Mio. Euro'],
+  ['a scale in small letters without a blank', SPENDING, '3mio. Euro', '2mio. Euro'],
+  ['thousands of euros without a blank', SPENDING, '3000T€', '2000T€'],
+  ['a range with a scale in small letters', SPENDING, '3 bis 4 mio. Euro', '2 mio. Euro']
 ]) {
   test(`strikes a wrong amount: ${name}`, () => {
     const sentence = amount => `Im Jahr 2024 betrugen die Ausgaben ${amount}.`;

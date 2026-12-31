@@ -301,8 +301,8 @@ const RX = [
   [
     'period',
     new RegExp(
-      `(?<![\\d.,/–-])${YR}(?![\\d/]|[.,]\\d|\\s?(?:Euro|EUR|€|%|Prozent|Mio|Mrd|Million|Milliard|Tsd))`,
-      'g'
+      `(?<![\\d.,/–-])${YR}(?![\\d/]|[.,]\\d|\\s?(?:Euro|EUR|€|%|Prozent|Mio|Mrd|Million|Milliard|Tsd|T€|TEUR))`,
+      'gi'
     ),
     m => yearP(m[1])
   ],
@@ -344,8 +344,10 @@ const SCALED = /^\s(?:Tausend|Million|Milliarde|Billion|Prozent|Euro)(?:en|n)?(?
 const YEARS = new RegExp(`(?<![\\d.,/])${YR}(?![\\d.,/]*\\d)`, 'g');
 
 // "3Mio. Euro", "5Prozent": a scale or unit may follow without a blank.
-const SCALE_NEXT =
-  /^(?:Tsd|Tausend|Mio|Millionen|Million|Mrd|Milliarden|Milliarde|Bio|Billionen|Billion|TEuro|Prozent|Prozentpunkte|Cent)(?!\p{L})/u;
+const SCALES =
+  'Tsd\\.?|Tausend|Mio\\.?|Millionen|Million|Mrd\\.?|Milliarden|Milliarde|Bio\\.?|Billionen|Billion|T€|TEUR|TEuro';
+const SCALE_NEXT = new RegExp(`^(?:${SCALES}|EUR|Euro|Prozent|Prozentpunkte|Cent)(?!\\p{L})`, 'iu');
+const SCALE_AFTER = new RegExp(`^\\s?(${SCALES})(?!\\p{L})`, 'iu');
 
 /** A text as a pattern that matches exactly this text. */
 export const literal = text => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -443,9 +445,7 @@ export function scan(text, endDate) {
   return out.sort((x, y) => x.a - y.a);
 }
 function fig(t, a, b, raw, v, dec, neg, rest) {
-  let m = rest.match(
-      /^\s?(Tsd\.?|Tausend|Mio\.?|Millionen|Million|Mrd\.?|Milliarden|Milliarde|Bio\.?|Billionen|Billion|T€|TEUR|TEuro)(?!\p{L})/iu
-    ),
+  let m = rest.match(SCALE_AFTER),
     scale = 1,
     e = b,
     cls = null,
@@ -474,13 +474,13 @@ function fig(t, a, b, raw, v, dec, neg, rest) {
   // "zwischen 3 und 5 Prozent", "3 bis 5 Mio. Euro": the first number shares unit and scale of the second
   if (!cls && scale === 1) {
     const r = rest.match(
-      /^\s?(?:bis|und|bzw\.|oder|–|-)\s?[\d.,]+\s?((?:Tsd\.?|Mio\.?|Mrd\.?|Millionen|Milliarden)?\s?(?:Euro|EUR|€|Prozent|%)?)/
+      /^\s?(?:bis|und|bzw\.|oder|–|-)\s?[\d.,]+\s?((?:Tsd\.?|Mio\.?|Mrd\.?|Millionen|Milliarden)?\s?(?:Euro|EUR|€|Prozent|%)?)/i
     );
     if (r && r[1].trim()) {
-      const s = r[1].match(/^(Tsd|Mio|Mrd|Millionen|Milliarden)/);
+      const s = r[1].match(/^(Tsd|Mio|Mrd|Millionen|Milliarden)/i);
       if (s) scale = SCALE[s[1].toLowerCase()];
-      if (/Euro|EUR|€/.test(r[1])) cls = 'money';
-      if (/Prozent|%/.test(r[1])) cls = 'percent';
+      if (/Euro|EUR|€/i.test(r[1])) cls = 'money';
+      if (/Prozent|%/i.test(r[1])) cls = 'percent';
       label = r[1].trim();
     }
   }
