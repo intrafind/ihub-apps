@@ -717,7 +717,15 @@ export function checkText(text, src, quotes, env, st, calc) {
       b + ' ' + (placesIn(b).length && j + 1 < F.length ? (cut >= 0 ? a.slice(0, cut) : a) : a);
     f.show = t.slice(f.a, f.b).trim();
   });
-  const calcOk = calc && src.length ? checkCalc(calc, mains, src, Ss, qk, env, problems) : null;
+  const comparedWith = f => {
+    const [from, to] = f.sent;
+    const named = it.filter(x => x.kind === 'period' && x.cmp && x.a >= from && x.b <= to);
+    if (named.length > 0) return named.map(x => x.p);
+    const year = f.per?.list.length === 1 && f.per.list[0].type === 'year' && f.per.list[0];
+    return year && /\bVorjahr/.test(t.slice(from, to)) ? [yearP(+year.a.slice(0, 4) - 1)] : [];
+  };
+  const calcOk =
+    calc && src.length ? checkCalc(calc, mains, src, Ss, qk, comparedWith, problems) : null;
   if (src.length)
     for (const f of mains) {
       if (calcOk && calcOk.result === f) {
@@ -953,7 +961,7 @@ const CALC = {
   anteil_prozent: v => (v[0] / v[1]) * 100,
   veraenderung_prozent: v => ((v[1] - v[0]) / v[0]) * 100
 };
-function checkCalc(calc, figs, src, Ss, qk, env, problems) {
+function checkCalc(calc, figs, src, Ss, qk, comparedWith, problems) {
   const op = CALC[calc.op],
     parts = (calc.parts || []).map(String);
   if (!op || parts.length < 2 || (calc.op !== 'summe' && parts.length !== 2)) {
@@ -1054,17 +1062,19 @@ function checkCalc(calc, figs, src, Ss, qk, env, problems) {
     );
     return null;
   }
+  const isPart = p => per.some(q => inside(q, p) || inside(p, q));
+  const compared = comparedWith(res);
   if (
     res.per?.list.length &&
     per.length === V.length &&
     /differenz|veraenderung/.test(calc.op) &&
-    !res.per.list.every(p => per.some(q => inside(q, p) || inside(p, q)))
+    !(res.per.list.every(isPart) && (compared.length === 0 || compared.some(isPart)))
   ) {
     problems.push(
       pr(
         'wrong_year',
         'error',
-        `Die Berechnung vergleicht Werte für ${[...new Set(per.map(p => p.label))].join(', ')}, der Satz nennt ${perText(res.per.list)}.`
+        `Die Berechnung vergleicht Werte für ${[...new Set(per.map(p => p.label))].join(', ')}, der Satz nennt ${perText([...res.per.list, ...compared])}.`
       )
     );
     return null;

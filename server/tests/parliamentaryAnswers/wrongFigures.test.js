@@ -159,6 +159,13 @@ test('a calculation gives the unit and the period of its parts', () => {
   const difference = calc('differenz', '200', '100');
   assert.equal(passes(source, 'Im Jahr 2023 betrug die Differenz 100 Euro.', difference), false);
   assert.equal(passes(source, 'Im Jahr 2024 betrug die Differenz 100 Euro.', difference), true);
+  const change = calc('veraenderung_prozent', '100', '200');
+  const rose = compared => `Im Jahr 2024 stieg der Betrag gegenüber ${compared} um 100 Prozent.`;
+  const years = 'Im Jahr 2023 waren es 100 Euro und im Jahr 2024 waren es 200 Euro.';
+  for (const compared of ['2023', 'dem Jahr 2023', 'dem Vorjahr']) {
+    assert.equal(passes(source, rose(compared), change), false, compared);
+    assert.equal(passes(years, rose(compared), change), true, compared);
+  }
 });
 
 test('the last published value keeps its sign', () => {
