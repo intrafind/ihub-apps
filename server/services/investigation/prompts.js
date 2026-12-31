@@ -223,7 +223,7 @@ B) ${b}
   "different things or events": an order and a delivery, a delivery and a later stock, two calls, two days, two vehicles;
   "part and whole": one is a part, a share, or the same amount in other units (12 pallets of 2 are 24 pieces);
   "same answer": both say the same;
-  "later change": something changed between the two;
+  "later change": the thing itself changed between two times, such as a stock or an address. A person who tells the same act differently at a later interview contradicts the first account;
   "question or silence": one is only a question, a heading, or does not say it.
 It does not matter who is right.`,
   schema: obj({
