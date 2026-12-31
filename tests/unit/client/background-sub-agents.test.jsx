@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import '@testing-library/jest-dom';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 /**
@@ -43,6 +43,7 @@ import BackgroundSubAgentStrip, {
   minutesSince
 } from '../../../client/src/features/chat/components/BackgroundSubAgentStrip';
 import WakeLine from '../../../client/src/features/chat/components/WakeLine';
+import ArtifactViewerContext from '../../../client/src/features/chat/contexts/ArtifactViewerContext';
 import { subAgentStateOf } from '../../../client/src/features/chat/subAgentState';
 
 const minutesAgo = minutes => new Date(Date.now() - minutes * 60_000 - 5_000).toISOString();
@@ -117,6 +118,40 @@ describe('the wake line of reports', () => {
     expect(screen.getByTestId('wake-line')).toHaveTextContent(
       'Started because 3 sub-agents finished'
     );
+  });
+});
+
+describe('the wake line names the sub-agents that reported', () => {
+  const wake = {
+    type: 'delegate.report',
+    origin: 'child_report',
+    reports: 2,
+    subAgents: [
+      { runId: 'child-1', title: 'Supplier contracts', state: 'completed', reportId: 'art-1' },
+      { runId: 'child-2', title: 'Travel policy', state: 'failed' }
+    ]
+  };
+
+  test('links a stored report and names a sub-agent without one', () => {
+    const openArtifact = jest.fn();
+    render(
+      <ArtifactViewerContext.Provider value={{ openArtifact }}>
+        <WakeLine wake={wake} />
+      </ArtifactViewerContext.Provider>
+    );
+    const names = screen.getAllByTestId('wake-sub-agent');
+    expect(names.map(el => el.textContent)).toEqual(['Supplier contracts,', 'Travel policy']);
+    expect(within(names[1]).queryByRole('button')).not.toBeInTheDocument();
+    fireEvent.click(within(names[0]).getByRole('button'));
+    expect(openArtifact).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'art-1', name: 'Supplier contracts', stored: true })
+    );
+  });
+
+  test('names them without links where there is no pane', () => {
+    render(<WakeLine wake={wake} />);
+    expect(screen.getByTestId('wake-line')).toHaveTextContent('Supplier contracts');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });
 
