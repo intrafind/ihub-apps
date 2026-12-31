@@ -737,6 +737,9 @@ describe('an answer about a picture with text', () => {
       wordsOf({ kind: 'content', description, sure: true }, { facts: { labels } });
     assert.equal(isSure(say('Skizze eines Schildes, rund 15 m2 groß.')), false);
     assert.equal(isSure(say('Skizze eines Schildes mit 15 Zeilen.')), true);
+    for (const scale of ['Karte mit Maßstabsbalken 0 bis 50 km.', 'Map, a scale bar to 1,000 km.'])
+      assert.equal(isSure(say(scale)), true);
+    assert.equal(isSure(say('Plan, Maßstabsleiste bis 20 m, Beet „rund 15 m2“.')), false);
     const labels = [{ text: 'rund 15 m2', place: [0, 0], isNumber: false }];
     assert.equal(isSure(say('Skizze eines Schildes, rund 15 m2 groß.', labels)), true);
   });

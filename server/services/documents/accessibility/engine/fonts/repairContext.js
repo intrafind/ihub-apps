@@ -53,6 +53,8 @@ function hashOf(bytes) {
   return `${bytes.length}:${hash >>> 0}`;
 }
 
+const SOFT_HYPHEN = '\u00ad';
+
 export class RepairContext {
   constructor(doc, usage, fontProgram) {
     this.doc = doc;
@@ -64,6 +66,8 @@ export class RepairContext {
     this.written = new Map();
     /** What each font means in the end, by its dictionary: code to text. */
     this.finalTexts = new Map();
+    /** Codes that draw a hyphen and say one that a screen reader passes over. */
+    this.softHyphens = [];
     this.#countOwners();
   }
 
@@ -272,13 +276,22 @@ export class RepairContext {
         read.push(code);
       }
     }
+    const softOnes = [...texts.keys()].filter(
+      code => texts.get(code) === SOFT_HYPHEN && use.visible.has(code) && !about(code).isBlank
+    );
+    if (softOnes.length) this.softHyphens.push({ font, codes: softOnes, map, use });
     this.finalTexts.set(font, texts);
     if (unknown.length) this.problem('unknown-character', fontName, use, { font, codes: unknown });
     if (reading?.isUnsure) this.problem('unsure-character', fontName, use, { font, codes: read });
     if (!isWrong && !existing?.hasWideRange) return;
     if (isWrong) this.fix('text-of-characters', named);
     this.fix('text-read-by-shape', read.length);
-    if (isWrong && existing && !existing.isName) {
+    this.writeTextsOf({ font, texts, map, existing: isWrong ? existing : null });
+  }
+
+  /** Writes down what the codes of a font say, with those that the file does not use. */
+  writeTextsOf({ font, texts, map, existing = this.textsOf(font) }) {
+    if (existing && !existing.isName) {
       for (const [code, text] of existing.texts)
         if (!texts.has(code) && isAllowed(text)) texts.set(code, text);
       for (const { first, last } of existing.textRanges) {

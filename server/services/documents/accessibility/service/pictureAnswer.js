@@ -906,6 +906,8 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
   };
 }
 
+/** `Maßstabsbalken 0 bis 50 km`: large print, and nothing that was measured. */
+const SCALE = /(?:Maßstab\p{L}*|(?<!\p{L})scale(?!\p{L}))(?:(?![;„“”"]|[.,]\s).){0,40}/giu;
 /** A number with a unit of length, area or volume. */
 const MEASURED = /\d\s?(?:m²|m2|m³|m3|km|mm|cm|m|ha)(?![\p{L}\d])/u;
 /** Letters of a word that says something. */
@@ -1108,7 +1110,8 @@ function quotedWords(answer, facts, words) {
   // Only the words of a picture are long.
   const room = /[„“”"].{20}/u.test(said) ? MAX_ALT_LENGTH : USUAL_LENGTH;
   // `rund 15 m2`: small print that is only in the picture is easily misread.
-  if (said && !facts.labels?.length) return { alt: said, isSure: !MEASURED.test(said), room };
+  if (said && !facts.labels?.length)
+    return { alt: said, isSure: !MEASURED.test(said.replace(SCALE, '')), room };
   if (!said || !found?.words.length) return { alt: said, isSure: true, room };
   const letters = lettersOf(said);
   const missing = found.words.filter(word => !letters.includes(lettersOf(word)));

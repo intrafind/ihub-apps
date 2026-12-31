@@ -89,6 +89,8 @@ const SMALLEST_ROOM = 60;
 const LEGEND_ROOM = 220;
 /** Of the page. A larger frame is that of the page. */
 const LARGEST_FRAME = 0.6;
+/** Of a frame, the least that the picture of its chart fills. */
+const LEAST_OF_FRAME = 0.5;
 /** Share of the parts of two charts that lie in their two frames. */
 const LEAST_FRAMED = 0.8;
 /** Letters of a description that two drawings share by chance, and points between two of its pieces. */
@@ -649,7 +651,7 @@ function takeLabels(chart, labels, isFree, page) {
   while (isMore) {
     isMore = false;
     for (const label of labels) {
-      if (chart.labels.includes(label) || !isFree(label)) continue;
+      if (chart.labels.some(({ node }) => node === label.node) || !isFree(label)) continue;
       if (!belongs(label, chart, labels, page) || !grow(chart, label)) continue;
       chart.labels.push(label);
       isMore = true;
@@ -800,6 +802,67 @@ const isAtNumbers = (label, numbers, page) =>
     })
   );
 
+/** The drawings of a chart that stand side by side, such as two pies with one legend. */
+function drawingsIn({ drawn, pieces }) {
+  const large = [...drawn, ...pieces.flatMap(piece => piece.drawn)]
+    .filter(box => Math.min(widthOf(box), heightOf(box)) > SMALLEST_SIDE / 2)
+    .sort((a, b) => a[0] - b[0]);
+  const found = [];
+  for (const box of large) {
+    if (found.length && box[0] <= found.at(-1)[2] + 2) found.push(join(found.pop(), box));
+    else found.push(box);
+  }
+  return found;
+}
+
+/** The name over one of two drawings side by side, when the name over the other is a label already. */
+function isTwinName(label, peers, chart) {
+  if (label.kind !== 'name' || label.count > LONGEST_NAME) return false;
+  const drawings = drawingsIn(chart);
+  const under = ({ box, size }) =>
+    drawings.findIndex(
+      drawing =>
+        Math.abs(middleOf(box, 0) - middleOf(drawing, 0)) < 0.15 * widthOf(drawing) &&
+        box[1] > drawing[3] - size &&
+        box[1] - drawing[3] < 3 * size
+    );
+  const own = drawings.length > 1 ? under(label) : -1;
+  return (
+    own >= 0 &&
+    peers.some(peer => {
+      const other = under(peer);
+      const isLevel = Math.abs(peer.box[1] - label.box[1]) < 0.3 * label.size;
+      return other >= 0 && other !== own && isLevel && isSameSize(peer, label);
+    })
+  );
+}
+
+/**
+ * All texts in the frame of a chart that is drawn as a picture, when they are only names and numbers:
+ * they stand around a pie, each at its slice, and nobody can tell more from their places.
+ */
+function completeFrame(chart, nodes, taken, page) {
+  const { frame, core, node } = chart;
+  if (!frame || areaOf(core) < LEAST_OF_FRAME * areaOf(frame)) return false;
+  const inside = nodes.filter(own => {
+    if (own === node || HEADING.test(own.role)) return false;
+    const box = own.box || page.look(own)?.box;
+    return Boolean(box) && shareIn(box, frame) > 0.9;
+  });
+  if (inside.some(({ role }) => role !== 'P')) return false;
+  const seen = inside.map(own => page.look(own)).filter(Boolean);
+  const lines = [node, ...inside].flatMap(own => linesOf(page.lettersOf(own)));
+  const isShort = ({ text }) =>
+    (text.match(LETTERS) || []).length <= LONGEST_LABEL && !ABOUT.test(text) && !isListed(text);
+  if (!lines.every(isShort) || lines.filter(isShare).length < FEWEST_LABELS) return false;
+  for (const own of seen) {
+    if (taken.has(own.node) || chart.labels.some(label => label.node === own.node)) continue;
+    chart.labels.push({ ...own, text: page.textOf(own.node), kind: 'name', names: 1 });
+    chart.box = join(chart.box, own.box);
+  }
+  return true;
+}
+
 /** Texts of a proven chart that no rule took. */
 function completeProven(chart, nodes, taken, page) {
   const rest = nodes.flatMap(node => {
@@ -854,7 +917,8 @@ function completeLines(chart, nodes, taken, page) {
         isColumnBeside(label, rest, chart) ||
         isOnFreeAxis(label, rest, chart) ||
         isNamedNumber(label, peers, chart) ||
-        isAmongNames(label, peers, chart);
+        isAmongNames(label, peers, chart) ||
+        isTwinName(label, peers, chart);
       if (!isLevel || !isMissing) continue;
       if (!grow(chart, { ...label, isLegend: true })) continue;
       chart.labels.push(label);
@@ -1244,6 +1308,7 @@ function chartsOf(nodes, page) {
         )
     );
     takeLabels(figure, own, isFree, page);
+    const isFramed = figure.node.isPicture && completeFrame(figure, nodes, taken, page);
     const inside = (page.spelled(figure.node).match(WORD) || []).length;
     const numbers = figure.labels.filter(({ kind }) => kind === 'number').length;
     // Shares that stand on the picture of a pie can be a part of it already.
@@ -1253,7 +1318,7 @@ function chartsOf(nodes, page) {
     const isChart = figure.node.isPicture
       ? numbers + onPicture >= FEWEST_LABELS
       : inside + figure.labels.reduce((sum, label) => sum + label.names, 0) >= FEWEST_LABELS;
-    if (!isChart && !figure.proven.length) continue;
+    if (!isChart && !isFramed && !figure.proven.length) continue;
     for (const other of others) {
       if (page.panels.has(other.node)) continue;
       if (!isPiece(other, figure)) continue;

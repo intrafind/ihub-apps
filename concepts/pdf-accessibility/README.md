@@ -285,6 +285,9 @@ or a table beside several small Figures.
   A name with the number of its bar right behind it, as at a bar that goes to the left, counts as a name.
 - **Slices keep their names.** When two slices have a label such as `Erdbeeren 12,0 %`, another one close to the chart is
   a label too. So are names that stand right over or under the numbers of a pie.
+- **A pie that is a picture in a frame** takes all texts in the frame, when it fills at least half of it, at least three of
+  the texts are shares, and all are short. The names around a pie can come out as one text that no other rule takes.
+- **Two drawings with one legend** each keep their name: the text over the second one is a label when the name over the first is.
 - **Pieces of one drawing** become one Figure: letters of a logo that are drawn one by one, in a line and of one color, a
   line of drawn letters that stands in a logo, and pieces close to each other that all got the one description of the old structure.
 - **A legend goes to the chart it stands closest to** (`engine/sortLegends.js`). Between two charts under each other, the
@@ -448,7 +451,7 @@ leaves it open.
 | Estimated values with another highest or lowest bar than the one measured | The values of that series are dropped, what was measured is said, and the page goes to a person |
 | `1.000` or `500 km` with a sign in the legend, which is drawn and no letter in the file | It is said, and the page goes to a person |
 | A point of the compass without a north arrow that points up | The sentence is dropped, unless the document says the word itself. The page goes to a person |
-| A number with a unit of length or area, in a picture without letters in the file | It is said, and the page goes to a person |
+| A number with a unit of length or area, in a picture without letters in the file | It is said, and the page goes to a person. A scale bar does not count: of 52 such pictures, two are left |
 | An average with one value at a name of its own, such as `1951–2023` | It is no series with a gap |
 | A label such as `Unternehmen in %` that the sentence does not say | It becomes the unit of the list of values |
 | A map with a text box on it, whose numbers and dates the answer leaves out | They are added from the file, each with its word: `Ende 2017; circa 9.500 Wohnungen`. The text box also stays a paragraph of its own |
@@ -526,6 +529,13 @@ texts and paths; pictures and shadings get theirs in the same walk.
 A raised 2 behind `m` reads as "m2", and the year 2024 with the footnote 39 as "202439". `raisedNumbers.js` puts such
 digits into a Span whose `ActualText` is `²` or `³⁹`. It does so for digits right behind another digit, and for a 2
 or 3 behind a unit of length. A raised number behind a word stays as it is: nothing is lost there.
+
+### Hyphens that nobody hears
+
+Some programs write each hyphen as U+00AD, which only marks where a word may be divided. It is drawn, but a screen reader
+passes over it: `SRS-302-4` becomes "SRS3024". The font repair looks for such a sign in places where no line ends, that is before a
+capital, a digit or a word such as "und". A font with one of them says `-` instead. In 234 files this is one file with
+1,948 such signs; in six others the sign only divides words, and stays.
 
 ### Scanned pages
 
@@ -686,7 +696,7 @@ names agreed in 17 %, and 64 % were clearly another letter.
   words. Names of glyphs and encodings are then replaced by what the outlines say. This needs 8 outlines and
   70 % agreement; otherwise the claim stays and the problem `text-against-outline` puts the pages on the list.
 - **Doubtful:** less than half agree and at least 25 % are clearly another letter. The page goes on the list.
-- **A list of texts (`ToUnicode`)** is never replaced, only reported.
+- **A list of texts (`ToUnicode`)** is never replaced here, only reported.
 - Capitals drawn for small letters, picture fonts and characters outside the usual letters keep their claims.
 
 #### Which pages go to a person

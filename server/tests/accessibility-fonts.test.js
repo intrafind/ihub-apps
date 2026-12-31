@@ -559,6 +559,30 @@ describe('composite fonts', () => {
     assert.equal(textsOf(font).textOf(2), '\ufffd');
   });
 
+  test('a hyphen that nobody would hear is one, unless it only divides words', async () => {
+    const program = await arimo('Sn-3');
+    const says = async (hex, label) => {
+      const { font } = await repaired(
+        composite(program.save(), {
+          font: texts([
+            [1, 'S'],
+            [2, 'n'],
+            [3, '\u00ad'],
+            [4, '3']
+          ]),
+          inner: { CIDToGIDMap: 'Identity' }
+        }),
+        show(hex),
+        label
+      );
+      return textsOf(font).textOf(3);
+    };
+    assert.equal(await says('0001000300040003', 'typed'), '-');
+    assert.equal(await says('0002000300010002', 'typed-name'), '-');
+    // `n­n` in a line, and one at the end of it.
+    assert.equal(await says('00020003000200020003', 'dividing'), '\u00ad');
+  });
+
   test('the missing table of glyphs comes in', async () => {
     const program = await arimo('AB');
     const { font, result } = await repaired(

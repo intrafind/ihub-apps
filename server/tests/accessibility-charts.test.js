@@ -326,6 +326,57 @@ describe('charts', () => {
     );
   });
 
+  it('take all names and shares in the frame of a pie that is a picture', () => {
+    const framed = (...more) => {
+      const page = sheet();
+      page.draw([100, 500, 500, 700], { isFilled: false });
+      const pie = [110, 520, 490, 670];
+      page.write('Anteile der Noten im Land', 100, 720);
+      const node = page.figure(pie, [page.draw(pie, { isPicture: true })], { isPicture: true });
+      // Names of several slices that came out as one text.
+      page.write(['sehr gut und vieles andere', 'mangelhaft'], 180, 685, { step: 18 });
+      page.write(['gut', '45 %'], 420, 640);
+      page.write(['befriedigend', '35 %'], 120, 640);
+      page.write(['ausreichend', '20 %'], 400, 530);
+      for (const text of more) page.write(text, 120, 508);
+      const { plan } = page.gather();
+      return { node, roles: rolesOf(plan) };
+    };
+    const { node, roles } = framed();
+    assert.deepEqual(roles.slice(0, 1), ['P Anteile der Noten im Land']);
+    assert.equal(roles.length, 2);
+    // Each of them once.
+    const keys = node.content.flatMap(({ keys: own }) => own);
+    assert.equal(keys.length, 5);
+    assert.equal(new Set(keys).size, 5);
+    // A card with sentences is no chart.
+    const card = framed('Die Noten sind in diesem Jahr deutlich besser als im Jahr davor');
+    assert.equal(card.roles.length, 7);
+  });
+
+  it('take the name over the second of two drawings', () => {
+    const named = left => {
+      const page = sheet();
+      const own = [
+        page.write('Mecklenburg', 118, 590),
+        ...['Teiche', 'Becken', 'Anlagen'].map((text, at) => page.write(text, 120 + 120 * at, 480))
+      ];
+      page.children.splice(0, own.length);
+      const keys = own.flatMap(({ content }) => content[0].keys);
+      const [one, other] = [
+        [100, 500, 180, 580],
+        [300, 500, 380, 580]
+      ].map(box => ({ box, key: page.draw(box, { points: 40, hasCurves: true }) }));
+      page.figure([100, 480, 388, 600], [...keys, one.key]);
+      page.figure(other.box, [other.key]);
+      page.write('Deutschland', left, 590);
+      return rolesOf(page.gather().plan).filter(role => role.startsWith('P'));
+    };
+    assert.deepEqual(named(318), []);
+    // Between the two it is the name of none.
+    assert.deepEqual(named(218), ['P Deutschland']);
+  });
+
   it('leaves a frame around text and the ground of a table alone', () => {
     const page = sheet();
     const stripes = [0, 1, 2, 3].map(at => page.draw([100, 500 + 20 * at, 400, 510 + 20 * at]));

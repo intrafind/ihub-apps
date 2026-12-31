@@ -195,7 +195,7 @@ highest and the lowest.
 **Long descriptions** always end with a whole sentence. When something had to be left out, the page is on your list.
 
 **Text in a picture**, such as a date or an address, is part of the description word for word.
-When the picture has no text in the file, iHub cannot compare it. A size in it, such as "3.5 m²", puts the page on your list.
+When the picture has no text in the file, iHub cannot compare it. A size in it, such as "3.5 m²", puts the page on your list. A scale bar does not.
 
 **Descriptions in the file.** One that only repeats the caption or is a file name counts as missing. It stays until
 you or the model write a better one.

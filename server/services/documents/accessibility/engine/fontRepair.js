@@ -175,6 +175,33 @@ function placeDoubts(repair) {
   }
 }
 
+/** `DNK-Erklärung`, `302-4`, `Umwelt- und`: nobody divides a word there at the end of a line. */
+const TYPED = /[\p{L}\p{N}]\u00ad(?:[\p{Lu}\p{N}]|\s(?:und|oder|bzw|sowie|bis|and|or)(?!\p{L}))/u;
+
+/**
+ * Some programs write each hyphen as the one that only marks where a word may be divided. It is
+ * drawn, but nobody hears it: `SRS-302-4` becomes "SRS3024". A font with such words says `-`.
+ */
+function sayTypedHyphens(repair) {
+  const { softHyphens, finalTexts, context, doc } = repair;
+  if (!softHyphens.length) return;
+  const pages = runsOnPages(doc, new Set(softHyphens.flatMap(({ use }) => [...use.pages])));
+  for (const { font, codes, map } of softHyphens) {
+    const texts = finalTexts.get(font);
+    const isTyped = [...pages.values()].some(fonts =>
+      [...fonts].some(
+        ([tag, runs]) =>
+          context.lookup(refOf(tag)) === font &&
+          runs.some(run => TYPED.test(run.map(code => texts.get(code) ?? '\ufffd').join('')))
+      )
+    );
+    if (!isTyped) continue;
+    for (const code of codes) texts.set(code, '-');
+    repair.fix('text-of-characters', codes.length);
+    repair.writeTextsOf({ font, texts, map });
+  }
+}
+
 /**
  * @param {import('pdf-lib').PDFDocument} doc - Is changed.
  * @param {Object} options
@@ -203,6 +230,7 @@ export async function repairFonts(doc, { fontProgram = async () => null, usage, 
       repair.problem('font-damaged', fontName, use, { reason: error.message });
     }
   }
+  sayTypedHyphens(repair);
   placeDoubts(repair);
   findBadRecognition(repair, shown);
   const doubted = new Set(
