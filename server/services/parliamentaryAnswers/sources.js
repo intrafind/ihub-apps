@@ -32,7 +32,8 @@ import {
 // ───────────────────────────── tables in the text with line breaks ─────────────────────────────
 const CELL =
   '(?:[-–−+]?\\d[\\d.]*(?:,\\d+)?\\s?(?:%|€|Prozent|Euro|EUR|Mio\\.|Mrd\\.|Tsd\\.)?\\*{0,3}|[-–—]|k\\. ?A\\.|n\\. ?v\\.|n\\. ?b\\.|\\*{1,3}|\\.|/|x)';
-const TAIL = new RegExp(`(?:^|\\s)((?:${CELL}\\s+)*${CELL})\\s*$`);
+// `(?=(…))\2` reads each cell only one way: a long row of numbers would else be tried in every split.
+const TAIL = new RegExp(`(?:^|\\s)((?:(?=(${CELL}\\s+))\\2)*${CELL})\\s*$`);
 const isYearTok = t => /^(?:19[5-9]|20[0-4])\d\*{0,2}$/.test(t);
 const cellTokens = s => {
   const o = [];

@@ -22,6 +22,7 @@ import {
   scan,
   sentences,
   spanOf,
+  literal,
   stem,
   wkey,
   yearP
@@ -286,7 +287,7 @@ function judge(f, k, S, src, env) {
             x.f.sent[0] === c.sent[0] &&
             !eq(x.f.value, c.value)
         ) &&
-        !new RegExp(`${c.raw.replace(/\./g, '\\.')}[^.,;]{0,60}${f.noun.slice(0, 5)}`).test(seg)
+        !new RegExp(`${literal(c.raw)}[^.,;]{0,60}${literal(f.noun.slice(0, 5))}`).test(seg)
       )
         out.push(
           pr(

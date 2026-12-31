@@ -750,3 +750,19 @@ test('evidence: period from the title of the same source, wrong year still caugh
   assert.ok(!run(2021).ok);
   assert.ok(!run(2024).ok);
 });
+
+test('long runs of the same signs do not hold up the check', () => {
+  const started = Date.now();
+  figures.scan(`§ 1${'§§'.repeat(2000)}!`);
+  figures.scan(`A${'0'.repeat(2000)}x1`);
+  for (const cell of ['1  ', '5 * ', '1.000 € ']) {
+    const araw = `${cell.repeat(500)}!`;
+    sources.readSource({ drs: '20/1', date: '2024-01-01', title: '', q: '', araw });
+  }
+  assert.ok(Date.now() - started < 5000);
+});
+
+test('a text used in a pattern matches only itself', () => {
+  assert.match('1.5 (a\\b)', new RegExp(`^${figures.literal('1.5 (a\\b)')}$`));
+  assert.doesNotMatch('1x5', new RegExp(figures.literal('1.5')));
+});

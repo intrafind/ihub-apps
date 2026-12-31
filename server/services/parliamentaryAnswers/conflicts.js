@@ -18,6 +18,7 @@ import {
   placesIn,
   same,
   scan,
+  literal,
   stem,
   wkey
 } from './figures.js';
@@ -217,7 +218,7 @@ export function compareSources(A, B) {
       g => eq(g.value, f.value) && g.per?.list.length && g.per.list.some(q => same(q, p))
     ); // the other answer repeats the old value for the same period
   const split3 = f =>
-    new RegExp(`(?:^|\\s)\\d{1,3} ${f.raw}(?!\\S)`).test(f.line) &&
+    new RegExp(`(?:^|\\s)\\d{1,3} ${literal(f.raw)}(?!\\S)`).test(f.line) &&
     /^\d{3}$/.test(f.raw) &&
     !/\d\.\d{3}/.test(f.line); // "1 380 1 401": the blank may stand inside a number
   const alike = (x, y) => {

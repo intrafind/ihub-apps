@@ -289,7 +289,7 @@ const RX = [
   ['ref', /\b(?:Titeln?|Haushaltstiteln?|Tit\.)\s+(?:\d{4}\s?[-\/]?\s?)?\d{3}\s\d{2}\b/g],
   [
     'ref',
-    /§§?\s?\d+\s?[a-z]?\b(?:(?:\s?(?:,|und|bis|oder|ff\.|f\.|i\. ?V\. ?m\.|Absatz|Absätze|Abs\.|Satz|Sätze|Nummern?|Nr\.|Buchstaben?|Unterabsatz|Halbsatz|Variante|Alt\.|§§?))*\s?(?:\d+[a-z]?\b(?!,\d|\.\d)|[a-z]\b))*/g
+    /§§?\s?\d+\s?[a-z]?\b(?:(?:\s?(?:,|und|bis|oder|ff\.|f\.|i\. ?V\. ?m\.|Absatz|Absätze|Abs\.|Satz|Sätze|Nummern?|Nr\.|Buchstaben?|Unterabsatz|Halbsatz|Variante|Alt\.|§))*\s?(?:\d+[a-z]?\b(?!,\d|\.\d)|[a-z]\b))*/g
   ],
   [
     'ref',
@@ -316,8 +316,11 @@ const RX = [
 ];
 const NUM =
   /(?<![\p{L}\d]|\d[.,/]|\p{L}-)([-–−](?=\d))?(\d{1,3}(?:\.\d{3})+(?:,\d+)?|[1-9]\d{0,2}(?: \d{3})+(?:,\d+)?(?! ?\d)|\d+(?:,\d+)?|\d+\.\d{1,2}(?!\d))(?![\d]|[.,]\d)/gu;
-const NAMEN = /\p{L}[\p{L}-]*-?\d+(?:[.-]?\d+)*(?!\p{L}*\d)|(?<![\d.,])\d+-?\p{L}[\p{L}-]*/gu;
+const NAMEN = /\p{L}[\p{L}-]*-?\d+(?:[.-]\d+)*(?!\p{L}*\d)|(?<![\d.,])\d+-?\p{L}[\p{L}-]*/gu;
 const WORDN = new RegExp(`(?<![\\p{L}-])(${Object.keys(WORDS).join('|')})(?![\\p{L}-])`, 'giu');
+
+/** A text as a pattern that matches exactly this text. */
+export const literal = text => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** All numbers in a German text with their kind. endDate closes open periods ("seit 2019"). */
 export function scan(text, endDate) {
