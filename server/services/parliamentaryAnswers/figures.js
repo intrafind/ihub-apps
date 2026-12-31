@@ -107,34 +107,54 @@ export const SCALE = {
   billion: 1e12,
   billionen: 1e12
 };
-const WORDS = {
-  null: 0,
+const DIGIT = {
+  ein: 1,
+  eine: 1,
   zwei: 2,
   drei: 3,
   vier: 4,
   fünf: 5,
   sechs: 6,
+  sech: 6,
   sieben: 7,
+  sieb: 7,
   acht: 8,
-  neun: 9,
-  zehn: 10,
-  elf: 11,
-  zwölf: 12,
-  dreizehn: 13,
-  vierzehn: 14,
-  fünfzehn: 15,
-  sechzehn: 16,
-  siebzehn: 17,
-  achtzehn: 18,
-  neunzehn: 19,
-  zwanzig: 20,
-  dreißig: 30,
-  vierzig: 40,
-  fünfzig: 50,
-  hundert: 100,
-  beide: 2,
-  beiden: 2
+  neun: 9
 };
+const SMALL = { null: 0, zehn: 10, elf: 11, zwölf: 12 };
+const TENS = { zwanzig: 20, dreißig: 30, dreissig: 30, vierzig: 40, fünfzig: 50, sechzig: 60 };
+Object.assign(TENS, { siebzig: 70, achtzig: 80, neunzig: 90 });
+const DIGITS = 'eine?|zwei|drei|vier|fünf|sechs|sech|sieben|sieb|acht|neun';
+const BELOW100 = `(?:(${DIGITS})und)?(${Object.keys(TENS).join('|')})|(${DIGITS})zehn|(${Object.keys(SMALL).join('|')})|(${DIGITS})`;
+const NUMBER_WORD = new RegExp(`^(?:(${DIGITS})?hundert(?:und)?)?(?:${BELOW100})?$`);
+/** The value of a German number word ("fünfundzwanzig", "zweitausenddreihundert"), or null. */
+export function numberOfWord(word) {
+  const w = word.toLowerCase();
+  const half = /^(.*)einhalb$/.exec(w);
+  if (w === 'anderthalb') return 1.5;
+  if (half) {
+    const whole = numberOfWord(half[1]);
+    return whole === null ? null : whole + 0.5;
+  }
+  const at = w.indexOf('tausend');
+  if (at >= 0) {
+    const head = at === 0 ? 1 : numberOfWord(w.slice(0, at));
+    const tail = w.slice(at + 7).replace(/^und/, '');
+    const rest = tail ? numberOfWord(tail) : 0;
+    return head === null || rest === null ? null : head * 1000 + rest;
+  }
+  const m = NUMBER_WORD.exec(w);
+  if (!w || !m) return null;
+  const hundreds = w.includes('hundert') ? (DIGIT[m[1]] || 1) * 100 : 0;
+  const rest = m[3]
+    ? TENS[m[3]] + (DIGIT[m[2]] || 0)
+    : m[4]
+      ? 10 + DIGIT[m[4]]
+      : m[5]
+        ? SMALL[m[5]]
+        : DIGIT[m[6]] || 0;
+  return hundreds + rest;
+}
 const APPROX =
   /(?:^|[\s(])(rund|etwa|ca\.|circa|ungefähr|annähernd|schätzungsweise|knapp|fast|nahezu|gut|über|mehr als|mindestens|bis zu|weniger als|unter|zirka)\s+(?:insgesamt\s+)?$/i;
 
@@ -202,7 +222,7 @@ const RX = [
       'g'
     ),
     (m, y) => {
-      const Y = m[4] || y;
+      const Y = m[4] || y();
       if (!Y) return null;
       const f = /^H/.test(m[3]) ? half : quart,
         o = x => ORD[x.replace('.', '')];
@@ -317,7 +337,15 @@ const RX = [
 const NUM =
   /(?<![\p{L}\d]|\d[.,/]|\p{L}-)([-–−](?=\d))?(\d{1,3}(?:\.\d{3})+(?:,\d+)?|[1-9]\d{0,2}(?: \d{3})+(?:,\d+)?(?! ?\d)|\d+(?:,\d+)?|\d+\.\d{1,2}(?!\d))(?![\d]|[.,]\d)/gu;
 const NAMEN = /\p{L}[\p{L}-]*-?\d+(?:[.-]\d+)*(?!\p{L}*\d)|(?<![\d.,])\d+-?\p{L}[\p{L}-]*/gu;
-const WORDN = new RegExp(`(?<![\\p{L}-])(${Object.keys(WORDS).join('|')})(?![\\p{L}-])`, 'giu');
+const WORDN =
+  /(?<![\p{L}-])((?:eine?|zwei|drei|vier|fünf|sech|sieb|acht|neun|zehn|elf|zwölf|zwanzig|null|hundert|tausend|anderthalb)\p{L}*)(?![\p{L}-])/giu;
+// "ein" and "eine" are numbers only in front of a scale or a unit: "eine Million", "ein Prozent".
+const SCALED = /^\s(?:Tausend|Million|Milliarde|Billion|Prozent|Euro)(?:en|n)?(?!\p{L})/u;
+const YEARS = new RegExp(`(?<![\\d.,/])${YR}(?![\\d.,/]*\\d)`, 'g');
+
+// "3Mio. Euro", "5Prozent": a scale or unit may follow without a blank.
+const SCALE_NEXT =
+  /^(?:Tsd|Tausend|Mio|Millionen|Million|Mrd|Milliarden|Milliarde|Bio|Billionen|Billion|TEuro|Prozent|Prozentpunkte|Cent)(?!\p{L})/u;
 
 /** A text as a pattern that matches exactly this text. */
 export const literal = text => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -332,15 +360,18 @@ export function scan(text, endDate) {
     return true;
   };
   const take = (a, b) => used.fill(1, a, b);
+  let years = null;
   const lastYear = i => {
-    let y = null;
-    for (const m of t.slice(0, i).matchAll(new RegExp(`(?<![\\d.,/])${YR}(?![\\d.,/]*\\d)`, 'g')))
-      y = m[1];
-    if (!y) {
-      const n = t.slice(i).match(new RegExp(`(?<![\\d.,/])${YR}(?![\\d.,/]*\\d)`));
-      if (n) y = n[1];
+    years ??= [...t.matchAll(YEARS)].map(m => ({ at: m.index, y: m[1] }));
+    // The nearest year before the place, or else the first one after it.
+    let lo = 0;
+    let hi = years.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (years[mid].at + 4 <= i) lo = mid + 1;
+      else hi = mid;
     }
-    return y;
+    return (years[lo - 1] ?? years[lo])?.y ?? null;
   };
   for (const [kind, rx, f] of RX)
     for (const m of t.matchAll(rx)) {
@@ -357,7 +388,7 @@ export function scan(text, endDate) {
       }
       let p = null;
       if (f) {
-        p = f(m, lastYear(a), endDate);
+        p = f(m, () => lastYear(a), endDate);
         if (!p) continue;
       }
       take(a, b);
@@ -372,12 +403,19 @@ export function scan(text, endDate) {
       b = a + m[0].length;
     if (!free(a, b)) continue;
     const raw = m[2],
-      neg = !!m[1] && !/[\p{L}\d]\s?$/u.test(t.slice(Math.max(0, a - 2), a));
+      before = t.slice(Math.max(0, a - 2), a),
+      // "Saldo -100" is a minus, "Saldo –100" and "3 -5" may be a dash.
+      neg = !!m[1] && !(m[1] === '–' ? /[\p{L}\d]\s?$/u : /[\p{L}\d]$|\d\s$/u).test(before);
     const isDec = /^\d+\.\d{1,2}$/.test(raw);
     let v = parseFloat(isDec ? raw : raw.replace(/[. ]/g, '').replace(',', '.'));
     const dec = isDec ? raw.split('.')[1].length : (raw.split(',')[1] || '').length;
     const rest = t.slice(b, b + 60);
-    if (/^\p{L}/u.test(rest) && !/^(?:EUR|Euro|km|kg|m²|MW|GW|kW|ha|t\b|TEUR)/.test(rest)) continue;
+    if (
+      /^\p{L}/u.test(rest) &&
+      !/^(?:EUR|Euro|km|kg|m²|MW|GW|kW|ha|t\b|TEUR)/.test(rest) &&
+      !SCALE_NEXT.test(rest)
+    )
+      continue;
     out.push(fig(t, a, b, raw, v, dec, neg, rest));
     take(a, b);
   }
@@ -391,11 +429,13 @@ export function scan(text, endDate) {
   for (const m of t.matchAll(WORDN)) {
     const a = m.index,
       b = a + m[0].length,
-      w = m[1].toLowerCase();
-    if (!free(a, b) || (w === 'acht' && /^\s*(?:geben|zu)/.test(t.slice(b)))) continue;
-    if (w === 'null' && !/^\s+\p{Lu}/u.test(t.slice(b))) continue;
-    if (/^beide/.test(w)) continue;
-    const f = fig(t, a, b, m[0], WORDS[w], 0, false, t.slice(b, b + 60));
+      w = m[1].toLowerCase(),
+      after = t.slice(b, b + 60),
+      value = numberOfWord(w);
+    if (value === null || (value === 1 && !SCALED.test(after))) continue;
+    if (!free(a, b) || (w === 'acht' && /^\s*(?:geben|zu)(?!\p{L})/u.test(after))) continue;
+    if (w === 'null' && !/^\s+(?:(?!und|oder)\p{Ll}[\p{L}-]*\s+){0,2}\p{Lu}/u.test(after)) continue;
+    const f = fig(t, a, b, m[0], value, 0, false, after);
     f.word = true;
     out.push(f);
     take(a, b);

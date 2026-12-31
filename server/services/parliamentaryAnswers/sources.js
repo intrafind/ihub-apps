@@ -576,8 +576,16 @@ export const hasQuote = (S, q) => {
   if (S.key.includes(k)) return true;
   const parts = String(q)
     .split(/\s*(?:\[?…\]?|\[?\.\.\.\]?)\s*/)
-    .filter(x => key(x).length > 5);
-  return parts.length > 1 && parts.every(x => S.key.includes(key(x)));
+    .map(key)
+    .filter(Boolean);
+  if (parts.length < 2 || !parts.some(x => x.length > 5)) return false;
+  // Every part stands in the source, in the order of the quote.
+  let from = 0;
+  return parts.every(x => {
+    const at = S.key.indexOf(x, from);
+    from = at + x.length;
+    return at >= 0;
+  });
 };
 
 export function nearQuote(S, q) {

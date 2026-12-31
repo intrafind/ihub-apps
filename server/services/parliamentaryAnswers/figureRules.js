@@ -16,6 +16,7 @@ import {
   lab,
   mentions,
   norm,
+  numberOfWord,
   placesIn,
   qText,
   same,
@@ -619,6 +620,40 @@ const POINTER =
 const JOINTRX = /[Ff]ragen?\s[^.]*(?:gemeinsam|zusammen(?:gefasst)?)[^.]*beantwortet/;
 export const NEG = /\b(?:kein\w*|nicht|nie|weder|ohne|null|lediglich nicht)\b/i;
 
+/** Whether the question names this range, in digits or words: "von sechs bis unter 14 Jahren". */
+const askedRange = (question, from, to) =>
+  [...question.matchAll(/([\p{L}\d]+)\s?(?:bis|–|-)\s?(?:unter\s)?([\p{L}\d]+)/gu)].some(
+    ([, a, b]) => (numberOfWord(a) ?? Number(a)) === from && (numberOfWord(b) ?? Number(b)) === +to
+  );
+const LIMITS = /^(?:über|mehr als|mindestens|bis zu|weniger als|unter)$/;
+const NO_DATA =
+  /\b(?:Angaben?|Daten|Erkenntnisse?|Informationen|Kenntnis\w*|Statistik\w*|Zahlen|Auskunft|Übersicht\w*)\b|\bnicht\b[^.]*\b(?:erfasst|erhoben|bekannt|vor|möglich|ermittelt)\b/i;
+/** Whether a quote states that there were none of what the figure counts, not that nothing is known. */
+function saysNone(quote, f, env) {
+  if (!NEG.test(quote) || NO_DATA.test(quote)) return false;
+  if (f.noun && !cwords(quote).includes(stem(f.noun))) return false;
+  const said = scan(quote, env.today).filter(x => x.kind === 'period');
+  const asked = f.per?.list ?? [];
+  return (
+    !said.length ||
+    !asked.length ||
+    asked.every(p => said.some(x => inside(p, x.p) || inside(x.p, p)))
+  );
+}
+/** A year with a counted noun behind it, after another period: "Im Jahr 2024 wurden 2025 Anträge …". */
+function countLikeYears(t, items) {
+  return items.flatMap(x => {
+    if (x.kind !== 'period' || !/^\d{4}$/.test(x.raw)) return [];
+    const from = Math.max(0, t.slice(0, x.a).search(/[^.;]*$/));
+    if (!items.some(y => y.kind === 'period' && y.a >= from && y.b < x.a)) return [];
+    if (YEAR_BEFORE.test(t.slice(from, x.a))) return [];
+    const noun = /^\s(?:\p{Ll}[\p{L}-]*\s){0,2}\p{Lu}[\p{L}-]{2,}/u.exec(t.slice(x.b));
+    return noun ? [t.slice(x.a, x.b) + noun[0]] : [];
+  });
+}
+const YEAR_BEFORE =
+  /(?:\d|[,(/–-]|\b(?:und|oder|bis|von|vom|in|im|ab|seit|für|zu|zum|gegenüber|nach|vor|Jahr\p{L}*|Ende|Anfang|Mitte|Stand|\p{L}*jahr\p{L}*|sowie|auf|Haushalt|Quartal))\s*$/u;
+
 export function checkText(text, src, quotes, env, st, calc) {
   const problems = [],
     add = (...a) => problems.push(pr(...a)),
@@ -645,6 +680,15 @@ export function checkText(text, src, quotes, env, st, calc) {
       if (w.length) add('no_source', 'error', `„${w[0].raw}“ steht ohne Quelle.`, w[0].raw);
     }
   }
+  if (src.length)
+    for (const words of countLikeYears(t, it))
+      if (!Ss.some(S => S.names.includes(key(words))))
+        add(
+          'figure_not_in_source',
+          'error',
+          `„${words}“ liest sich wie eine Anzahl und steht so in keiner der angegebenen Quellen.`,
+          words
+        );
   const mains = figures.filter(f => f);
   mains.forEach(f => {
     const s = f.sent,
@@ -680,24 +724,28 @@ export function checkText(text, src, quotes, env, st, calc) {
         // zero may be written as a word in the source
         if (
           f.value === 0 &&
-          src.some((s, n) => quotes.some(q => NEG.test(q) && hasQuote(Ss[n], q)))
+          src.some((s, n) => quotes.some(q => saysNone(q, f, env) && hasQuote(Ss[n], q)))
         )
           continue;
         const inQuestion = env.qFigures.some(
           g => eq(g.value, f.value) && (g.cls === f.cls || !f.cls || !g.cls || g.cls === 'count')
         );
         if (inQuestion) {
-          problems.push(
-            pr(
-              'statement_no_source',
-              'warn',
-              `${f.show} stammt aus der Frage, nicht aus einer Quelle.`,
-              f.show
-            )
+          // "mehr als 100 Beschäftigte" and "6 bis unter 14 Jahre" repeat what was asked about;
+          // "317 Anträge" states a fact.
+          const range = /^\s?(?:bis|–|-)\s?(?:unter\s)?(\d+)/u.exec(t.slice(f.b));
+          const limit = range
+            ? askedRange(env.qPlain, f.value, range[1])
+            : f.approx && LIMITS.test(f.approx);
+          add(
+            limit ? 'statement_no_source' : 'figure_not_in_source',
+            limit ? 'warn' : 'error',
+            `${f.show} stammt aus der Frage, nicht aus einer Quelle.`,
+            f.show
           );
           continue;
         }
-        if (f.word && f.mant < 13 && !f.noun) continue;
+        if (f.word && f.mant < 13 && !f.noun && !f.cls && f.scale === 1) continue;
         const parts = sumParts(f, src, Ss, qk);
         if (parts)
           add(
@@ -798,7 +846,8 @@ export function checkText(text, src, quotes, env, st, calc) {
         if (!Ss.some(S => S.names.includes(key(x.raw))) && !env.qKey.includes(key(x.raw)))
           add(
             'ref_not_in_source',
-            'warn',
+            // "12Anträge" is a count without its blank, "5G" is a name.
+            /^\d+\p{L}{4,}/u.test(x.raw) ? 'error' : 'warn',
             `„${x.raw}“ kommt in den angegebenen Quellen nicht vor.`,
             x.raw
           );
@@ -919,6 +968,17 @@ function checkCalc(calc, figs, src, Ss, qk, env, problems) {
     return null;
   }
   const r = op(V.map(x => x.val));
+  const percent = /prozent/.test(calc.op),
+    from = V[0].c.cls || (V[0].c.table && V[0].c.hints.euro ? 'money' : null);
+  const unitFits = f =>
+    percent
+      ? f.cls === 'percent'
+      : from === 'percent' || from === 'pp'
+        ? f.cls === 'percent' || f.cls === 'pp'
+        : f.cls !== 'percent' &&
+          f.cls !== 'pp' &&
+          (!from || f.cls === from) &&
+          (from || !V.every(x => x.c.noun) || f.cls !== 'money');
   const res = figs.find(f => {
     const st = stepOf(f);
     return (
@@ -931,6 +991,17 @@ function checkCalc(calc, figs, src, Ss, qk, env, problems) {
       (f.approx && eq(Math.round(r / st) * st, f.value))
     );
   });
+  if (res && !unitFits(res)) {
+    problems.push(
+      pr(
+        'sum_wrong',
+        'error',
+        `${res.show} hat nicht die Einheit, die die Berechnung ergibt.`,
+        res.show
+      )
+    );
+    return null;
+  }
   if (!res) {
     problems.push(
       pr(
@@ -953,6 +1024,21 @@ function checkCalc(calc, figs, src, Ss, qk, env, problems) {
         'wrong_year',
         'error',
         `Die Summanden gehören zu ${[...new Set(per.map(p => p.label))].join(', ')}, der Satz nennt ${perText(res.per.list)}.`
+      )
+    );
+    return null;
+  }
+  if (
+    res.per?.list.length &&
+    per.length === V.length &&
+    /differenz|veraenderung/.test(calc.op) &&
+    !res.per.list.every(p => per.some(q => inside(q, p) || inside(p, q)))
+  ) {
+    problems.push(
+      pr(
+        'wrong_year',
+        'error',
+        `Die Berechnung vergleicht Werte für ${[...new Set(per.map(p => p.label))].join(', ')}, der Satz nennt ${perText(res.per.list)}.`
       )
     );
     return null;

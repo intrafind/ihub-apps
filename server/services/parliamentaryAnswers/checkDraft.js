@@ -36,6 +36,7 @@ export function checkDraft(draft, sources, { question = '', today, title = '', i
     asked,
     sources,
     qKey: key(q + title + intro),
+    qPlain: norm(`${q} ${title} ${intro}`),
     qFigures: [...qi, ...ti].filter(x => x.kind === 'figure'),
     qPeriods: qi.filter(x => x.kind === 'period').map(x => x.p),
     titlePeriods: ti.filter(x => x.kind === 'period').map(x => x.p),
@@ -467,7 +468,9 @@ function addMissingPeriods(ministry, asked, covered, byId, today) {
     : null;
   if (lk) {
     lk.value =
-      last.f.raw + (last.f.scale !== 1 ? ' ' + (last.f.unit.match(/^\S+/) || [''])[0] : '');
+      (last.f.value < 0 ? '-' : '') +
+      last.f.raw +
+      (last.f.scale !== 1 ? ' ' + (last.f.unit.match(/^\S+/) || [''])[0] : '');
     lk.unit =
       last.f.cls === 'money' ? 'Euro' : last.f.cls === 'percent' ? 'Prozent' : last.f.noun || '';
   }
