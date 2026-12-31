@@ -986,7 +986,17 @@
       "subAgent_one": "Started because a sub-agent finished",
       "subAgent_other": "Started because {{count}} sub-agents finished"
     },
-    "deletionNotice": "This chat will be deleted on {{date}}. Send a message to keep it."
+    "deletionNotice": "This chat will be deleted on {{date}}. Send a message to keep it.",
+    "work": {
+      "background_one": "{{count}} sub-agent working",
+      "background_other": "{{count}} sub-agents working",
+      "followUps_one": "{{count}} follow-up",
+      "followUps_other": "{{count}} follow-ups",
+      "messages_one": "{{count}} message waiting",
+      "messages_other": "{{count}} messages waiting",
+      "show": "Show",
+      "hide": "Hide"
+    }
   },
   "auth": {
     "logout": "Sign out",

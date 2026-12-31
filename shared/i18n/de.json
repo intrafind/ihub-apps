@@ -633,7 +633,17 @@
       "subAgent_one": "Gestartet, weil ein Sub-Agent fertig ist",
       "subAgent_other": "Gestartet, weil {{count}} Sub-Agenten fertig sind"
     },
-    "deletionNotice": "Dieser Chat wird am {{date}} gelöscht. Senden Sie eine Nachricht, um ihn zu behalten."
+    "deletionNotice": "Dieser Chat wird am {{date}} gelöscht. Senden Sie eine Nachricht, um ihn zu behalten.",
+    "work": {
+      "background_one": "{{count}} Sub-Agent arbeitet",
+      "background_other": "{{count}} Sub-Agenten arbeiten",
+      "followUps_one": "{{count}} Wiedervorlage",
+      "followUps_other": "{{count}} Wiedervorlagen",
+      "messages_one": "{{count}} Nachricht wartet",
+      "messages_other": "{{count}} Nachrichten warten",
+      "show": "Anzeigen",
+      "hide": "Ausblenden"
+    }
   },
   "websearch": {
     "title": "Websuche",

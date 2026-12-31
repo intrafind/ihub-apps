@@ -409,6 +409,29 @@ export const E2E_SCRIPTS = {
     }),
     say('I will look at ticket IT-4711 again tomorrow at 9:00.')
   ],
+  // tests/walkthrough/composer-work-strip.walkthrough.js: one answer lets a
+  // sub-agent go on in the background (it hangs at the model stub until it is
+  // stopped) and schedules a follow-up for tomorrow.
+  'background-and-followup': [
+    callTools(
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-hang:background-and-followup Read every supplier contract of 2025 and report which ones end this year.',
+          background: true
+        }
+      },
+      {
+        name: 'schedule_followup',
+        args: {
+          at: 'tomorrow 09:00',
+          prompt: 'Check whether ticket IT-4711 was closed and tell the user what changed.',
+          cancelOn: ['user_message']
+        }
+      }
+    ),
+    say('A sub-agent reads the supplier contracts, and I look at ticket IT-4711 again tomorrow.')
+  ],
   // tests/walkthrough/agent-todo-list.walkthrough.js: an agent keeps a to-do
   // list for a task of three steps and updates it as it works.
   'agent-todo': [
