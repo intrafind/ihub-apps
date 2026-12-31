@@ -875,6 +875,8 @@
       "yes": "Yes",
       "no": "No",
       "answer": "Your answer",
+      "searchOptions": "Search the options",
+      "noOptions": "No option matches.",
       "answerRequired": "Enter an answer, or skip the question.",
       "send": "Send answer",
       "count": {

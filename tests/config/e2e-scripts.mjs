@@ -655,6 +655,52 @@ export const E2E_SCRIPTS = {
     }),
     say('Ticket SUP-1042 is created: Printer on the 3rd floor does not print.')
   ],
+  // tests/walkthrough/sub-agent-asks-options.walkthrough.js: a sub-agent asks
+  // a question with twelve options, which the card offers as a list to search.
+  'delegate-ask-options': [
+    callTools({
+      name: 'delegate',
+      args: {
+        task: 'e2e-script:delegate-ask-options-child Find the meal allowance of the country the user names, and report it.'
+      }
+    }),
+    say('E2E script delegate-ask-options: done')
+  ],
+  'delegate-ask-options-child': [
+    callTools({
+      name: 'ask_user',
+      args: {
+        question: 'Which country?',
+        input_type: 'select',
+        options: [
+          'Austria',
+          'Belgium',
+          'Denmark',
+          'Finland',
+          'France',
+          'Germany',
+          'Italy',
+          'Netherlands',
+          'Norway',
+          'Poland',
+          'Spain',
+          'Sweden'
+        ].map(label => ({ label, value: label.toLowerCase() }))
+      }
+    }),
+    say(
+      [
+        '## Findings',
+        'The meal allowance is 40 EUR a day.',
+        '## Evidence',
+        'The country the user named.',
+        '## Open questions',
+        'None.',
+        '## Not done',
+        'Nothing.'
+      ].join('\n')
+    )
+  ],
   'delegate-ask-child': [
     callTools({
       name: 'ask_user',
