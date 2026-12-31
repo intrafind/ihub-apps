@@ -1868,7 +1868,7 @@ export class ChatHost {
         budgets: inputs.budgets,
         // Chat tools have side effects — one call at a time, except the
         // trusted reads of a step when the feature is on (`chatToolPolicies`).
-        tools: chatToolPolicies({ app, model }),
+        tools: chatToolPolicies({ app, model, user }),
         context: chatContextPolicies(model)
       },
       summaryModel: chatCompactionModel({ model, user }),

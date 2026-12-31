@@ -23,6 +23,13 @@
  *   before it runs is read from the tool's stamp and, for a tool nobody
  *   stamped, asked of the seams that would do it (`options.mayTakeOver`).
  *
+ * A round of one tool that always works side by side (`policy.alwaysParallel`,
+ * #4670): when every call of the round is a call of a tool named there, and
+ * each one would be allowed in a batch of the `readOnly` mode, the calls share
+ * batches of that tool's size, whatever `policy.parallel` says. Sub-agents use
+ * it: the `delegate` calls of one step are independent tasks, and one after
+ * another they would take up to ten times the time limit of one.
+ *
  * Results are always re-ordered into the original call order by the loop, so
  * planning never changes what the model sees.
  *
@@ -79,24 +86,57 @@ const nothingTakesOver = () => false;
  * @returns {Array<Array<Object>>}
  */
 function planReadOnlyBatches(positioned, maxParallel, mayTakeOver) {
-  const batchable = item =>
+  if (!positioned.every(item => sharesReadBatch(item, mayTakeOver))) {
+    return positioned.map(item => [item]);
+  }
+  return inGroupsOf(positioned, maxParallel);
+}
+
+/** Whether a call may share a batch of the `readOnly` mode. */
+function sharesReadBatch(item, mayTakeOver) {
+  return (
     Boolean(item.toolDef) &&
     !pausesTurn(item.toolDef) &&
     // A tool that asks a person, whether or not its caller marked it `interactive`.
     item.toolDef.requiresUserInput !== true &&
     isTrustedReadOnly(item.toolDef) &&
-    !mayTakeOver(item);
-  if (!positioned.every(item => batchable(item))) return positioned.map(item => [item]);
+    !mayTakeOver(item)
+  );
+}
+
+function inGroupsOf(positioned, size) {
   const batches = [];
-  for (let start = 0; start < positioned.length; start += maxParallel) {
-    batches.push(positioned.slice(start, start + maxParallel));
+  for (let start = 0; start < positioned.length; start += size) {
+    batches.push(positioned.slice(start, start + size));
   }
   return batches;
 }
 
 /**
+ * The batch size of a round whose calls are all calls of one tool that always
+ * works side by side, or 0 when the round is not such a round.
+ *
+ * @param {Array<Object>} positioned
+ * @param {Object<string, number>} [alwaysParallel] - tool id → calls at once
+ * @param {(item: Object) => boolean} mayTakeOver
+ * @returns {number}
+ */
+function alwaysParallelSize(positioned, alwaysParallel, mayTakeOver) {
+  if (!alwaysParallel || typeof alwaysParallel !== 'object') return 0;
+  const id = positioned[0]?.toolDef?.id;
+  if (typeof id !== 'string' || !Object.hasOwn(alwaysParallel, id)) return 0;
+  const size = alwaysParallel[id];
+  if (!Number.isInteger(size) || size < 2) return 0;
+  const sameTool = positioned.every(
+    item => item.toolDef?.id === id && sharesReadBatch(item, mayTakeOver)
+  );
+  return sameTool ? size : 0;
+}
+
+/**
  * @param {Array<{call: object, toolDef: object|null, args: object}>} items - resolved calls in model order
- * @param {{ parallel?: boolean, maxParallel?: number, parallelMode?: 'targets'|'readOnly' }} [policy]
+ * @param {{ parallel?: boolean, maxParallel?: number, parallelMode?: 'targets'|'readOnly',
+ *   alwaysParallel?: Object<string, number> }} [policy]
  * @param {Object} [options]
  * @param {(item: {call: object, toolDef: object|null, args: object}) => boolean} [options.mayTakeOver] -
  *   whether something may take the call over before it runs (an approval, a
@@ -113,7 +153,10 @@ export function planToolBatches(items, policy = {}, { mayTakeOver = nothingTakes
   const positioned = items.map((item, position) => ({ ...item, position }));
   const parallel = policy.parallel !== false;
   const maxParallel = Math.max(1, Number.isInteger(policy.maxParallel) ? policy.maxParallel : 4);
-  if (!parallel || positioned.length <= 1) return positioned.map(item => [item]);
+  if (positioned.length <= 1) return positioned.map(item => [item]);
+  const together = alwaysParallelSize(positioned, policy.alwaysParallel, mayTakeOver);
+  if (together) return inGroupsOf(positioned, together);
+  if (!parallel) return positioned.map(item => [item]);
   if (policy.parallelMode === 'readOnly') {
     return planReadOnlyBatches(positioned, maxParallel, mayTakeOver);
   }

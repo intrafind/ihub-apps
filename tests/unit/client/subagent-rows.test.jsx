@@ -96,7 +96,8 @@ function answerRun({ finished = false, refusalReason = null } = {}) {
     completed(5, 'c1', 'Find the 2025 travel policy', {
       state: 'completed',
       report: { id: 'artifact-1', name: 'Sub-agent report', mimeType: 'text/markdown' },
-      openQuestions: 2
+      openQuestions: 2,
+      unanswered: 1
     }),
     completed(6, 'c3', 'x', {
       state: 'refused',
@@ -127,6 +128,7 @@ describe('the run reducer and the activity rows', () => {
       mimeType: 'text/markdown'
     });
     expect(rows[0].child.openQuestions).toBe(2);
+    expect(rows[0].child.unanswered).toBe(1);
     expect(rows[2].child.refusal.code).toBe('DELEGATION_BRIEF_REJECTED');
   });
 
@@ -184,6 +186,9 @@ describe('the sub-agent rows', () => {
     // The refused call says why, by its code, with the server's title as fallback.
     expect(within(rows[2]).getByText('The task was too short.')).toBeInTheDocument();
     expect(within(rows[0]).getByText('chat.subAgent.openQuestions|2')).toBeInTheDocument();
+    // A question the person did not answer in time is said on the row.
+    expect(within(rows[0]).getByTestId('subagent-unanswered')).toBeInTheDocument();
+    expect(within(rows[1]).queryByTestId('subagent-unanswered')).not.toBeInTheDocument();
   });
 
   it("says why a sub-agent did not start, in the server's word", () => {

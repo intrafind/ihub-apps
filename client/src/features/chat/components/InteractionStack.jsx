@@ -48,11 +48,66 @@ async function stillPending(runId, interactionId) {
 }
 
 /**
+ * The whole minutes a card has left, rounded up; 0 once its time is over,
+ * null when the server set no end.
+ *
+ * @param {string|null} expiresAt - ISO time the server set
+ * @param {number} now - epoch milliseconds
+ * @returns {number|null}
+ */
+export function minutesLeft(expiresAt, now) {
+  const end = expiresAt ? Date.parse(expiresAt) : NaN;
+  if (!Number.isFinite(end)) return null;
+  return Math.max(0, Math.ceil((end - now) / 60000));
+}
+
+/** When this page first showed a card, by interaction id: the start of its own countdown. */
+const firstShown = new Map();
+
+/**
+ * The end of a card's time on this device's clock. The server's two times give
+ * how long the wait is; the countdown runs from the moment this page first
+ * showed the card, so a device clock that is wrong never ends a card early.
+ * After a reload the countdown starts again and shows too much; the server
+ * decides when the time is over.
+ *
+ * @param {Object} card - `{ interactionId, createdAt, expiresAt }`
+ * @param {number} now - epoch milliseconds
+ * @returns {string|null} ISO time, or null without a deadline
+ */
+export function localDeadline(card, now) {
+  const end = card?.expiresAt ? Date.parse(card.expiresAt) : NaN;
+  const start = card?.createdAt ? Date.parse(card.createdAt) : NaN;
+  if (!Number.isFinite(end)) return null;
+  if (!Number.isFinite(start) || end <= start) return card.expiresAt;
+  if (!firstShown.has(card.interactionId)) {
+    if (firstShown.size >= 200) firstShown.delete(firstShown.keys().next().value);
+    firstShown.set(card.interactionId, now);
+  }
+  return new Date(firstShown.get(card.interactionId) + (end - start)).toISOString();
+}
+
+/** The minutes a waiting card has left, counted down while it is shown. */
+function useMinutesLeft(card, active) {
+  const [now, setNow] = useState(() => Date.now());
+  const [deadline] = useState(() => localDeadline(card, Date.now()));
+  useEffect(() => {
+    if (!active || !deadline) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, [active, deadline]);
+  return active ? minutesLeft(deadline, now) : null;
+}
+
+/**
  * One question or approval of a sub-agent: who asks (the sub-agent's task,
  * the app, that it acts with the user's rights), what it asks, and the
  * controls to answer. Everything shown about the sub-agent comes from the
  * fields the server set. The answer goes to the card's own endpoint; the
- * parent's answer and the other sub-agents go on waiting for theirs.
+ * parent's answer and the other sub-agents go on waiting for theirs. A
+ * waiting card says how long the sub-agent waits; one whose time ran out
+ * stays, without controls, and says that the sub-agent went on without an
+ * answer.
  *
  * @param {Object} props
  * @param {Object} props.card - from `runToMessage.buildSubAgentInteraction`
@@ -67,15 +122,20 @@ export function SubAgentCard({ card, position, total }) {
   const [state, setState] = useState({ submitting: false, sent: null, error: null });
   const announcedRef = useRef(null);
   const { subAgent } = card;
+  const expired = card.status === 'expired';
+  const left = useMinutesLeft(card, !expired && !state.sent);
+  // The server's word decides; the clock only stops the controls a moment earlier.
+  const timeOver = expired || (left === 0 && !state.sent);
 
   // A question is said, not focused: it never takes the focus from the composer.
   useEffect(() => {
+    if (expired) return;
     if (card.kind !== 'question' || announcedRef.current === card.interactionId) return;
     announcedRef.current = card.interactionId;
     announce(
       t('chat.subAgent.asks', 'A sub-agent asks: {{question}}', { question: card.prompt?.message })
     );
-  }, [announce, card.interactionId, card.kind, card.prompt?.message, t]);
+  }, [announce, card.interactionId, card.kind, card.prompt?.message, expired, t]);
 
   const send = async (body, sent) => {
     setState({ submitting: true, sent: null, error: null });
@@ -107,7 +167,17 @@ export function SubAgentCard({ card, position, total }) {
   }[state.sent];
 
   // What happened to the answer is said through the page's live region.
-  const outcomeText = state.sent ? sentText : state.error;
+  const expiredText =
+    card.kind === 'approval'
+      ? t(
+          'chat.subAgent.expiredApproval',
+          'Not answered in time. The sub-agent went on without this call.'
+        )
+      : t(
+          'chat.subAgent.expiredQuestion',
+          'Not answered in time. The sub-agent went on without your answer.'
+        );
+  const outcomeText = state.sent ? sentText : timeOver ? expiredText : state.error;
   useEffect(() => {
     if (outcomeText) announce(outcomeText);
   }, [announce, outcomeText]);
@@ -116,6 +186,7 @@ export function SubAgentCard({ card, position, total }) {
     <section
       aria-labelledby={titleId}
       data-testid="subagent-interaction-card"
+      data-state={timeOver ? 'expired' : 'waiting'}
       className="rounded-lg border border-line bg-surface p-3 text-sm text-fg"
     >
       <h3 id={titleId} className="flex flex-wrap items-center gap-2 font-semibold">
@@ -145,22 +216,47 @@ export function SubAgentCard({ card, position, total }) {
         )}
         <dt className="font-medium">{t('chat.subAgent.actsAsLabel', 'Acts as')}</dt>
         <dd>{t('chat.subAgent.actsAsUser', 'You, with your rights')}</dd>
-        <dt className="font-medium">{t('chat.subAgent.depthLabel', 'Level')}</dt>
-        <dd>
-          {t('chat.subAgent.depth', 'Sub-agent of this answer (level {{depth}})', {
-            depth: subAgent.depth
-          })}
-        </dd>
+        {subAgent.readsOnly && (
+          <>
+            <dt className="font-medium">{t('chat.subAgent.mayLabel', 'May')}</dt>
+            <dd data-testid="subagent-reads-only">
+              {t('chat.subAgent.readsOnly', 'Read only. It changes nothing.')}
+            </dd>
+          </>
+        )}
+        {subAgent.readOutside && (
+          <>
+            <dt className="font-medium">{t('chat.subAgent.hasReadLabel', 'Has read')}</dt>
+            <dd data-testid="subagent-read-outside">
+              {t(
+                'chat.subAgent.readOutside',
+                'Content from outside, such as web pages. Check what it asks for.'
+              )}
+            </dd>
+          </>
+        )}
       </dl>
+
+      {!timeOver && left !== null && (
+        <p className="mt-2 text-xs text-fg-secondary" data-testid="subagent-time-left">
+          {t(
+            'chat.subAgent.timeLeft',
+            'The sub-agent waits {{count}} more minutes, then goes on without you.',
+            { count: left }
+          )}
+        </p>
+      )}
 
       {card.kind === 'approval' && card.approval ? (
         <ApprovalCard
           approval={card.approval}
           allowChatGrant={false}
           writtenBy="subAgent"
-          disabled={state.submitting || Boolean(state.sent)}
+          disabled={state.submitting || Boolean(state.sent) || timeOver}
           onDecide={
-            state.sent ? null : ({ decision }) => void send(approvalAnswer(decision), decision)
+            state.sent || timeOver
+              ? null
+              : ({ decision }) => void send(approvalAnswer(decision), decision)
           }
         />
       ) : (
@@ -171,7 +267,7 @@ export function SubAgentCard({ card, position, total }) {
             </p>
             <p className="mt-1 whitespace-pre-wrap break-words text-fg">{card.prompt?.message}</p>
           </div>
-          {!state.sent && (
+          {!state.sent && !timeOver && (
             <SubAgentQuestionForm
               prompt={card.prompt}
               submitting={state.submitting}
@@ -186,7 +282,12 @@ export function SubAgentCard({ card, position, total }) {
           {sentText}
         </p>
       )}
-      {state.error && (
+      {timeOver && !state.sent && (
+        <p className="mt-3 font-medium" data-testid="subagent-interaction-expired">
+          {expiredText}
+        </p>
+      )}
+      {state.error && !timeOver && (
         <p className="mt-2 text-sm text-danger" data-testid="subagent-interaction-error">
           {state.error}
         </p>
@@ -210,7 +311,11 @@ function InteractionStack({ cards }) {
   if (list.length === 0) return null;
   return (
     <section
-      aria-label={t('chat.subAgent.stackLabel', 'Waiting for you: sub-agents')}
+      aria-label={
+        list.some(card => card.status !== 'expired')
+          ? t('chat.subAgent.stackLabel', 'Waiting for you: sub-agents')
+          : t('chat.subAgent.stackLabelDone', 'Questions of the sub-agents')
+      }
       data-testid={INTERACTION_STACK_TESTID}
       tabIndex={-1}
       className="mt-2 flex w-full max-w-2xl flex-col gap-2 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
@@ -237,7 +342,8 @@ function InteractionStack({ cards }) {
  */
 export function SubAgentWaitingChip({ cards }) {
   const { t } = useTranslation();
-  const list = Array.isArray(cards) ? cards : [];
+  // Only what still waits is counted; a card whose time ran out stays in the answer.
+  const list = (Array.isArray(cards) ? cards : []).filter(card => card?.status !== 'expired');
   if (list.length === 0) return null;
   const approvals = list.filter(card => card.kind === 'approval').length;
   let text;

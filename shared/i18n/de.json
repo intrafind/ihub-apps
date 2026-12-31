@@ -502,8 +502,6 @@
       "app": "App",
       "actsAsLabel": "Handelt als",
       "actsAsUser": "Sie, mit Ihren Rechten",
-      "depthLabel": "Ebene",
-      "depth": "Sub-Agent dieser Antwort (Ebene {{depth}})",
       "writtenByQuestion": "Vom Sub-Agenten geschrieben",
       "stackLabel": "Wartet auf Sie: Sub-Agenten",
       "waitingApprovals_one": "{{count}} Genehmigung wartet",
@@ -591,7 +589,18 @@
       "stop": "Stoppen",
       "stopNamed": "Sub-Agent {{title}} stoppen",
       "backgroundList": "Sub-Agenten, die im Hintergrund arbeiten",
-      "backgroundShowAll": "{{count}} Sub-Agenten · Alle anzeigen"
+      "backgroundShowAll": "{{count}} Sub-Agenten · Alle anzeigen",
+      "mayLabel": "Darf",
+      "readsOnly": "Nur lesen. Er ändert nichts.",
+      "hasReadLabel": "Hat gelesen",
+      "readOutside": "Inhalte von außen, zum Beispiel Webseiten. Prüfen Sie, wonach er fragt.",
+      "timeLeft_one": "Der Sub-Agent wartet noch {{count}} Minute und arbeitet dann ohne Sie weiter.",
+      "timeLeft_other": "Der Sub-Agent wartet noch {{count}} Minuten und arbeitet dann ohne Sie weiter.",
+      "expiredQuestion": "Nicht rechtzeitig beantwortet. Der Sub-Agent hat ohne Ihre Antwort weitergearbeitet.",
+      "expiredApproval": "Nicht rechtzeitig beantwortet. Der Sub-Agent hat ohne diesen Aufruf weitergearbeitet.",
+      "stackLabelDone": "Fragen der Sub-Agenten",
+      "unanswered_one": "{{count}} Frage nicht rechtzeitig beantwortet",
+      "unanswered_other": "{{count}} Fragen nicht rechtzeitig beantwortet"
     },
     "followUp": {
       "chip": "Wiedervorlage {{when}}",

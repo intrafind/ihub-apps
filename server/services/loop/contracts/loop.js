@@ -68,6 +68,12 @@ export const toolPoliciesSchema = z.object({
    */
   parallelMode: z.enum(PARALLEL_MODES).prefault('targets'),
   maxParallel: z.number().int().positive().prefault(4),
+  /**
+   * Tools whose calls always share batches when a round holds calls of that one
+   * tool only, whatever `parallel` says: tool id → calls at once. Sub-agents use
+   * it for `delegate` (`segmentPlanner`).
+   */
+  alwaysParallel: z.record(z.string(), z.number().int().min(2).max(10)).optional(),
   /** Apply schema defaults to omitted arguments. */
   applyDefaults: z.boolean().prefault(true),
   /**

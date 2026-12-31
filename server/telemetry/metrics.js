@@ -114,6 +114,7 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.subagent.mode',
   'ihub.subagent.state',
   'ihub.subagent.refusal',
+  'ihub.subagent.question_refusal',
   // runs on the run service (`ihub.runs.active`): a closed set of kinds
   'run.kind',
   // cleanups after a deleted user: closed sets
@@ -293,6 +294,7 @@ let authEventCounter = null;
 let rateLimitHitsCounter = null;
 let subAgentsStartedCounter = null;
 let subAgentsRefusedCounter = null;
+let subAgentQuestionsRefusedCounter = null;
 let subAgentsEndedCounter = null;
 let subAgentDurationHistogram = null;
 let streamOutcomeCounter = null;
@@ -545,6 +547,11 @@ export function initializeMetrics(meterSource) {
   subAgentsRefusedCounter = meter.createCounter('ihub.subagents.refused', {
     description: 'Delegate calls that started no sub-agent, by reason',
     unit: '{call}'
+  });
+  subAgentQuestionsRefusedCounter = meter.createCounter('ihub.subagents.questions_refused', {
+    description:
+      'Questions of a sub-agent that were not shown, or answers not passed on, by reason',
+    unit: '{question}'
   });
   subAgentsEndedCounter = meter.createCounter('ihub.subagents.ended', {
     description: 'Sub-agents that ended, by end state and mode',
@@ -1293,6 +1300,30 @@ export function recordSubAgentRefused(reason) {
     );
   } catch (error) {
     subAgentWarn('Failed to record a refused sub-agent', error);
+  }
+}
+
+/** Why a sub-agent's question was not shown, or its answer not passed on. */
+export const SUB_AGENT_QUESTION_REFUSALS = Object.freeze(['secret', 'answer_secret']);
+const SUB_AGENT_QUESTION_REFUSAL_SET = new Set(SUB_AGENT_QUESTION_REFUSALS);
+
+/**
+ * Count a question of a sub-agent that asked for a secret and was not shown
+ * (`secret`), or an answer that held a secret of the installation and was not
+ * passed on (`answer_secret`): `ihub.subagents.questions_refused`.
+ * @param {string} reason - one of {@link SUB_AGENT_QUESTION_REFUSALS}
+ */
+export function recordSubAgentQuestionRefused(reason) {
+  if (!subAgentQuestionsRefusedCounter) return;
+  try {
+    subAgentQuestionsRefusedCounter.add(
+      1,
+      filterMetricLabels({
+        'ihub.subagent.question_refusal': inSet(reason, SUB_AGENT_QUESTION_REFUSAL_SET)
+      })
+    );
+  } catch (error) {
+    subAgentWarn('Failed to record a refused sub-agent question', error);
   }
 }
 

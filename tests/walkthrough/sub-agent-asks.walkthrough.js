@@ -9,7 +9,9 @@ import { defineWalkthrough } from './kit.js';
  * hands a task to a sub-agent, the sub-agent asks a question, and its card
  * shows under the answer with its task, the app and "Acts as". A chip beside
  * the message box says a question waits. Once answered, only that sub-agent
- * goes on: it reports and the answer ends.
+ * goes on: it reports and the answer ends. The card says what the sub-agent
+ * may do and how long it waits (#4671); a second question is left alone until
+ * its time is over, and its card says so.
  *
  * The model is the stub of the end-to-end stack: the message
  * `e2e-script:delegate-ask` makes the answer call `delegate`, and the task it
@@ -86,6 +88,8 @@ defineWalkthrough({
     await expect(card).toContainText('Which year should I look at?');
     const chip = visible(page.getByTestId('subagent-waiting-chip'));
     await expect(chip).toBeVisible();
+    await expect(card.getByTestId('subagent-time-left')).toBeVisible();
+    await expect(card.getByTestId('subagent-reads-only')).toBeVisible();
     await card.evaluate(el => el.scrollIntoView({ block: 'center' }));
     await d.point(card);
     await d.pause();
@@ -93,7 +97,7 @@ defineWalkthrough({
       slug: '01-question-card',
       title: 'A sub-agent asks a question',
       description:
-        'Under the answer, a card says a sub-agent asks a question. It names the task the answer gave the sub-agent, the app, that it acts with your rights and its level. The question is in a box labelled as written by the sub-agent; below are the answer field, Send answer and Skip. The chip beside the message box says one question waits.'
+        'Under the answer, a card says a sub-agent asks a question. It names the task the answer gave the sub-agent, the app, that it acts with your rights and that it only reads. A line says how many minutes the sub-agent still waits. The question is in a box labelled as written by the sub-agent; below are the answer field, Send answer and Skip. The chip beside the message box says one question waits.'
     });
 
     // 2 · You answer on the card.
@@ -122,5 +126,35 @@ defineWalkthrough({
       description:
         'The card and the chip are gone. The sub-agent used the answer, wrote its report, and the answer ended with the text of the model stub.'
     });
+
+    // 4 · A question nobody answers: the card stays and says its time is over.
+    // The stub delegates in the first turn of a chat only: a new chat.
+    await page.goto(`/apps/${APP_ID}`);
+    await expect(
+      page.getByText('E2E script delegate-ask: done').filter({ visible: true })
+    ).toHaveCount(0);
+    await expect(input).toBeEditable();
+    await d.step(4, 'A question you do not answer in time');
+    await d.type(input, 'e2e-script:delegate-ask');
+    await d.click(visible(page.getByRole('button', { name: t('common.send'), exact: true })));
+    const late = visible(page.getByTestId('subagent-interaction-card'));
+    await expect(late).toBeVisible({ timeout: 30_000 });
+    // The 15 minutes pass on the page's clock; the server still waits and is stopped below.
+    await page.clock.install();
+    await page.clock.fastForward('16:00');
+    await expect(late).toHaveAttribute('data-state', 'expired', { timeout: 30_000 });
+    await expect(late.getByTestId('subagent-interaction-expired')).toBeVisible();
+    await expect(late.getByRole('button', { name: t('chat.subAgent.send') })).toHaveCount(0);
+    await late.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await d.point(late);
+    await d.pause();
+    await d.shot({
+      slug: '04-not-answered-in-time',
+      title: 'A question that was not answered in time',
+      description:
+        'The card of the second question stays under the answer. It has no answer field and no buttons any more, and says: Not answered in time. The sub-agent went on without your answer.'
+    });
+    const stop = visible(page.getByRole('button', { name: t('common.cancel'), exact: true }));
+    if (await stop.count()) await stop.click();
   }
 });

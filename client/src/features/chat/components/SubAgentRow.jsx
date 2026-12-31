@@ -249,6 +249,13 @@ export function SubAgentRow({ item }) {
             {t('toolActivity.approvedByReview', 'approved by the automatic review')}
           </span>
         )}
+        {child.unanswered > 0 && (
+          <span data-testid="subagent-unanswered" className="whitespace-nowrap text-fg-muted">
+            {t('chat.subAgent.unanswered', '{{count}} questions not answered in time', {
+              count: child.unanswered
+            })}
+          </span>
+        )}
         {openQuestions > 0 && (
           <span className="whitespace-nowrap text-fg-muted">
             {t('chat.subAgent.openQuestions', { count: openQuestions })}
