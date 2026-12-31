@@ -54,6 +54,8 @@ const THINNEST = 1;
 const MOST_BARS = 1000;
 /** Heights of a letter between two lines of one name. */
 const NEXT_LINE = 0.6;
+/** Heights of a letter from the names of the bars to those of their groups. */
+const GROUP_GAP = 2.5;
 /** Written years that show a regular axis. */
 const FEWEST_YEARS = 3;
 /** Of the step from year to year: how far a year or a bar may be off its place. */
@@ -64,6 +66,8 @@ const FEWEST_ON_AXIS = 4;
 const MOST_ON_AXIS = 60;
 /** Labels a model gets of a drawing. A map can have thousands. */
 const MOST_LABELS = 250;
+/** Between two letters of one word, in heights of a letter. */
+const WORD_GAP = 0.18;
 /** Points. */
 const MOST_SIGN_WIDTH = 36;
 const SCALE_END = /(?<![\d.,])\d[\d.,]*\s?(?:m|km|Meter|Kilometer)$/u;
@@ -174,7 +178,14 @@ function markAxes(labels) {
         )
         .sort((a, b) => middleOf(a.box, axis) - middleOf(b.box, axis));
       if (line.length > MOST_ON_AXIS) continue;
-      const found = evenNumbers(line, axis);
+      let found = evenNumbers(line, axis);
+      // The axes of two charts, one over the other, stand in one line.
+      if (found.every(({ isAxis }) => isAxis)) {
+        found = evenNumbers(
+          line.filter(({ isAxis }) => !isAxis),
+          axis
+        );
+      }
       for (const label of found) label.isAxis = true;
       // `800`, `400`, `0`, `400`, `800`: the other half of an axis that counts to both sides.
       const zero = found.find(({ text }) => valueOf(text) === 0);
@@ -224,6 +235,18 @@ const yearsIn = (labels, legends) =>
         legend => legend.entries.every(entry => YEAR.test(entry)) && gapOf(legend.box, box) === 0
       )
   );
+
+/** All letters of a page. */
+const textsOfPages = new WeakMap();
+function textOfPage(page) {
+  if (!textsOfPages.has(page)) {
+    const text = labelsOf(page.characters)
+      .map(label => label.text)
+      .join(' ');
+    textsOfPages.set(page, text);
+  }
+  return textsOfPages.get(page);
+}
 
 /** The legends of a page, each as its names by the colors of their signs. */
 const legendsOfPages = new WeakMap();
@@ -454,6 +477,42 @@ function yearsBetween(bars, names) {
 }
 
 /**
+ * `Stadt`, `Land`, `Stadt`, `Land` over `niedriger Status` and `hoher Status`: the group each name
+ * of the upper row belongs to. Null when the names are no such groups of one size.
+ */
+function groupsUnder(row, labels) {
+  const size = Math.max(...row.map(label => label.size));
+  const low = Math.min(...row.map(({ box }) => box[1]));
+  const under = labels.filter(
+    label =>
+      !row.includes(label) &&
+      !label.isLegend &&
+      !label.isNumber &&
+      label.box[3] < low + 0.3 * size &&
+      label.box[3] > low - GROUP_GAP * size
+  );
+  const [first] = [...under].sort((a, b) => b.box[3] - a.box[3]);
+  const own = under.filter(({ box }) => first.box[3] - box[3] < 0.4 * size);
+  const isRepeated = new Set(row.map(({ text }) => text)).size < row.length;
+  if (!isRepeated || own.length < 2 || row.length % own.length) return null;
+  const sorted = [...row].sort((a, b) => a.box[0] - b.box[0]);
+  const count = row.length / own.length;
+  const groups = new Map();
+  for (const [at, group] of own.sort((a, b) => a.box[0] - b.box[0]).entries()) {
+    const members = sorted.slice(at * count, (at + 1) * count);
+    const { box } = members
+      .map(label => ({ box: label.box }))
+      .reduce((a, b) => ({ box: join(a.box, b.box) }));
+    // The name of a group stands in the middle under its own names.
+    const isInMiddle =
+      Math.abs(middleOf(box, 0) - middleOf(group.box, 0)) < OFF_ITS_YEAR * widthOf(box);
+    if (!isInMiddle || new Set(members.map(({ text }) => text)).size < count) return null;
+    for (const member of members) groups.set(member, group.text);
+  }
+  return groups;
+}
+
+/**
  * The whole name each bar stands at, also one of two lines.
  *
  * @returns {{ categories: string[], categoryOf: (bar: Object) => string|undefined }}
@@ -484,10 +543,12 @@ function wholeNames(bars, categories, labels) {
       return lines;
     });
   }
-  const names = blocks.map(lines => ({
-    text: spelled(lines),
-    box: lines.map(({ box }) => box).reduce(join)
+  const groups = axis === 0 ? groupsUnder(row, labels) : null;
+  const names = blocks.map((lines, at) => ({
+    text: groups ? `${row[at].text}, ${groups.get(row[at])}` : spelled(lines),
+    box: groups ? row[at].box : lines.map(({ box }) => box).reduce(join)
   }));
+  const isTwice = name => names.filter(({ text }) => text === name).length > 1;
   const between = axis === 0 && yearsBetween(bars, names);
   if (between) return between;
   // A year before the first bar has one that is too small to be found.
@@ -498,7 +559,12 @@ function wholeNames(bars, categories, labels) {
     Math.abs(label.box[3] - row[0].box[3]) < 0.4 * label.size;
   return {
     categories: [...names, ...labels.filter(isAlone)].map(({ text }) => text),
-    categoryOf: ({ box }) => categoryAt(box, { axis, row: names }, CLOSER_IN_ROW)?.text
+    isNamed: ({ box }) => Boolean(categoryAt(box, { axis, row: names }, CLOSER_IN_ROW)),
+    categoryOf: ({ box }) => {
+      const name = categoryAt(box, { axis, row: names }, CLOSER_IN_ROW)?.text;
+      // `Stadt` twice, and nobody knows of which group.
+      return isTwice(name) ? undefined : name;
+    }
   };
 }
 
@@ -518,6 +584,13 @@ function scaleOf(labels) {
   );
   const bar = labels.find(({ text }) => SCALE_BAR.test(text));
   return (end || bar)?.text.match(SCALE_END)?.[0];
+}
+
+/** The labels of a map, and the words of those that hold several: two names can stand on one line. */
+function namesOf(labels, letters) {
+  const lines = new Set(labels.map(({ text }) => text));
+  const words = linesOf(letters, WORD_GAP).filter(({ text }) => !lines.has(text));
+  return [...labels, ...words].map(({ text, box, size }) => ({ text, box, size }));
 }
 
 /** The lines in the largest letters, when they are much larger than the others: the title. */
@@ -570,7 +643,17 @@ function factsOfOne(figure, page) {
     return words.every(label => !signOf(label, signs) || name.startsWith(label.text));
   };
   const outer = found.every(isNamed) ? found : [];
-  const names = outer.length ? new Map(outer.map(({ color, name }) => [color, name])) : inner.names;
+  // An entry can have two lines.
+  const entriesOfOne = inner.names.size ? legendsOf(labels, near, false) : [];
+  const whole = text => {
+    const own = entriesOfOne.flatMap(({ entries: all }) => all.filter(one => one.startsWith(text)));
+    return own.length === 1 ? own[0] : text;
+  };
+  const names = new Map(
+    outer.length
+      ? outer.map(({ color, name }) => [color, name])
+      : [...inner.names].map(([color, text]) => [color, whole(text)])
+  );
   const { used } = inner;
   const largest = 0.6 * widthOf(figure.box) * heightOf(figure.box);
   const drawn = shapes
@@ -684,6 +767,12 @@ function factsOfOne(figure, page) {
       own.map((text, at) => [text, colorsOfEntries[at]]).filter(([, color]) => color)
     )
   );
+  const spots = {
+    signs: ownLegends.flatMap(({ entries: own, signs = [] }) =>
+      signs.map((box, at) => ({ entry: own[at], box }))
+    ),
+    names: namesOf(labels, letters)
+  };
   const scale = hasAxis ? undefined : scaleOf(labels);
   const title = titleInside(labels, figure.box);
   // The names of the legend can be the largest letters.
@@ -691,6 +780,8 @@ function factsOfOne(figure, page) {
   return {
     ...(isMap ? { isMap } : {}),
     ...(isMap && signColors.size ? { signColors } : {}),
+    ...(isMap ? { spots } : {}),
+    ...(isMap || figure.isPicture ? { onPage: textOfPage(page) } : {}),
     ...(scale ? { scale } : {}),
     ...(inside ? { inside } : {}),
     ...(extremes && !isMap ? { bars: extremes } : {}),
@@ -737,7 +828,8 @@ function figuresOf(nodes, found = []) {
  *   scale?: string, inside?: string, boxes?: string[],
  *   labels: Array<{ text: string, place: number[], isNumber: boolean, isAxis?: boolean,
  *   isSum?: boolean, series?: string, category?: string }> }>}
- *   `measured`: from `measuredBars`. `signColors`: of a map, the colors of the signs by their entries. `bars`: which bars are the highest and the lowest, from `extremesOf`. `pyramid`: from `pyramidOf`. `colors`: the legend, when it stands outside of the drawing. `inside`: the title that stands in the drawing. `boxes`: the texts of the page that
+ *   `measured`: from `measuredBars`. `signColors`: of a map, the colors of the signs by their entries. `spots`: of a map, the places of its
+ *   signs and names. `onPage`: of a map or a picture, all letters of its page. `bars`: which bars are the highest and the lowest, from `extremesOf`. `pyramid`: from `pyramidOf`. `colors`: the legend, when it stands outside of the drawing. `inside`: the title that stands in the drawing. `boxes`: the texts of the page that
  *   lie on the picture. `foreign`: nodes with a short text that belongs to another picture of the page.
  */
 export function factsOf(figures, plan, pages = []) {

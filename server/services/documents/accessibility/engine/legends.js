@@ -60,9 +60,10 @@ const charOf = ({ code, says }) =>
  * Letters as the lines a reader sees: words on one line, close to each other.
  *
  * @param {Object[]} letters - Of `readDocument`, in the order they are read.
+ * @param {number} [widest] - Between two letters of one line, in heights of a letter.
  * @returns {Array<{ text: string, box: number[], size: number, isTurned?: boolean }>}
  */
-export function linesOf(letters) {
+export function linesOf(letters, widest = 0.8) {
   const lines = [];
   let last = null;
   for (const letter of letters) {
@@ -92,7 +93,7 @@ export function linesOf(letters) {
       const along = dx * cos + dy * sin;
       if (isOnLine && along > -0.2 * size) gap = along - width;
     }
-    if (gap < 0.8 * size) {
+    if (gap < widest * size) {
       last.text += (last.isSpaced || gap > 0.2 * size ? ' ' : '') + char;
       last.box = join(last.box, letter.box);
       last.letter = letter;
@@ -440,7 +441,8 @@ function addCounts(group, lines) {
  * @param {{ hasKeys?: boolean, widest?: number }} [options] - `hasKeys`: also names with a letter for a
  *   sign; `widest`: points of a sign.
  * @returns {Array<{ box: number[], entries: string[], heading?: string, isKeys?: boolean,
- *   colors?: string[], colorsOfEntries?: Array<string|null> }>} `colors`: of the filled signs.
+ *   colors?: string[], colorsOfEntries?: Array<string|null>, signs?: number[][] }>} `colors`: of the filled signs.
+ *   `signs`: the places of the signs, in the order of the entries.
  *   From the left, each from the top. A heading is only there when the file has one.
  */
 export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN } = {}) {
@@ -548,10 +550,12 @@ export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN }
   }
   return found
     .sort((a, b) => a.box[0] - b.box[0] || b.box[3] - a.box[3])
-    .map(({ box, entries, heading, isKeys, colors }) => ({
+    .map(({ box, entries, heading, isKeys, colors, colorsOfEntries = [], signs }) => ({
       box,
       entries,
       ...(colors?.length ? { colors } : {}),
+      // An entry that came later, such as `+6600  more cars`, has no sign.
+      ...(colorsOfEntries.some(Boolean) ? { colorsOfEntries, signs } : {}),
       ...(heading ? { heading } : {}),
       ...(isKeys ? { isKeys } : {})
     }));

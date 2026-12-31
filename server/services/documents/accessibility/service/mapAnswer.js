@@ -9,14 +9,25 @@
  * @module services/documents/accessibility/service/mapAnswer
  */
 
+import { isLegendHeading } from '../engine/legends.js';
+
 /** With fewer letters of its own in the file a map is a picture, and nothing can be compared. */
 const FEWEST_LETTERS = 60;
 const MOST_ENTRIES = 80;
 const MOST_PLACES = 120;
 /** Open places that are named. */
 const MOST_NAMED = 12;
-/** Letters of an entry of a legend or of a name. */
+/** Letters of a name, and of an entry of a legend with its remarks. */
 const LONGEST = 200;
+const LONGEST_ENTRY = 400;
+/** Letters of a label that can prove a shift, and its share of the letters it stands for. */
+const FEWEST_SHIFTED = 6;
+const MOST_SHIFTED = 0.85;
+/** Spaces, and what such a font has in place of a letter without a sign. */
+const NO_LETTER = /[\s\u0000-\u001f\u007f-\u009f]/g;
+/** A name of a class that is said again and again: its remarks are said once, in the legend. */
+const SHORT_CLASS = 60;
+const REMARKS = /\s[–→]\s|[.;]\s/u;
 /** Letters of a word that says something. */
 const MEANT = /\p{L}{3,}|\d[\d.,]*/gu;
 
@@ -24,43 +35,92 @@ const tidy = text =>
   typeof text === 'string' ? text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim() : '';
 const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const isSame = (one, other) => lettersOf(one) === lettersOf(other);
+/** `2 bis unter 4 (28)`: how many areas have this class. */
+const withoutCount = text => text.replace(/\(\s?\d[\d.\s]*\)/g, '');
 const listOf = value => (Array.isArray(value) ? value : []);
+
+/**
+ * Whether a label is this text in a font whose letters all stand the same step beside the right
+ * ones: `6FKLHVSRUW` for `Schießsport`. Letters it has no sign for, such as `ß`, are left out.
+ */
+function isShifted(label, text) {
+  const [own, meant] = [label, text].map(part => part.replace(NO_LETTER, ''));
+  if (own.length < FEWEST_SHIFTED || own.length > meant.length) return false;
+  const step = meant.codePointAt(0) - own.codePointAt(0);
+  if (!step || own.length < MOST_SHIFTED * meant.length) return false;
+  let at = 0;
+  for (const letter of own) {
+    at = meant.indexOf(String.fromCodePoint(Math.max(0, letter.codePointAt(0) + step)), at) + 1;
+    if (!at) return false;
+  }
+  return true;
+}
 
 /**
  * Whether the page has a text: in one piece, or each of its words, as the lines of an entry can lie
  * apart in the file.
  */
-function finderIn({ labels = [], legend = [], boxes = [], title = '', inside = '' }, near) {
+function finderIn(facts, near) {
+  const { labels = [], legend = [], boxes = [], title = '', inside = '', onPage = '' } = facts;
   const own = lettersOf(labels.map(({ text }) => text).join(' '));
   if (own.length < FEWEST_LETTERS) return null;
-  const all = own + lettersOf([...legend, ...boxes, title, inside, near].join(' '));
+  const all = own + lettersOf([...legend, ...boxes, title, inside, near, onPage].join(' '));
   return text => {
     if (all.includes(lettersOf(text))) return true;
     const words = text.match(MEANT) || [];
-    return words.length > 1 && words.every(word => all.includes(lettersOf(word)));
+    if (words.length > 1 && words.every(word => all.includes(lettersOf(word)))) return true;
+    return labels.some(label => isShifted(label.text, text));
   };
 }
 
 /** The entries of the legend, each once under its heading, in the order of the model. */
 function entriesOf(answer, facts, isOnPage) {
   const entries = [];
-  let isWhole = true;
+  let gone = 0;
   for (const given of listOf(answer.legend).slice(0, MOST_ENTRIES)) {
     const [group, text, sign] = ['group', 'text', 'sign'].map(key => tidy(given?.[key]));
-    if (!lettersOf(text) || text.length > LONGEST) continue;
-    if (isOnPage && !isOnPage(text)) {
-      isWhole = false;
+    if (!lettersOf(text)) continue;
+    if (text.length > LONGEST_ENTRY || (isOnPage && !isOnPage(text))) {
+      gone += 1;
       continue;
     }
-    const heading = group && (!isOnPage || isOnPage(group)) ? group : '';
+    // `Legende: Legende: …`
+    const isNamed = group && !isLegendHeading(group);
+    const heading = isNamed && (!isOnPage || isOnPage(group)) ? group : '';
     const isTwice = entries.some(other => isSame(other.text, text) && isSame(other.group, heading));
     if (!isTwice) entries.push({ group: heading, text, sign: sign.slice(0, LONGEST) });
   }
-  return { entries, isWhole };
+  return { entries, gone };
 }
 
-/** The places with their class, and the names of those whose class nobody can tell for sure. */
-function placesOf(answer, classes, isOnPage) {
+/** The entry of the answer for one of the file, which knows no heading or no count behind it. */
+function entryLike(classes, name) {
+  const letters = lettersOf(withoutCount(name));
+  const nameOf = ({ group, text }) => lettersOf(withoutCount(`${group} ${text}`));
+  const same = classes.filter(({ text }) => lettersOf(withoutCount(text)) === letters);
+  const own = same.length ? same : classes.filter(entry => nameOf(entry).endsWith(letters));
+  return own.length === 1 ? own[0] : null;
+}
+
+/** What `classesAt` measured at the names of the map, with the entries of the answer. */
+function measuredIn({ classes: measured = new Map() }, classes) {
+  const found = new Map();
+  for (const [name, { entry, seen }] of measured) {
+    found.set(lettersOf(name), {
+      entry: entry && entryLike(classes, entry),
+      seen: seen.map(own => entryLike(classes, own))
+    });
+  }
+  const family = new Set([...found.values()].flatMap(({ entry, seen }) => [entry, ...seen]));
+  return { at: name => found.get(lettersOf(name)), family };
+}
+
+/**
+ * The places with their class, and the names of those whose class nobody can tell for sure. A color
+ * that was measured at a name wins over an answer that is not sure or says another one.
+ */
+function placesOf(answer, classes, facts, isOnPage) {
+  const measured = measuredIn(facts, classes);
   const byName = new Map();
   let unknown = 0;
   for (const given of listOf(answer.places).slice(0, MOST_PLACES)) {
@@ -75,16 +135,29 @@ function placesOf(answer, classes, isOnPage) {
       ({ group, text }) => isSame(text, said) || (group && isSame(`${group} ${text}`, said))
     );
     const key = lettersOf(name);
-    const found = given?.sure === true && own.length === 1 ? own[0] : null;
-    const place = byName.get(key) || { name, classes: new Set(), isSure: true };
+    const place = byName.get(key) || { name, classes: new Set(), isSure: true, isArea: false };
+    const color = measured.at(name);
+    // A sign on an area, such as the point of a town, has a color of its own.
+    if (color && own.length === 1 && measured.family.has(own[0])) place.isArea = true;
+    const isOther = place.isArea && !color.entry && !color.seen.includes(own[0]);
+    const found = given?.sure === true && own.length === 1 && !isOther ? own[0] : null;
     if (found) place.classes.add(found);
     else place.isSure = false;
     byName.set(key, place);
   }
   const places = [...byName.values()];
   const isKnown = ({ isSure, classes: own }) => isSure && own.size > 0;
+  for (const place of places) {
+    const entry = place.isArea && measured.at(place.name).entry;
+    if (!entry || (isKnown(place) && place.classes.size === 1 && place.classes.has(entry)))
+      continue;
+    place.classes = new Set([entry]);
+    place.isSure = true;
+    place.isMeasured = true;
+  }
   return {
-    known: places.filter(isKnown),
+    known: places.filter(place => isKnown(place) && !place.isMeasured),
+    measured: places.filter(({ isMeasured }) => isMeasured),
     open: places.filter(place => !isKnown(place)).map(({ name }) => name),
     unknown
   };
@@ -100,18 +173,32 @@ function spokenLegend(entries, words) {
   return parts.length ? `${words.legend}: ${parts.join('. ')}.` : '';
 }
 
-function spokenPlaces({ known, open }, classes, words) {
-  const byClass = new Map();
-  for (const { name, classes } of known) {
-    for (const own of classes) byClass.set(own, [...(byClass.get(own) || []), name]);
+/** `Bestand (Kfz/Tag)` for an entry that goes on with its remarks, when no other one begins so. */
+function shortOf(text, classes) {
+  if (text.length <= SHORT_CLASS) return text;
+  const [short] = text.split(REMARKS);
+  return classes.filter(own => own.text.startsWith(short)).length === 1 ? short : text;
+}
+
+/** `Kläranlage: Goch, Weeze. Abnahme: Kevelaer` */
+function byClass(places, classes) {
+  const names = new Map();
+  for (const { name, classes: own } of places) {
+    for (const entry of own) names.set(entry, [...(names.get(entry) || []), name]);
   }
-  const twice = text => classes.filter(own => isSame(own.text, text)).length > 1;
-  const parts = [...byClass].map(([{ group, text }, names]) => {
-    const name = group && twice(text) ? `${group}, ${text}` : text;
-    return `${name}: ${names.join(', ')}`;
-  });
+  const isTwice = text => classes.filter(own => isSame(own.text, text)).length > 1;
+  return [...names]
+    .map(([{ group, text }, own]) => {
+      const name = group && isTwice(text) ? `${group}, ${text}` : shortOf(text, classes);
+      return `${name}: ${own.join(', ')}`;
+    })
+    .join('. ');
+}
+
+function spokenPlaces({ known, measured, open }, classes, words) {
   return [
-    parts.length ? `${words.places}: ${parts.join('. ')}.` : '',
+    known.length ? `${words.places}: ${byClass(known, classes)}.` : '',
+    measured.length ? `${words.measuredPlaces}: ${byClass(measured, classes)}.` : '',
     open.length ? words.openPlaces(open.slice(0, MOST_NAMED), open.length) : ''
   ]
     .filter(Boolean)
@@ -127,20 +214,29 @@ function spokenPlaces({ known, open }, classes, words) {
  */
 export function mapWords(answer, { facts = {}, near = '' }, words) {
   const isOnPage = finderIn(facts, near);
-  const { entries, isWhole } = entriesOf(answer, facts, isOnPage);
+  const { entries, gone } = entriesOf(answer, facts, isOnPage);
   // What the file knows of its legend counts too, also when the model left it out.
   const isSaid = text =>
-    entries.some(entry => isSame(entry.text, text) || isSame(`${entry.group} ${entry.text}`, text));
+    entries.some(entry =>
+      [entry.text, `${entry.group} ${entry.text}`].some(own =>
+        isSame(withoutCount(own), withoutCount(text))
+      )
+    );
   const classes = [
     ...entries,
     ...(facts.legend || []).filter(text => !isSaid(text)).map(text => ({ group: '', text }))
   ];
-  const places = placesOf(answer, classes, isOnPage);
-  if (!entries.length && !places.known.length && !places.open.length) return null;
+  const places = placesOf(answer, classes, facts, isOnPage);
+  if (!entries.length && !places.known.length && !places.measured.length && !places.open.length)
+    return null;
   return {
-    text: [spokenLegend(entries, words), spokenPlaces(places, classes, words)]
+    text: [
+      spokenLegend(entries, words),
+      gone ? words.entriesGone(gone) : '',
+      spokenPlaces(places, classes, words)
+    ]
       .filter(Boolean)
       .join(' '),
-    isSure: isWhole && !places.open.length && !places.unknown
+    isSure: !gone && !places.open.length && !places.unknown
   };
 }

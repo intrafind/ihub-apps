@@ -65,11 +65,14 @@ export function measuredBars(bars, { isUpright, numbers, categoryOf, seriesOf })
   const found = own.map(bar => {
     const [low, high] = [bar.box[along] - scale.zero, bar.box[along + 2] - scale.zero];
     const isOnZero = Math.min(Math.abs(low), Math.abs(high)) < ON_LINE;
+    // Its own ends are exact. A number of the axis can stand a little beside its line.
     const length = Math.abs(low) > Math.abs(high) ? low : high;
     return {
       series: seriesOf(bar),
       category: categoryOf(bar),
-      value: isOnZero ? rounded(length / scale.perUnit, scale.perUnit) : NaN
+      value: isOnZero
+        ? rounded((Math.sign(length) * (high - low)) / scale.perUnit, scale.perUnit)
+        : NaN
     };
   });
   const names = found.map(({ series, category }) => `${series}|${category}`);

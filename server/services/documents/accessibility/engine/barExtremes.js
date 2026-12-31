@@ -98,6 +98,7 @@ function namesAt(group, edge, sign) {
  * @param {boolean} chart.isUpright
  * @param {string[]} chart.categories - All names of the row.
  * @param {(bar: Object) => string|undefined} chart.categoryOf - The name a bar stands at.
+ * @param {(bar: Object) => boolean} [chart.isNamed] - Whether any name stands at a bar.
  * @param {(bar: Object) => string|undefined} chart.seriesOf - The name of its color.
  * @param {(bar: Object) => number[]} chart.writtenOf - The numbers written at it.
  * @param {number} chart.numbers - How many texts with a number there are, also in a table below it.
@@ -116,7 +117,9 @@ export function extremesOf(bars, chart) {
   const isGround = ({ box }) => own.filter(bar => shareIn(bar.box, box) > 0.9).length > 1;
   const others = bars.filter(bar => !isUsual(bar) && !isGround(bar) && !isFrame(bar));
   if (own.length < FEWEST_BARS || numbers > MOST_NUMBERED * own.length) return undefined;
-  if (!own.some(bar => categoryOf(bar) !== undefined)) return undefined;
+  // A name that stands twice is no category, but its bars are bars of a chart.
+  const { isNamed = bar => categoryOf(bar) !== undefined } = chart;
+  if (!own.some(isNamed)) return undefined;
   const unsure = { isUpright };
   const isPiled = own.some(bar => isOnOther(bar, own, along));
   const { isShared, lengths } = lengthsOf(own, along);

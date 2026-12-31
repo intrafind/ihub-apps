@@ -20,6 +20,7 @@ import {
   wordsOf
 } from '../services/documents/accessibility/service/describePictures.js';
 
+import { classesAt } from '../services/documents/accessibility/service/areaClasses.js';
 import { picturesOf } from '../services/documents/accessibility/service/pagePictures.js';
 
 const BLUE = [0, 0, 200];
@@ -411,7 +412,7 @@ describe('an answer about a chart', () => {
       assert.ok(alt.includes(` ${at}. Woche mit einem recht langen Namen etwa ${number}`), `${at}`);
     }
     const said = alt.match(/Woche/g).length;
-    assert.ok(alt.endsWith(` ${150 - said} weitere Werte fehlen hier.`));
+    assert.ok(said < 150 && alt.endsWith(' Einige weitere Werte fehlen hier.'));
     assert.ok(confidence < 0.7);
   });
 
@@ -428,7 +429,20 @@ describe('an answer about a chart', () => {
     const cut = say(long);
     // The numbers of this chart stand in the file, so it gets more room.
     assert.ok(cut.alt.length > 3500 && cut.alt.length <= MAX_ALT_LENGTH);
-    assert.match(cut.alt, /Eigentümer: 2008 24; .* \d+ weitere Werte fehlen hier\.$/);
+    assert.match(cut.alt, /Eigentümer: 2008 24; .* Einige weitere Werte fehlen hier\.$/);
+  });
+
+  it('names the series of which no value could be kept', () => {
+    const { alt } = say([...all, entry('Gäste', '2018', '900', 'estimate')]);
+    assert.match(alt, /Zu „Gäste“ fehlen hier Werte\. Einige weitere Werte fehlen hier\.$/);
+  });
+
+  it('says what the values count when its sentence cannot stay', () => {
+    const page = { ...facts, title: 'Fische im Bach, Ost09/2023' };
+    const tell = description => wordsOf(answer(all, description), { facts: page }).alt;
+    assert.match(tell('Es sind 4711 Fische.'), /^Diagramm „Fische im Bach, Ost09\/2023“\. Werte/);
+    const kept = 'Fische im Bach (Ost 09/2023), etwa 2,0 bis 2,2 je Meter.';
+    assert.ok(tell(kept).startsWith(kept));
   });
 
   it('says what nobody can read instead of guessing it', () => {
@@ -1055,6 +1069,55 @@ describe('a chart with two series', () => {
     );
   });
 
+  /** Two groups of the same two names: `Stadt` and `Land` with a low and a high income. */
+  const grouped = groups => {
+    const page = sheet();
+    const keys = ['0', '10', '20', '30'].map((text, at) => page.letters(text, 80, 496 + 40 * at));
+    [120, 96, 40, 60].forEach((height, at) => {
+      const x = 110 + 60 * at;
+      keys.push(page.draw([x, 500, x + 20, 500 + height], BLUE));
+      keys.push(page.draw([x + 20, 500, x + 40, 500 + height / 2], RED));
+      keys.push(page.letters(['Stadt', 'Land'][at % 2], x + 10, 488));
+    });
+    groups.forEach((text, at) => keys.push(page.letters(text, 140 + 120 * at, 476)));
+    ['Weg zu weit', 'Geld fehlt'].forEach((text, at) => {
+      keys.push(page.draw([110 + 80 * at, 450, 116 + 80 * at, 456], [BLUE, RED][at]));
+      keys.push(page.letters(text, 120 + 80 * at, 449));
+    });
+    return page.facts(page.add('Figure', [80, 449, 340, 630], { content: [{ page: 0, keys }] }));
+  };
+
+  it('names a bar with its group, and measures none whose group is not known', () => {
+    const { measured } = grouped(['wenig Geld', 'viel Geld']);
+    assert.deepEqual(
+      measured.filter(({ series }) => series === 'Weg zu weit').map(bar => bar.category),
+      ['Stadt, wenig Geld', 'Land, wenig Geld', 'Stadt, viel Geld', 'Land, viel Geld']
+    );
+    const { measured: none, bars } = grouped(['wenig Geld']);
+    assert.equal(none, undefined);
+    // Nobody may say which of them is the highest.
+    assert.deepEqual(bars, { isUpright: true });
+  });
+
+  it('says no measured bar again that the answer has under another name', () => {
+    const measured = ['Stadt', 'Land', 'Kreis'].map((category, at) => ({
+      series: 'Abholen',
+      category,
+      value: 5 + at
+    }));
+    const said = values => wordsOf(answer(values), { facts: { labels: [], measured } }).alt;
+    const own = ['Stadt', 'Land'].map(name => entry('Abholen', name, '5', 'estimate'));
+    assert.match(said(own), /Kreis etwa 7/);
+    // A longer name of the place, and one of the series.
+    assert.equal(
+      said([...own, entry('Abholen', 'Kreis, hoher Status', '7', 'estimate')]).match(/Kreis/g)
+        .length,
+      1
+    );
+    const longer = entry('Abholen durch andere', 'Kreis', '7', 'estimate');
+    assert.equal(said([...own, longer]).match(/Kreis/g).length, 1);
+  });
+
   it('measures nothing against an axis that does not begin where the bars stand', () => {
     const page = sheet();
     const keys = ['50', '60', '70', '80'].map((text, at) => page.letters(text, 80, 496 + 40 * at));
@@ -1158,6 +1221,121 @@ describe('an answer about a map', () => {
     assert.match(twice.alt, /Nicht sicher zuzuordnen: Neustadt, Bergheim\./);
     assert.match(twice.alt, /Zuordnung: Abnahme, unter 2 %: Altdorf\. Nicht/);
     assert.equal(isSure(twice), false);
+  });
+
+  it('goes by the color that was measured at a name, and says that it did', () => {
+    const [less, more] = ['Abnahme: unter 2 %', 'Zunahme: unter 2 %'];
+    const classes = new Map([
+      ['Altdorf', { entry: more, seen: [more] }],
+      ['Neustadt', { entry: more, seen: [more] }],
+      ['Bergheim', { seen: [less, 'geplante Straße'] }]
+    ]);
+    const own = { ...facts, legend: [less, more], classes };
+    const places = [
+      { name: 'Altdorf', class: less, sure: true },
+      { name: 'Neustadt', class: more, sure: true },
+      { name: 'Bergheim', class: more, sure: true }
+    ];
+    const { alt } = say({ places }, own);
+    assert.match(alt, /Zuordnung: Zunahme, unter 2 %: Neustadt\./);
+    assert.match(alt, /Farbe der Fläche am Namen: Zunahme, unter 2 %: Altdorf\./);
+    // The color of its answer does not stand at the name.
+    assert.match(alt, /Nicht sicher zuzuordnen: Bergheim\./);
+    // A town with a sign of its own on a colored area keeps its class.
+    const road = [{ name: 'Altdorf', class: 'geplante Straße', sure: true }];
+    const seen = new Map([['Altdorf', { entry: more, seen: [more] }]]);
+    assert.match(
+      say({ places: road }, { ...own, classes: seen }).alt,
+      /Zuordnung: geplante Straße: Altdorf\./
+    );
+  });
+
+  it('measures the color in the middle of a name, and only where it is clear', () => {
+    const [PINK, GRAY, INK] = [
+      [230, 200, 200],
+      [130, 130, 130],
+      [0, 0, 0]
+    ];
+    const width = 200;
+    const data = new Uint8Array(4 * width * 100).fill(255);
+    const paint = ([left, top, right, bottom], color) => {
+      for (let y = top; y < bottom; y += 1)
+        for (let x = left; x < right; x += 1) data.set(color, 4 * (y * width + x));
+    };
+    paint([0, 0, 20, 10], PINK);
+    paint([0, 20, 20, 30], GRAY);
+    // The area of one town is as wide as the middle of its name. Another name lies on two areas.
+    paint([40, 0, 120, 40], GRAY);
+    paint([60, 0, 100, 40], PINK);
+    paint([130, 0, 160, 40], PINK);
+    paint([160, 0, 200, 40], GRAY);
+    for (const at of [70, 80, 90, 150, 170]) paint([at, 12, at + 2, 24], INK);
+    const spots = {
+      signs: [
+        { entry: 'Abnahme', box: [0, 0, 20, 10] },
+        { entry: 'Zunahme', box: [0, 20, 20, 30] },
+        { entry: 'Straße', box: [0, 40, 30, 41] }
+      ],
+      names: [
+        { text: 'Altdorf', box: [50, 10, 110, 26], size: 16 },
+        { text: 'Neustadt', box: [135, 10, 185, 26], size: 16 },
+        { text: 'Bergheim', box: [50, 60, 110, 76], size: 16 }
+      ]
+    };
+    const areaOf = ([x, y, right, bottom]) => {
+      const [a, b, c, d] = [x, y, right, bottom].map(Math.round);
+      return { x: a, y: b, right: c, bottom: d };
+    };
+    const found = classesAt({ data, width }, spots, areaOf);
+    assert.deepEqual(
+      [...found],
+      [
+        ['Altdorf', { entry: 'Abnahme', seen: ['Abnahme'] }],
+        ['Neustadt', { seen: ['Abnahme', 'Zunahme'] }]
+      ]
+    );
+    // Two signs of nearly the same color tell nothing apart.
+    paint([0, 20, 20, 30], [234, 204, 204]);
+    assert.equal(classesAt({ data, width }, spots, areaOf).size, 0);
+  });
+
+  it('keeps an entry that stands elsewhere on the page, or in a font with wrong letters', () => {
+    const labels = [
+      ...facts.labels,
+      { text: '6FKLH\u0089VSRUWDQODJH', isNumber: false, place: [0, 0] }
+    ];
+    const own = { ...facts, labels, onPage: 'Uferweg für Räder' };
+    const legend = ['Uferweg für Räder', 'Schießsportanlage'].map(text => ({
+      group: 'Legende',
+      text,
+      sign: 'grüne Linie'
+    }));
+    const { alt } = say({ legend: [...map().legend, ...legend] }, own);
+    assert.match(alt, /Uferweg für Räder \(grüne Linie\)\. ?|Uferweg für Räder \(grüne Linie\);/);
+    assert.match(alt, /Schießsportanlage \(grüne Linie\)/);
+    assert.doesNotMatch(alt, /Legende: Legende|fehl/);
+    const gone = say(
+      { legend: [...map().legend, { group: '', text: 'Weinberg', sign: 'x' }] },
+      own
+    );
+    assert.match(gone.alt, /Ein weiterer Eintrag der Legende fehlt hier\./);
+  });
+
+  it('quotes sentences of a map, and no loose names, signs or numbers of its grid', () => {
+    const more = ['"', '!', '5524000', 'Diese Karte zeigt nur die größeren Orte'];
+    const labels = [
+      ...facts.labels,
+      ...more.map(text => ({ text, isNumber: false, place: [0, 0] }))
+    ];
+    const { alt } = say({}, { ...facts, labels });
+    assert.match(alt, /Text im Bild: „Diese Karte zeigt nur die größeren Orte“\./);
+    assert.doesNotMatch(alt, /5524000|["!]|Bergheim/);
+    const grid = Array.from({ length: 12 }, (_, at) => [`${2540 + at}000`, '"']).flat();
+    const plain = wordsOf(
+      { kind: 'content', description: 'Karte ohne Titel.', sure: true },
+      { facts: { labels: grid.map(text => ({ text, place: [0, 0] })) } }
+    );
+    assert.equal(plain.alt, 'Karte ohne Titel.');
   });
 
   it('takes the legend of a map that is only a picture as it was read', () => {

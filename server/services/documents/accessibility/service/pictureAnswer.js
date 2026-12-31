@@ -36,6 +36,8 @@ const MOST_MISSING = 0.1;
 /** Words in one line of a drawing that are a text and no name on a map. */
 const SENTENCE_WORDS = 5;
 const FEW_WORDS = 25;
+/** Numbers in a picture without a word. More are those of a grid. */
+const MOST_NUMBERS = 8;
 /** Letters of a logo. A shorter description counts as none. */
 const FEW_LETTERS = 3;
 /** Share of the names of a map that are longer. More is a page of information. */
@@ -49,6 +51,8 @@ const BEYOND_AXIS = 0.1;
 const NUMBERS = /(?<![\p{L}\d.,])[-−–]?\d(?:[\d.,’']|\s(?=\d{3}(?!\d)))*\d|(?<![\d.,])[-−–]?\d/gu;
 const ABOUT =
   /(?:etwa|ungefähr|rund|knapp|gut|circa|ca\.|geschätzt|about|around|roughly|approximately|estimated)\s*$/iu;
+/** `etwa 2,0 bis 2,2`: the second number is no exact one either. */
+const TO = /\d[\d.,]*\s?%?\s*(?:bis|to|und|and|[-–])\s*$/iu;
 const YEAR = /^(?:19|20)\d\d$/;
 /** A date, or a number with the word it counts, in a text. */
 const MONTH =
@@ -77,6 +81,7 @@ const WORDS = {
     legend: 'Legende',
     more: 'Auch in der Legende',
     places: 'Zuordnung',
+    measuredPlaces: 'Farbe der Fläche am Namen',
     openPlaces: (names, count) =>
       `Nicht sicher zuzuordnen: ${names.join(', ')}${count > names.length ? ` und ${count - names.length} weitere` : ''}.`,
     scale: 'Maßstab',
@@ -117,12 +122,19 @@ const WORDS = {
     cut: 'Weitere Angaben fehlen hier.',
     gap: names => `Zu ${names} fehlen hier Werte.`,
     oneMissing: 'Ein weiterer Wert fehlt hier.',
-    missing: count => `${count} weitere Werte fehlen hier.`
+    missing: count => `${count} weitere Werte fehlen hier.`,
+    someMissing: 'Einige weitere Werte fehlen hier.',
+    entriesGone: count =>
+      count === 1
+        ? 'Ein weiterer Eintrag der Legende fehlt hier.'
+        : `${count} weitere Einträge der Legende fehlen hier.`,
+    chart: title => `Diagramm „${title}“.`
   },
   en: {
     legend: 'Legend',
     more: 'Also in the legend',
     places: 'Classes',
+    measuredPlaces: 'Color of the area at the name',
     openPlaces: (names, count) =>
       `Class not certain: ${names.join(', ')}${count > names.length ? ` and ${count - names.length} more` : ''}.`,
     scale: 'Scale',
@@ -160,7 +172,13 @@ const WORDS = {
     cut: 'More details are missing here.',
     gap: names => `Values of ${names} are missing here.`,
     oneMissing: 'One more value is missing here.',
-    missing: count => `${count} more values are missing here.`
+    missing: count => `${count} more values are missing here.`,
+    someMissing: 'Some more values are missing here.',
+    entriesGone: count =>
+      count === 1
+        ? 'One more entry of the legend is missing here.'
+        : `${count} more entries of the legend are missing here.`,
+    chart: title => `Chart “${title}”.`
   }
 };
 const wordsIn = language => WORDS[String(language).slice(0, 2).toLowerCase()] || WORDS.en;
@@ -247,9 +265,10 @@ function canBeCompared(values, labels, shown) {
  * The values of the answer that the file does not speak against.
  *
  * @returns {{ values: Object[], isWhole: boolean, missing: number, nameless: number,
- *   open: Object[] }} `isWhole`: each value is said, and the file can prove it. `missing`: values
+ *   open: Object[], isCounted: boolean }} `isWhole`: each value is said, and the file can prove it. `missing`: values
  *   that were left out. `nameless`: how many nobody could read, not even their names. `open`: the
- *   numbers of the file that no value has.
+ *   numbers of the file that no value has. `isCounted`: `missing` is all that is missing. Values that
+ *   somebody read off the axis are only some of those of a curve.
  */
 function checkedValues(values, { labels = [], legend = [] }) {
   const numbers = labels.filter(({ isNumber }) => isNumber);
@@ -388,7 +407,30 @@ function checkedValues(values, { labels = [], legend = [] }) {
   const open = canCompare
     ? own.filter(label => !label.words && !used.has(label) && !YEAR.test(label.text))
     : [];
-  return { values: kept, isWhole, missing, nameless, open };
+  const isCounted = !dropped.some(({ from }) => from === 'estimate');
+  return { values: kept, isWhole, missing, nameless, open, isCounted };
+}
+
+/** Two ways to write one name: `Abholen` and `Abholen durch andere Personen`. */
+const isLikeName = (one, other) => {
+  const [short, long] = [lettersOf(one), lettersOf(other)].sort((a, b) => a.length - b.length);
+  return short.length >= LEAST_NAME && short !== long && long.includes(short);
+};
+
+/**
+ * Whether the answer may hold a measured bar under another name: a name like the one of its series or
+ * its place, or already as many values as its series has bars. Such a bar is not said again.
+ */
+function isSaidOtherwise(bar, values, measured) {
+  const isOfSeries = ({ series, category }) =>
+    !bar.series || isSameName(series, bar.series) || isSameName(category, bar.series);
+  const own = values.filter(isOfSeries);
+  const others = values.filter(value => !own.includes(value));
+  return (
+    others.some(({ series }) => bar.series && isLikeName(series, bar.series)) ||
+    own.some(({ category }) => isLikeName(category, bar.category)) ||
+    own.length >= measured.filter(({ series }) => series === bar.series).length
+  );
 }
 
 /**
@@ -411,7 +453,9 @@ function withMeasured(values, { measured = [] }, words) {
     return bar ? { ...value, value: textOf(bar), from: 'estimate' } : value;
   });
   const left = measured
-    .filter(bar => !values.some(value => isOf(value, bar)))
+    .filter(
+      bar => !values.some(value => isOf(value, bar)) && !isSaidOtherwise(bar, values, measured)
+    )
     .map(bar => ({
       series: bar.series,
       category: bar.category,
@@ -439,8 +483,27 @@ function gapsIn(values, { legend = [] }, { open }) {
     values.some(value => [value.series, value.category].some(said => isSameName(said, name)));
   const without = own.length ? legend.filter(name => lettersOf(name) && !isKnown(name)) : [];
   if (isAllWritten) return [];
-  const sparse = [...rows].filter(([, { length }]) => length === 1).map(([series]) => series);
+  // A party that stood for the first time in the last year has one value, and no more.
+  const lastYear = String(
+    Math.max(
+      ...values
+        .map(({ category }) => category)
+        .filter(name => YEAR.test(name))
+        .map(Number)
+    )
+  );
+  const sparse = [...rows]
+    .filter(([, own]) => own.length === 1 && own[0].category !== lastYear)
+    .map(([series]) => series);
   return [...sparse, ...without];
+}
+
+/** The series of an answer of which no value is said. */
+function silentIn(given, list) {
+  const said = new Set(list.map(({ series }) => series));
+  return [...new Set(given.map(({ series }) => series))].filter(
+    series => series && !said.has(series)
+  );
 }
 
 /** The sentences whose numbers stand in the file or in the values, or are said to be estimated. */
@@ -448,7 +511,11 @@ function checkedSentences(text, allowed) {
   const sentences = sentencesOf(text);
   const kept = sentences.filter(sentence =>
     [...sentence.matchAll(NUMBERS)].every(
-      ({ 0: number, index }) => allowed.has(sizeOf(number)) || ABOUT.test(sentence.slice(0, index))
+      ({ 0: number, index }) =>
+        allowed.has(sizeOf(number)) ||
+        [sentence.slice(0, index), sentence.slice(0, index).replace(TO, '')].some(before =>
+          ABOUT.test(before)
+        )
     )
   );
   return { text: kept.join(' '), isWhole: kept.length === sentences.length };
@@ -711,6 +778,8 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
     ].map(list => new Set(list.filter(Boolean)).size),
     ...labels.flatMap(({ text }) => [sizeOf(text), ...numbersOf(text)]),
     ...numbersOf(`${facts.title || ''} ${near}`),
+    // `Ost09/2023`: a line of a title can end without a space.
+    ...(`${facts.title || ''} ${facts.inside || ''}`.match(/\d[\d.,]*/g) || []).map(valueOf),
     ...yearsOf(labels),
     ...trusted.flatMap(({ value, category, series }) =>
       numbersOf(`${value ?? ''} | ${category} | ${series}`)
@@ -719,7 +788,12 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
   const compared = canCompare
     ? checkedSentences(tidy(answer.description), allowed)
     : { text: tidy(answer.description), isWhole: false };
-  const said = facts.bars && !facts.bars.rows ? withoutGuesses(compared, labels) : compared;
+  const sentences = facts.bars && !facts.bars.rows ? withoutGuesses(compared, labels) : compared;
+  // Without a sentence nobody knows what the values count.
+  const said =
+    !sentences.text && facts.title && trusted.length
+      ? { ...sentences, text: words.chart(facts.title) }
+      : sentences;
   const { values, missing } = withoutContradiction(trusted, checked, said.text);
   // Long names of many bars are said once each when that saves room.
   const unit = tidy(answer.unit);
@@ -742,8 +816,17 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
   // A list that is too long loses whole values, and the highest and the lowest last.
   for (;;) {
     const gone = missing + values.length - list.length;
-    const note = gone === 1 ? words.oneMissing : gone ? words.missing(gone) : '';
-    const gap = gaps.length ? words.gap(listOf(gaps.map(words.quoted), words)) : '';
+    const isCounted =
+      checked.isCounted && values.every(value => value.from === 'label' || list.includes(value));
+    const note = !gone
+      ? ''
+      : !isCounted
+        ? words.someMissing
+        : gone === 1
+          ? words.oneMissing
+          : words.missing(gone);
+    const without = [...new Set([...gaps, ...silentIn(given, list)])];
+    const gap = without.length ? words.gap(listOf(without.map(words.quoted), words)) : '';
     const spoken = list.length ? (isLong ? shortest : ways[0])(list) : '';
     alt = [said.text, spoken || open, gap, note].filter(Boolean).join(' ');
     if (alt.length <= most || !packs.length) break;
@@ -863,7 +946,9 @@ function withLegend(alt, facts, words) {
   const { legend = [], scale, inside, title } = facts;
   const fromBox = fromBoxes(alt, facts);
   const said = lettersOf(alt);
-  const missing = legend.filter(entry => lettersOf(entry) && !isNamed(entry, said));
+  // `10`, `15`, `20` are the numbers of a scale.
+  const isEntry = entry => lettersOf(entry) && (YEAR.test(entry) || !/^\d+$/.test(entry));
+  const missing = legend.filter(entry => isEntry(entry) && !isNamed(entry, said));
   const isAll = missing.length > 0.5 * legend.length;
   const hasTitle = !inside || isNamed(inside, said) || lettersOf(title || '') === lettersOf(inside);
   const parts = [
@@ -889,23 +974,36 @@ function textIn({ labels: all = [], legend = [], inside = '', isMap }) {
   const long = others.filter(({ text }) => text.split(/\s+/).length >= SENTENCE_WORDS);
   const labels = isMap && long.length <= MOST_LONG * others.length ? long : all;
   const words = labels.flatMap(({ text }) => text.split(/\s+/)).filter(word => lettersOf(word));
+  // The numbers of a grid say nothing.
+  const named = words.filter(word => /\p{L}{2}/u.test(word));
+  if (words.length > MOST_NUMBERS && !named.length) return null;
   const isText =
     words.length <= FEW_WORDS ||
     labels.some(({ text }) => text.split(/\s+/).length >= SENTENCE_WORDS);
-  return isText ? { words, text: labels.map(({ text }) => text).join(' ') } : null;
+  return isText ? { words, text: words.join(' ') } : null;
+}
+
+/** The sentences on a map that neither the description nor its legend says, each on its own. */
+function sentencesOn({ labels = [] }, said) {
+  const isSentence = text =>
+    text.split(/\s+/).filter(word => /\p{L}{2}/u.test(word)).length >= SENTENCE_WORDS;
+  return labels
+    .filter(({ text }) => isSentence(text) && !isNamed(text, said))
+    .map(({ text }) => `„${text}“`);
 }
 
 function contentWords(answer, { near = '', facts = {} }, words) {
   const map = mapWords(answer, { facts, near }, words);
-  if (map) {
-    const { alt, isSure } = quotedWords(answer, facts, words);
-    return {
-      alt: [alt, map.text].filter(Boolean).join(' '),
-      isSure: isSure && map.isSure,
-      room: MAX_ALT_LENGTH
-    };
-  }
-  return quotedWords(answer, facts, words);
+  if (!map) return quotedWords(answer, facts, words);
+  const description = tidy(answer.description);
+  const quoted = sentencesOn(facts, lettersOf(`${description} ${map.text}`));
+  return {
+    alt: [description, quoted.length ? `${words.text}: ${quoted.join(', ')}.` : '', map.text]
+      .filter(Boolean)
+      .join(' '),
+    isSure: map.isSure,
+    room: MAX_ALT_LENGTH
+  };
 }
 
 function quotedWords(answer, facts, words) {

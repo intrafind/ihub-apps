@@ -185,6 +185,8 @@ highest and the lowest.
 
 - The description also says which entry of the legend a place on the map belongs to, for example a district and its color.
 - iHub compares the names with the words in the file. A name that does not stand there is left out.
+- iHub also measures the color at the name of a place. Where the model was wrong or not sure and the color is clear, the
+  description gives the entry of this color, under "Farbe der Fläche am Namen" (color of the area at the name).
 - When the color of a place is not clear, the description names the place and says that it could not be matched for
   sure. The page is on your list.
 

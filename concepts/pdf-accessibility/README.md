@@ -360,6 +360,10 @@ their highest and lowest bar, and 78 stay open; 54 of these have piled bars or b
 - **Measured values** (`engine/measuredBars.js`). When all bars stand on zero, all have a name of their own, and the axis
   counts evenly, the server also measures the value of each bar without a number. The model gets these values.
   In 234 files, 53 charts are measured. In 24 of them, compared by eye, no value was wrong; some short bars were missing.
+- **Names in groups.** Under the bars stand `Stadt` and `Land`, twice, and under these the two groups. Then the name of a bar is
+  `Stadt, hoher Status` (only groups of one size, each with its name in the middle below). When names repeat and no such
+  group is found, nothing is measured, and nothing is said about the highest bar.
+- **From the bar itself.** A value is the length of its own bar, not its end on the axis: bars can start a little beside zero.
 - **Years between.** When only every fifth year is written and all bars stand at regular steps, the years between are certain.
 - **A bar is one bar**, also when its line is drawn on top of its ground. The grid or the frame around all bars is none: numbers in it once
   all got the name of the bar in its middle.
@@ -384,6 +388,14 @@ the places, each with the entry it belongs to and whether that is sure. The file
 of the legend where it can. Of a large map the model gets five pictures: the whole map, and its four parts larger, as the
 small print of a legend is lost otherwise.
 
+**The color at a name** (`service/areaClasses.js`). On a map of colored areas the server also looks at the picture: which
+color of the legend lies around the middle of each name. It counts only signs that are plain patches of clearly different
+colors, and only a name on which at least 78 % of the colored points have one of them. Such a color confirms the class of
+the model, fills in an open one, or replaces a wrong one. A class the server took from the color is said apart, as "color
+of the area at the name", because a county can have several areas. When the model is sure of a class whose color does not lie
+at the name at all, the place becomes "not sure". A town with a sign of its own keeps its class. Names that stand twice are
+left alone.
+
 **What the server checks** (`service/pictureAnswer.js`, and `service/mapAnswer.js` for maps):
 
 | The answer has | What happens |
@@ -399,17 +411,20 @@ small print of a legend is lost otherwise.
 | A gap where the file knows number and name | The value is added |
 | A number behind its name in one label: `Raps (22 %)` | It proves the value of that name only |
 | Two numbers at one bar | The one that the file ties to the bar stays. The other one is dropped, and the page goes to a person |
-| Values that were left out, or did not fit | The description ends with how many are missing |
+| Values that were left out, or did not fit | The description ends with how many are missing. When some of them are estimates, nobody knows the number, and it says "some more values" |
+| A series without a value that could be kept | The description names it: `Zu „Gäste“ fehlen hier Werte` |
+| Measured bars that the answer has under a longer or shorter name | They are not said again |
+| No sentence that can stay | The title of the chart is said instead: `Diagramm „…“` |
 | A list of values that makes the text longer than 2,000 characters | It is said in the shortest of three ways: by series, by category, or name by name with the measures said once: `Capital cities, trust and safety: Rome 38 and 49; …` |
 | A list that is still too long | The highest, the lowest, the first and the last value of each series stay. The others go from the end of the list |
 | A text that is too long, or breaks off after a comma or a word such as "sodass" | It ends with its last whole sentence, and the page goes to a person |
 | A sentence with a year between two years of the axis | It stays |
 | A number at the point where one curve ends and the next begins | It may be given for both |
 | Two series, one of them with one value or none, the other with three or more | The measured values are added. Without them the description says of which series values are missing, and the page goes to a person |
-| An entry of a legend, or a place, that does not stand in the file | It is left out, and the page goes to a person. A map without letters of its own cannot be compared |
+| An entry of a legend, or a place, that does not stand in the file | It is left out, the description says how many entries are missing, and the page goes to a person. An entry is compared with the whole page, also in a font whose letters are all shifted by the same step. A map without letters of its own cannot be compared |
 | A place whose entry the model is not sure of, or that is no entry of the legend | It is named under "Nicht sicher zuzuordnen", never with a guess. The page goes to a person |
 | A chart whose numbers are no letters in the file | Nothing to compare with: the page always goes to a person |
-| A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names. Of a map, only its sentences are added |
+| A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names. Of a map, only its sentences are added. Numbers of a grid and loose signs are never quoted |
 | A description of at most three letters, such as `LG`, or of one word that others usually follow, such as `und` | It is said as `Schriftzug „LG“`. So short a description counts as none, and `und` alone is no sentence that breaks off |
 | Estimated values with another highest or lowest bar than the one measured | The values of that series are dropped, what was measured is said, and the page goes to a person |
 | A map with a text box on it, whose numbers and dates the answer leaves out | They are added from the file, each with its word: `Ende 2017; circa 9.500 Wohnungen`. The text box also stays a paragraph of its own |
