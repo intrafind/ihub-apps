@@ -3,7 +3,10 @@
 
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { SubAgentGroup } from '../../../client/src/features/chat/components/SubAgentRow';
+import {
+  SubAgentGroup,
+  useSubAgentAnnouncements
+} from '../../../client/src/features/chat/components/SubAgentRow';
 import WakeLine from '../../../client/src/features/chat/components/WakeLine';
 import { fetchRunEvents } from '../../../client/src/api';
 
@@ -49,11 +52,16 @@ const row = (n, state) => ({
   durationMs: 20_000,
   child: { runId: `child-${n}`, title: `Task ${n}`, state }
 });
-const group = items => (
-  <ul>
-    <SubAgentGroup items={items} />
-  </ul>
-);
+/** The group as the activity list shows it: the announcements live outside the list. */
+function Answer({ items, listOpen = true }) {
+  useSubAgentAnnouncements(items);
+  return listOpen ? (
+    <ul>
+      <SubAgentGroup items={items} />
+    </ul>
+  ) : null;
+}
+const group = (items, listOpen) => <Answer items={items} listOpen={listOpen} />;
 
 beforeEach(() => {
   mockAnnounce.mockReset();
@@ -78,6 +86,24 @@ describe('what is said', () => {
     rerender(group([row(1, 'done'), row(2, 'failed')]));
     expect(mockAnnounce).toHaveBeenCalledTimes(2);
     expect(mockAnnounce.mock.calls[1][0]).toContain('chat.subAgent.count.failed|1');
+  });
+
+  test('the end with the list closed, and no second start when it opens again', () => {
+    const { rerender } = render(group([row(1, 'running')]));
+    rerender(group([row(1, 'running')], false));
+    rerender(group([row(1, 'running')]));
+    expect(mockAnnounce).toHaveBeenCalledTimes(1);
+    rerender(group([row(1, 'running')], false));
+    rerender(group([row(1, 'done')], false));
+    expect(mockAnnounce).toHaveBeenCalledTimes(2);
+  });
+
+  test('a start after all had ended', () => {
+    const { rerender } = render(group([row(1, 'running')]));
+    rerender(group([row(1, 'done')]));
+    rerender(group([row(1, 'done'), row(2, 'running')]));
+    expect(mockAnnounce).toHaveBeenCalledTimes(3);
+    expect(mockAnnounce.mock.calls[2][0]).toContain('chat.subAgent.count.total|2');
   });
 
   test('nothing for an answer that is read again', () => {

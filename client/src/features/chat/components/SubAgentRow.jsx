@@ -96,6 +96,33 @@ export function subAgentTotals(items) {
 }
 
 /**
+ * Says to a screen reader when the sub-agents of an answer start working and
+ * when the last one ended, with the group's headline. An answer that is only
+ * read again says nothing. Called where the answer's activity is always
+ * mounted, so a closed list still says the end and an opened one says no
+ * second start.
+ *
+ * @param {Object[]} items - the `delegate` rows of the answer (may be empty)
+ */
+export function useSubAgentAnnouncements(items) {
+  const { t } = useTranslation();
+  const announce = useAnnounce();
+  const working = items.filter(item =>
+    ['running', 'waiting'].includes(subAgentStateOf(item.child))
+  ).length;
+  const beforeRef = useRef(null);
+  const segment = items.length > 0 ? subAgentSegment(t, items) : null;
+  const summary = segment ? [segment.noun, ...segment.facts.map(fact => fact.text)].join(', ') : '';
+  useEffect(() => {
+    const before = beforeRef.current;
+    beforeRef.current = working;
+    const started = working > 0 && !before;
+    const ended = working === 0 && before > 0;
+    if (summary && (started || ended)) announce(summary);
+  }, [working, summary, announce]);
+}
+
+/**
  * The sub-agents of an answer under one headline ("3 sub-agents · 2 done ·
  * 1 running"), one row each. Rows that wait or failed come first. With many sub-agents the done ones fold behind "Show N done".
  * When none works any more, the headline also says how long they took
@@ -120,19 +147,6 @@ export function SubAgentGroup({ items }) {
     else rest.push(item);
   }
   const shown = [...first, ...rest];
-  // A screen reader hears when sub-agents start and when the last one ended;
-  // an answer that is only read again says nothing.
-  const announce = useAnnounce();
-  const working = items.filter(item =>
-    ['running', 'waiting'].includes(subAgentStateOf(item.child))
-  ).length;
-  const saidRef = useRef(null);
-  const summary = [segment.noun, ...segment.facts.map(fact => fact.text)].join(', ');
-  useEffect(() => {
-    const before = saidRef.current;
-    saidRef.current = working;
-    if (before === null ? working > 0 : before > 0 && working === 0) announce(summary);
-  }, [working, summary, announce]);
   return (
     <li data-testid={SUB_AGENT_GROUP_TESTID}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 py-0.5">
