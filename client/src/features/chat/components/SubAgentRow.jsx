@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
-import RunStateBadge from '../../../shared/components/RunStateBadge';
+import RunStateBadge, { runStateLabel } from '../../../shared/components/RunStateBadge';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { createStreamState, rebuildRunFromLedger } from '../../../../../shared/run/runReducer.js';
 import { buildToolActivity } from '../../../../../shared/run/toolActivity.js';
 import { activeLabel, subAgentSegment } from '../activityHeadline.js';
@@ -119,6 +120,19 @@ export function SubAgentGroup({ items }) {
     else rest.push(item);
   }
   const shown = [...first, ...rest];
+  // A screen reader hears when sub-agents start and when the last one ended;
+  // an answer that is only read again says nothing.
+  const announce = useAnnounce();
+  const working = items.filter(item =>
+    ['running', 'waiting'].includes(subAgentStateOf(item.child))
+  ).length;
+  const saidRef = useRef(null);
+  const summary = [segment.noun, ...segment.facts.map(fact => fact.text)].join(', ');
+  useEffect(() => {
+    const before = saidRef.current;
+    saidRef.current = working;
+    if (before === null ? working > 0 : before > 0 && working === 0) announce(summary);
+  }, [working, summary, announce]);
   return (
     <li data-testid={SUB_AGENT_GROUP_TESTID}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 py-0.5">
@@ -227,6 +241,12 @@ export function SubAgentRow({ item }) {
     ? t(`chat.subAgent.reason.${child.reason}`, { defaultValue: '' })
     : '';
 
+  // The row's name for a screen reader carries its state, which sighted
+  // readers see beside it.
+  const stateText = inBackground
+    ? t('chat.subAgent.background', 'Continues in the background')
+    : runStateLabel(t, state);
+
   const load = useCallback(async () => {
     setSteps({ status: 'loading', items: [], loadedIn: null });
     try {
@@ -284,6 +304,7 @@ export function SubAgentRow({ item }) {
             onClick={toggle}
             aria-expanded={open}
             aria-controls={panelId}
+            aria-label={stateText ? `${title}, ${stateText}` : undefined}
             className="inline-flex min-w-0 items-start gap-1.5 rounded-sm py-0.5 text-start text-fg hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
           >
             <Icon
@@ -406,6 +427,11 @@ function SubAgentSteps({ steps, onRetry }) {
             className={`mt-px shrink-0 ${step.status === 'error' ? 'text-danger' : 'text-fg-muted'}`}
           />
           <span className="min-w-0 break-words text-fg-secondary">{stepLabel(t, step)}</span>
+          {step.status === 'error' && (
+            <span data-testid="subagent-step-failed" className="whitespace-nowrap text-danger">
+              {t('chat.subAgent.steps.failed', 'Failed')}
+            </span>
+          )}
         </li>
       ))}
     </ol>
