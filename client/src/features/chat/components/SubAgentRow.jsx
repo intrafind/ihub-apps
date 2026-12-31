@@ -131,7 +131,7 @@ export function SubAgentGroup({ items }) {
             {fact.text}
           </span>
         ))}
-        {totals?.elapsedMs != null && (
+        {totals?.elapsedMs >= 1000 && (
           <span data-testid="subagent-total-time" className="whitespace-nowrap text-fg-muted">
             <span aria-hidden="true">· </span>
             <span className="sr-only">, </span>
@@ -310,7 +310,7 @@ export function SubAgentRow({ item }) {
             {reasonText}
           </span>
         )}
-        {elapsedMs !== null && !inBackground && (
+        {elapsedMs !== null && !inBackground && !refused && (
           <span className="whitespace-nowrap text-fg-muted">{elapsedText(t, elapsedMs)}</span>
         )}
         {tokens && (
