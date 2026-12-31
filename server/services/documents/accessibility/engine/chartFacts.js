@@ -15,6 +15,8 @@ import { isSolid } from './drawnBars.js';
 import { isSign, signOf } from './gatherCharts.js';
 import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
+import { pyramidOf } from './pyramid.js';
+import { thinSlicesOf } from './thinSlices.js';
 
 /** `12,5 %`, `(0,1%)`, `112,4 Mio. Euro`, `670 €/ha`. */
 const NUMBER =
@@ -45,6 +47,8 @@ const CLOSER = 0.6;
 const CLOSER_IN_ROW = 0.9;
 /** Of a bar, also one with a point or a shadow. */
 const MOST_CORNERS = 12;
+/** Points. */
+const THINNEST = 1;
 /** A drawing with more is a map. */
 const MOST_BARS = 1000;
 /** Heights of a letter between two lines of one name. */
@@ -109,7 +113,9 @@ const withoutShadows = labels =>
 
 /** What a label says as a number, or NaN. A point or a space can stand between thousands. */
 export function valueOf(text) {
-  const plain = text.replace(/[−–—]\s?(?=\d)/g, '-').replace(/(?<=\d)[\s’'](?=\d{3}(?!\d))/g, '');
+  const plain = text
+    .replace(/[−–—]\s?(?=\d)|^\s*-\s+(?=\d)/g, '-')
+    .replace(/(?<=\d)[\s’'](?=\d{3}(?!\d))/g, '');
   const [found] = plain.match(/-?\d[\d.,]*\d|-?\d/) || [];
   if (!found) return NaN;
   const isThousands = /^-?\d{1,3}(?:[.,]\d{3})+$/.test(found) && !/^-?0[.,]/.test(found);
@@ -167,7 +173,20 @@ function markAxes(labels) {
         )
         .sort((a, b) => middleOf(a.box, axis) - middleOf(b.box, axis));
       if (line.length > MOST_ON_AXIS) continue;
-      for (const label of evenNumbers(line, axis)) label.isAxis = true;
+      const found = evenNumbers(line, axis);
+      for (const label of found) label.isAxis = true;
+      // `800`, `400`, `0`, `400`, `800`: the other half of an axis that counts to both sides.
+      const zero = found.find(({ text }) => valueOf(text) === 0);
+      const at = label => middleOf(label.box, axis) - middleOf(zero.box, axis);
+      for (const label of zero ? line : []) {
+        const isMirrored = found.some(
+          other =>
+            other !== zero &&
+            valueOf(other.text) === valueOf(label.text) &&
+            Math.abs(at(other) + at(label)) < 0.5 * label.size
+        );
+        if (isMirrored) label.isAxis = true;
+      }
     }
   }
 }
@@ -577,10 +596,25 @@ function factsOfOne(figure, page) {
     labels.filter(label => !label.isLegend && !categories?.row.includes(label) && !isKey(label))
   );
   const written = new Map();
+  const pie = thinSlicesOf(
+    drawnOn.filter(
+      shape => isSolid(shape, Infinity) && !used.has(shape) && names.has(String(shape.color))
+    )
+  );
+  const valued = labels.map(label => ({ ...label, value: valueOf(label.text) }));
   for (const label of labels) {
     // A year on a bar is its name.
     if (!label.isNumber || label.isAxis || YEAR.test(label.text)) continue;
     if (categories?.row.includes(label)) continue;
+    if (pie?.isAt(label)) {
+      const slice = pie.sliceOf(
+        label,
+        valued.filter(({ isNumber, isAxis }) => isNumber && !isAxis)
+      );
+      const series = slice && names.get(String(slice.color));
+      if (series) label.series = series;
+      continue;
+    }
     const found = barAt(label, bars, isUpright);
     if (!found) continue;
     written.set(found.bar, [...(written.get(found.bar) || []), valueOf(label.text)]);
@@ -602,7 +636,20 @@ function factsOfOne(figure, page) {
     delete label.isSum;
   }
   const single = bars.filter(({ isRect }) => isRect);
+  // One year of a pyramid is thinner than any other bar.
+  const rows = drawnOn.filter(
+    shape =>
+      shape.isFilled !== false &&
+      !shape.isPicture &&
+      !shape.hasCurves &&
+      !shape.rects &&
+      shape.points <= 5 &&
+      !used.has(shape) &&
+      Math.min(widthOf(shape.box), heightOf(shape.box)) > THINNEST
+  );
+  const pyramid = !figure.isMap && pyramidOf(rows, valued, ({ color }) => names.get(String(color)));
   const extremes =
+    !pyramid &&
     categories &&
     !figure.isMap &&
     extremesOf(single, {
@@ -631,6 +678,7 @@ function factsOfOne(figure, page) {
     ...(scale ? { scale } : {}),
     ...(inside ? { inside } : {}),
     ...(extremes && !isMap ? { bars: extremes } : {}),
+    ...(pyramid ? { pyramid } : {}),
     labels: labels.map(({ text, box, isNumber, series, category, isAxis, isSum }) => ({
       text,
       place: placeIn(box, figure.box),
@@ -672,7 +720,7 @@ function figuresOf(nodes, found = []) {
  *   scale?: string, inside?: string, boxes?: string[],
  *   labels: Array<{ text: string, place: number[], isNumber: boolean, isAxis?: boolean,
  *   isSum?: boolean, series?: string, category?: string }> }>}
- *   `bars`: which bars are the highest and the lowest, from `extremesOf`. `colors`: the legend, when it stands outside of the drawing. `inside`: the title that stands in the drawing. `boxes`: the texts of the page that
+ *   `bars`: which bars are the highest and the lowest, from `extremesOf`. `pyramid`: from `pyramidOf`. `colors`: the legend, when it stands outside of the drawing. `inside`: the title that stands in the drawing. `boxes`: the texts of the page that
  *   lie on the picture. `foreign`: nodes with a short text that belongs to another picture of the page.
  */
 export function factsOf(figures, plan, pages = []) {
@@ -748,8 +796,12 @@ const hexOf = color =>
     .map(value => Math.round(Number(value)).toString(16).padStart(2, '0'))
     .join('')}`;
 
+const quoted = names =>
+  names.length ? `"${names.join('" and "')}"` : 'several bars that are about the same';
+
 /** What the file says about a drawing, or nothing when it has no letters. */
-export function labelsText({ title, inside, scale, legend = [], colors, bars, labels = [] } = {}) {
+export function labelsText(facts = {}) {
+  const { title, inside, scale, legend = [], colors, bars, pyramid, labels = [] } = facts;
   if (!labels.length) return '';
   return [
     ...(title ? [`Title: ${title}`] : []),
@@ -763,11 +815,16 @@ export function labelsText({ title, inside, scale, legend = [], colors, bars, la
       : []),
     ...(bars?.rows || []).map(
       ({ series, highest, lowest }) =>
-        `Measured in the drawing${series ? `, bars of "${series}"` : ''}: ${bars.isUpright ? 'highest' : 'longest'} at "${highest.join('" and "')}", ${bars.isUpright ? 'lowest' : 'shortest'} at "${lowest.join('" and "')}"`
+        `Measured in the drawing${series ? `, bars of "${series}"` : ''}: ${bars.isUpright ? 'highest' : 'longest'} at ${quoted(highest)}, ${bars.isUpright ? 'lowest' : 'shortest'} at ${quoted(lowest)}`
     ),
     ...(bars && !bars.rows
       ? [
           'Not proven by the drawing: which bar is the highest or the lowest. Do not say it, not even in other words'
+        ]
+      : []),
+    ...(pyramid
+      ? [
+          `Age pyramid, measured in the drawing: ${pyramid.sides.map(({ name, peak, dips }) => `"${name}" longest at the age of ${peak.age}, clearly shorter at ${dips.map(({ age }) => age).join(', ') || 'no age'}`).join('; ')}. Give no values`
         ]
       : []),
     ...labels.slice(0, MOST_LABELS).map(lineOf)

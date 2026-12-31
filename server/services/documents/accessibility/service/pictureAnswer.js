@@ -85,10 +85,26 @@ const WORDS = {
       `Zahlen im Bild: ${count}, die höchste ist ${high}, die niedrigste ${low}.`,
     and: ' und ',
     quoted: name => `„${name}“`,
-    bars: (isUpright, highest, lowest) =>
-      isUpright
-        ? `am höchsten ist der Balken bei ${highest}, am niedrigsten bei ${lowest}`
-        : `am längsten ist der Balken bei ${highest}, am kürzesten bei ${lowest}`,
+    bars: (isUpright, highest, lowest) => {
+      const [most, least, same] = isUpright
+        ? ['höchsten', 'niedrigsten', 'hohe']
+        : ['längsten', 'kürzesten', 'lange'];
+      if (highest && lowest)
+        return `am ${most} ist der Balken bei ${highest}, am ${least} bei ${lowest}`;
+      const [sure, open] = highest ? [most, least] : [least, most];
+      return `am ${sure} ist der Balken bei ${highest || lowest}, am ${open} sind mehrere etwa gleich ${same} Balken`;
+    },
+    allUnreadable: count => `alle ${count} Werte nicht lesbar`,
+    pyramid: title => `Alterspyramide${title ? ` „${title}“` : ''}.`,
+    sides: (left, right) => `Links steht ${left}, rechts ${right}.`,
+    ages: (age, years) => (years > 1 ? `${age} bis ${age + years - 1} Jahren` : `${age} Jahren`),
+    peak: (age, value) => `der längste Balken liegt bei ${age} (etwa ${value})`,
+    dips: dips => `deutlich kürzer als davor und danach sind die Balken bei ${dips}`,
+    dip: ({ age, value }) => `${age} (etwa ${value})`,
+    largest: (name, age) => `${name} ist am größten bei ${age}`,
+    including: name => `mit ${name}`,
+    point: ',',
+    agesOpen: 'Die Werte der einzelnen Altersjahre lassen sich hier nicht sicher ablesen.',
     open: isUpright =>
       `Welcher Balken am ${isUpright ? 'höchsten und welcher am niedrigsten' : 'längsten und welcher am kürzesten'} ist, lässt sich hier nicht sicher sagen.`,
     estimated: 'alle geschätzt',
@@ -111,10 +127,23 @@ const WORDS = {
       `Numbers in the picture: ${count}, the highest is ${high}, the lowest ${low}.`,
     and: ' and ',
     quoted: name => `“${name}”`,
-    bars: (isUpright, highest, lowest) =>
-      isUpright
-        ? `the bar is highest at ${highest} and lowest at ${lowest}`
-        : `the bar is longest at ${highest} and shortest at ${lowest}`,
+    bars: (isUpright, highest, lowest) => {
+      const [most, least] = isUpright ? ['highest', 'lowest'] : ['longest', 'shortest'];
+      if (highest && lowest) return `the bar is ${most} at ${highest} and ${least} at ${lowest}`;
+      const [sure, open] = highest ? [most, least] : [least, most];
+      return `the bar is ${sure} at ${highest || lowest}, and several bars of about the same size are the ${open}`;
+    },
+    allUnreadable: count => `none of the ${count} values is readable`,
+    pyramid: title => `Age pyramid${title ? ` “${title}”` : ''}.`,
+    sides: (left, right) => `On the left: ${left}, on the right: ${right}.`,
+    ages: (age, years) => (years > 1 ? `ages ${age} to ${age + years - 1}` : `age ${age}`),
+    peak: (age, value) => `the longest bar is at ${age} (about ${value})`,
+    dips: dips => `clearly shorter than before and after are the bars at ${dips}`,
+    dip: ({ age, value }) => `${age} (about ${value})`,
+    largest: (name, age) => `${name} is largest at ${age}`,
+    including: name => `with ${name}`,
+    point: '.',
+    agesOpen: 'The values of the single ages cannot be read for sure here.',
     open: isUpright =>
       `Which bar is the ${isUpright ? 'highest and which the lowest' : 'longest and which the shortest'} cannot be said for sure here.`,
     estimated: 'all estimated',
@@ -124,6 +153,10 @@ const WORDS = {
   }
 };
 const wordsIn = language => WORDS[String(language).slice(0, 2).toLowerCase()] || WORDS.en;
+
+/** An age pyramid, as a model or a title names it. */
+const PYRAMID =
+  /(?<!\p{L})(?:(?:Alters|Bevölkerungs)\p{L}*pyramiden?|(?:age|population) pyramids?)(?!\p{L})/iu;
 
 const tidy = text =>
   typeof text === 'string' ? text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim() : '';
@@ -202,8 +235,10 @@ function canBeCompared(values, labels, shown) {
 /**
  * The values of the answer that the file does not speak against.
  *
- * @returns {{ values: Object[], isWhole: boolean, missing: number }} `isWhole`: each value is said,
- *   and the file can prove it. `missing`: values that were left out.
+ * @returns {{ values: Object[], isWhole: boolean, missing: number, nameless: number,
+ *   open: Object[] }} `isWhole`: each value is said, and the file can prove it. `missing`: values
+ *   that were left out. `nameless`: how many nobody could read, not even their names. `open`: the
+ *   numbers of the file that no value has.
  */
 function checkedValues(values, { labels = [], legend = [] }) {
   const numbers = labels.filter(({ isNumber }) => isNumber);
@@ -235,12 +270,15 @@ function checkedValues(values, { labels = [], legend = [] }) {
   let kept = [];
   const dropped = values.slice(MOST_VALUES);
   let isWhole = true;
+  let nameless = 0;
   for (const value of values.slice(0, MOST_VALUES)) {
     if (
       value.from === 'unreadable' ||
       !VALUE.test(`${value.value} `.replace(/^(?=\d{4}\s$)/, '0'))
     ) {
-      if (value.from === 'unreadable') kept.push({ ...value, value: null });
+      if (value.from === 'unreadable' && (value.series || value.category)) {
+        kept.push({ ...value, value: null });
+      } else if (value.from === 'unreadable') nameless += 1;
       isWhole = false;
       continue;
     }
@@ -278,10 +316,12 @@ function checkedValues(values, { labels = [], legend = [] }) {
     }
     used.add(label);
     // The file knows the name, the model only a part of it.
+    const nameOf = (key, other) =>
+      value[key] || (isSameName(label[key] || '', value[other]) ? '' : label[key]) || '';
     const named = {
       ...value,
-      series: value.series || label.series || '',
-      category: value.category || label.category || ''
+      series: nameOf('series', 'category'),
+      category: nameOf('category', 'series')
     };
     provenBy.set(named, label);
     kept.push(named);
@@ -314,6 +354,17 @@ function checkedValues(values, { labels = [], legend = [] }) {
       kept.push({ series, category, value: text, from: 'label' });
     }
   }
+  // A number the file ties to a name is readable, also when the model could not say whose it is.
+  kept = kept.map(value => {
+    const names = [value.series, value.category].filter(Boolean);
+    if (value.value !== null || names.length !== 1) return value;
+    const ties = own.filter(({ series }) => series && isSameName(series, names[0]));
+    if (ties.length !== 1 || ties[0].category || used.has(ties[0])) return value;
+    used.add(ties[0]);
+    const isWithUnit = kept.some(other => /%/.test(other.value));
+    const text = isWithUnit ? ties[0].text : ties[0].text.replace(/\s?%$/, '');
+    return { ...value, value: text, from: 'label' };
+  });
   // Said twice is not left out. A bar that got another number from the file is not missing, but the
   // picture was not read well.
   const sayingOf = value =>
@@ -322,7 +373,11 @@ function checkedValues(values, { labels = [], legend = [] }) {
   const isTwice = value =>
     sayingOf(value).some(other => sizeOf(`${other.value}`) === sizeOf(value.value));
   isWhole &&= dropped.every(isTwice);
-  return { values: kept, isWhole, missing };
+  // Numbers without any name, that nobody could read. Those the file has are not lost.
+  const open = canCompare
+    ? own.filter(label => !label.words && !used.has(label) && !YEAR.test(label.text))
+    : [];
+  return { values: kept, isWhole, missing, nameless, open };
 }
 
 /** The sentences whose numbers stand in the file or in the values, or are said to be estimated. */
@@ -365,11 +420,17 @@ function yearsOf(labels) {
     : Array.from({ length: Math.max(...years) - first + 1 }, (_, at) => first + at);
 }
 
+const unreadable = (count, words) => (count ? words.allUnreadable(count) : words.unreadable);
+
 /** `Werte in %: CDU: 2018 32,0, 2023 29,2; SPD: …`; `by`: which of the two names is said once. */
 function spokenValues(values, unit, words, by = 'series') {
   const other = by === 'series' ? 'category' : 'series';
-  const say = ({ value, from }) =>
-    value === null ? words.unreadable : from === 'estimate' ? `${words.about} ${value}` : value;
+  const say = ({ value, from, count }) =>
+    value === null
+      ? unreadable(count, words)
+      : from === 'estimate'
+        ? `${words.about} ${value}`
+        : value;
   const rows = new Map();
   for (const value of values) {
     if (!rows.has(value[by])) rows.set(value[by], []);
@@ -433,25 +494,25 @@ function togetherOf(values) {
   return best && { ...best, rest: values.filter(value => best.rest.includes(value)) };
 }
 
+/** `one, two and three` */
+const listOf = (texts, words) =>
+  texts.length < 2 ? texts.join('') : `${texts.slice(0, -1).join(', ')}${words.and}${texts.at(-1)}`;
+
 /** As `spokenValues`, name by name: `Capital cities, material help und trust: Rom 38 und 49; …`. */
 function spokenTogether(values, unit, words) {
   const together = togetherOf(values);
   if (!together) return null;
   const { groups, rest } = together;
   const areEstimated = values.every(({ value, from }) => value !== null && from === 'estimate');
-  const say = ({ value, from }) =>
+  const say = ({ value, from, count }) =>
     value === null
-      ? words.unreadable
+      ? unreadable(count, words)
       : from === 'estimate' && !areEstimated
         ? `${words.about} ${value}`
         : value;
-  const list = texts =>
-    texts.length < 2
-      ? texts.join('')
-      : `${texts.slice(0, -1).join(', ')}${words.and}${texts.at(-1)}`;
   const parts = groups.map(({ name, columns, rows }) => {
-    const entries = rows.map(([row, cells]) => `${row} ${list(cells.map(say))}`);
-    return `${[name, list(columns)].filter(Boolean).join(', ')}: ${entries.join('; ')}`;
+    const entries = rows.map(([row, cells]) => `${row} ${listOf(cells.map(say), words)}`);
+    return `${[name, listOf(columns, words)].filter(Boolean).join(', ')}: ${entries.join('; ')}`;
   });
   for (const [name, own] of Map.groupBy(rest, ({ series }) => series)) {
     const entries = own.map(value => [value.category, say(value)].filter(Boolean).join(' '));
@@ -498,12 +559,80 @@ const entryOf = value => ({
   from: ['label', 'estimate', 'unreadable'].includes(value?.from) ? value.from : 'label'
 });
 
+/**
+ * The values without those that are `not readable` although the text says them, and with one entry
+ * for a series of which nothing is readable.
+ */
+function withoutContradiction(values, { open, nameless, missing }, text) {
+  const said = new Set(numbersOf(text));
+  const isAllSaid = open.length > 0 && open.every(({ size }) => said.has(Math.abs(size)));
+  const sentences = sentencesOf(text);
+  const isSaid = ({ series, category }) =>
+    sentences.some(
+      sentence =>
+        [series, category].every(name => lettersOf(sentence).includes(lettersOf(name))) &&
+        numbersOf(sentence).some(size => open.some(label => Math.abs(label.size) === size))
+    );
+  const kept = values.filter(value => value.value !== null || !isSaid(value));
+  const rows = Map.groupBy(kept, ({ series }) => series);
+  return {
+    missing: missing + (isAllSaid ? 0 : nameless),
+    values: [...rows].flatMap(([series, own]) =>
+      series && own.length > 1 && own.every(({ value }) => value === null)
+        ? [{ series, category: '', value: null, count: own.length }]
+        : own
+    )
+  };
+}
+
+/** What is said of an age pyramid: never the value of an age that somebody read by eye. */
+function pyramidWords(answer, { facts, near }, words) {
+  const { pyramid, labels = [], title = facts.inside } = facts;
+  const head = words.pyramid(title);
+  if (!pyramid) {
+    const allowed = new Set([
+      ...labels.flatMap(({ text }) => numbersOf(text)),
+      ...numbersOf(`${title || ''} ${near}`)
+    ]);
+    const said = checkedSentences(tidy(answer.description), allowed);
+    const { text } = withoutGuesses(said, []);
+    return {
+      alt: [PYRAMID.test(text) ? '' : head, text, words.agesOpen].filter(Boolean).join(' '),
+      isSure: false
+    };
+  }
+  const { years, sides } = pyramid;
+  const at = ({ age, value }) => ({
+    age: words.ages(age, years),
+    value: String(value).replace('.', words.point)
+  });
+  const parts = sides.map(({ name, peak, dips, more }) => {
+    const { age, value } = at(peak);
+    const said = [
+      words.peak(age, value),
+      dips.length ? words.dips(listOf(dips.map(at).map(words.dip), words)) : '',
+      more ? words.largest(more.name, words.ages(more.age, years)) : ''
+    ];
+    const whole = more ? `${name} (${words.including(more.name)})` : name;
+    return `${whole}: ${said.filter(Boolean).join('; ')}.`;
+  });
+  const [left, right] = sides.map(({ name }) => name);
+  return {
+    alt: [head, words.sides(left, right), ...parts].join(' '),
+    isSure: true,
+    isMeasured: true
+  };
+}
+
 function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
+  const names = [answer.description, facts.title, facts.inside].map(tidy);
+  if (facts.pyramid || names.some(name => PYRAMID.test(name))) {
+    return pyramidWords(answer, { facts, near }, words);
+  }
   const given = (Array.isArray(answer.values) ? answer.values : []).map(entryOf);
   const checked = checkedValues(given, facts);
   const wrong = new Set(againstMeasured(checked.values, facts));
-  const values = checked.values.filter(value => !wrong.has(value));
-  const { missing } = checked;
+  const trusted = checked.values.filter(value => !wrong.has(value));
   const isWhole = checked.isWhole && !wrong.size;
   const labels = facts.labels || [];
   const canCompare = canBeCompared(given, labels, shownNumbers(labels, facts.legend || []));
@@ -513,12 +642,12 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
     // `four parties`: how many there are of something.
     ...[
       facts.legend || [],
-      ...['series', 'category'].map(key => values.map(value => value[key]))
+      ...['series', 'category'].map(key => trusted.map(value => value[key]))
     ].map(list => new Set(list.filter(Boolean)).size),
     ...labels.flatMap(({ text }) => [sizeOf(text), ...numbersOf(text)]),
     ...numbersOf(`${facts.title || ''} ${near}`),
     ...yearsOf(labels),
-    ...values.flatMap(({ value, category, series }) =>
+    ...trusted.flatMap(({ value, category, series }) =>
       numbersOf(`${value ?? ''} | ${category} | ${series}`)
     )
   ]);
@@ -526,6 +655,7 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
     ? checkedSentences(tidy(answer.description), allowed)
     : { text: tidy(answer.description), isWhole: false };
   const said = facts.bars && !facts.bars.rows ? withoutGuesses(compared, labels) : compared;
+  const { values, missing } = withoutContradiction(trusted, checked, said.text);
   // Long names of many bars are said once each when that saves room.
   const unit = tidy(answer.unit);
   const ways = [
@@ -679,7 +809,10 @@ function withLegend(alt, facts, words) {
     missing.length ? `${isAll ? words.legend : words.more}: ${missing.join('; ')}.` : '',
     scale && !said.includes(lettersOf(scale)) ? `${words.scale}: ${scale}.` : ''
   ];
-  return parts.filter(Boolean).join(' ');
+  return parts
+    .filter(Boolean)
+    .join(' ')
+    .replace(/(?<=\p{L}\.)\.(?=\s|$)/gu, '');
 }
 
 /** The text of a drawing that is more than names: a date, an address, paragraphs. */
@@ -767,18 +900,19 @@ export function wordsOf(content, picture = {}) {
     const {
       alt: said,
       isSure,
+      isMeasured = false,
       room = USUAL_LENGTH
     } = say({ ...answer, description: whole }, { near, facts, taken }, words);
-    return { said, isSure, room, alt: said && withLegend(said, facts, words) };
+    return { said, isSure, isMeasured, room, alt: said && withLegend(said, facts, words) };
   };
-  let { said, isSure, room, alt } = spoken(0);
+  let { said, isSure, isMeasured, room, alt } = spoken(0);
   if (!said) return null;
   // The legend is not cut off for the last values.
   if (alt.length > room) ({ alt, isSure } = spoken(alt.length - said.length));
   const isWhole = alt.length <= room && isUnbroken && answer.kind !== 'decoration';
   return {
     alt: shortened(alt, room, words),
-    confidence: answer.sure === true && isSure && isWhole ? SURE : UNSURE,
+    confidence: (isMeasured || answer.sure === true) && isSure && isWhole ? SURE : UNSURE,
     by: 'model'
   };
 }

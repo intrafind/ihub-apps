@@ -331,15 +331,26 @@ them, tells the model which bar of each series is the highest and which is the l
 nothing of the kind when the drawing does not prove it: piled bars, bars without a name of their own, two bars with one name,
 bars that do not start on one line, a name without a bar, or a color that the legend does not name. Then the model is told not
 to guess, and a sentence that does so all the same is dropped, which sends the page to a person. Without such a guess there is no
-warning: the values are said with "about", or the description says openly that nobody can tell. In 194 files, 31 charts get
-their highest and lowest bar, and 83 stay open; 54 of these have piled bars or bars of different kinds.
+warning: the values are said with "about", or the description says openly that nobody can tell. In 194 files, 32 charts get
+their highest and lowest bar, and 78 stay open; 54 of these have piled bars or bars of different kinds.
 
 - **What is written wins.** Two bars with `101,2` are both the highest, also when one is drawn a little longer. When the longer
   bar has the smaller number, the numbers count something else, and nothing is measured. Neither is it when more than
   half of the bars have a number.
+- **Many bars alike.** When more than three bars look equally high, the description says so, and still names the lowest one.
 - **Years between.** When only every fifth year is written and all bars stand at regular steps, the years between are certain.
 - **A bar is one bar**, also when its line is drawn on top of its ground. The grid or the frame around all bars is none: numbers in it once
   all got the name of the bar in its middle.
+
+**Age pyramids** (`engine/pyramid.js`). Nobody can read a hundred thin bars by eye, so no value of a model is said here. The
+server measures the bars instead: on each side the age with the longest bar, up to three ages with clearly shorter bars than
+before and after, and the age where a second part such as `Überschuss männl.` is longest. The ages come from the written ones,
+which must stand at even distances, and the values from the axis, which must count from zero to both sides. A bar that was not
+found between longer ones, a color without a name, or bars that do not stand at the ages: then the description gives the kind of picture and
+the title, says that the single ages cannot be read for sure, and the page goes to a person.
+
+**Thin slices** (`engine/thinSlices.js`). A small number beside two thin slices of a pie belongs to the one that is at least 1.3
+times as large as the other and as large as the number says. Otherwise it gets no name.
 
 **What it answers.** One or two sentences and a list of values: series, category, value, and where the value comes from:
 `label`, `estimate` (read off the axis) or `unreadable`. It may not guess. Of a curve it gives the first, the last, the highest and the lowest value, and clear turning points. When
@@ -354,6 +365,10 @@ explain it.
 | A number under another name than the file proves | The same |
 | An estimated value | It is said with "about". Dropped when it lies outside of the axis |
 | A value nobody can read | "not readable", and the page goes to a person |
+| Several values of one series that nobody can read | Said once: "none of the 9 values is readable" |
+| A value without a name that nobody can read | Nothing, when the text says all numbers of the chart. Otherwise it counts as missing. The page goes to a person |
+| A value called unreadable that a sentence of the same answer gives | The sentence stays, the other one goes |
+| Values of an age pyramid | Never said. What was measured is said instead, or that the ages cannot be read for sure |
 | A gap where the file knows number and name | The value is added |
 | A number behind its name in one label: `Raps (22 %)` | It proves the value of that name only |
 | Two numbers at one bar | The one that the file ties to the bar stays. The other one is dropped, and the page goes to a person |

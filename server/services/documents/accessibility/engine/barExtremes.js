@@ -104,7 +104,7 @@ function namesAt(group, edge, sign) {
  * @param {(bar: Object) => boolean} chart.isFrame - Texts stand in it, as in that of a legend.
  * @returns {{ isUpright: boolean, rows?: Array<{ series: string, highest: string[],
  *   lowest: string[] }> }|undefined} Nothing for a drawing that is no chart of bars, or one with
- *   written numbers. Without `rows` it is one, but nobody can say for sure.
+ *   written numbers. An empty list: several bars are about the same there. Without `rows` it is one, but nobody can say for sure.
  */
 export function extremesOf(bars, chart) {
   const { isUpright, categories, categoryOf, seriesOf, writtenOf, numbers, isFrame } = chart;
@@ -155,9 +155,15 @@ export function extremesOf(bars, chart) {
     // To the left the longest bar has the smallest number.
     if (!isUpright && edges[1] < 0) edges.reverse();
     const [highest, lowest] = edges.map(at);
-    if (highest.length > MOST_TOGETHER || lowest.length > MOST_TOGETHER) return unsure;
+    // Many bars that look equally long: one edge is open, the other one can still be sure.
+    const isMany = names => names.length > MOST_TOGETHER;
+    if (isMany(highest) && isMany(lowest)) return unsure;
     if (highest.some(name => lowest.includes(name))) return unsure;
-    rows.push({ series, highest, lowest });
+    rows.push({
+      series,
+      highest: isMany(highest) ? [] : highest,
+      lowest: isMany(lowest) ? [] : lowest
+    });
   }
   return { isUpright, rows };
 }

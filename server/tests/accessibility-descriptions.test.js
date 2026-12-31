@@ -5,8 +5,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { MAX_ALT_LENGTH } from '../../shared/pdfAccessibility/repair.js';
-import { factsOf, labelsText } from '../services/documents/accessibility/engine/chartFacts.js';
+import {
+  factsOf,
+  labelsText,
+  valueOf
+} from '../services/documents/accessibility/engine/chartFacts.js';
 import { findEmptyWords } from '../services/documents/accessibility/engine/emptyWords.js';
+import { pyramidOf } from '../services/documents/accessibility/engine/pyramid.js';
+import { thinSlicesOf } from '../services/documents/accessibility/engine/thinSlices.js';
 import {
   requestOf,
   wordsOf
@@ -555,6 +561,15 @@ describe('a chart whose bars have no written numbers', () => {
     }
   });
 
+  it('says the lowest bar when only the highest ones look alike', () => {
+    const facts = cities([24, 24, 24, 24, 9], { names: [...CITIES, 'Oslo'] });
+    assert.deepEqual(facts.bars.rows, [{ series: '', highest: [], lowest: ['Oslo'] }]);
+    assert.match(
+      say(facts, []).alt,
+      /Am niedrigsten ist der Balken bei „Oslo“, am höchsten sind mehrere etwa gleich hohe Balken\./
+    );
+  });
+
   it('follows the written numbers where some bars have one', () => {
     const rowsOf = (heights, written) => cities(heights, { written }).bars.rows;
     // Nearly the same height and the same number: both.
@@ -820,5 +835,154 @@ describe('a description in the file', () => {
       isUnsaid(figure('Stadt Hafen', [100, 394, 140, 420]), { ...caption, text: 'Stadt Hafen' }),
       false
     );
+  });
+});
+
+describe('an age pyramid', () => {
+  const MEN = [60, 160, 255];
+  const WOMEN = [255, 60, 60];
+  /** Of ages 0 to 59: many at 20, few at 40, and again more at 50. */
+  const peopleAt = age =>
+    age < 20 ? 300 + 15 * age : age < 40 ? 600 - 22 * (age - 20) : 160 + 14 * (age - 40);
+  /** One bar for each year, 3 points high; a number has 0.1 points. */
+  function pyramid({ gone, axis = ['600', '400', '200', '0', '200', '400', '600'] } = {}) {
+    const page = sheet();
+    const keys = axis.map((text, at) =>
+      page.letters(text, 300 + 40 * (at - 3) - 2 * text.length, 80)
+    );
+    for (let age = 0; age < 60; age += 1) {
+      const y = 100 + 3 * age;
+      const length = 0.2 * 0.5 * peopleAt(age);
+      if (age !== gone) keys.push(page.draw([300 - 2 * length, y, 300, y + 3], MEN));
+      keys.push(page.draw([300, y, 300 + 2 * length + (age === 25 ? 8 : 0), y + 3], WOMEN));
+      if (age % 10 === 0) keys.push(page.letters(`${age}-${age + 1}`, 120, y - 2.5));
+    }
+    ['männlich', 'weiblich'].forEach((text, at) => {
+      keys.push(page.draw([200 + 80 * at, 60, 206 + 80 * at, 66], [MEN, WOMEN][at]));
+      keys.push(page.letters(text, 210 + 80 * at, 59));
+    });
+    return page.facts(
+      page.add('Figure', [110, 55, 430, 290], {
+        name: 'Bevölkerung 2020',
+        content: [{ page: 0, keys }]
+      })
+    );
+  }
+  const guessed = {
+    ...answer(
+      [entry('männlich', '7-8', '195', 'estimate')],
+      'Bevölkerungspyramide mit vielen um 25.'
+    ),
+    sure: false
+  };
+
+  it('is measured from its bars: the longest one, and the ages with fewer people', () => {
+    const facts = pyramid();
+    assert.equal(facts.labels.filter(({ isAxis }) => isAxis).length, 7);
+    const [men, women] = facts.pyramid.sides;
+    assert.deepEqual(
+      [men.name, men.peak, men.dips],
+      ['männlich', { age: 20, value: 600 }, [{ age: 40, value: 160 }]]
+    );
+    assert.deepEqual([women.name, women.dips.length], ['weiblich', 1]);
+    assert.match(labelsText(facts), /Age pyramid, measured in the drawing/);
+    const words = wordsOf(guessed, { facts });
+    assert.match(
+      words.alt,
+      /^Alterspyramide „Bevölkerung 2020“\. Links steht männlich, rechts weiblich\./
+    );
+    assert.match(words.alt, /der längste Balken liegt bei 20 Jahren \(etwa 600\)/);
+    assert.match(
+      words.alt,
+      /kürzer als davor und danach sind die Balken bei 40 Jahren \(etwa 160\)/
+    );
+    // What the model guessed is not said, and nothing is left to check.
+    assert.doesNotMatch(words.alt, /195/);
+    assert.ok(isSure(words));
+  });
+
+  it('says openly that nobody can read it when the drawing does not prove it', () => {
+    for (const facts of [
+      pyramid({ gone: 30 }),
+      pyramid({ axis: [] }),
+      { labels: [], title: 'Bevölkerung 2020' }
+    ]) {
+      assert.equal(facts.pyramid, undefined);
+      const words = wordsOf(guessed, { facts });
+      assert.match(words.alt, /pyramide/i);
+      assert.match(words.alt, /lassen sich hier nicht sicher ablesen/);
+      assert.doesNotMatch(words.alt, /195/);
+      assert.equal(isSure(words), false);
+    }
+  });
+
+  it('is no other drawing', () => {
+    assert.equal(
+      pyramidOf([], [], () => 'Mieter'),
+      null
+    );
+    const page = sheet();
+    assert.equal(page.facts(pairedBars(page)).pyramid, undefined);
+  });
+});
+
+describe('a text about a chart that does not contradict itself', () => {
+  const numbers = texts => ({ labels: texts.map(text => ({ text, isNumber: true })) });
+
+  it('does not call numbers unreadable that it has said', () => {
+    const none = Array.from({ length: 3 }, () => entry('', '', '', 'unreadable'));
+    const facts = numbers(['48,1', '32,9', '32,5']);
+    const all = wordsOf(answer(none, 'Drei Balken mit 48,1, 32,9 und 32,5 ohne Namen.'), { facts });
+    assert.equal(all.alt, 'Drei Balken mit 48,1, 32,9 und 32,5 ohne Namen.');
+    assert.equal(isSure(all), false);
+    const some = wordsOf(answer(none, 'Drei Balken, der längste mit 48,1.'), { facts });
+    assert.match(some.alt, /3 weitere Werte fehlen hier\.$/);
+    const named = wordsOf(
+      answer([entry('', 'Arbeit', '', 'unreadable')], 'Arbeit steht mit 48,1 vorn.'),
+      { facts }
+    );
+    assert.doesNotMatch(named.alt, /nicht lesbar/);
+  });
+
+  it('says once that a whole series is not readable', () => {
+    const years = ['2015', '2016', '2017'];
+    const values = years.flatMap(year => [
+      entry('Umsatz', year, '12', 'estimate'),
+      entry('Anzahl', year, '', 'unreadable')
+    ]);
+    const { alt } = wordsOf(answer(values, 'Umsatz und Anzahl.'), {
+      facts: numbers(['5', '6', '7'])
+    });
+    assert.match(alt, /Anzahl: alle 3 Werte nicht lesbar\./);
+    assert.equal(alt.match(/nicht lesbar/g).length, 1);
+  });
+
+  it('reads the minus of an axis also before a space', () => {
+    assert.deepEqual(['- 200', '-200', '– 200', '10 - 20'].map(valueOf), [-200, -200, -200, 10]);
+  });
+});
+
+describe('a number beside two thin slices of a pie', () => {
+  /** The box of a slice around 0/0 with the radius 100 and a hole of 50; degrees from the top. */
+  const slice = (from, to, name) => {
+    const at = [from, to].flatMap(angle =>
+      [50, 100].map(radius =>
+        [Math.sin, Math.cos].map(way => radius * way((angle * Math.PI) / 180))
+      )
+    );
+    const side = (way, axis) => way(...at.map(point => point[axis]));
+    const box = [side(Math.min, 0), side(Math.min, 1), side(Math.max, 0), side(Math.max, 1)];
+    return { name, box, points: 4 };
+  };
+  const half = box => ({ box, roundBox: box, hasCurves: true, points: 14 });
+  const round = [half([0, -100, 100, 100]), half([-100, -100, 0, 100])];
+  const label = { box: [70, 95, 80, 103], value: 1 };
+  const nameOf = (...thin) => thinSlicesOf([...round, ...thin]).sliceOf(label, [label])?.name;
+
+  it('belongs to the one that is clearly larger, and to none when they are alike', () => {
+    assert.equal(nameOf(slice(30, 34, 'Mitfahrer'), slice(34, 36, 'P&R')), 'Mitfahrer');
+    assert.equal(nameOf(slice(30, 32, 'Mitfahrer'), slice(32, 36, 'P&R')), 'P&R');
+    assert.equal(nameOf(slice(30, 33, 'Mitfahrer'), slice(33, 36, 'P&R')), undefined);
+    assert.equal(thinSlicesOf([half([0, 0, 100, 10]), half([0, 0, 90, 10])]), null);
   });
 });
