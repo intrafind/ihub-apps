@@ -3,14 +3,17 @@
 
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import { useArtifactViewer } from '../contexts/ArtifactViewerContext';
 import { wakeTime } from '../utils/followUpFormat';
 
 /**
  * Why an answer started without a message: the wake marker the server stored
  * on it (`wake`: `{ eventId, origin, type, scheduledAt, dueAt?, reports?,
- * continuation? }`). A follow-up says when the person asked for it; the
- * reports of background sub-agents say how many finished; a goal that went on
- * in a new run says that the run before reached a limit.
+ * continuation?, subAgents? }`). A follow-up says when the person asked for
+ * it; the reports of background sub-agents name the sub-agents that finished
+ * and link their reports (`subAgents`: `{ runId, title?, state?, reportId? }`;
+ * an answer stored before the server named them says how many finished); a
+ * goal that went on in a new run says that the run before reached a limit.
  *
  * @param {Object} props
  * @param {{origin?: string, type?: string, scheduledAt?: string}} props.wake
@@ -18,9 +21,22 @@ import { wakeTime } from '../utils/followUpFormat';
  */
 export default function WakeLine({ wake }) {
   const { t, i18n } = useTranslation();
+  const viewer = useArtifactViewer();
   if (!wake || typeof wake !== 'object') return null;
   const time = wakeTime(wake.scheduledAt, i18n.language);
   const reports = Number.isInteger(wake.reports) && wake.reports > 0 ? wake.reports : 1;
+  const named =
+    wake.type === 'delegate.report' && Array.isArray(wake.subAgents)
+      ? wake.subAgents.filter(entry => entry && typeof entry.title === 'string' && entry.title)
+      : [];
+  const openReport = entry =>
+    viewer?.openArtifact?.({
+      id: entry.reportId,
+      name: entry.title,
+      kind: 'document',
+      mimeType: 'text/markdown',
+      stored: true
+    });
   const text =
     wake.type === 'followup' && time
       ? t('chat.wake.followUp', 'Follow-up you asked for at {{time}}', { time })
@@ -37,7 +53,7 @@ export default function WakeLine({ wake }) {
           : t('chat.wake.other', 'Started by itself, without a new message');
   return (
     <p
-      className="mb-1 flex items-center gap-1.5 text-xs text-fg-muted-strong"
+      className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-fg-muted-strong"
       data-testid="wake-line"
     >
       <Icon
@@ -46,7 +62,24 @@ export default function WakeLine({ wake }) {
         className="shrink-0 text-fg-muted"
         aria-hidden="true"
       />
-      <span>{text}</span>
+      <span>{named.length > 0 ? `${text}:` : text}</span>
+      {named.map((entry, index) => (
+        <span key={entry.runId} data-testid="wake-sub-agent" className="min-w-0 break-words">
+          {entry.reportId && viewer?.openArtifact ? (
+            <button
+              type="button"
+              onClick={() => openReport(entry)}
+              aria-label={t('chat.subAgent.openReportOf', { title: entry.title })}
+              className="rounded-sm text-start font-medium text-action hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
+            >
+              {entry.title}
+            </button>
+          ) : (
+            <span className="text-fg">{entry.title}</span>
+          )}
+          {index < named.length - 1 ? ',' : ''}
+        </span>
+      ))}
     </p>
   );
 }

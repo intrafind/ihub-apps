@@ -196,7 +196,8 @@ Then the chat continues by itself with the report.
   report back. Only the chat's owner sees **Stop**.
 - In the answer that started it, its row says **Continues in the background**.
 - The answer the report starts has the line **Started because a sub-agent finished**. Reports that
-  arrive together start one answer: **Started because 3 sub-agents finished**.
+  arrive together start one answer: **Started because 3 sub-agents finished**. The line names the
+  sub-agents, ten at most. A name opens the report of that sub-agent.
 - The report is stored as a file of the chat, as for any sub-agent.
 
 A sub-agent goes on in the background only when all of these hold. Otherwise the model is told so and

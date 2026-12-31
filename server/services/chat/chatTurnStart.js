@@ -2345,16 +2345,49 @@ function turnRunContext(turn) {
   return resolved.ok ? resolved.context : null;
 }
 
+/** Sub-agents a wake marker names at most, and the length of a name. */
+const MAX_WAKE_SUB_AGENTS = 10;
+const MAX_WAKE_TITLE_CHARS = 120;
+
+/**
+ * The sub-agent whose report a wake took in, from the fields the server set
+ * on the report (`delegation/report.js`): its run, the title the server gave
+ * it, how it ended and its stored report. Never the report's text.
+ *
+ * @param {WakeRequest} wake
+ * @returns {{runId: string, title?: string, state?: string, reportId?: string}|null}
+ */
+function wakeSubAgentOf(wake) {
+  const fields = wake?.fields && typeof wake.fields === 'object' ? wake.fields : {};
+  if (typeof fields.child !== 'string' || !fields.child) return null;
+  const text = value => (typeof value === 'string' && value ? value : null);
+  const title = text(fields.title);
+  return {
+    runId: fields.child,
+    ...(title ? { title: title.slice(0, MAX_WAKE_TITLE_CHARS) } : {}),
+    ...(text(fields.state) ? { state: fields.state } : {}),
+    ...(text(fields.report) ? { reportId: fields.report } : {})
+  };
+}
+
 /**
  * What the answer of a woken turn records of the event that woke it: ids,
- * the origin and the times, never its text.
+ * the origin and the times, never its text. A wake by reports also names the
+ * sub-agents that reported (`subAgents`, ten at most).
  *
  * @param {WakeRequest} wake
  * @returns {{eventId: string, origin: string, type: string, scheduledAt: string,
- *   dueAt?: string, reports?: number}}
+ *   dueAt?: string, reports?: number, subAgents?: Object[]}}
  */
 export function wakeMarkerOf(wake) {
   const more = Array.isArray(wake.more) ? wake.more.length : 0;
+  const subAgents =
+    wake.type === 'delegate.report'
+      ? [wake, ...(Array.isArray(wake.more) ? wake.more : [])]
+          .map(wakeSubAgentOf)
+          .filter(Boolean)
+          .slice(0, MAX_WAKE_SUB_AGENTS)
+      : [];
   return {
     eventId: wake.eventId,
     origin: wake.origin,
@@ -2363,6 +2396,7 @@ export function wakeMarkerOf(wake) {
     ...(wake.dueAt ? { dueAt: wake.dueAt } : {}),
     // How many sub-agent reports the wake took in.
     ...(wake.type === 'delegate.report' ? { reports: 1 + more } : {}),
+    ...(subAgents.length > 0 ? { subAgents } : {}),
     // Which new run of a goal this is (`agents/goalContinuation.js`).
     ...(wake.type === GOAL_CONTINUE_EVENT_TYPE && Number.isInteger(wake.fields?.continuation)
       ? { continuation: wake.fields.continuation }
