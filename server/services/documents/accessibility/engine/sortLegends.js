@@ -23,7 +23,8 @@ const keysOf = node => (node.content || []).flatMap(({ keys = [] }) => keys);
 function bodyOf(node, page) {
   const shapes = page.shapesOf(node).filter(({ isPicture }) => !isPicture);
   if (!shapes.length || node.isPicture || node.children?.length) return null;
-  const largest = Math.max(...shapes.map(({ box }) => areaOf(box)));
+  // A page can have more shapes than a function takes arguments.
+  const largest = shapes.reduce((most, { box }) => Math.max(most, areaOf(box)), 0);
   if (!largest) return null;
   return shapes
     .filter(({ box }) => areaOf(box) > SIGN_SHARE * largest)

@@ -9,6 +9,7 @@ import { compareLetters } from '../services/documents/accessibility/engine/final
 import { gatherCharts } from '../services/documents/accessibility/engine/gatherCharts.js';
 import { legendsIn } from '../services/documents/accessibility/engine/legends.js';
 import { readingView } from '../services/documents/accessibility/engine/readingView.js';
+import { byPlace, touchingIn } from '../services/documents/accessibility/engine/touching.js';
 
 /** A page of texts and shapes with a plan that has a node for each text. */
 function sheet() {
@@ -824,5 +825,59 @@ describe('the letters of the new file', () => {
     const before = [letter('a', 10, own), letter('b', 15, own)];
     compareLetters(before, structuredClone(before));
     assert.ok(before.every(({ says }) => says === undefined));
+  });
+});
+
+describe('a page with very many shapes', () => {
+  const at = (x, y, width = 2, height = 2) => ({ box: [x, y, x + width, y + height] });
+
+  it('groups the shapes that touch, from the left', () => {
+    // Two short rows, and a frame around the first one that touches none of it.
+    const [a, b, c] = [at(20, 20), at(24, 20), at(28, 21)];
+    const frame = [at(0, 0, 60, 1), at(0, 0, 1, 60), at(0, 59, 60, 1), at(59, 0, 1, 60)];
+    const far = at(200, 200);
+    const groups = touchingIn([far, c, ...frame, a, b], 3);
+    assert.deepEqual(
+      groups.map(({ box, shapes }) => [box, shapes.length]),
+      [
+        [[0, 0, 60, 60], 4],
+        [[20, 20, 30, 23], 3],
+        [[200, 200, 202, 202], 1]
+      ]
+    );
+    assert.deepEqual(groups[1].shapes, [a, b, c]);
+    // One left of the last one that was found comes in the next round.
+    const [low, middle, high] = [at(10, 0), at(12, 8), at(11, 4)];
+    assert.deepEqual(touchingIn([low, middle, high], 3)[0].shapes, [low, high, middle]);
+    const [first, late, bridge] = [at(10, 0), at(11, 9), at(12, 4.5)];
+    assert.deepEqual(touchingIn([first, late, bridge], 3)[0].shapes, [first, bridge, late]);
+    assert.deepEqual(touchingIn([], 3), []);
+  });
+
+  it('finds items by their edges, in the order they came in', () => {
+    const items = [at(30, 0), at(10, 0), at(12, 0), at(50, 0)];
+    const endingIn = byPlace(items, ({ box }) => [box[0], box[2]]);
+    assert.deepEqual(endingIn(12, 32), [items[0], items[1], items[2]]);
+    assert.deepEqual(endingIn(13, 13.5), []);
+  });
+
+  it('is gathered as any other, and soon', () => {
+    const page = sheet();
+    // Two drawings of tiny pieces, more than a function takes arguments.
+    const drawings = [100, 450].map(bottom => {
+      const keys = Array.from({ length: 130000 }, (_, index) => {
+        const [x, y] = [100 + (index % 400), bottom + Math.floor(index / 400) * 0.5];
+        return page.draw([x, y, x + 0.4, y + 0.4], { color: [index % 200, 0, 0] });
+      });
+      return page.figure([100, bottom, 500, bottom + 163], keys);
+    });
+    const start = performance.now();
+    page.gather();
+    // The old way took many minutes.
+    assert.ok(performance.now() - start < 60000);
+    assert.deepEqual(
+      drawings.map(({ content }) => content.flatMap(({ keys }) => keys).length),
+      [130000, 130000]
+    );
   });
 });

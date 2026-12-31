@@ -1,0 +1,164 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Finds shapes by their place. A drawn map or plan can have a hundred thousand shapes on one page:
+ * each one is only compared with those that lie close to it.
+ *
+ * @module services/documents/accessibility/engine/touching
+ */
+import { gapsOf, join } from './boxes.js';
+
+/**
+ * Items by a number, such as an edge of their boxes.
+ *
+ * @param {Object[]} items
+ * @param {(item: Object) => number[]} placesOf - One or more numbers of an item.
+ * @returns {(from: number, to: number) => Object[]} The items with a number in between, or at one of
+ *   the two, in the order of `items`.
+ */
+export function byPlace(items, placesOf) {
+  const places = items
+    .flatMap((item, at) => placesOf(item).map(place => ({ at, place })))
+    .sort((a, b) => a.place - b.place);
+  return (from, to) => {
+    let [low, high] = [0, places.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (places[middle].place < from) low = middle + 1;
+      else high = middle;
+    }
+    const found = new Set();
+    for (; places[low]?.place <= to; low += 1) found.add(places[low].at);
+    return [...found].sort((a, b) => a - b).map(at => items[at]);
+  };
+}
+
+/** Parts of a page along each side. */
+const MOST_CELLS = 128;
+
+/** The shapes nobody has taken yet, by the parts of the page they lie in. */
+class Remaining {
+  constructor(boxes, room) {
+    this.boxes = boxes;
+    this.room = room;
+    this.isTaken = new Uint8Array(boxes.length);
+    this.area = boxes.reduce(join);
+    this.count = Math.max(1, Math.min(MOST_CELLS, Math.ceil(Math.sqrt(boxes.length))));
+    this.cells = Array.from({ length: this.count ** 2 }, () => []);
+    boxes.forEach((box, at) => {
+      for (const cell of this.cellsOf(box, 0)) this.cells[cell].push(at);
+    });
+  }
+
+  cellAt(value, axis) {
+    const side = this.area[axis + 2] - this.area[axis];
+    const at = Math.floor(((value - this.area[axis]) / side) * this.count) || 0;
+    return Math.max(0, Math.min(this.count - 1, at));
+  }
+
+  *cellsOf(box, room) {
+    const [left, bottom] = [0, 1].map(axis => this.cellAt(box[axis] - room, axis));
+    const [right, top] = [0, 1].map(axis => this.cellAt(box[axis + 2] + room, axis));
+    for (let y = bottom; y <= top; y += 1) {
+      for (let x = left; x <= right; x += 1) yield y * this.count + x;
+    }
+  }
+
+  take(at) {
+    this.isTaken[at] = 1;
+  }
+
+  /** Takes all that touch a box. */
+  takeAt(box) {
+    const found = [];
+    // A bit more room: rounding must not hide a neighbor behind the edge of a part.
+    for (const cell of this.cellsOf(box, this.room + 0.01)) {
+      const left = [];
+      for (const at of this.cells[cell]) {
+        if (this.isTaken[at]) continue;
+        const [across, up] = gapsOf(this.boxes[at], box);
+        if (across <= this.room && up <= this.room) {
+          this.take(at);
+          found.push(at);
+        } else left.push(at);
+      }
+      this.cells[cell] = left;
+    }
+    return found;
+  }
+}
+
+/** Numbers, of which the smallest one comes out first. */
+class Queue {
+  constructor() {
+    this.items = [];
+  }
+
+  get size() {
+    return this.items.length;
+  }
+
+  add(value) {
+    const { items } = this;
+    let at = items.length;
+    while (at > 0) {
+      const above = (at - 1) >> 1;
+      if (items[above] <= value) break;
+      items[at] = items[above];
+      at = above;
+    }
+    items[at] = value;
+  }
+
+  next() {
+    const { items } = this;
+    const [first] = items;
+    const last = items.pop();
+    if (!items.length) return first;
+    let at = 0;
+    for (;;) {
+      let below = 2 * at + 1;
+      if (below + 1 < items.length && items[below + 1] < items[below]) below += 1;
+      if (below >= items.length || items[below] >= last) break;
+      items[at] = items[below];
+      at = below;
+    }
+    items[at] = last;
+    return first;
+  }
+}
+
+/**
+ * @param {Object[]} shapes - Each with a `box`.
+ * @param {number} room - Points between two shapes that still touch, across and up.
+ * @returns {Array<{ box: number[], shapes: Object[] }>} From the left to the right. A group begins
+ *   with its leftmost shape. The others follow as somebody finds them who goes through the page from
+ *   the left to the right again and again.
+ */
+export function touchingIn(shapes, room) {
+  if (!shapes.length) return [];
+  const sorted = [...shapes].sort((a, b) => a.box[0] - b.box[0]);
+  const remaining = new Remaining(
+    sorted.map(({ box }) => box),
+    room
+  );
+  const groups = [];
+  sorted.forEach((first, start) => {
+    if (remaining.isTaken[start]) return;
+    remaining.take(start);
+    const own = [];
+    let { box } = first;
+    let [now, later] = [new Queue(), new Queue()];
+    now.add(start);
+    while (now.size) {
+      const at = now.next();
+      own.push(sorted[at]);
+      box = join(box, sorted[at].box);
+      for (const other of remaining.takeAt(sorted[at].box)) (other > at ? now : later).add(other);
+      if (!now.size) [now, later] = [later, now];
+    }
+    groups.push({ box, shapes: own });
+  });
+  return groups;
+}

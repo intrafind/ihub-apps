@@ -140,6 +140,8 @@ class Page {
       ...shape,
       box: shape.clip ? within(shape.box, shape.clip) : shape.box
     }));
+    // Of two shapes with one key the first one counts.
+    this.shapeBoxes = new Map(this.shapes.map(({ key, box }) => [key, box]).reverse());
     this.signs = this.shapes.filter(isSign);
     this.free = this.shapes.filter(({ key }) => key && !owned.has(key));
     this.bars = [];
@@ -174,7 +176,7 @@ class Page {
 
   boxOf(key) {
     const letters = this.letters.get(key)?.map(({ box }) => box);
-    return letters?.length ? letters.reduce(join) : this.shapes.find(own => own.key === key)?.box;
+    return letters?.length ? letters.reduce(join) : this.shapeBoxes.get(key);
   }
 
   /** How many texts of a place are numbers. */
@@ -465,10 +467,7 @@ function isAxisName({ box, size, text, kind, count, node }, chartAround) {
   const reach = (isInFrame ? 5 : 2.5) * size;
   if (up >= reach || across > size) return false;
   if (box[1] >= chart[3] - 2 * size)
-    return (
-      count <= LONGEST_NAME &&
-      (isMeasure || box[0] < Math.min(...drawn.map(part => part[0])) - size)
-    );
+    return count <= LONGEST_NAME && (isMeasure || drawn.every(part => box[0] < part[0] - size));
   const isCentered = Math.abs(middleOf(box, 0) - middleOf(core, 0)) < 0.12 * widthOf(core);
   return box[3] <= chart[1] + size && isCentered && (isMeasure || isInFrame);
 }
@@ -766,7 +765,7 @@ const isPiece = (piece, chart) => {
 /** The frame or the ground most shapes of a figure lie in, and no shape of another figure. */
 function groundOf(drawing, drawings, page) {
   const shareOf = (boxes, frame) =>
-    boxes.filter(box => shareIn(padded(box), frame) > 0.9).length / boxes.length;
+    boxes.filter(box => shareIn(box, frame) > 0.9).length / boxes.length;
   return page.shapes
     .filter(({ box, isPicture }) => !isPicture && areaOf(box) < LARGEST_FRAME * page.area)
     .map(({ box }) => padded(box))
@@ -783,7 +782,7 @@ function groundOf(drawing, drawings, page) {
 function sortParts(figures, page) {
   const drawings = figures.flatMap(node => {
     const keys = new Set(contentOf(node).flatMap(({ keys: own = [] }) => own));
-    const boxes = page.shapes.filter(({ key }) => keys.has(key)).map(({ box }) => box);
+    const boxes = page.shapes.filter(({ key }) => keys.has(key)).map(({ box }) => padded(box));
     return boxes.length && !node.isPicture ? [{ node, boxes }] : [];
   });
   if (drawings.length < 2) return [];

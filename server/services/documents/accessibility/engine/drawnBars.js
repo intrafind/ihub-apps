@@ -8,6 +8,8 @@
  * @module services/documents/accessibility/engine/drawnBars
  */
 
+import { byPlace } from './touching.js';
+
 const FEWEST_BARS = 4;
 const FEWEST_LENGTHS = 3;
 /** Points. */
@@ -27,15 +29,16 @@ function rowsOfBars(parts, axis) {
   const along = 1 - axis;
   const groups = [];
   const seen = new Set();
+  const endingIn = byPlace(parts, ({ box }) => [box[along], box[along + 2]]);
   for (const first of parts) {
-    if (seen.has(first)) continue;
     // The end all bars share: the line they stand on, or hang from.
     for (const base of [first.box[along], first.box[along + 2]]) {
+      if (seen.has(first)) break;
       const thick = sideOf(first.box, axis);
-      const row = parts
+      // A bit more room: the exact check is the one below.
+      const row = endingIn(base - 2 * SAME, base + 2 * SAME)
         .filter(
           ({ box }) =>
-            !seen.has(first) &&
             Math.abs(sideOf(box, axis) - thick) <= 1.5 * SAME &&
             Math.min(Math.abs(box[along] - base), Math.abs(box[along + 2] - base)) <= SAME
         )

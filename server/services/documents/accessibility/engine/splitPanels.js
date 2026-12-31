@@ -22,6 +22,7 @@ import {
 } from './boxes.js';
 import { isMapLike } from './gatherMaps.js';
 import { linesOf } from './legends.js';
+import { touchingIn } from './touching.js';
 
 /** Drawings that look the same. Two can be the halves of one. */
 const FEWEST_PANELS = 3;
@@ -55,40 +56,6 @@ const SAME_PLACE = [8, 14];
 const NUMBER_ONLY = /^[^\p{L}]*$/u;
 const UNIT = /^\W*(?:in|je|pro)\s+\S{1,10}\s*$/iu;
 
-/** Shapes that touch, as `{ box, shapes }`. */
-function clustersOf(shapes) {
-  const left = [...shapes].sort((a, b) => a.box[0] - b.box[0]);
-  const found = [];
-  while (left.length) {
-    const own = [left.shift()];
-    let { box } = own[0];
-    for (let isMore = true; isMore;) {
-      isMore = false;
-      for (let at = 0; at < left.length;) {
-        const [across, up] = gapsOf(left[at].box, box);
-        if (across > TOUCH || up > TOUCH) {
-          at += 1;
-          continue;
-        }
-        // The box of a cluster can lie over what no shape of it touches.
-        const isNear = own.some(({ box: other }) =>
-          gapsOf(left[at].box, other).every(gap => gap <= TOUCH)
-        );
-        if (!isNear) {
-          at += 1;
-          continue;
-        }
-        const [next] = left.splice(at, 1);
-        own.push(next);
-        box = join(box, next.box);
-        isMore = true;
-      }
-    }
-    found.push({ box, shapes: own });
-  }
-  return found;
-}
-
 const isLarge = ({ box }) => Math.min(widthOf(box), heightOf(box)) >= SMALLEST_SIDE;
 const isSameSize = (one, other) =>
   [widthOf, heightOf].every(side => {
@@ -98,7 +65,7 @@ const isSameSize = (one, other) =>
 
 /** The drawings that are there several times, below the frames and grounds around them. */
 function repeatedIn(shapes, pageArea) {
-  const clusters = clustersOf(shapes).filter(isLarge);
+  const clusters = touchingIn(shapes, TOUCH).filter(isLarge);
   const single = [];
   const groups = [];
   for (const cluster of clusters) {

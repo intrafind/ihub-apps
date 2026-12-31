@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/legends
  */
 import { gapsOf, heightOf, isBeside, join, middleOf, widthOf } from './boxes.js';
+import { byPlace } from './touching.js';
 
 /** What stands above a legend. */
 const HEADING =
@@ -120,9 +121,8 @@ const isSign = ({ box }) =>
   widthOf(box) + heightOf(box) > SMALLEST_SIGN;
 
 /** A name on a map lies over the edges of what is drawn there. An entry has free ground. */
-const isOnMap = ({ box }, shapes) =>
-  shapes.some(({ box: other, points = 0, hasCurves, isPicture }) => {
-    if (isPicture || !(points > 8 || hasCurves)) return false;
+const isOnMap = ({ box }, areas) =>
+  areas.some(({ box: other }) => {
     const [left, right] = [Math.max(box[0] + 1, other[0]), Math.min(box[2] - 1, other[2])];
     const [low, high] = [Math.max(box[1] + 1, other[1]), Math.min(box[3] - 1, other[3])];
     if (left >= right || low >= high) return false;
@@ -140,12 +140,16 @@ const lookOf = ({ color, lineColor, points, isPicture, key, isFilled }) =>
 const pointOf = shape =>
   [lookOf(shape), Math.round(widthOf(shape.box)), Math.round(heightOf(shape.box))].join('|');
 
-/** The shapes right before a line, with their looks: a sign can be drawn in several pieces. */
-function signAt({ box, size }, signs) {
-  const own = signs.filter(({ box: sign }) => {
+/**
+ * The shapes right before a line, with their looks: a sign can be drawn in several pieces.
+ * `signsEndingIn`: from `byPlace`, by their right edges.
+ */
+function signAt({ box, size }, signsEndingIn) {
+  const reach = Math.max(SIGN_GAP * size, 20);
+  const own = signsEndingIn(box[0] - reach - 1, box[0] + 3).filter(({ box: sign }) => {
     const gap = box[0] - sign[2];
     const isLevel = isBeside(box, sign, 1, 0.3 * size) || isBeside(sign, box, 1, 0.3 * size);
-    return isLevel && gap > -2 && gap < Math.max(SIGN_GAP * size, 20);
+    return isLevel && gap > -2 && gap < reach;
   });
   if (!own.length) return null;
   return {
@@ -172,12 +176,12 @@ const isEntry = ({ text }) =>
   !(SENTENCE.test(text) && !SHORT_FORM.test(text) && text.split(/\s+/).length > 4);
 
 /** The lines that begin at one edge, from the top, cut where a sign stands or room is left. */
-function entriesOf(column, signs) {
+function entriesOf(column, signsEndingIn) {
   const entries = [];
   let last = null;
   let seen = '';
   for (const line of column) {
-    const sign = signAt(line, signs);
+    const sign = signAt(line, signsEndingIn);
     const step = last ? last.lines.at(-1).box[1] - line.box[1] : Infinity;
     const isNext = step < LINE_STEP * line.size && Math.abs(last.size - line.size) < 1;
     // The second line beside the sign of the first one.
@@ -281,11 +285,11 @@ function runsOf(entries, heading, shapes) {
 }
 
 /** Entries beside each other, each behind a sign of the same size and another look. */
-function rowsOf(lines, signs) {
+function rowsOf(lines, signsEndingIn) {
   const rows = [];
   for (const { text, box, size, isOnMap: isHidden } of lines) {
     if (isHidden) continue;
-    const sign = signAt({ box, size }, signs);
+    const sign = signAt({ box, size }, signsEndingIn);
     if (!sign || !isEntry({ text })) continue;
     const entry = { text, sign, size, line: box, box: join(box, sign.box) };
     const row = rows.find(
@@ -438,9 +442,12 @@ function addCounts(group, lines) {
  *   From the left, each from the top. A heading is only there when the file has one.
  */
 export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN } = {}) {
+  const areas = shapes.filter(
+    ({ points = 0, hasCurves, isPicture }) => !isPicture && (points > 8 || hasCurves)
+  );
   const lines = all
     .filter(({ isTurned }) => !isTurned)
-    .map(line => ({ ...line, isOnMap: isOnMap(line, shapes) }));
+    .map(line => ({ ...line, isOnMap: isOnMap(line, areas) }));
   // The ground of a cell or a button is none.
   const words = lines.filter(({ text }) => HAS_WORD.test(text));
   const hasWord = ({ box: sign }) =>
@@ -448,6 +455,7 @@ export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN }
   const signs = shapes.filter(
     shape => isSign(shape) && widthOf(shape.box) <= widest && !hasWord(shape)
   );
+  const signsEndingIn = byPlace(signs, ({ box }) => [box[2]]);
   const headings = lines.filter(({ text }) => isLegendHeading(text));
   const headingOf = ({ box }) =>
     headings.find(
@@ -479,7 +487,7 @@ export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN }
   for (const column of columns) {
     const entries = entriesOf(
       column.sort((a, b) => b.box[3] - a.box[3]),
-      signs
+      signsEndingIn
     );
     for (const run of runsOf(entries, runs => headingOf(runs[0]), shapes)) {
       const group = groupOf(run);
@@ -496,7 +504,7 @@ export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN }
   }
   const isIn = ({ box }) => found.some(({ box: own }) => gapsOf(own, box).join() === '0,0');
   if (hasKeys) found.push(...keysOf(lines).filter(group => !isIn(group)));
-  for (const row of rowsOf(lines, signs)) {
+  for (const row of rowsOf(lines, signsEndingIn)) {
     const group = groupOf(row.sort((a, b) => a.box[0] - b.box[0]));
     if (!isIn(group) && !isPoints(group)) found.push(group);
   }
