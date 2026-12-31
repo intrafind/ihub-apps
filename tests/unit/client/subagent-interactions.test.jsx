@@ -17,6 +17,7 @@ import {
 } from '../../../client/src/shared/run/interactionToCheckpoint';
 import InteractionStack, {
   SubAgentWaitingChip,
+  localDeadline,
   minutesLeft,
   approvalAnswer,
   isAlreadyAnswered
@@ -88,7 +89,7 @@ function subAgentInteraction({ id, runId, kind, title, seq, prompt }) {
         grants: []
       }
     },
-    policy: { expiresAt: new Date(Date.now() + 14.5 * 60000).toISOString() },
+    policy: { expiresAt: '2026-12-14T10:15:00.000Z' },
     source: {
       surfaceChatId: 'chat-1',
       toolId: 'search_docs',
@@ -281,6 +282,16 @@ describe('the sub-agent cards of an answer', () => {
     expect(screen.queryByTestId('subagent-read-outside')).not.toBeInTheDocument();
     expect(card).not.toHaveTextContent(/level/i);
     expect(minutesLeft(null, Date.now())).toBeNull();
+    // The countdown runs from the first showing: a device clock that is 16 minutes
+    // ahead of the server's still gives the full 15 minutes, and the same again later.
+    const skewed = Date.parse('2026-12-14T10:16:00.000Z');
+    const skewedCard = {
+      interactionId: 'sa-skew',
+      createdAt: '2026-12-14T10:00:00.000Z',
+      expiresAt: '2026-12-14T10:15:00.000Z'
+    };
+    expect(minutesLeft(localDeadline(skewedCard, skewed), skewed)).toBe(15);
+    expect(minutesLeft(localDeadline(skewedCard, skewed + 5 * 60000), skewed + 5 * 60000)).toBe(10);
     expect(minutesLeft('2026-01-01T00:00:00.000Z', Date.parse('2026-01-01T00:05:00.000Z'))).toBe(0);
   });
 

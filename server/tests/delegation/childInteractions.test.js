@@ -277,7 +277,11 @@ test('asksForSecret tells a request for a secret from a question about one', () 
     'Bitte nennen Sie Ihr Passwort.',
     'Enter the API key of the service',
     'Wie lauten Ihre Zugangsdaten?',
-    'Please give me the PIN'
+    'Please give me the PIN',
+    'What are your API keys?',
+    'Enter your PINs',
+    'Dein Benutzerpasswort?',
+    'What is your security code?'
   ]) {
     assert.equal(asksForSecret({ question: text }), true, text);
   }
@@ -296,6 +300,10 @@ test('an answer that holds a secret of the installation is withheld from the sub
   const secret = 'q8Zr2LmXv0Tn5Kp9Wd3Yh7Bs'; // gitleaks:allow (test value)
   assert.equal(answerHoldsSecret({ value: `it is ${secret}` }, [secret]), true);
   assert.equal(answerHoldsSecret({ value: '2025' }, [secret]), false);
+  // Everything that is handed on is checked: lists, objects, `data` and numbers.
+  assert.equal(answerHoldsSecret({ value: ['a', { note: secret }] }, [secret]), true);
+  assert.equal(answerHoldsSecret({ value: 'ok', data: { extra: secret } }, [secret]), true);
+  assert.equal(answerHoldsSecret({ value: 1234567890123456 }, ['1234567890123456']), true);
 
   const seam = childQuestionSeam(
     { surface: surfaceFor('subagent-pw02') },
@@ -334,6 +342,23 @@ test('a card that ran out of time is marked, counted, and says what the sub-agen
   assert.equal(resumed.data.unanswered, true);
   assert.equal(resumed.data.interactionId, interaction.id);
   void runLog;
+  await interactionService.stop();
+});
+
+test('a card that was cancelled is not counted as "not answered in time" (#4671)', async () => {
+  const { interactionService, frames, deps } = await setup();
+  const surface = surfaceFor('subagent-can1');
+  const pending = askInParentChat(
+    surface,
+    { kind: 'question', prompt: { message: 'Which year?' } },
+    deps
+  );
+  await until(() => frames.some(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED));
+  const { interaction } = frames.find(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED).data;
+  await interactionService.cancel(interaction.id, 'test');
+  assert.equal((await pending).outcome, 'expired');
+  assert.equal(surface.unanswered, undefined);
+  assert.equal(frames.find(f => f.type === SSE_V2_EVENTS.RUN_RESUMED).data.unanswered, undefined);
   await interactionService.stop();
 });
 

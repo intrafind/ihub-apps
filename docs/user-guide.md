@@ -423,7 +423,7 @@ reports as you check any source: a sub-agent can miss something or be wrong.
 a read. Its card shows under the answer and says that it comes from a sub-agent. The card says what
 the sub-agent may do and counts down how long it still waits. You have 15 minutes. After that the
 card says **Not answered in time**, and the sub-agent goes on without your answer and says so in its
-report. A sub-agent never asks for a password or a code, and iHub does not show such a question.
+report. A sub-agent must not ask for a password or a code, and iHub hides such a question when it recognizes one.
 Never type a password into a question from a sub-agent.
 
 **Stop them.** While sub-agents work, the stop button says how many it stops with the answer, for

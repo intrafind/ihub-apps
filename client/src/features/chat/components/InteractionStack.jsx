@@ -61,15 +61,42 @@ export function minutesLeft(expiresAt, now) {
   return Math.max(0, Math.ceil((end - now) / 60000));
 }
 
+/** When this page first showed a card, by interaction id: the start of its own countdown. */
+const firstShown = new Map();
+
+/**
+ * The end of a card's time on this device's clock. The server's two times give
+ * how long the wait is; the countdown runs from the moment this page first
+ * showed the card, so a device clock that is wrong never ends a card early.
+ * After a reload the countdown starts again and shows too much; the server
+ * decides when the time is over.
+ *
+ * @param {Object} card - `{ interactionId, createdAt, expiresAt }`
+ * @param {number} now - epoch milliseconds
+ * @returns {string|null} ISO time, or null without a deadline
+ */
+export function localDeadline(card, now) {
+  const end = card?.expiresAt ? Date.parse(card.expiresAt) : NaN;
+  const start = card?.createdAt ? Date.parse(card.createdAt) : NaN;
+  if (!Number.isFinite(end)) return null;
+  if (!Number.isFinite(start) || end <= start) return card.expiresAt;
+  if (!firstShown.has(card.interactionId)) {
+    if (firstShown.size >= 200) firstShown.delete(firstShown.keys().next().value);
+    firstShown.set(card.interactionId, now);
+  }
+  return new Date(firstShown.get(card.interactionId) + (end - start)).toISOString();
+}
+
 /** The minutes a waiting card has left, counted down while it is shown. */
-function useMinutesLeft(expiresAt, active) {
+function useMinutesLeft(card, active) {
   const [now, setNow] = useState(() => Date.now());
+  const [deadline] = useState(() => localDeadline(card, Date.now()));
   useEffect(() => {
-    if (!active || !expiresAt) return undefined;
+    if (!active || !deadline) return undefined;
     const timer = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(timer);
-  }, [active, expiresAt]);
-  return active ? minutesLeft(expiresAt, now) : null;
+  }, [active, deadline]);
+  return active ? minutesLeft(deadline, now) : null;
 }
 
 /**
@@ -96,7 +123,7 @@ export function SubAgentCard({ card, position, total }) {
   const announcedRef = useRef(null);
   const { subAgent } = card;
   const expired = card.status === 'expired';
-  const left = useMinutesLeft(card.expiresAt, !expired && !state.sent);
+  const left = useMinutesLeft(card, !expired && !state.sent);
   // The server's word decides; the clock only stops the controls a moment earlier.
   const timeOver = expired || (left === 0 && !state.sent);
 
