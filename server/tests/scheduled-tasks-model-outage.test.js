@@ -327,7 +327,11 @@ describe('a restart after an outage', () => {
   /** A task with a run that failed in an outage and did not wait. */
   async function failedTask({ script = down(), before: prepare } = {}) {
     setPlatform({ scheduledTasks: { modelWaitHours: 0 } });
-    const task = await tasks.createTask(user, taskInput());
+    // Due half a day from now, so no test that moves the clock some hours meets a
+    // planned run of its own (at a fixed time it did, for two hours of each day).
+    const time = new Date(later(12 * HOUR)).toISOString().slice(11, 16);
+    const schedule = { type: 'daily', time, timezone: 'UTC' };
+    const task = await tasks.createTask(user, taskInput({ schedule }));
     if (prepare) await repository.mutateTask(task.id, prepare);
     const run = await tasks.requestRun(user, task.id);
     const { ended } = await execute(task, run, script);
