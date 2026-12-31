@@ -10,6 +10,7 @@
  */
 import { gathererOf } from './readingView.js';
 import { linerOf, turned } from './reviewLines.js';
+import { markUnreadTitles } from './unreadTitles.js';
 
 /** Letters of a block that are shown, from its start and its end. */
 const START = 90;
@@ -34,9 +35,6 @@ const LEAST_PICTURE = 28;
 const GROUND = 0.8;
 /** Share of the height at the top and at the bottom where running heads stand. */
 const EDGE = 0.14;
-
-/** Of the usual size of the letters: a repeated text at the top this large names what the page is about. */
-const TITLE = 1.2;
 
 /** Blocks that are only text. */
 const TEXTS = /^(?:P|H[1-6]|LI|TOCI|Note|Caption)$/;
@@ -269,8 +267,16 @@ function hiddenOn({ index, characters, shapes, pageBox }, used) {
     if (isSame) Object.assign(line, { last: letter }).letters.push({ letter, key, at });
     else lines.push({ last: letter, letters: [{ letter, key, at }] });
   }
+  // Only letters at the height of a hidden one can lie on it: a page can have very many.
+  const heights = new Set(
+    lines.flatMap(({ letters }) =>
+      letters.flatMap(({ letter: { y } }) => [-1, 0, 1].map(dy => Math.round(y) + dy))
+    )
+  );
   const places = new Set(
-    drawn.map(({ x, y, code }) => `${Math.round(x)}/${Math.round(y)}/${code}`)
+    drawn
+      .filter(({ y }) => heights.has(Math.round(y)))
+      .map(({ x, y, code }) => `${Math.round(x)}/${Math.round(y)}/${code}`)
   );
   for (const { letters } of lines) {
     // A shadow of a text that is read, dots and page numbers are left out.
@@ -328,45 +334,6 @@ function markSilent(views) {
 }
 
 /**
- * Large texts at the top that repeat on the next pages, but are read on none: a title of a section and
- * no running head. Only the first page of each gets `isUnread`.
- */
-function markUnread(views, pages) {
-  const lettersOf = ({ text }) => text.replace(/[^\p{L}]/gu, '').toLowerCase();
-  const blocks = views.flatMap(({ blocks: own }) => own);
-  const read = new Set(blocks.map(lettersOf));
-  // Its lines can be one block where it is read. Only a word in a sentence is no title.
-  const longer = blocks.map(block => ({
-    letters: lettersOf(block),
-    isHead: /^H\d/.test(block.role)
-  }));
-  const sizeOf = ({ text: { fontSize, matrix } }) =>
-    fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
-  const seen = new Set();
-  for (const { index, pageBox, hidden } of views) {
-    const middle = (pageBox[1] + pageBox[3]) / 2;
-    const found = hidden.filter(
-      ({ role, isRunning, box }) => role !== 'Figure' && isRunning && box[1] > middle
-    );
-    if (!found.length) continue;
-    const { characters } = pages[index];
-    const sizes = characters.map(sizeOf).sort((a, b) => a - b);
-    const usual = sizes[Math.floor(sizes.length / 2)];
-    for (const entry of found) {
-      const letters = lettersOf(entry);
-      if (letters.length < 4 || seen.has(letters)) continue;
-      seen.add(letters);
-      const [{ keys }] = entry.content;
-      const size = sizeOf(characters.find(({ text }) => text.key === keys[0]));
-      const isIn = own =>
-        own.letters.includes(letters) && (own.isHead || own.letters.length <= 3 * letters.length);
-      const isRead = read.has(letters) || longer.some(isIn);
-      entry.isUnread = size >= TITLE * usual && !isRead;
-    }
-  }
-}
-
-/**
  * Looks at a plan page by page.
  *
  * @param {Object} plan - After `normalizePlan`.
@@ -374,8 +341,8 @@ function markUnread(views, pages) {
  * @returns {Object[]} One entry per page: `{ index, blocks, hidden, before, under }`. A block is
  *   `{ number, id, role, box, text, depth?, rows?, isRunning, maySilence }`; `hidden` has what is not
  *   read, with
- *   numbers that go on after the blocks, and `isUnread` for a title that repeats and is read on no
- *   page; `before` has blocks that began on an earlier page, and
+ *   numbers that go on after the blocks, and `isUnread` and `titleOf` for titles, see
+ *   `unreadTitles.js`; `before` has blocks that began on an earlier page, and
  *   `under` the headings the page stands under. `isScan`: its words were recognised;
  *   `tableBefore`: a table at the end of the page before that may go on here. `lines` of a block are
  *   its pieces, see `reviewLines.js`, with a `number` where the list shows them; those of a table
@@ -498,7 +465,7 @@ export function blocksOf(plan, pages) {
     }
   }
   markSilent(views);
-  markUnread(views, pages);
+  markUnreadTitles(views, pages);
   views.forEach((view, at) => {
     view.isScan = Boolean(plan.pages[at]?.reasons?.includes('read-from-scan'));
     // Two tables in the plan can be one for the eye: whoever looks has to know its heads.
@@ -554,7 +521,8 @@ export function needsLook({ blocks, before, hidden }) {
   // A table that only goes on here cannot be corrected, but a person can be told.
   const goesOn = before.some(({ rows }) => rows);
   if (letters < FEW_LETTERS || (!blocks.length && !goesOn)) return false;
-  if (hidden.some(({ isRunning, isUnread }) => !isRunning || isUnread)) return true;
+  if (hidden.some(({ isRunning, isUnread, titleOf }) => !isRunning || isUnread || titleOf))
+    return true;
   if (all.some(({ role }) => role !== 'P' && role !== 'TOCI')) return true;
   // A short line without an end can be a heading.
   if (
@@ -610,6 +578,7 @@ function tableLines({ rows, headRows, headColumns, groupRows, number, heard = []
 
 const REPEATED = ' (page number, or also on other pages)';
 const UNREAD = ' (also on the next pages, but read on none)';
+const titleOver = number => ` (a title right above ${number})`;
 const APART = ' (its lines stand far apart: "split" it when they are not one text)';
 /** So many heights of a line without a letter lie between two parts of a text that is not one. */
 const FAR = 6;
@@ -690,9 +659,11 @@ export function describeBlocks({ blocks, before, hidden, under, isScan, tableBef
   const shown = hidden.slice(0, MOST_HIDDEN);
   if (shown.length) {
     lines.push('On the page, but not read:');
-    for (const { number, role, text, isRunning, isUnread } of shown) {
+    for (const { number, role, text, isRunning, isUnread, titleOf } of shown) {
       const what = role === 'Figure' ? 'picture' : `text ${quoted(text, 60)}`;
-      lines.push(`${number}  ${what}${isUnread ? UNREAD : isRunning ? REPEATED : ''}`);
+      const isTitle = isUnread || titleOf;
+      const note = isTitle ? (isUnread ? UNREAD : titleOver(titleOf)) : isRunning ? REPEATED : '';
+      lines.push(`${number}  ${what}${note}`);
     }
   }
   if (notes.length) {

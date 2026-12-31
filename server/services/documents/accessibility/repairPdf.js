@@ -27,6 +27,7 @@ import { openPdf, readDocument } from './engine/readDocument.js';
 import { sayRaisedNumbers } from './engine/raisedNumbers.js';
 import { readOutlined, withoutSaid, withOutlinedWords } from './engine/outlinedText.js';
 import { findPlaces, readingView } from './engine/readingView.js';
+import { dropRepeats, wordsByPage } from './engine/repeatedWords.js';
 import { reviewPlan } from './engine/reviewPlan.js';
 import { sideBySide } from './engine/sideBySide.js';
 import { silentLines } from './engine/silentText.js';
@@ -56,6 +57,7 @@ async function describe(plan, pages, describeFigures) {
   });
   if (!figures.length) return [];
   const words = (await describeFigures?.(figures, plan, pages)) || new Map();
+  if (words.size) dropRepeats(figures, words, wordsByPage(readingView(plan, pages)));
   const open = [];
   const decorative = new Set();
   for (const figure of figures) {

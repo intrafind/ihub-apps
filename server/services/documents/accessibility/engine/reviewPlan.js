@@ -34,6 +34,7 @@ const OF_SILENCE = new Set([...SMALL, 'order']);
 /** A picture with so many words or numbers in it is a chart, a map or a diagram. */
 const LABELS = 3;
 
+const isHead = role => /^H[1-6]$/.test(role);
 const listOf = value => (Array.isArray(value) ? value : []);
 const hasCorrections = answer =>
   answer.isTableContinued === true || CORRECTIONS.some(name => answer[name]?.length);
@@ -60,6 +61,15 @@ const wordsIn = text =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/** So many spaces too much or missing are hardly heard. A whole line without them is. */
+const FEW_SPACES = 2;
+/** Nobody can mend them either. Between digits a space can part a number: `1 1 3 4`. */
+const isSpacedOnly = (wrong, seen) => {
+  const [one, other] = [wrong, seen].map(text => text.replace(/(?<!\d) | (?!\d)/g, ''));
+  const spaces = [wrong, seen].map(text => text.split(' ').length);
+  return one === other && Math.abs(spaces[0] - spaces[1]) <= FEW_SPACES;
+};
+
 /** So many letters are no chance: words without spaces are shown to the model cut short. */
 const LONG = 12;
 
@@ -67,7 +77,7 @@ const LONG = 12;
 function isMisread({ blocks }, { id, word, right }) {
   const block = blocks.find(({ number }) => number === id);
   const [wrong, seen] = [word, right].map(wordsIn);
-  if (!block || !wrong || !seen || wrong === seen) return false;
+  if (!block || !wrong || !seen || isSpacedOnly(wrong, seen)) return false;
   // The words beside it are no misreading: they can stand in another block.
   if (seen.startsWith(`${wrong} `) || seen.endsWith(` ${wrong}`)) return false;
   const text = wordsIn(block.text);
@@ -82,8 +92,31 @@ function isMisread({ blocks }, { id, word, right }) {
   return false;
 }
 
+/** What says that a heading is none. */
+const AGAINST_HEADINGS = ['headings', 'lists', 'paragraphs'];
+
+/**
+ * An answer that moves blocks and finds nothing wrong with the headings leaves them headings: roles
+ * that come along with a new order are a slip.
+ */
+function keepHeadings({ blocks }, answer) {
+  const isMoving = listOf(answer.order).length > 0 || listOf(answer.problems).includes('order');
+  if (!isMoving || listOf(answer.problems).some(problem => AGAINST_HEADINGS.includes(problem)))
+    return answer;
+  const heads = new Set(blocks.flatMap(({ number, role }) => (isHead(role) ? [number] : [])));
+  const isKept = entry => !heads.has(entry?.id) || isHead(entry.role) || entry.role === 'Artifact';
+  // A heading cut in two may be joined, but goes into no text.
+  const isAlike = ids => ids.every(id => heads.has(id)) || !ids.some(id => heads.has(id));
+  return {
+    ...answer,
+    roles: listOf(answer.roles).filter(isKept),
+    join: listOf(answer.join).filter(ids => isAlike(listOf(ids)))
+  };
+}
+
 /** An answer without what cannot be: letters count as wrong only with a word to show for it. */
-function checked(view, answer) {
+function checked(view, given) {
+  const answer = keepHeadings(view, given);
   const isKnown = problem => problem !== 'letters' && Object.hasOwn(REASONS, problem);
   const isWrong = listOf(answer.misread).some(entry => entry && isMisread(view, entry));
   const order = listOf(answer.order);
@@ -262,15 +295,17 @@ export async function reviewPlan(plan, pages, reviewPages) {
       plan
     );
 
-  /** A title that repeats on the next pages and is read on none is not lost without a word. */
-  const finish = () => {
-    for (const { index, hidden } of blocksOf(plan, pages)) {
-      if (hidden.some(({ isUnread }) => isUnread)) leave(index, ['silent-text']);
+  /** Whatever the looks say: a title that nobody reads is not lost without a word. */
+  const finish = (last = blocksOf(plan, pages)) => {
+    for (const { index, hidden } of last) {
+      if (hidden.some(({ isUnread, titleOf }) => isUnread || titleOf))
+        leave(index, ['silent-text']);
     }
     return stats;
   };
 
-  const views = blocksOf(plan, pages).filter(needsLook);
+  const all = blocksOf(plan, pages);
+  const views = all.filter(needsLook);
   stats.skipped = pages.length - views.length;
   if (!views.length) return stats;
   // Nobody hears that something has to be written or ticked there, and the look takes it for small.
@@ -322,7 +357,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
     else if (isSmall(view, answer)) stats.small += 1;
     else doubt(index, reasonsOf(view, answer));
   }
-  if (!changed.size) return finish();
+  if (!changed.size) return finish(all);
 
   continueTables();
   normalizePlan(plan, pages);
@@ -407,7 +442,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
   const unproven = new Set(
     relaid.filter(index => !isLessMelted(madeNow.get(index).view, now[index]))
   );
-  if (!unproven.size) return finish();
+  if (!unproven.size) return finish(now);
   stats.refusals.unproven = unproven.size;
   plan.children = middle;
   for (const view of blocksOf(plan, pages)) {

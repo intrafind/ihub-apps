@@ -3,11 +3,12 @@
 
 /**
  * Finds pictures whose description in the file says nothing: it only repeats
- * the caption, or a program wrote it.
+ * the caption or the text of the page, or a program wrote it.
  *
  * @module services/documents/accessibility/engine/emptyWords
  */
 import { isDescription } from './chooseStructure.js';
+import { repeatOf } from './repeatedWords.js';
 
 /** What office programs write when nobody describes a picture. */
 const BY_PROGRAM =
@@ -56,6 +57,10 @@ export function findEmptyWords(nodes) {
     }
   };
   nodes.forEach(visit);
+  const onPage = new Map();
+  for (const node of texts) {
+    onPage.set(pageOf(node), `${onPage.get(pageOf(node)) ?? ''} ${node.text}`);
+  }
   const captions = texts.filter(({ text }) => text.length <= LONGEST_CAPTION);
   for (const figure of figures) {
     const { alt, box } = figure;
@@ -65,6 +70,7 @@ export function findEmptyWords(nodes) {
     if (
       !isDescription(alt) ||
       BY_PROGRAM.test(alt) ||
+      repeatOf(alt, onPage.get(page)) ||
       (isLarge &&
         captions.some(
           node => pageOf(node) === page && gapOf(node.box, box) < NEAR && repeats(alt, node.text)

@@ -54,7 +54,10 @@ headings.
    end the page must have the same letters as before, or nothing is changed. Only the number of the page may fall
    silent, and a head or foot that is still read on another page: the last one stays. The rules can take the title
    of a section for a running head when it repeats on the next pages. A large one that no page reads is marked in the
-   list of its first page, so the model can give it a role. If it stays silent, the page gets `silent-text`.
+   list of its first page, so the model can give it a role. So is a large or bold line right above a text or a table,
+   unless it was read before or stands on more than half of the pages (`engine/unreadTitles.js`). If one stays
+   silent after the last look, the page gets `silent-text`, also when the model calls it right.
+   An answer that moves blocks and names no fault of headings, lists or paragraphs leaves every heading a heading.
 4. **Second question.** A corrected page is shown once more, and so is one of which nothing could be corrected. The
    list then says what was not possible and why. When such an unchanged page is suddenly right, a person decides. When it is then right, it needs no person. There is
    no third look. When only headings, lists or paragraphs are left and all of it can be corrected, that is done
@@ -62,7 +65,8 @@ headings.
 5. **Proof.** Wrong letters need the wrong word and the word in the picture. They count only when the wrong word
    stands in that block and the other one differs in more than hyphens, quotation marks or capitals. The word of the
    model is only compared, never kept. An answer without anything to check is `unfounded` and adds no flag.
-   Nor does a refused wish to silence a text (`would-be-silent`). Both only when the model does not say `misleads`.
+   A word that only has one or two spaces too much or missing is no wrong word, unless they part a number.
+   Nor does a refused wish to silence a text (`would-be-silent`) add one. Both only when the model does not say `misleads`.
 6. **Flags.** A page found right loses `unsure-order` and `unsure-table`, also when it has other reasons. These stay:
    letters, scans, unsure numbers, pictures without a description. A page with form fields keeps everything: in the
    tests a look missed too much there.
@@ -193,6 +197,9 @@ whole correction, and a table must keep a head.
 - **Blocks belong to one version of the plan.** `structureVersion` counts the corrections and is the `ETag` of a page.
   While a copy could not be written, its pages cannot be corrected: nobody knows the numbers of the new blocks.
 - **A picture that is not read is decoration.** It stays in the plan, so that it can be taken back.
+- **A picture that says its whole page is not read.** A page can be one picture with its text over it. When nine of
+  ten rows of three words in a long description are in the text of the page, the picture is decoration. From half of
+  them on it goes to a person. Lists of values and words of a person stay (`engine/repeatedWords.js`).
 - **Out of scope so far:** cells of a table, cutting a block in two, and taking a saved join apart.
 
 ## Engine contract
@@ -629,7 +636,9 @@ names agreed in 17 %, and 64 % were clearly another letter.
 A font can be on every page while the character nobody knows is on one of them. `fontRepair.js` therefore
 looks at each page. A page gets `unreadable-text` when the unknown character is part of a word or a number, or
 when at least 2 % of the letters of the page are in doubt. One unknown ornament or bullet is no reason. A
-broken font program that a free font could replace is only a change of the look (`looks-different`).
+broken font program that a free font could replace is only a change of the look (`looks-different`). So is a weight
+that no free font has, such as `Calibri-Light`. The service also compares the pages before and after: 5 % of what is
+drawn may differ, so that a title page with few letters counts as well.
 
 #### Letters the file is wrong about
 

@@ -40,6 +40,11 @@ export const LAST_RESORT = 'DejaVu Sans';
 export const HAS_TWIN =
   /^(arial(?!.*(narrow|black|round|unicode))|helvetica(?!.*(neue|cond|light|narrow))|times|courier|calibri|cambria|georgia|opensans|roboto(?!cond|slab|mono)|symbol|zapfdingbats|dejavu|liberation|arimo|tinos|cousine|carlito|caladea|gelasio)/i;
 
+/** Weights a free font does not have: its regular or bold letters stand in for them. */
+const OTHER_WEIGHT = /light|thin|hairline|medium|semi|demi|extra|ultra|black|heavy/i;
+/** Fonts with nearly the name of a usual one, but other letters. */
+const OTHER_DESIGN = /^(arialnova|times(ten|eighteen|europa))/i;
+
 /** Bold strokes are at least this thick. */
 const BOLD_STEM = 120;
 /** Fonts every reader has in bold. */
@@ -296,9 +301,10 @@ const isNewlyBold = (fontName, looks, descriptor) =>
 
 function report(repair, fontName, use, { looks, old } = {}) {
   repair.fix('font-embedded');
-  if (!HAS_TWIN.test(fontName.replace(/[\s,_-]/g, ''))) {
+  const plain = fontName.replace(/[\s,_-]/g, '');
+  if (!HAS_TWIN.test(plain) || OTHER_DESIGN.test(plain)) {
     repair.problem('font-replaced', fontName, use);
-  } else if (looks && isNewlyBold(fontName, looks, old)) {
+  } else if (OTHER_WEIGHT.test(plain) || (looks && isNewlyBold(fontName, looks, old))) {
     repair.problem('font-weight', fontName, use);
   }
 }

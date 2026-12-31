@@ -29,7 +29,14 @@ import { gathererOf, readingView } from '../services/documents/accessibility/eng
 import { reviewPlan } from '../services/documents/accessibility/engine/reviewPlan.js';
 import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
-import { markedPagesOf } from '../services/documents/accessibility/service/pagePictures.js';
+import { findEmptyWords } from '../services/documents/accessibility/engine/emptyWords.js';
+import { repeatOf } from '../services/documents/accessibility/engine/repeatedWords.js';
+import {
+  changedPages,
+  markedPagesOf
+} from '../services/documents/accessibility/service/pagePictures.js';
+import { repairInWorker } from '../services/documents/accessibility/service/repairInWorker.js';
+import { DEFAULT_REPAIR_SETTINGS } from '../services/documents/accessibility/service/repairSettings.js';
 import {
   correctPage,
   pageBlocksOf,
@@ -1564,6 +1571,203 @@ describe('the second look in a repair', () => {
     }
   });
 
+  it('flags a title right above a text that nobody read, but no head of the pages', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const FEES = ['Fees for dogs', 'Fees for dogs', 'Fees for cats', 'Fees for birds', 'Notes'];
+    for (const title of FEES) {
+      const page = doc.addPage([595, 842]);
+      // On every page, and on one page also close to its text.
+      page.drawText('City of Example', { x: 60, y: 760, size: 11, font: bold });
+      page.drawText(title, { x: 60, y: 744, size: 11, font: bold });
+      for (const at of [0, 1, 2, 3])
+        page.drawText('A dog costs 90 euros in each year, and a second one costs more.', {
+          x: 60,
+          y: 726 - at * 14,
+          size: 11,
+          font
+        });
+    }
+    const opened = await openPdf(new Uint8Array(await doc.save({ useObjectStreams: false })));
+    const pages = await readDocument(opened.bytes, opened.doc);
+    const keyOf = ({ characters }, y) => characters.find(letter => letter.y === y).text.key;
+    const leaf = (id, role, page, ...ys) => ({
+      id,
+      role,
+      content: ys.map(y => ({ page: page.index, keys: [keyOf(page, y)] }))
+    });
+    const plan = {
+      pages: pages.map(() => ({ reasons: [] })),
+      children: pages.flatMap((page, at) => [
+        // The third title is read, the others are not.
+        ...(at === 2 ? [leaf(90, 'H1', page, 744)] : []),
+        leaf(100 + at, 'P', page, 726, 712, 698, 684)
+      ])
+    };
+    normalizePlan(plan, pages);
+    const lists = [];
+    await reviewPlan(plan, pages, async requests => {
+      lists.push(...requests.map(({ text }) => text));
+      return new Map(requests.map(({ page }) => [page, RIGHT]));
+    });
+    assert.match(lists[0], /text "Fees for dogs" \(a title right above 1\)/);
+    assert.match(lists[0], /text "City of Example" \(page number, or/);
+    assert.deepEqual(
+      plan.pages.map(({ reasons }) => reasons),
+      [['silent-text'], ['silent-text'], [], ['silent-text'], ['silent-text']]
+    );
+  });
+
+  it('leaves a heading a heading when the look only moves blocks', async () => {
+    const roleAfter = async problems => {
+      const { plan, pages } = await plannedPages();
+      let looks = 0;
+      await reviewPlan(plan, pages, async requests => {
+        looks += 1;
+        if (looks > 1) return new Map(requests.map(({ page }) => [page, RIGHT]));
+        const { page, text } = requests.at(-1);
+        const id = numberIn({ text }, 'Chapter 2');
+        const count = Number([...text.split('On the page')[0].matchAll(/^(\d+) {2}/gm)].at(-1)[1]);
+        const others = Array.from({ length: count }, (_, at) => at + 1).filter(at => at !== id);
+        const roles = [{ id, role: 'P', level: 0 }];
+        return new Map([[page, { ...NOTHING, problems, roles, order: [...others, id] }]]);
+      });
+      normalizePlan(plan, pages);
+      const entries = readingView(plan, pages).filter(({ page }) => page === 1);
+      const at = entries.findIndex(({ text }) => text.startsWith('Chapter 2'));
+      assert.equal(at, entries.length - 1);
+      return entries[at].role[0];
+    };
+    assert.equal(await roleAfter(['order']), 'H');
+    assert.equal(await roleAfter(['order', 'headings']), 'P');
+  });
+
+  /** A file with the same picture at the head of its pages, which the rules do not read. */
+  async function withLogo(count = 2) {
+    const png = new PNG({ width: 40, height: 40 });
+    png.data.forEach((_, at) => (png.data[at] = at % 4 === 3 ? 255 : (at * 37) % 255));
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const image = await doc.embedPng(PNG.sync.write(png));
+    for (let number = 1; number <= count; number += 1) {
+      const page = doc.addPage([595, 842]);
+      page.drawImage(image, { x: 480, y: 770, width: 50, height: 50 });
+      page.drawText(`Report of the parks ${number}`, { x: 60, y: 720, size: 18, font });
+      for (const at of [0, 1, 2, 3])
+        page.drawText(`${PARKS} ${number}`, { x: 60, y: 680 - at * 14, size: 11, font });
+    }
+    return new Uint8Array(await doc.save());
+  }
+  const PARKS = 'The city looks after many parks and playgrounds for all people';
+
+  it('asks for the words of a picture that the look found, in the same run', async () => {
+    const logo = await withLogo();
+    const review = async ({ requests }) =>
+      new Map(
+        requests.map(({ page, text }) => {
+          const [read, hidden = ''] = text.split('On the page, but not read:');
+          const [, number] = /^(\d+) {2}picture/m.exec(hidden) || [];
+          if (!number) return [page, RIGHT];
+          const id = Number(number);
+          const order = [id, ...[...read.matchAll(/^(\d+) {2}/gm)].map(([, own]) => Number(own))];
+          return [page, { ...NOTHING, roles: [{ id, role: 'Figure', level: 0 }], order }];
+        })
+      );
+    const run = async words => {
+      const asked = [];
+      const { reading, report } = await repairInWorker(
+        async () => Buffer.from(logo),
+        { fileName: 'a.pdf' },
+        {
+          settings: DEFAULT_REPAIR_SETTINGS,
+          review,
+          describe: async ({ pictures }) => {
+            asked.push(...pictures);
+            return new Map(words ? pictures.map(({ id }) => [id, { alt: words }]) : []);
+          }
+        }
+      );
+      const said = reading.filter(({ alt }) => alt).map(({ page, alt }) => [page, alt]);
+      return { asked: asked.length, said, needsPerson: report.needsPerson };
+    };
+    assert.deepEqual(await run('Coat of arms'), {
+      asked: 2,
+      said: [
+        [0, 'Coat of arms'],
+        [1, 'Coat of arms']
+      ],
+      needsPerson: []
+    });
+    // Nobody has words for it: a person does.
+    const { needsPerson } = await run(null);
+    assert.deepEqual(
+      needsPerson.map(({ reasons }) => reasons),
+      [['picture-text'], ['picture-text']]
+    );
+  });
+
+  it('does not read a page twice when a picture says all of its text', async () => {
+    const page =
+      'The council meets on Monday, 4 May 2026, at 6 p.m. in the town hall. Guests are welcome, ' +
+      'and everybody may ask questions in the first half hour of the meeting.';
+    const more = ' Behind the speaker hangs a large map of the harbour with all its new buildings.';
+    assert.equal(repeatOf(page, `Notice ${page} The mayor`), 'all');
+    assert.equal(repeatOf(page.replace('4 May', '5 May'), page), 'most');
+    assert.equal(repeatOf(page + more, page), 'most');
+    assert.equal(repeatOf('The council meets on Monday in the town hall.', page), null);
+    assert.equal(repeatOf(more.repeat(2), page), null);
+    // A chart has the values of the table beside it.
+    const values = Array.from({ length: 12 }, (_, at) => `Park ${at} ${at * 7}`).join(' ');
+    assert.equal(repeatOf(values, values), null);
+
+    const picture = (alt, box) => ({ id: 1, role: 'Figure', alt, box, content: [{ page: 0 }] });
+    const text = { role: 'P', text: page, box: [0, 0, 9, 9], content: [{ page: 0 }] };
+    const old = picture(page, [0, 0, 500, 800]);
+    findEmptyWords([old, text]);
+    assert.equal(old.isUnsaid, true);
+
+    const logo = await withLogo(1);
+    const said = Array(4).fill(`${PARKS} 1`).join(' ');
+    const read = async entry => {
+      const words = new Map();
+      const { reading, report } = await repairPdf(logo, {
+        fontProgram,
+        describeFigures: async figures => {
+          for (const { id } of figures) words.set(id, entry);
+          return words;
+        }
+      });
+      const isSaid = reading.some(({ role }) => role === 'Figure');
+      return { isSaid, reasons: report.needsPerson[0]?.reasons || [], words: [...words.values()] };
+    };
+    assert.deepEqual(await read({ alt: said, by: 'model' }), {
+      isSaid: false,
+      reasons: [],
+      words: [{ decorative: true, by: 'model' }]
+    });
+    const partly = await read({ alt: `${said} ${more} ${more}`, by: 'model' });
+    assert.deepEqual([partly.isSaid, partly.reasons], [true, ['picture-text']]);
+    // What a person wrote stays.
+    const own = await read({ alt: said, by: 'person' });
+    assert.deepEqual([own.isSaid, own.reasons], [true, []]);
+  });
+
+  it('sees that a page with few letters looks different', async () => {
+    const drawn = async name => {
+      const doc = await PDFDocument.create();
+      const font = await doc.embedFont(name);
+      doc.addPage([595, 842]).drawText('Report 2026', { x: 60, y: 600, size: 10, font });
+      return new Uint8Array(await doc.save());
+    };
+    const [plain, bold] = [
+      await drawn(StandardFonts.Helvetica),
+      await drawn(StandardFonts.HelveticaBold)
+    ];
+    assert.deepEqual(await changedPages(plain, plain), []);
+    assert.deepEqual(await changedPages(plain, bold), [1]);
+  });
+
   it('asks for a title that repeats and is read nowhere, and flags it when it stays silent', async () => {
     const doc = await PDFDocument.create();
     const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -1889,7 +2093,8 @@ describe('the second look in a repair', () => {
       });
     for (const [word, right] of [
       ['sunrise', 'sunset'],
-      ['sunrise', 'sun rise'],
+      // A line whose words run into each other is hard to follow.
+      ['parks are open from sunrise', 'parksareopenfromsunrise'],
       ['parks are', 'parks 14 are'],
       ['parks are open from sun', 'parks are open for some']
     ]) {
@@ -1906,6 +2111,8 @@ describe('the second look in a repair', () => {
       ['sunrise', 'sunrise'],
       ['sunrise', 'Sun-rise'],
       ['sunrise', '„sunrise“'],
+      ['sunrise', 'sun rise'],
+      ['parks are', 'parksare'],
       ['sun', 'son'],
       ['moonrise', 'sunrise'],
       ['sunset', 'sunset on'],

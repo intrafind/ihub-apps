@@ -243,6 +243,22 @@ describe('fonts the file only names', () => {
     ]);
   });
 
+  test('a weight or a design no free font has is a problem for a person', async () => {
+    const problemsOf = async BaseFont =>
+      (
+        await repaired(
+          () => ({ Type: 'Font', Subtype: 'Type1', BaseFont, Encoding: 'WinAnsiEncoding' }),
+          show('41'),
+          `weight-${BaseFont}`
+        )
+      ).result.problems.map(({ code }) => code);
+    for (const name of ['Calibri-Light', 'Roboto-Medium', 'OpenSans-Light', 'Helvetica-Black'])
+      assert.deepEqual(await problemsOf(name), ['font-weight'], name);
+    assert.deepEqual(await problemsOf('TimesTen-Roman'), ['font-replaced']);
+    for (const name of ['Calibri', 'Roboto-Regular', 'Helvetica-Bold', 'Times-Roman'])
+      assert.deepEqual(await problemsOf(name), [], name);
+  });
+
   test('ZapfDingbats keeps its check mark', async () => {
     const { font, result } = await repaired(
       () => ({ Type: 'Font', Subtype: 'Type1', BaseFont: 'ZapfDingbats' }),
