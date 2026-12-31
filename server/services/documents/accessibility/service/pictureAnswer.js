@@ -80,6 +80,11 @@ const WORDS = {
     marks: (count, high, low) =>
       `Zahlen im Bild: ${count}, die höchste ist ${high}, die niedrigste ${low}.`,
     and: ' und ',
+    quoted: name => `„${name}“`,
+    bars: (isUpright, highest, lowest) =>
+      isUpright
+        ? `am höchsten ist der Balken bei ${highest}, am niedrigsten bei ${lowest}`
+        : `am längsten ist der Balken bei ${highest}, am kürzesten bei ${lowest}`,
     estimated: 'alle geschätzt',
     cut: 'Weitere Angaben fehlen hier.',
     oneMissing: 'Ein weiterer Wert fehlt hier.',
@@ -99,6 +104,11 @@ const WORDS = {
     marks: (count, high, low) =>
       `Numbers in the picture: ${count}, the highest is ${high}, the lowest ${low}.`,
     and: ' and ',
+    quoted: name => `“${name}”`,
+    bars: (isUpright, highest, lowest) =>
+      isUpright
+        ? `the bar is highest at ${highest} and lowest at ${lowest}`
+        : `the bar is longest at ${highest} and shortest at ${lowest}`,
     estimated: 'all estimated',
     cut: 'More details are missing here.',
     oneMissing: 'One more value is missing here.',
@@ -464,7 +474,11 @@ const entryOf = value => ({
 
 function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
   const given = (Array.isArray(answer.values) ? answer.values : []).map(entryOf);
-  const { values, isWhole, missing } = checkedValues(given, facts);
+  const checked = checkedValues(given, facts);
+  const wrong = new Set(againstMeasured(checked.values, facts));
+  const values = checked.values.filter(value => !wrong.has(value));
+  const { missing } = checked;
+  const isWhole = checked.isWhole && !wrong.size;
   const labels = facts.labels || [];
   const canCompare = canBeCompared(given, labels, shownNumbers(labels, facts.legend || []));
   const room = canCompare ? MAX_ALT_LENGTH : USUAL_LENGTH;
@@ -512,7 +526,12 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
     list = list.filter(value => !left.has(value));
   }
   const isComplete = isWhole && said.isWhole && list.length === values.length;
-  return { alt, room, isSure: isComplete && !saysNoValue(alt, near) };
+  // What was measured says enough of bars nobody wrote a number at.
+  return {
+    alt,
+    room,
+    isSure: isComplete && (Boolean(facts.bars?.rows) || !saysNoValue(alt, near))
+  };
 }
 
 /** Letters of a word that says something. */
@@ -578,6 +597,39 @@ function marksOf(alt, { labels = [], isMap }, words) {
   return words.marks(own.length, sorted.at(-1).text, sorted[0].text);
 }
 
+/** Which bars are the highest and the lowest, as it was measured in the drawing. */
+function measured({ bars }, words) {
+  const quoted = names => names.map(words.quoted).join(words.and);
+  const parts = (bars?.rows || []).map(({ series, highest, lowest }) => {
+    const said = words.bars(bars.isUpright, quoted(highest), quoted(lowest));
+    return series ? `${series}: ${said}` : said[0].toUpperCase() + said.slice(1);
+  });
+  return parts.length ? `${parts.join('; ')}.` : '';
+}
+
+/** Values read by eye that say another bar is the highest or the lowest one. */
+function againstMeasured(values, { bars }) {
+  const isOf = (value, series, name) =>
+    (!series || [value.series, value.category].some(own => isSameName(own, series))) &&
+    [value.series, value.category].some(own => isSameName(own, name));
+  return (bars?.rows || []).flatMap(({ series, highest, lowest }) => {
+    const own = values.filter(
+      ({ value, series: one, category }) =>
+        value !== null && (!series || [one, category].some(name => isSameName(name, series)))
+    );
+    const sizes = own.map(({ value }) => valueOf(value));
+    // Of bars to the left the longest one has the lowest number.
+    const isTurned = !bars.isUpright && sizes.some(size => size < 0);
+    const edges = [Math.max(...sizes), Math.min(...sizes)];
+    if (isTurned) edges.reverse();
+    const isWrong = [highest, lowest].some((names, at) => {
+      const said = own.filter(value => names.some(name => isOf(value, series, name)));
+      return said.length && said.every(({ value }) => valueOf(value) !== edges[at]);
+    });
+    return isWrong ? own : [];
+  });
+}
+
 /**
  * The title and the scale in a drawing and each entry of its legend are said. What the model left
  * out is added from the file.
@@ -592,6 +644,7 @@ function withLegend(alt, facts, words) {
   const parts = [
     hasTitle ? '' : `${words.title}: ${inside}.`,
     alt,
+    measured(facts, words),
     marksOf(alt, facts, words),
     fromBox.length ? `${words.box}: ${fromBox.join('; ')}.` : '',
     missing.length ? `${isAll ? words.legend : words.more}: ${missing.join('; ')}.` : '',
@@ -693,7 +746,9 @@ export function wordsOf(content, picture = {}) {
   if (!said) return null;
   // The legend is not cut off for the last values.
   if (alt.length > room) ({ alt, isSure } = spoken(alt.length - said.length));
-  const isWhole = alt.length <= room && isUnbroken && answer.kind !== 'decoration';
+  // Bars without numbers, and nobody can tell for sure which one is the highest.
+  const isOpen = Boolean(facts.bars) && !facts.bars.rows;
+  const isWhole = alt.length <= room && isUnbroken && !isOpen && answer.kind !== 'decoration';
   return {
     alt: shortened(alt, room, words),
     confidence: answer.sure === true && isSure && isWhole ? SURE : UNSURE,

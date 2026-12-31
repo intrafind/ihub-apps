@@ -121,6 +121,142 @@ describe('pieces of one drawing', () => {
   });
 });
 
+describe('the same small chart several times on a page', () => {
+  /** Six frames with bars in two columns; the names stand between the columns. */
+  const grid = (page, { isShort = false } = {}) => {
+    const panels = [];
+    [650, 540, 430].forEach((bottom, row) => {
+      [80, 360].forEach((left, column) => {
+        const box = [left, bottom, left + 130, bottom + 70];
+        const keys = [page.draw(box, { isFilled: false, isLine: true, lineColor: [0, 0, 0] })];
+        [50, 90, 70].forEach((width, at) => {
+          const low = bottom + 5 + 22 * at;
+          keys.push(page.draw([left, low, left + width - 10 * row, low + 14]));
+        });
+        const texts = ['0', '20', '40'].map((text, at) => {
+          const { content } = page.write(text, left + 40 * at, bottom - 10);
+          page.children.pop();
+          return content[0].keys[0];
+        });
+        panels.push({ column, box, keys, texts });
+      });
+      if (!isShort)
+        page.write(['18 bis 24 Jahre', '25 bis 29 Jahre', 'ab 30 Jahre'][row], 245, bottom + 60);
+    });
+    return panels;
+  };
+
+  it('is one figure each time, though the figures end in the middle of one', () => {
+    const page = sheet();
+    page.write('Zuzug', 125, 740);
+    page.write('Wegzug', 405, 740);
+    const panels = grid(page);
+    const [first, ...others] = panels;
+    // One figure has the left column and the letters of the right one, the other one the rest.
+    const left = panels.filter(({ column }) => !column);
+    const right = panels.filter(({ column }) => column);
+    page.figure(
+      [80, 420, 210, 720],
+      [...left.flatMap(({ keys, texts }) => [...keys, ...texts]), ...right[0].texts]
+    );
+    page.figure(
+      [360, 420, 490, 720],
+      [...right.flatMap(({ keys }) => keys), ...right.slice(1).flatMap(({ texts }) => texts)]
+    );
+    const { plan, pages } = page.gather();
+    const figures = plan.children.filter(({ role }) => role === 'Figure');
+    assert.equal(figures.length, 6);
+    for (const figure of figures) assert.equal(figure.text, '0 20 40');
+    const names = figures.map(({ name }) => name);
+    assert.deepEqual(names, [
+      'Zuzug, 18 bis 24 Jahre',
+      'Wegzug, 18 bis 24 Jahre',
+      'Zuzug, 25 bis 29 Jahre',
+      'Wegzug, 25 bis 29 Jahre',
+      'Zuzug, ab 30 Jahre',
+      'Wegzug, ab 30 Jahre'
+    ]);
+    assert.equal(factsOf(figures, plan, pages).get(figures[3].id).title, names[3]);
+    const keysOf = ({ content }) => content.flatMap(({ keys }) => keys);
+    assert.deepEqual(keysOf(figures[0]).sort(), [...first.keys, ...first.texts].sort());
+    const all = figures.flatMap(keysOf);
+    assert.equal(new Set(all).size, all.length);
+    assert.equal(all.length, 7 * (others.length + 1));
+  });
+
+  it('stays as it is when each one is a figure already, and has its old description', () => {
+    const page = sheet();
+    const figures = grid(page).map(({ box, keys, texts }) => page.figure(box, [...keys, ...texts]));
+    const { plan } = page.gather();
+    assert.deepEqual(
+      plan.children.filter(({ role }) => role === 'Figure'),
+      figures
+    );
+    const whole = sheet();
+    const keys = grid(whole).flatMap(panel => [...panel.keys, ...panel.texts]);
+    whole.figure([80, 420, 490, 720], keys, { alt: 'Umzüge nach dem Alter' });
+    assert.equal(whole.gather().plan.children.filter(({ role }) => role === 'Figure').length, 1);
+  });
+
+  it('stays as it is without a name that tells one from the other', () => {
+    const page = sheet();
+    const panels = grid(page, { isShort: true });
+    const keys = panels.flatMap(panel => [...panel.keys, ...panel.texts]);
+    page.figure([80, 420, 490, 720], keys);
+    const { plan } = page.gather();
+    assert.equal(plan.children.filter(({ role }) => role === 'Figure').length, 1);
+  });
+
+  it('leaves tables and drawings without numbers alone', () => {
+    const cut = build => {
+      const page = sheet();
+      const panels = grid(page);
+      page.figure([80, 420, 490, 720], build(page, panels));
+      return page.gather().plan.children.filter(({ role }) => role === 'Figure').length;
+    };
+    const whole = panels => panels.flatMap(({ keys, texts }) => [...keys, ...texts]);
+    assert.equal(
+      cut((page, panels) => whole(panels)),
+      6
+    );
+    assert.equal(
+      cut((page, panels) => panels.flatMap(({ keys }) => keys)),
+      1
+    );
+    const inTable = cut((page, panels) => {
+      page.write('Alter', 90, 725, { role: 'Table' }).box = [70, 640, 500, 735];
+      return whole(panels);
+    });
+    assert.equal(inTable, 1);
+  });
+
+  it('takes no name from a paragraph over the headings', () => {
+    const page = sheet();
+    page.write('Die Gründe nach dem Alter der Befragten', 80, 754);
+    page.write('Zuzug', 125, 740);
+    page.write('Wegzug', 405, 740);
+    const panels = grid(page);
+    page.figure(
+      [80, 420, 490, 720],
+      panels.flatMap(({ keys, texts }) => [...keys, ...texts])
+    );
+    const { plan } = page.gather();
+    const [first] = plan.children.filter(({ role }) => role === 'Figure');
+    assert.equal(first.name, 'Zuzug, 18 bis 24 Jahre');
+  });
+
+  it('gives words back that no drawing is left for', () => {
+    const page = sheet();
+    const keys = grid(page).flatMap(panel => [...panel.keys, ...panel.texts]);
+    const note = page.write('Alle Angaben ohne Gewähr', 80, 330);
+    page.children.pop();
+    page.figure([80, 330, 490, 720], [...note.content[0].keys, ...keys]);
+    const { plan } = page.gather();
+    const left = plan.children.find(({ text }) => text?.includes('Gewähr'));
+    assert.deepEqual([left.role, left.text], ['P', 'Alle Angaben ohne Gewähr']);
+  });
+});
+
 describe('charts', () => {
   it('puts the numbers, names and the legend of a chart into its figure', () => {
     const page = sheet();

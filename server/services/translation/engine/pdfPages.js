@@ -204,6 +204,44 @@ function hasCurves(module, object, points) {
 }
 
 /**
+ * The box of a round shape. The one of pdfium goes around the points that pull the curves, which lie
+ * outside of them: the slices of two charts then seem to overlap.
+ */
+function roundBox(module, memory, object, points, matrix) {
+  const all = [];
+  for (let index = 0; index < points; index += 1) {
+    const segment = module._FPDFPath_GetPathSegment(object, index);
+    const point = memory.floats(2, at => module._FPDFPathSegment_GetPoint(segment, at, at + 4));
+    if (!point) return null;
+    all.push({ point, isCurve: module._FPDFPathSegment_GetType(segment) === CURVE });
+  }
+  const seen = [];
+  for (let index = 0; index < all.length; index += 1) {
+    const curve = all.slice(index, index + 3);
+    if (!index || curve.length < 3 || !curve.every(({ isCurve }) => isCurve)) {
+      seen.push(all[index].point);
+      continue;
+    }
+    const [from, one, two, to] = [all[index - 1], ...curve].map(({ point }) => point);
+    for (const t of [0.25, 0.5, 0.75, 1]) {
+      const rest = 1 - t;
+      seen.push(
+        [0, 1].map(
+          axis =>
+            rest ** 3 * from[axis] +
+            3 * rest ** 2 * t * one[axis] +
+            3 * rest * t ** 2 * two[axis] +
+            t ** 3 * to[axis]
+        )
+      );
+    }
+    index += 2;
+  }
+  const [xs, ys] = [0, 1].map(axis => seen.map(point => point[axis]));
+  return boxIn(matrix, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+}
+
+/**
  * The box of every part of a filled path. Office programs draw all borders of a table row, or all
  * bars of a chart, as one path; the box around all of them says nothing.
  */
@@ -328,6 +366,17 @@ function objectsOf(module, memory, page, fonts) {
             own ? multiply(own, matrix) : matrix
           );
           if (parts.length > 1) shape.rects = parts;
+        }
+        if (shape.hasCurves && shape.points <= 4 * FEW_POINTS) {
+          const own = memory.floats(6, at => module._FPDFPageObj_GetMatrix(object, at));
+          const round = roundBox(
+            module,
+            memory,
+            object,
+            shape.points,
+            own ? multiply(own, matrix) : matrix
+          );
+          if (round) shape.roundBox = round;
         }
         if (shape.isFilled && shape.hasCurves && box && isWide(box, shape.points)) {
           const own = memory.floats(6, at => module._FPDFPageObj_GetMatrix(object, at));

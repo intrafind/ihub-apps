@@ -31,6 +31,7 @@ import { barsOf, isSolid } from './drawnBars.js';
 import { gatherMaps } from './gatherMaps.js';
 import { linesOf } from './legends.js';
 import { sortLegends } from './sortLegends.js';
+import { splitPanels } from './splitPanels.js';
 import { gathererOf } from './readingView.js';
 
 const HEADING = /^H[1-6]?$/;
@@ -94,6 +95,8 @@ const HIGHEST_LOGO = 80;
 const LOWEST_LETTER = 0.6;
 /** Of its height, between two letters of a logo. */
 const LETTER_GAP = 0.3;
+/** Points from a drawing to the text above it. */
+const TITLE_ROOM = 60;
 /** Points from a chart to a piece of it that looks like its others. */
 const LIKE_GAP = 30;
 
@@ -140,6 +143,8 @@ class Page {
     this.signs = this.shapes.filter(isSign);
     this.free = this.shapes.filter(({ key }) => key && !owned.has(key));
     this.bars = [];
+    /** Figures that hold one of several drawings of the same kind. */
+    this.panels = new Set();
     this.owned = owned;
   }
 
@@ -832,6 +837,20 @@ const titleIn = (nodes, figure, frame) =>
       own.box[1] >= middleOf(figure.box, 1)
   );
 
+/** The text a figure is read after: its heading, or what stands right above it. */
+const textAbove = (nodes, { box }, name) =>
+  nodes
+    .filter(own => own.role !== 'Figure' && own.box)
+    .map(own => {
+      const [across, up] = gapsOf(own.box, box);
+      return { own, gap: Math.hypot(across, up), isName: name && own.text === name };
+    })
+    .filter(
+      ({ own, gap, isName }) =>
+        gap < TITLE_ROOM && (isName || (own.box[1] > middleOf(box, 1) && own.box[2] > box[0]))
+    )
+    .sort((a, b) => Number(b.isName || 0) - Number(a.isName || 0) || a.gap - b.gap)[0]?.own;
+
 /** Two charts in one figure, each in a frame of its own, become two figures. */
 function splitCharts(figure, page, nextId) {
   if (figure.isPicture || figure.children?.length) return [];
@@ -1061,6 +1080,7 @@ function chartsOf(nodes, page) {
       : inside + figure.labels.reduce((sum, label) => sum + label.names, 0) >= FEWEST_LABELS;
     if (!isChart) continue;
     for (const other of others) {
+      if (page.panels.has(other.node)) continue;
       if (!isPiece(other, figure)) continue;
       figure.pieces.push(other);
       figure.box = join(figure.box, other.box);
@@ -1171,6 +1191,30 @@ export function gatherCharts(plan, pages) {
         place(node, titleIn(nodes, node, frame) || before);
         before = node;
       }
+    }
+    const figures = nodes.filter(({ role }) => role === 'Figure');
+    const tables = nodes.filter(({ role, box }) => role === 'Table' && box);
+    const panels = splitPanels(
+      [...figures, ...added],
+      page,
+      nextId,
+      tables.map(({ box }) => box)
+    );
+    if (panels.length) {
+      const emptied = figures.filter(figure => !figure.content.length);
+      let before = emptied[0] || figures[0] || nodes[0];
+      for (const { node, name } of panels) {
+        const above = textAbove(nodes, node, name);
+        const isLater = above && nodes.indexOf(above) > nodes.indexOf(before);
+        place(node, isLater ? above : before);
+        page.panels.add(node);
+        before = node;
+      }
+      for (const figure of emptied) {
+        gone.add(figure);
+        nodes.splice(nodes.indexOf(figure), 1);
+      }
+      added.splice(0, added.length, ...added.filter(({ content }) => content.length));
     }
     sortLegends(
       [...nodes, ...added].filter(({ role }) => role === 'Figure'),

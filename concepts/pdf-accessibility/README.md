@@ -259,6 +259,11 @@ or a table beside several small Figures.
   line of drawn letters that stands in a logo, and pieces close to each other that all got the one description of the old structure.
 - **A legend goes to the chart it stands closest to** (`engine/sortLegends.js`). Between two charts under each other, the
   signs of the upper legend were often taken for a part of the lower chart.
+- **The same small drawing several times** (`engine/splitPanels.js`), one for each place or year, becomes one Figure each.
+  Three or more drawings of the same size are needed. The name is the text that stands at the same place of each
+  drawing and says something else at each; in a grid it is the heading of the column and that of the row:
+  `Zuzugsgründe, 18 bis 24 Jahre`. Without names, and when no Figure was cut in a wrong place, nothing changes.
+  Maps, tables and drawings without numbers, such as logos, are left alone. In 233 files, 23 Figures on 8 pages became 60.
 - A file that keeps the tags of its author, and a scanned page, are left alone.
 
 | Drawn Figures with numbers | 140 files it was written with | 75 other files |
@@ -310,6 +315,12 @@ left out. Where the file proves it, a number also has its names:
 When a chart has no legend of its own, but one elsewhere on the page names all of its colors, the model gets that legend with
 its colors: `#e0001a = SPD`. A color with two names on the page is not told.
 
+**Bars without written numbers** (`engine/barExtremes.js`). The file still says how long each bar is. The server measures
+them, tells the model which bar of each series is the highest and which is the lowest, and says it in the description. The page
+goes to a person when the drawing does not prove it: piled bars, bars without a name of their own, two bars with one name, bars
+that do not start on one line, a name without a bar, or a color that the legend does not name. In 194 files, 22 charts
+get their highest and lowest bar this way, and 108 are too uncertain. Most of those have piled bars, or names for some bars only.
+
 **What it answers.** One or two sentences and a list of values: series, category, value, and where the value comes from:
 `label`, `estimate` (read off the axis) or `unreadable`. It may not guess. Of a curve it gives the first, the last, the highest and the lowest value, and clear turning points. When
 the slices of one chart are different kinds of things, such as a sex beside parties, it says that the picture does not
@@ -335,6 +346,7 @@ explain it.
 | A chart whose numbers are no letters in the file | Nothing to compare with: the page always goes to a person |
 | A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names. Of a map, only its sentences are added |
 | A description of at most three letters, such as `LG` | It is said as `Schriftzug „LG“`. So short a description counts as none |
+| Estimated values with another highest or lowest bar than the one measured | The values of that series are dropped, what was measured is said, and the page goes to a person |
 | A map with a text box on it, whose numbers and dates the answer leaves out | They are added from the file, each with its word: `Ende 2017; circa 9.500 Wohnungen`. The text box also stays a paragraph of its own |
 | A map with at least eight numbers at its marks, of which the answer names a few | How many there are, the highest and the lowest are added. When the answer names none, they can be numbers of houses, and nothing is added |
 | A title, a scale or an entry of the legend in the picture that the answer leaves out | It is added from the file |

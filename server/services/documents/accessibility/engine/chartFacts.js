@@ -9,6 +9,7 @@
  *
  * @module services/documents/accessibility/engine/chartFacts
  */
+import { extremesOf } from './barExtremes.js';
 import { heightOf, join, middleOf, widthOf } from './boxes.js';
 import { isSolid } from './drawnBars.js';
 import { isSign, signOf } from './gatherCharts.js';
@@ -37,6 +38,11 @@ const SMALLEST_AREA = 5000;
 const AT_BAR = 1.3;
 /** Points. */
 const LARGEST_POINT = 14;
+/** Of the distance to the next name. Where each name has one bar of each color, less is enough. */
+const CLOSER = 0.6;
+const CLOSER_IN_ROW = 0.9;
+/** Heights of a letter between two lines of one name. */
+const NEXT_LINE = 0.6;
 /** Numbers on one axis. More in one line are those of a map. */
 const FEWEST_ON_AXIS = 4;
 const MOST_ON_AXIS = 60;
@@ -322,12 +328,74 @@ function categoriesOf(labels, bars, isUpright) {
   return { axis, row: [...new Set([...row, ...labels])].filter(isInRow) };
 }
 
-function categoryAt(bar, { axis, row }) {
+function categoryAt(bar, { axis, row }, closer = CLOSER) {
   const at = middleOf(bar, axis);
   const [first, second] = row
     .map(label => ({ label, gap: Math.abs(middleOf(label.box, axis) - at) }))
     .sort((a, b) => a.gap - b.gap);
-  return second && first.gap < 0.6 * second.gap ? first.label : null;
+  return second && first.gap < closer * second.gap ? first.label : null;
+}
+
+/** Text under or over another one, as the next line of it. */
+const isNextLine = (one, other) =>
+  Math.abs(one.size - other.size) < 0.1 * one.size &&
+  Math.min(one.box[2], other.box[2]) > Math.max(one.box[0], other.box[0]) &&
+  Math.max(one.box[1] - other.box[3], other.box[1] - one.box[3]) < NEXT_LINE * one.size;
+
+const spelled = lines =>
+  lines
+    .map(({ text }) => text)
+    .reduce((text, line) =>
+      /\p{Ll}-$/u.test(text) && /^\p{Ll}(?!nd\s)/u.test(line)
+        ? text.slice(0, -1) + line
+        : `${text} ${line}`
+    );
+
+/**
+ * The whole name each bar stands at, also one of two lines.
+ *
+ * @returns {{ categories: string[], categoryOf: (bar: Object) => string|undefined }}
+ */
+function wholeNames(bars, categories, labels) {
+  const { axis, row } = categories;
+  let blocks = row.map(label => [label]);
+  if (axis === 1) {
+    // Names of two lines are as many as there are bars of one color. A close list has more.
+    const joined = [];
+    for (const label of [...row].sort((a, b) => b.box[3] - a.box[3])) {
+      const last = joined.at(-1);
+      if (last && isNextLine(last.at(-1), label)) last.push(label);
+      else joined.push([label]);
+    }
+    const counts = [...Map.groupBy(bars, ({ color }) => String(color)).values()];
+    if (joined.length === Math.max(...counts.map(({ length }) => length))) blocks = joined;
+  } else {
+    const under = labels.filter(
+      label => !row.includes(label) && !label.isLegend && !label.isNumber
+    );
+    blocks = row.map(label => {
+      const lines = [label];
+      for (let next = label; next;) {
+        next = under.find(other => middleOf(other.box, 1) < next.box[1] && isNextLine(next, other));
+        if (next) lines.push(next);
+      }
+      return lines;
+    });
+  }
+  const names = blocks.map(lines => ({
+    text: spelled(lines),
+    box: lines.map(({ box }) => box).reduce(join)
+  }));
+  // A year before the first bar has one that is too small to be found.
+  const isAlone = label =>
+    axis === 0 &&
+    YEAR.test(label.text) &&
+    !row.includes(label) &&
+    Math.abs(label.box[3] - row[0].box[3]) < 0.4 * label.size;
+  return {
+    categories: [...names, ...labels.filter(isAlone)].map(({ text }) => text),
+    categoryOf: ({ box }) => categoryAt(box, { axis, row: names }, CLOSER_IN_ROW)?.text
+  };
 }
 
 /** The legends of a drawing. In a chart a wide shape before a name is its bar. */
@@ -399,7 +467,9 @@ function factsOfOne(figure, page) {
       shape =>
         keys.has(shape.key) && isSolid(shape, Infinity) && !shape.hasCurves && !used.has(shape)
     )
-    .flatMap(({ box, rects, color }) => (rects || [box]).map(own => ({ box: own, color })))
+    .flatMap(({ box, rects, points, color }) =>
+      (rects || [box]).map(own => ({ box: own, color, isRect: Boolean(rects) || points <= 5 }))
+    )
     .filter(({ box }) => widthOf(box) * heightOf(box) < largest);
   const bars = withoutPoints(drawn);
   const isUpright = isUprightIn(bars);
@@ -410,12 +480,14 @@ function factsOfOne(figure, page) {
   markAxes(
     labels.filter(label => !label.isLegend && !categories?.row.includes(label) && !isKey(label))
   );
+  const numbered = new Set();
   for (const label of labels) {
     // A year on a bar is its name.
     if (!label.isNumber || label.isAxis || YEAR.test(label.text)) continue;
     if (categories?.row.includes(label)) continue;
     const found = barAt(label, bars, isUpright);
     if (!found) continue;
+    numbered.add(found.bar);
     const series = names.get(String(found.bar.color));
     if (series && !found.isSum) label.series = series;
     if (found.isSum) label.isSum = true;
@@ -423,6 +495,18 @@ function factsOfOne(figure, page) {
     if (category) label.category = category.text;
   }
   const hasAxis = labels.some(({ isAxis }) => isAxis);
+  const extremes =
+    categories &&
+    !figure.isMap &&
+    extremesOf(
+      bars.filter(({ isRect }) => isRect),
+      {
+        isUpright,
+        ...wholeNames(bars, categories, labels),
+        seriesOf: ({ color }) => names.get(String(color)),
+        numbered: numbered.size
+      }
+    );
   const own = shapes.filter(({ key }) => keys.has(key));
   const isMap = !hasAxis && (Boolean(figure.isMap) || isMapLike(own));
   const entries = [
@@ -436,6 +520,7 @@ function factsOfOne(figure, page) {
     ...(isMap ? { isMap } : {}),
     ...(scale ? { scale } : {}),
     ...(inside ? { inside } : {}),
+    ...(extremes && !isMap ? { bars: extremes } : {}),
     labels: labels.map(({ text, box, isNumber, series, category, isAxis, isSum }) => ({
       text,
       place: placeIn(box, figure.box),
@@ -477,7 +562,7 @@ function figuresOf(nodes, found = []) {
  *   scale?: string, inside?: string, boxes?: string[],
  *   labels: Array<{ text: string, place: number[], isNumber: boolean, isAxis?: boolean,
  *   isSum?: boolean, series?: string, category?: string }> }>}
- *   `colors`: the legend, when it stands outside of the drawing. `inside`: the title that stands in the drawing. `boxes`: the texts of the page that
+ *   `bars`: which bars are the highest and the lowest, from `extremesOf`. `colors`: the legend, when it stands outside of the drawing. `inside`: the title that stands in the drawing. `boxes`: the texts of the page that
  *   lie on the picture. `foreign`: nodes with a short text that belongs to another picture of the page.
  */
 export function factsOf(figures, plan, pages = []) {
@@ -526,7 +611,7 @@ export function factsOf(figures, plan, pages = []) {
       )
       .map(({ text }) => text);
     facts.set(figure.id, {
-      ...(title ? { title: title.text } : {}),
+      ...(figure.name || title ? { title: figure.name || title.text } : {}),
       ...(boxes.length ? { boxes } : {}),
       foreign,
       ...(pages[page] ? factsOfOne(figure, pages[page]) : { labels: [] })
@@ -554,7 +639,7 @@ const hexOf = color =>
     .join('')}`;
 
 /** What the file says about a drawing, or nothing when it has no letters. */
-export function labelsText({ title, inside, scale, legend = [], colors, labels = [] } = {}) {
+export function labelsText({ title, inside, scale, legend = [], colors, bars, labels = [] } = {}) {
   if (!labels.length) return '';
   return [
     ...(title ? [`Title: ${title}`] : []),
@@ -566,6 +651,10 @@ export function labelsText({ title, inside, scale, legend = [], colors, labels =
           `Legend, outside of the picture: ${colors.map(({ color, name }) => `${hexOf(color)} = ${name}`).join('; ')}`
         ]
       : []),
+    ...(bars?.rows || []).map(
+      ({ series, highest, lowest }) =>
+        `Measured in the drawing${series ? `, bars of "${series}"` : ''}: ${bars.isUpright ? 'highest' : 'longest'} at "${highest.join('" and "')}", ${bars.isUpright ? 'lowest' : 'shortest'} at "${lowest.join('" and "')}"`
+    ),
     ...labels.slice(0, MOST_LABELS).map(lineOf)
   ].join('\n');
 }

@@ -443,6 +443,129 @@ describe('an answer about a chart', () => {
   });
 });
 
+describe('a chart whose bars have no written numbers', () => {
+  const CITIES = ['Rom', 'Bern', 'Wien', 'Prag'];
+  /** Bars over the names of cities, with an axis from 0 to 30. */
+  function cities(heights, { names = CITIES, seconds = [], isLying = false, ...more } = {}) {
+    const page = sheet();
+    const at = index => 110 + 50 * index;
+    const keys = ['0', '10', '20', '30'].map((text, step) =>
+      isLying ? page.letters(text, 98 + 40 * step, 80) : page.letters(text, 80, 496 + 40 * step)
+    );
+    names.forEach((text, index) => {
+      const [low, high] = [heights[index].low ?? 0, heights[index].high ?? heights[index]];
+      keys.push(
+        page.draw(
+          isLying
+            ? [100 + 4 * low, at(index), 100 + 4 * high, at(index) + 24]
+            : [at(index), 500 + 4 * low, at(index) + 24, 500 + 4 * high],
+          BLUE
+        ),
+        isLying
+          ? page.letters(text, 96 - 4 * text.length, at(index) + 8)
+          : page.letters(text, at(index) + 4, 485)
+      );
+      if (seconds[index]) keys.push(page.letters(seconds[index], at(index) + 4, 475));
+    });
+    const box = isLying ? [70, 80, 230, 290] : [80, 485, 310, 630];
+    return page.facts(page.add('Figure', box, { content: [{ page: 0, keys }], ...more }));
+  }
+  const say = (facts, values, more) =>
+    wordsOf(answer(values, 'Vier Städte im Vergleich.', { unit: '', ...more }), { facts });
+  const read = values => CITIES.map((name, at) => entry('', name, `${values[at]}`, 'estimate'));
+
+  it('is measured: the highest bar and the lowest one', () => {
+    const facts = cities([12, 24, 9, 20]);
+    assert.deepEqual(facts.bars, {
+      isUpright: true,
+      rows: [{ series: '', highest: ['Bern'], lowest: ['Wien'] }]
+    });
+    assert.match(labelsText(facts), /Measured in the drawing: highest at "Bern", lowest at "Wien"/);
+    const words = say(facts, read([12, 25, 9, 20]));
+    assert.match(words.alt, /Am höchsten ist der Balken bei „Bern“, am niedrigsten bei „Wien“\./);
+    assert.ok(isSure(words));
+    // Without a value it still says what matters.
+    assert.ok(isSure(say(facts, [])));
+  });
+
+  it('says of bars that lie which one is the longest, and names two of one length', () => {
+    const facts = cities([12, 24, 9, 24], { isLying: true });
+    assert.deepEqual(facts.bars.rows, [
+      { series: '', highest: ['Bern', 'Prag'], lowest: ['Wien'] }
+    ]);
+    const words = say(facts, []);
+    assert.match(
+      words.alt,
+      /Am längsten ist der Balken bei „Bern“ und „Prag“, am kürzesten bei „Wien“/
+    );
+  });
+
+  it('says a name of two lines as a whole, and none for the sign of a note', () => {
+    const names = ['Rom', 'Rhein-', 'Wien', 'Prag'];
+    const facts = cities([12, 24, 9, 20], { names, seconds: ['', 'land', 'Süd'] });
+    assert.deepEqual(facts.bars.rows, [
+      { series: '', highest: ['Rheinland'], lowest: ['Wien Süd'] }
+    ]);
+    const loose = cities([12, 24, 9, 20], { names: ['Rom', '4)', 'Wien', 'Prag'] });
+    assert.equal(loose.bars?.rows, undefined);
+  });
+
+  it('loses the values of a model that saw another bar as the highest', () => {
+    const words = say(cities([12, 24, 9, 20]), read([12, 20, 9, 24]));
+    assert.doesNotMatch(words.alt, /24|etwa/);
+    assert.match(words.alt, /„Bern“/);
+    assert.equal(isSure(words), false);
+  });
+
+  it('goes to a person when nobody can tell which bar it is', () => {
+    // Two bars at the same name, bars that begin somewhere else, and a name without a bar.
+    for (const facts of [
+      cities([12, 24, 9, 20], { names: ['Rom', 'Rom', 'Wien', 'Prag'] }),
+      cities([{ low: 2, high: 12 }, { low: 5, high: 24 }, 9, 20]),
+      // A bar that is nearly nothing, at the first year and between two others.
+      cities([0.1, 24, 9, 20], { names: ['2000', '2005', '2010', '2015'] }),
+      cities([12, 24, 0.1, 20])
+    ]) {
+      assert.deepEqual(facts.bars, { isUpright: true });
+      assert.equal(isSure(say(facts, read([12, 24, 9, 20]))), false);
+    }
+  });
+
+  it('says it for each series by its color, and nothing where the numbers are written', () => {
+    const page = sheet();
+    const keys = [];
+    [
+      [12, 24],
+      [15, 21],
+      [18, 9]
+    ].forEach((pair, at) => {
+      const left = 110 + 70 * at;
+      pair.forEach((value, side) => {
+        const x = left + 25 * side;
+        keys.push(page.draw([x, 500, x + 24, 500 + 4 * value], [BLUE, RED][side]));
+      });
+      keys.push(page.letters(['2008', '2013', '2018'][at], left + 16, 485));
+    });
+    ['Mieter', 'Eigentümer'].forEach((text, at) => {
+      keys.push(page.draw([110 + 80 * at, 460, 116 + 80 * at, 466], [BLUE, RED][at]));
+      keys.push(page.letters(text, 120 + 80 * at, 459));
+    });
+    const facts = page.facts(
+      page.add('Figure', [80, 459, 310, 630], { content: [{ page: 0, keys }] })
+    );
+    assert.deepEqual(facts.bars.rows, [
+      { series: 'Mieter', highest: ['2018'], lowest: ['2008'] },
+      { series: 'Eigentümer', highest: ['2008'], lowest: ['2018'] }
+    ]);
+    assert.match(
+      say(facts, []).alt,
+      /Mieter: am höchsten ist der Balken bei „2018“, am niedrigsten bei „2008“; Eigentümer: /
+    );
+    const written = sheet();
+    assert.equal(written.facts(pairedBars(written)).bars, undefined);
+  });
+});
+
 describe('an answer about a picture with text', () => {
   const facts = {
     labels: ['Einladung', 'zum Tag der offenen Tür', 'am 12. Mai 2026', 'Hauptstraße 5'].map(
