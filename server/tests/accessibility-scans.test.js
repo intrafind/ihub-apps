@@ -24,11 +24,11 @@ import {
   turnedBack
 } from '../services/documents/accessibility/scanReader.js';
 import { squaresToSkip, withoutPictures } from '../services/documents/accessibility/scanAreas.js';
-import { checkLines } from '../services/documents/accessibility/scanCheck.js';
+import { checkLines, readWordAgain } from '../services/documents/accessibility/scanCheck.js';
 import {
   brokenNumbers,
-  isHeadingUnsure,
-  leftOut
+  leftOut,
+  unsureInHeadings
 } from '../services/documents/accessibility/scanDoubts.js';
 import {
   inkPieces,
@@ -510,7 +510,7 @@ describe('doubts about a scan', () => {
   it('rise with a year or a word that was left out of a good line', () => {
     const [year, name, dirt] = [word('2023', 10), word('Schmitt', 5), word('|', 90)];
     const all = [word('Kassel,'), year, name, dirt];
-    assert.deepEqual(leftOut(all, all.slice(0, 1)), { numbers: 1, words: 1 });
+    assert.deepEqual(leftOut(all, all.slice(0, 1)), { numbers: [year], words: [name] });
   });
 
   it('rise with a heading nobody was sure of', () => {
@@ -518,9 +518,10 @@ describe('doubts about a scan', () => {
       words: texts.map(text => ({ text, confidence, bbox: { x0: 0, x1: 9, y0: 0, y1: height } }))
     });
     const text = [line(10, 60, 'Die', 'Gemeinde'), line(10, 95, 'gibt'), line(10, 95, 'bekannt')];
-    assert.equal(isHeadingUnsure([line(24, 50, 'Bekanmtnachung'), ...text]), true);
-    assert.equal(isHeadingUnsure([line(24, 95, 'Bekanntmachung'), ...text]), false);
-    assert.equal(isHeadingUnsure(text), false);
+    const unsure = lines => unsureInHeadings(lines).map(own => own.text);
+    assert.deepEqual(unsure([line(24, 50, 'Bekanmtnachung'), ...text]), ['Bekanmtnachung']);
+    assert.deepEqual(unsure([line(24, 95, 'Bekanntmachung'), ...text]), []);
+    assert.deepEqual(unsure(text), []);
   });
 });
 
@@ -564,6 +565,34 @@ describe('a second look at a scan', () => {
       signs: null
     });
     assert.deepEqual([words[1].confidence, words[1].isUnsure], [0, true]);
+  });
+
+  it('takes a word nobody was sure of when two readings agree, without the specks around it', async () => {
+    const word = place("'ebf.", 400, 100, 0);
+    const picture = paper([word.bbox]);
+    const read = (own, other, first = word) =>
+      readWordAgain(first, picture, { own: says(own), other: says(other) });
+    assert.equal((await read('', 'ebf.')).text, 'ebf.');
+    assert.equal((await read('Zone', 'Zone')).text, 'Zone');
+    assert.equal(await read('Zone', 'Zane'), null);
+    assert.equal(await read('AODO', 'AQ'), null);
+    // A line or a stamp that both read as a letter or two is no word.
+    assert.equal(await read('il', 'il'), null);
+    // English data knows no umlauts: it tells the letters, and the German reading the dots.
+    const text = 'Straßenhöhe';
+    const german = { ...word, text };
+    const again = said => ({ own: says(''), other: says(said) });
+    assert.equal((await readWordAgain(german, picture, again('StraRenhéhe'))).text, text);
+    assert.equal(await readWordAgain(german, picture, again('StraBenhahe')), null);
+    // A letter right beside the box: this is the end of a word, and both read it as another one.
+    const { x0, y0, y1 } = word.bbox;
+    const cutThrough = paper([word.bbox, { x0: x0 - 14, y0, x1: x0 - 4, y1 }]);
+    const both = { own: says('igen'), other: says('igen') };
+    assert.equal(await readWordAgain(word, cutThrough, both), null);
+    const line = paper([word.bbox, { x0: x0 - 6, y0: y0 - 40, x1: x0 - 4, y1: y1 + 40 }]);
+    assert.equal((await readWordAgain(word, line, both)).text, 'igen');
+    // The other way round nobody knows which one is right.
+    assert.equal(await read('Hohe', 'Höhe'), null);
   });
 
   it('sees by the room between the digits that a comma was not read', async () => {

@@ -9,7 +9,7 @@
  *
  * @module services/documents/accessibility/scanCheck
  */
-import { cutOut, hasInk, inkRows, inkSpan, roomBetweenDigits } from './scanPicture.js';
+import { cutOut, hasInk, inkRows, inkSpan, isPiece, roomBetweenDigits } from './scanPicture.js';
 
 /** Recognition is this sure of a number that needs no second look, of 100. */
 const NO_DOUBT = 95;
@@ -433,6 +433,47 @@ class PageCheck {
       }
     }
   }
+}
+
+const plainOf = text => text.replace(/[^\p{L}\p{N}]/gu, '');
+/** What data without these letters reads them as. They tell nothing about the dots. */
+const UNKNOWN_TO_OTHERS = { ä: 'a', ö: 'oé', ü: 'u', Ä: 'A', Ö: 'O', Ü: 'U', ß: 'BR' };
+/** So many letters are not the same by chance, however unsure both readings are. */
+const LONG_WORD = 5;
+const LEAST_SURE = 10;
+/** Whether two readings of a word agree, as far as the second one knows the letters. */
+function agrees(own, other) {
+  const [one, two] = [[...plainOf(own)], [...plainOf(other)]];
+  return (
+    one.length === two.length &&
+    one.every((letter, at) => letter === two[at] || UNKNOWN_TO_OTHERS[letter]?.includes(two[at]))
+  );
+}
+/** What the lines and specks around a word are read as. */
+const withoutSpecks = text => text.replace(/^["'‘’“”„‚`´|*_]+(?=[\p{L}\p{N}])/u, '');
+
+/**
+ * A word nobody was sure of, cut out and read by itself. Two readings that agree letter by letter
+ * are right; the data of two languages do not make the same mistake. A piece of a word is no word.
+ *
+ * @param {{ text: string, bbox: Object }} word
+ * @param {Object} picture - The one it was read from.
+ * @param {{ own: Function, other: Function }} readers - See `PageCheck`.
+ * @returns {Promise<{ text: string, confidence: number }|null>} Null when nobody can say.
+ */
+export async function readWordAgain({ text, bbox }, picture, readers) {
+  const cut = cutOut(picture, bbox);
+  if (!cut || isPiece(picture, bbox)) return null;
+  const isWord = each =>
+    /\p{L}{3}/u.test(each.text) &&
+    each.confidence >= (plainOf(each.text).length < LONG_WORD ? LEAST_KEPT : LEAST_SURE);
+  const other = await readers.other(cut);
+  if (!isWord(other)) return null;
+  const agreed = agrees(text, other.text) ? { text } : await readers.own(cut);
+  if (!agrees(agreed.text, other.text) || (agreed.text !== text && !isWord(agreed))) return null;
+  const [own, second] = [agreed.text, other.text].map(each => withoutSpecks(each.trim()));
+  const isShorter = second.length < own.length && plainOf(own) === plainOf(second);
+  return { text: isShorter ? second : own, confidence: AGREED };
 }
 
 /**

@@ -174,6 +174,26 @@ function countDark({ width, data }, { x0, y0, x1, y1 }, isByRow) {
   return counts;
 }
 
+/** The room between two words is wider than this, in the height of a word. */
+const LETTER_GAP = 0.2;
+
+/** Whether a box ends within a word: there are letters right beside it, not the line of a table. */
+export function isPiece(picture, bbox) {
+  const { x0, y0, x1, y1 } = inside(picture, bbox);
+  const height = y1 - y0;
+  const room = Math.round(LETTER_GAP * height);
+  const tall = inside(picture, bbox, Math.round(0.25 * height));
+  const sides = [
+    { x0: Math.max(0, x0 - room), x1: x0 },
+    { x0: x1, x1: Math.min(picture.width, x1 + room) }
+  ];
+  return sides.some(side => {
+    const beside = countDark(picture, { ...side, y0, y1 }, false);
+    const all = countDark(picture, { ...side, y0: tall.y0, y1: tall.y1 }, false);
+    return beside.some((dark, at) => dark > 2 && all[at] < 0.8 * (tall.y1 - tall.y0));
+  });
+}
+
 /** Runs of rows or columns with something in them, as `[from, to]`. */
 function runsOf(counts, least, gap) {
   const runs = [];

@@ -59,25 +59,28 @@ export function brokenNumbers(lines) {
  *
  * @param {Object[]} words - All words of a line.
  * @param {Object[]} kept - Those of them that stay.
+ * @returns {{ numbers: Object[], words: Object[] }}
  */
 export function leftOut(words, kept) {
-  const gone = words.filter(({ text }) => !kept.some(word => word.text === text));
+  const gone = words.filter(word => !kept.includes(word));
   return {
-    numbers: gone.filter(({ text }) => NUMBER.test(text)).length,
-    words: gone.filter(({ text }) => !NUMBER.test(text) && WORD.test(text)).length
+    numbers: gone.filter(({ text }) => NUMBER.test(text)),
+    words: gone.filter(({ text }) => !NUMBER.test(text) && WORD.test(text))
   };
 }
 
-/** Whether recognition was not sure of a word in the largest letters of a page. */
-export function isHeadingUnsure(lines) {
+/** The words in the largest letters of a page that recognition was not sure of. */
+export function unsureInHeadings(lines) {
   const tall = lines.flatMap(({ words }) => {
     const own = words.filter(({ text }) => WORD.test(text));
     return own.length ? [{ words: own, height: middleOf(own.map(w => heightOf(w.bbox))) }] : [];
   });
-  if (tall.length < 3) return false;
+  if (tall.length < 3) return [];
   const usual = middleOf(tall.map(({ height }) => height));
   const most = Math.max(...tall.map(({ height }) => height));
-  if (most < LARGER * usual) return false;
+  if (most < LARGER * usual) return [];
   const words = tall.filter(({ height }) => height > 0.8 * most).flatMap(line => line.words);
-  return words.length <= LONGEST_HEADING && words.some(word => word.confidence < SURE_HEADING);
+  return words.length <= LONGEST_HEADING
+    ? words.filter(word => word.confidence < SURE_HEADING)
+    : [];
 }

@@ -396,6 +396,14 @@ they came from becomes an artifact.
 - `scanDoubts.js` looks for signs that something was not read. A year that was left out of a good line, or a number of a section
   that leaves its row (`3.2`, `3.3`, `3.9`), gives `unsure-numbers`. A word that was left out of a good line, or a
   heading in large letters nobody was sure of, gives `unreadable-text`. Nothing is corrected.
+- **Before that flag, each such word is read once more** (`readWordAgain` in `scanCheck.js`): cut out, with the data of the
+  other language. When two readings agree letter by letter, the word is said and needs no person. English data knows no
+  umlauts, so `Steinhoring` confirms `Steinhöring`, but not the other way round. A word of five letters or more counts
+  however unsure both readings are, a shorter one only when both are fairly sure. A box that ends within a word is
+  never read this way: both languages read the end of `Auszahlungen` as `igen`.
+  The flag came with these doubts. In 68 files of the build set it went from 3 pages to 14 and is now on 10; in 27
+  scanned files it went from 103 to 95. The pages that keep it have a real gap: a word in a gray head, a handwritten date, `ebf.` in
+  tiny letters on a map.
 - The words are kept in `plan.scans`. Writing the copy again from the plan needs no second reading, and the
   keys of the plan stay right.
 - On the server `scanReader.js` reads with tesseract.js, which runs in the process: no page leaves the

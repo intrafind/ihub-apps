@@ -14,12 +14,14 @@ import { MAX_WIDTH, OCR_DPI, startRecognition } from '../ocr/textRecognition.js'
 import { usePdfium } from './engine/readDocument.js';
 import { mainLanguage } from './engine/structure/language.js';
 import { SQUARE, outside, squaresToSkip, withoutPictures } from './scanAreas.js';
-import { LAW, checkLines } from './scanCheck.js';
-import { brokenNumbers, isHeadingUnsure, leftOut } from './scanDoubts.js';
+import { LAW, checkLines, readWordAgain } from './scanCheck.js';
+import { brokenNumbers, leftOut, unsureInHeadings } from './scanDoubts.js';
 import { inkPieces, layOf, withoutGrain, withoutRules, withoutSquares } from './scanPicture.js';
 
 /** Recognition is this sure of a word that is taken as it is, of 100. */
 const SURE = 60;
+/** Words a page that are read once more. More are a page nobody can read. */
+const MOST_AGAIN = 80;
 /** What looks like a word is better than a gap, on a line that is read well otherwise. */
 const LIKELY = 20;
 const LEAST_LETTERS = 20;
@@ -114,17 +116,20 @@ function withParagraphSigns(words) {
  *
  * @param {Object[]} lines - From `startRecognition().read`.
  * @param {boolean} [isMap] - Scraps are no sign that the good words are chance.
- * @returns {{ lines: Object[], confidence: number, lost: { numbers: number, words: number } }|null}
- *   `lost`: words of good lines nobody could read. Null for a page that is no text.
+ * @returns {{ lines: Object[], confidence: number, lost: { numbers: Object[], words: Object[] } }|null}
+ *   `lost`: words of good lines nobody could read, `source`: as they came in. Null for a page that is no text.
  */
 export function goodWords(lines, isMap = false) {
   let all = 0;
-  const lost = { numbers: 0, words: 0 };
+  const lost = { numbers: [], words: [] };
   const kept = [];
   for (const line of lines) {
     const words = (line.words || [])
       .filter(({ text }) => text?.trim())
-      .map(word => withoutLeaders({ ...word, text: word.text.trim(), bbox: cleanBox(word, line) }));
+      .map(word => ({
+        ...withoutLeaders({ ...word, text: word.text.trim(), bbox: cleanBox(word, line) }),
+        source: word
+      }));
     all += lettersIn(words);
     const sure = words.filter(({ text, confidence }) => confidence >= SURE && HAS_SENSE.test(text));
     if (!sure.length && !words.some(({ isSure }) => isSure)) continue;
@@ -142,12 +147,12 @@ export function goodWords(lines, isMap = false) {
             : word.confidence >= LIKELY && WORD.test(word.text)))
     );
     if (!own.length) continue;
-    kept.push({ words: own });
     if (isGood) {
       const gone = leftOut(words, own);
-      lost.numbers += gone.numbers;
-      lost.words += gone.words;
+      lost.numbers.push(...gone.numbers);
+      lost.words.push(...gone.words);
     }
+    kept.push({ words: own.map(({ source: _, ...word }) => word) });
   }
   const words = kept.flatMap(line => line.words);
   withParagraphSigns(words);
@@ -259,6 +264,30 @@ async function lineIn(recognition, cut) {
   };
 }
 
+/**
+ * Words that would be left out, and those of a heading nobody was sure of, are read once more. What
+ * two readings agree on is said, and is no reason for a person to look.
+ *
+ * @param {Object} good - From `goodWords`.
+ * @param {Object[]} texts - The lines it was made from.
+ */
+async function withSecondLook(good, texts, picture, readers) {
+  let left = MOST_AGAIN;
+  const again = async word => (left-- > 0 ? readWordAgain(word, picture, readers) : null);
+  const found = new Map();
+  for (const word of good.lost.words) {
+    const right = await again(word);
+    if (right) found.set(word.source, { ...word.source, ...right, isSure: true });
+  }
+  const better = found.size
+    ? goodWords(texts.map(line => ({ ...line, words: line.words.map(w => found.get(w) || w) })))
+    : good;
+  for (const word of unsureInHeadings((better || good).lines)) {
+    Object.assign(word, await again(word));
+  }
+  return better || good;
+}
+
 /** One recognition, which reads one page after the other in one language at a time. */
 function createRecogniser({ start, languageDir, checkers }) {
   let recognition = null;
@@ -331,13 +360,14 @@ function createRecogniser({ start, languageDir, checkers }) {
     const { lines: texts, pictures: found } = withoutPictures(checked, picture);
     const pictures = [...known, ...found];
     // The numbers on a map are part of its picture.
-    const good = goodWords(texts, known.length > 0);
-    if (!good) return null;
+    const first = goodWords(texts, known.length > 0);
+    if (!first) return null;
+    const good = isMap ? first : await withSecondLook(first, texts, picture, readers);
     const { lost, lines: own } = good;
     const unsureNumbers =
       texts.flatMap(({ words }) => words.filter(word => word.isUnsure)).length +
-      (isMap ? 0 : lost.numbers + brokenNumbers(own));
-    const isTextUnsure = !isMap && (lost.words > 0 || isHeadingUnsure(own));
+      (isMap ? 0 : lost.numbers.length + brokenNumbers(own));
+    const isTextUnsure = !isMap && (lost.words.length > 0 || unsureInHeadings(own).length > 0);
     return { ...good, pictures, unsureNumbers, isTextUnsure };
   }
 
