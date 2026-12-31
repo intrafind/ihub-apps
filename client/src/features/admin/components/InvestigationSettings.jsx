@@ -57,10 +57,10 @@ function InvestigationSettings({ value, onChange, models }) {
           onChange={event => onChange({ [key]: event.target.value })}
           aria-invalid={!isValid || undefined}
           aria-describedby={isValid ? `${id}-help` : `${id}-error ${id}-help`}
-          className={`${INPUT_CLASS} max-w-[12rem] aria-[invalid=true]:border-red-500`}
+          className={`${INPUT_CLASS} max-w-[12rem] aria-[invalid=true]:border-danger`}
         />
         {!isValid && (
-          <p id={`${id}-error`} className="mt-1 text-xs text-red-700 dark:text-red-300">
+          <p id={`${id}-error`} className="mt-1 text-xs text-danger-strong">
             {t('admin.features.investigations.outOfRange', { min, max })}
           </p>
         )}
@@ -94,7 +94,7 @@ function InvestigationSettings({ value, onChange, models }) {
         <div>
           <label
             htmlFor={cloudId}
-            className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+            className="block text-sm font-medium text-fg-secondary"
           >
             {t('admin.features.investigations.allowCloudModels.label')}
           </label>
@@ -146,7 +146,7 @@ function InvestigationSettings({ value, onChange, models }) {
         )}
       </div>
 
-      <p className="text-xs text-gray-600 dark:text-gray-400">
+      <p className="text-xs text-fg-muted">
         {t('admin.features.investigations.applies')}
       </p>
     </div>
