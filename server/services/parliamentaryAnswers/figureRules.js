@@ -1008,7 +1008,7 @@ function checkCalc(calc, figs, src, Ss, qk, comparedWith, problems) {
     percent
       ? f.cls === 'percent'
       : from === 'percent' || from === 'pp'
-        ? f.cls === 'percent' || f.cls === 'pp'
+        ? f.cls === (calc.op === 'summe' ? from : 'pp') // 12 less 10 percent are 2 percentage points
         : f.cls !== 'percent' &&
           f.cls !== 'pp' &&
           (!from || f.cls === from) &&

@@ -159,6 +159,15 @@ test('a calculation gives the unit and the period of its parts', () => {
   const difference = calc('differenz', '200', '100');
   assert.equal(passes(source, 'Im Jahr 2023 betrug die Differenz 100 Euro.', difference), false);
   assert.equal(passes(source, 'Im Jahr 2024 betrug die Differenz 100 Euro.', difference), true);
+  for (const [parts, op, right, wrong] of [
+    ['10 Prozent und 12 Prozent', 'summe', '22 Prozent', '22 Prozentpunkte'],
+    ['10 Prozentpunkte und 12 Prozentpunkte', 'summe', '22 Prozentpunkte', '22 Prozent'],
+    ['10 Prozent und 12 Prozent', 'differenz', '2 Prozentpunkte', '2 Prozent']
+  ]) {
+    const shares = `Im Jahr 2024 waren es ${parts}.`;
+    assert.equal(passes(shares, `Zusammen sind es ${right}.`, calc(op, '12', '10')), true, right);
+    assert.equal(passes(shares, `Zusammen sind es ${wrong}.`, calc(op, '12', '10')), false, wrong);
+  }
   const change = calc('veraenderung_prozent', '100', '200');
   const rose = compared => `Im Jahr 2024 stieg der Betrag gegenüber ${compared} um 100 Prozent.`;
   const years = 'Im Jahr 2023 waren es 100 Euro und im Jahr 2024 waren es 200 Euro.';
