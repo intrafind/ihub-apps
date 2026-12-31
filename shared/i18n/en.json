@@ -953,7 +953,10 @@
       "expiredApproval": "Not answered in time. The sub-agent went on without this call.",
       "stackLabelDone": "Questions of the sub-agents",
       "unanswered_one": "{{count}} question not answered in time",
-      "unanswered_other": "{{count}} questions not answered in time"
+      "unanswered_other": "{{count}} questions not answered in time",
+      "previous": "Previous",
+      "next": "Next",
+      "pagerLabel": "Requests of the sub-agents"
     },
     "followUp": {
       "chip": "Follow-up {{when}}",
