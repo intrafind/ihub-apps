@@ -306,7 +306,11 @@ pieces to 8 with 24. Most of the 24 are names on one map and titles that stay te
 7 Figures that held two charts were split and 7 charts without a Figure were found. Cards with texts that stand in a
 row like bars, and the areas of a map, had to be told apart from charts. Those files are no longer unseen.
 In 234 files, the proof from the drawing changed 53 pages: 16 more Figures and 5 fewer tables. All kinds of changed pages were
-looked at. A chart that stands on a photo is still missed.
+looked at.
+
+- **A chart on a photo** is a Figure of its own. Bars that shine through are stored as small pictures there, so the proof is the
+  grid: a level line begins at each number of the axis, and pictures stand on it. The Figure takes what a line ties to it, such
+  as `Max. 942 mm`, and a row of signs over their names. The photo stays a picture. In 234 files this is one page.
 
 ### Maps
 
@@ -395,6 +399,10 @@ the model, fills in an open one, or replaces a wrong one. A class the server too
 of the area at the name", because a county can have several areas. When the model is sure of a class whose color does not lie
 at the name at all, the place becomes "not sure". A town with a sign of its own keeps its class. Names that stand twice are
 left alone.
+
+**Small signs at a name**, such as those of a sports hall and a tennis court, are judged one by one. The clear ones are said, and
+the name is listed again under "Weitere Zeichen nicht sicher bei". Of an area only one class can be right, so there one doubt
+leaves it open.
 
 **What the server checks** (`service/pictureAnswer.js`, and `service/mapAnswer.js` for maps):
 

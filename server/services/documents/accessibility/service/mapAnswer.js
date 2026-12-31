@@ -28,6 +28,8 @@ const NO_LETTER = /[\s\u0000-\u001f\u007f-\u009f]/g;
 /** A name of a class that is said again and again: its remarks are said once, in the legend. */
 const SHORT_CLASS = 60;
 const REMARKS = /\s[–→]\s|[.;]\s/u;
+/** The look of a sign that is an area: the areas of a map have one class each. */
+const AREA = /fläche|schraff|\barea|hatch/iu;
 /** Letters of a word that says something. */
 const MEANT = /\p{L}{3,}|\d[\d.,]*/gu;
 
@@ -146,7 +148,10 @@ function placesOf(answer, classes, facts, isOnPage) {
     byName.set(key, place);
   }
   const places = [...byName.values()];
-  const isKnown = ({ isSure, classes: own }) => isSure && own.size > 0;
+  // An area has one class. Of several small signs at one name, some can be clear and others not.
+  const isPartly = ({ isSure, isArea, classes: own }) =>
+    !isSure && !isArea && own.size > 0 && ![...own].some(({ sign }) => AREA.test(sign));
+  const isKnown = place => (place.isSure || isPartly(place)) && place.classes.size > 0;
   for (const place of places) {
     const entry = place.isArea && measured.at(place.name).entry;
     if (!entry || (isKnown(place) && place.classes.size === 1 && place.classes.has(entry)))
@@ -159,6 +164,7 @@ function placesOf(answer, classes, facts, isOnPage) {
     known: places.filter(place => isKnown(place) && !place.isMeasured),
     measured: places.filter(({ isMeasured }) => isMeasured),
     open: places.filter(place => !isKnown(place)).map(({ name }) => name),
+    partly: places.filter(isPartly).map(({ name }) => name),
     unknown
   };
 }
@@ -195,11 +201,12 @@ function byClass(places, classes) {
     .join('. ');
 }
 
-function spokenPlaces({ known, measured, open }, classes, words) {
+function spokenPlaces({ known, measured, open, partly }, classes, words) {
   return [
     known.length ? `${words.places}: ${byClass(known, classes)}.` : '',
     measured.length ? `${words.measuredPlaces}: ${byClass(measured, classes)}.` : '',
-    open.length ? words.openPlaces(open.slice(0, MOST_NAMED), open.length) : ''
+    open.length ? words.openPlaces(open.slice(0, MOST_NAMED), open.length) : '',
+    partly.length ? words.openSigns(partly.slice(0, MOST_NAMED)) : ''
   ]
     .filter(Boolean)
     .join(' ');
@@ -237,6 +244,6 @@ export function mapWords(answer, { facts = {}, near = '' }, words) {
     ]
       .filter(Boolean)
       .join(' '),
-    isSure: !gone && !places.open.length && !places.unknown
+    isSure: !gone && !places.open.length && !places.partly.length && !places.unknown
   };
 }

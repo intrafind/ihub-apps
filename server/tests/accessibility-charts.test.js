@@ -1031,6 +1031,52 @@ describe('a chart nobody took for a picture', () => {
     assert.ok(figure.box[2] < 345);
   });
 
+  /** Half a page of water, and on it bars that are small pictures over the lines of their axis. */
+  const onPhoto = ({ isRuled = true } = {}) => {
+    const page = sheet();
+    const own = [page.draw([0, 0, 595, 500], { isPicture: true })];
+    ['0 mm', '200 mm', '400 mm', '600 mm'].forEach((text, at) => {
+      page.write(text, 60, 196 + 40 * at);
+      if (isRuled || at < 2)
+        own.push(page.draw([100, 200 + 40 * at, 500, 200 + 40 * at], { points: 2, isLine: true }));
+    });
+    for (const top of [260, 290, 310])
+      own.push(page.draw([105, 200, 495, top], { isPicture: true, points: undefined }));
+    // A line ties a number over the chart to its bar.
+    own.push(page.draw([200, 300, 200.5, 350], { points: 2, isLine: true }));
+    page.write('Höchstwert', 180, 372);
+    page.write('590 mm', 185, 360);
+    page.write('Regen im Verbandsgebiet', 100, 400, {
+      role: 'H3',
+      size: 20,
+      box: [100, 400, 330, 420]
+    });
+    // Signs over their names.
+    [100, 200].forEach((left, at) => {
+      own.push(page.draw([left, 150, left + 25, 156], { color: [0, 90 * at, 200] }));
+      page.write(['Jahr', 'Halbjahr'][at], left, 138);
+    });
+    const photo = page.figure([0, 0, 595, 500], own, { isPicture: true });
+    return { photo, ...page.gather() };
+  };
+
+  it('leaves the photo it lies on, with its legend and what a line ties to it', () => {
+    const { plan, photo } = onPhoto();
+    const [title, chart, last] = plan.children;
+    assert.deepEqual([title.role, last], ['H3', photo]);
+    assert.equal(plan.children.length, 3);
+    assert.match(chart.text, /600 mm/);
+    assert.match(chart.text, /Höchstwert/);
+    assert.match(chart.text, /Halbjahr/);
+    assert.deepEqual(photo.content[0].keys, ['p0']);
+  });
+
+  it('stays on its photo when no line begins at each number', () => {
+    const { plan, photo } = onPhoto({ isRuled: false });
+    assert.equal(photo.content[0].keys.length > 5, true);
+    assert.equal(plan.children.filter(({ role }) => role === 'Figure').length, 1);
+  });
+
   it('is a figure when it is drawn from lines only', () => {
     const page = sheet();
     ['0', '10', '20', '30'].forEach((text, at) => {

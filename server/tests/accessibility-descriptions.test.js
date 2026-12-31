@@ -1223,6 +1223,22 @@ describe('an answer about a map', () => {
     assert.equal(isSure(twice), false);
   });
 
+  it('keeps the clear signs at a name when another one there is not clear', () => {
+    const signs = ['Sporthalle', 'Tennisanlage'];
+    const legend = signs.map(text => ({ group: '', text, sign: 'schwarzes Quadrat' }));
+    const places = signs.map((sign, at) => ({ name: 'Altdorf', class: sign, sure: at === 0 }));
+    const own = { ...facts, labels: [], legend: [] };
+    const { alt, confidence } = say({ legend, places }, own);
+    assert.match(
+      alt,
+      /Zuordnung: Sporthalle: Altdorf\. Weitere Zeichen nicht sicher bei: Altdorf\./
+    );
+    assert.ok(confidence < 0.7);
+    // An area has one class only.
+    const areas = legend.map(entry => ({ ...entry, sign: 'grüne Fläche' }));
+    assert.match(say({ legend: areas, places }, own).alt, /Nicht sicher zuzuordnen: Altdorf\./);
+  });
+
   it('goes by the color that was measured at a name, and says that it did', () => {
     const [less, more] = ['Abnahme: unter 2 %', 'Zunahme: unter 2 %'];
     const classes = new Map([

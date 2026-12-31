@@ -21,7 +21,7 @@ import { thinSlicesOf } from './thinSlices.js';
 
 /** `12,5 %`, `(0,1%)`, `112,4 Mio. Euro`, `670 €/ha`. */
 const NUMBER =
-  /^[^\p{L}\d]{0,3}\d[\d\s.,’']*\s?(?:(?:Tsd|Mio|Mill|Mrd)\.?)?\s?(?:%|‰|°|(?:€|Euro|EUR|Prozent|km|ha|m²|m³|t|kg|Mg|[kMGT]?Wh?|Kfz|Pkw)(?:\/(?:\p{L}+|m²|24\s?h))?)?[)*¹²³]{0,2}$/u;
+  /^[^\p{L}\d]{0,3}\d[\d\s.,’']*\s?(?:(?:Tsd|Mio|Mill|Mrd)\.?)?\s?(?:%|‰|°|(?:€|Euro|EUR|Prozent|[mck]?m|ha|m²|m³|t|kg|Mg|[kMGT]?Wh?|Kfz|Pkw)(?:\/(?:\p{L}+|m²|24\s?h))?)?[)*¹²³]{0,2}$/u;
 const YEAR = /^(?:19|20)\d\d$/;
 /** A number that is no year: `749 (10,60 EUR/m²)`, `Raps (22 %)`. The one within a name is none. */
 const VALUE = /^[^\p{L}\d]{0,3}(?!(?:19|20)\d\d(?![\d.,]*\d))\d|\p{L}.*[\s(][\d.,]+[^\p{L}\d]*$/u;

@@ -13,8 +13,8 @@ import { areaOf, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
 import { evenNumbers, valueOf } from './chartFacts.js';
 import { isSolid } from './drawnBars.js';
 
-/** `40`, `1.200`, `-5,5`, `30 %`. */
-const NUMBER = /^\(?[-−–+]?\s?\d[\d.,]*(?:\s\d{3})*\s?[%‰€]?\)?$/u;
+/** `40`, `1.200`, `-5,5`, `30 %`, `800 mm`. */
+const NUMBER = /^\(?[-−–+]?\s?\d[\d.,]*(?:\s\d{3})*\s?(?:[%‰€]|[mck]?m|ha|t|kg|°C|[kMG]Wh)?\)?$/u;
 /** Points an axis is high at least. */
 const LOWEST = 40;
 /** Points from an axis to its bars. */
@@ -74,7 +74,13 @@ function axesIn(lines) {
     const [from, to] = [low, high].map(({ box }) => middleOf(box, 1));
     if (to - from < LOWEST) continue;
     found.forEach(label => taken.add(label));
-    axes.push({ box: found.map(({ box }) => box).reduce(join), from, to, size: first.size });
+    axes.push({
+      box: found.map(({ box }) => box).reduce(join),
+      places: found.map(({ box }) => middleOf(box, 1)),
+      from,
+      to,
+      size: first.size
+    });
   }
   return axes;
 }
@@ -161,6 +167,20 @@ function hasPoints(parts) {
   });
 }
 
+/**
+ * A grid with bars that are small pictures, as programs store them when they shine through: a level
+ * line begins at each number of the axis, and pictures stand between the lines.
+ */
+function hasGrid(parts, axis, pictures) {
+  const lines = parts.filter(
+    ({ box }) => heightOf(box) < SAME && widthOf(box) > 2 * (axis.to - axis.from)
+  );
+  const isRuled = axis.places.every(place =>
+    lines.some(({ box }) => Math.abs(middleOf(box, 1) - place) < 0.6 * axis.size)
+  );
+  return isRuled && pictures.length >= FEWEST_BARS;
+}
+
 /** What is drawn at an axis, up to the next empty place or the next axis. */
 function drawingAt(axis, axes, shapes, pageArea) {
   const next = Math.min(
@@ -203,13 +223,15 @@ function chartsAtAxes(lines, shapes, pageArea) {
     const parts = drawingAt(axis, axes, shapes, pageArea);
     if (parts.length < FEWEST_BARS) return [];
     const box = parts.map(part => part.box).reduce(join);
-    const isChart =
+    const pictures = shapes.filter(shape => shape.isPicture && isWithin(shape.box, box, axis.size));
+    const isDrawn =
       hasBars(parts, axis.from) ||
       hasRows(parts) ||
       hasCurves(parts, widthOf(box)) ||
       hasPoints(parts);
-    if (!isChart) return [];
-    return [{ box, axis: axis.box, shapes: [...new Set(parts.map(({ shape }) => shape))] }];
+    if (!isDrawn && !hasGrid(parts, axis, pictures)) return [];
+    const own = [...parts.map(({ shape }) => shape), ...(isDrawn ? [] : pictures)];
+    return [{ box, axis: axis.box, shapes: [...new Set(own)] }];
   });
 }
 

@@ -17,6 +17,7 @@ const ROOM = 60;
 const MOST_LETTERS = 0.85;
 /** Of a chart that lies on its table. */
 const ON_TABLE = 0.3;
+const AROUND = 0.8;
 /** Letters of a cell that can hold a number of the axis and a name. */
 const SHORT = 60;
 
@@ -69,6 +70,10 @@ export function openTables(nodes, charts, page, nextId) {
     if (table.role !== 'Table' || !table.box) return [];
     if (contentOf(table).some(({ page: at, annotation }) => at !== page.index || annotation))
       return [];
+    // Words above and under a chart on a photo came out as the rows of a table around it.
+    const isAround = charts.some(
+      ({ box, isOnPhoto }) => isOnPhoto && shareIn(box, table.box) > AROUND
+    );
     const zones = charts
       .filter(({ box }) => shareIn(box, table.box) > ON_TABLE)
       .map(({ box, axis }) => (axis ? join(box, axis) : box))
@@ -83,7 +88,7 @@ export function openTables(nodes, charts, page, nextId) {
           middleOf(box, 1) > zone[1] &&
           middleOf(box, 1) < zone[3]
       );
-    if (letters.filter(isAtChart).length < MOST_LETTERS * letters.length) return [];
+    if (!isAround && letters.filter(isAtChart).length < MOST_LETTERS * letters.length) return [];
     return [{ table, texts: cellsOf(table).flatMap(cell => textsOf(cell, page, nextId)) }];
   });
 }

@@ -104,6 +104,13 @@ const TITLE_ROOM = 60;
 /** Points from a chart to a piece of it that looks like its others. */
 const LIKE_GAP = 30;
 
+/** Of the box of a photo: a larger picture is the photo, and a larger chart has it as its ground. */
+const MOST_OF_PHOTO = 0.5;
+/** Points between two things that a line ties together, also with a word between them. */
+const TIED = 30;
+/** Points for the names under a row of signs. */
+const NAMES_ROOM = 32;
+
 const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
 const cellsOf = node =>
   node.role === 'TD' || node.role === 'TH' ? [node] : (node.children || []).flatMap(cellsOf);
@@ -151,6 +158,8 @@ class Page {
     this.bars = [];
     /** Figures that hold one of several drawings of the same kind. */
     this.panels = new Set();
+    /** Photos behind a chart. */
+    this.grounds = new Set();
     /** Places that are charts for sure, from `provenCharts`. */
     this.proven = [];
     this.owned = owned;
@@ -169,6 +178,68 @@ class Page {
     return contentOf(node).flatMap(({ keys = [], from = 0, to = Infinity }) =>
       keys.flatMap(key => (this.letters.get(key) || []).slice(from, to))
     );
+  }
+
+  /**
+   * A chart on a photo is no part of it: what is drawn at the chart, and what a line ties to it,
+   * leaves the figure of the photo.
+   */
+  freeFromPhotos(nodes) {
+    const photos = nodes.filter(node => isWholeOn(node, this) && node.isPicture);
+    for (const chart of this.proven) {
+      const photo = photos.find(
+        ({ box }) =>
+          shareIn(chart.box, box) > 0.8 && areaOf(chart.box) < MOST_OF_PHOTO * areaOf(box)
+      );
+      const drawn = photo ? this.shapesOf(photo) : [];
+      const isGround = ({ box, isPicture }) =>
+        isPicture && areaOf(box) > MOST_OF_PHOTO * areaOf(photo.box);
+      if (!drawn.some(isGround)) continue;
+      const rest = drawn.filter(
+        shape => !isGround(shape) && heightOf(shape.box) < 1.5 * heightOf(chart.box)
+      );
+      const own = new Set(chart.shapes.filter(shape => rest.includes(shape)));
+      let reach = [chart.box];
+      while (reach.length) {
+        const next = rest.filter(
+          ({ box }, at) =>
+            !own.has(rest[at]) && reach.some(other => Math.max(...gapsOf(box, other)) < TIED)
+        );
+        next.forEach(shape => own.add(shape));
+        reach = next.map(({ box }) => box);
+      }
+      if (!own.size) continue;
+      const whole = [chart.axis || chart.box, ...[...own].map(({ box }) => box)].reduce(join);
+      const isUnder = ({ box }) =>
+        box[3] < whole[1] && gapsOf(box, whole)[0] === 0 && whole[1] - box[3] < LEGEND_ROOM / 2;
+      const signs = rest.filter(shape => !own.has(shape) && isSign(shape) && isUnder(shape));
+      // A row of signs under the chart, each over its name.
+      const row = signs.filter(
+        ({ box }) => signs.filter(other => Math.abs(other.box[3] - box[3]) < 3).length > 1
+      );
+      row.forEach(shape => own.add(shape));
+      if (row.length) {
+        const [, bottom, , top] = row.map(({ box }) => box).reduce(join);
+        chart.legend = [whole[0], bottom - NAMES_ROOM, whole[2], top];
+      }
+      const isAt = key => {
+        const letters = this.letters.get(key)?.map(({ box }) => box);
+        return Boolean(letters) && shareIn(letters.reduce(join), whole) > 0.9;
+      };
+      chart.texts = contentOf(photo)
+        .flatMap(item => item.keys || [])
+        .filter(isAt);
+      const keys = new Set([...[...own].map(({ key }) => key), ...chart.texts]);
+      photo.content = photo.content
+        .map(item =>
+          item.keys ? { ...item, keys: item.keys.filter(key => !keys.has(key)) } : item
+        )
+        .filter(item => !item.keys || item.keys.length);
+      this.free.push(...own);
+      chart.shapes = [...new Set([...chart.shapes, ...own])];
+      chart.isOnPhoto = true;
+      this.grounds.add(photo);
+    }
   }
 
   /** How many shapes that are no lines of a table begin in a box. */
@@ -461,10 +532,15 @@ const isAtDrawing = ({ box, size }, { drawn, letters, labels }) =>
  */
 function isInProven({ box, size, node, lines }, { proven, labels }) {
   if (HEADING.test(node.role)) return false;
-  return proven.some(({ box: chart, axis }) => {
+  return proven.some(({ box: chart, axis, legend, isOnPhoto }) => {
     const whole = axis ? join(chart, axis) : chart;
     if (shareIn(box, whole) > 0.9) return true;
     if (!lines.every(({ count }) => count <= LONGEST_LABEL)) return false;
+    if (legend && shareIn(box, legend) > 0.9) return true;
+    // `Max.` over the `942 mm` that a line ties to its bar.
+    const isAtNumber = label =>
+      Math.max(...gapsOf(label.box, box)) < 0.8 * Math.min(size, label.size);
+    if (isOnPhoto && labels.some(isAtNumber)) return true;
     const [across, up] = gapsOf(box, chart);
     if (across > 0 || box[3] > chart[1] + size) return false;
     const isUnderName = labels.some(
@@ -969,10 +1045,10 @@ function outsideTables(charts, nodes) {
 function addCharts(nodes, page, nextId) {
   const added = [];
   const found = [
-    ...page.proven.map(({ shapes }) => ({ shapes, isProven: true })),
+    ...page.proven.map(({ shapes, texts }) => ({ shapes, texts, isProven: true })),
     ...barsOf(page.free, page.area).map(shapes => ({ shapes }))
   ];
-  for (const { shapes, isProven } of found) {
+  for (const { shapes, texts = [], isProven } of found) {
     const free = shapes.filter(shape => page.free.includes(shape));
     if (!free.length) continue;
     const box = shapes.map(shape => shape.box).reduce(join);
@@ -985,7 +1061,7 @@ function addCharts(nodes, page, nextId) {
           role === 'Figure' && !isPicture && other && common(box, other) > 0
       )
       .sort((a, b) => common(box, b.box) - common(box, a.box));
-    const content = { page: page.index, keys: free.map(shape => page.hold(shape)) };
+    const content = { page: page.index, keys: [...texts, ...free.map(shape => page.hold(shape))] };
     if (host) host.content = [...contentOf(host), content];
     else {
       const node = { id: nextId(), role: 'Figure', box: box.map(round), content: [content] };
@@ -1101,6 +1177,7 @@ function chartsOf(nodes, page) {
       node =>
         node.role === 'Figure' &&
         node.box &&
+        !page.grounds.has(node) &&
         !node.children?.length &&
         contentOf(node).every(({ page: at }) => at === page.index)
     )
@@ -1277,6 +1354,7 @@ export function gatherCharts(plan, pages) {
     const page = new Page(pages[index], index, gather, owned.get(index) || new Set());
     const lines = linesOf([...page.letters.values()].flat());
     page.proven = provenCharts(lines, page.shapes, page.area);
+    page.freeFromPhotos(nodes);
     for (const { table, texts } of openTables(nodes, page.proven, page, nextId)) {
       for (const list of [nodes, plan.children]) list.splice(list.indexOf(table), 1, ...texts);
     }
@@ -1349,6 +1427,18 @@ export function gatherCharts(plan, pages) {
       const chart = charts.find(own => own.node === node);
       if (!chart) continue;
       const labels = new Set(chart.labels.map(label => label.node));
+      const isOnPhoto = page.proven.some(own => own.isOnPhoto && shareIn(own.box, node.box) > 0.9);
+      const title =
+        isOnPhoto &&
+        textAbove(
+          nodes.filter(own => !labels.has(own)),
+          chart,
+          ''
+        );
+      if (title) {
+        plan.children.splice(plan.children.indexOf(title) + 1, 0, node);
+        continue;
+      }
       const at = plan.children.findIndex(child => holds(child, labels));
       plan.children.splice(at, 0, node);
     }

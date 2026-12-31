@@ -84,6 +84,7 @@ const WORDS = {
     measuredPlaces: 'Farbe der Fläche am Namen',
     openPlaces: (names, count) =>
       `Nicht sicher zuzuordnen: ${names.join(', ')}${count > names.length ? ` und ${count - names.length} weitere` : ''}.`,
+    openSigns: names => `Weitere Zeichen nicht sicher bei: ${names.join(', ')}.`,
     scale: 'Maßstab',
     title: 'Titel im Bild',
     values: 'Werte',
@@ -137,6 +138,7 @@ const WORDS = {
     measuredPlaces: 'Color of the area at the name',
     openPlaces: (names, count) =>
       `Class not certain: ${names.join(', ')}${count > names.length ? ` and ${count - names.length} more` : ''}.`,
+    openSigns: names => `Other signs not certain at: ${names.join(', ')}.`,
     scale: 'Scale',
     title: 'Title in the picture',
     values: 'Values',
