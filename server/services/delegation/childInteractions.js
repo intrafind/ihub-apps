@@ -122,7 +122,9 @@ export function answerHoldsSecret(answer, secrets = installationSecretsOrNone())
   if (!secrets.length) return false;
   // Everything that is handed on is checked: text, numbers, lists and `data`.
   const holds = (value, depth = 0) => {
-    if (value === null || value === undefined || depth > 6) return false;
+    if (value === null || value === undefined) return false;
+    // Deeper than any form answers: not looked through, so not handed on.
+    if (depth > 6) return true;
     if (typeof value === 'string') return detectSecrets(value, secrets).length > 0;
     if (typeof value === 'number' || typeof value === 'bigint') return holds(String(value), depth);
     if (Array.isArray(value)) return value.some(item => holds(item, depth + 1));

@@ -304,6 +304,9 @@ test('an answer that holds a secret of the installation is withheld from the sub
   assert.equal(answerHoldsSecret({ value: ['a', { note: secret }] }, [secret]), true);
   assert.equal(answerHoldsSecret({ value: 'ok', data: { extra: secret } }, [secret]), true);
   assert.equal(answerHoldsSecret({ value: 1234567890123456 }, ['1234567890123456']), true);
+  // Nested deeper than the check looks: withheld, not passed on unchecked.
+  const deep = { a: { b: { c: { d: { e: { f: { g: { h: 'x' } } } } } } } };
+  assert.equal(answerHoldsSecret({ value: 'ok', data: deep }, [secret]), true);
 
   const seam = childQuestionSeam(
     { surface: surfaceFor('subagent-pw02') },
