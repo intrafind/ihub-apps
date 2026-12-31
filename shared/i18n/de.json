@@ -603,7 +603,10 @@
       "unanswered_other": "{{count}} Fragen nicht rechtzeitig beantwortet",
       "previous": "Zurück",
       "next": "Weiter",
-      "pagerLabel": "Anfragen der Sub-Agenten"
+      "pagerLabel": "Anfragen der Sub-Agenten",
+      "hideDone": "Fertige ausblenden",
+      "showDone_one": "{{count}} fertigen anzeigen",
+      "showDone_other": "{{count}} fertige anzeigen"
     },
     "followUp": {
       "chip": "Wiedervorlage {{when}}",

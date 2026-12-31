@@ -956,7 +956,10 @@
       "unanswered_other": "{{count}} questions not answered in time",
       "previous": "Previous",
       "next": "Next",
-      "pagerLabel": "Requests of the sub-agents"
+      "pagerLabel": "Requests of the sub-agents",
+      "hideDone": "Hide the done ones",
+      "showDone_one": "Show {{count}} done",
+      "showDone_other": "Show {{count}} done"
     },
     "followUp": {
       "chip": "Follow-up {{when}}",
