@@ -201,6 +201,7 @@ export function messageTurnRequestOf(req) {
     thinkingThoughts: body.thinkingThoughts,
     enabledTools: body.enabledTools,
     websearchEnabled: body.websearchEnabled,
+    subAgentsEnabled: body.subAgentsEnabled,
     imageAspectRatio: body.imageAspectRatio,
     imageQuality: body.imageQuality,
     integrationScopes: body.integrationScopes,

@@ -206,6 +206,7 @@ const COMPONENT = 'chatTurnStart';
  * @property {boolean} [thinkingThoughts]
  * @property {string[]} [enabledTools]
  * @property {boolean} [websearchEnabled]
+ * @property {boolean} [subAgentsEnabled] - `false`: no sub-agents in this chat
  * @property {string} [imageAspectRatio]
  * @property {string} [imageQuality]
  * @property {Object<string, string>} [integrationScopes] - The scope picked per integration.
@@ -1792,6 +1793,7 @@ function describePersistence(draft) {
       thinkingThoughts: settings.thinkingThoughts,
       enabledTools: settings.enabledTools,
       websearchEnabled: settings.websearchEnabled,
+      subAgentsEnabled: settings.subAgentsEnabled,
       imageAspectRatio: settings.imageAspectRatio,
       imageQuality: settings.imageQuality,
       integrationScopes: draft.integrationScopes,
@@ -2032,6 +2034,7 @@ function preparedTurnOf(draft) {
       thinkingThoughts: settings.thinkingThoughts,
       enabledTools: settings.enabledTools,
       websearchEnabled: settings.websearchEnabled,
+      subAgentsEnabled: settings.subAgentsEnabled,
       imageAspectRatio: settings.imageAspectRatio,
       imageQuality: settings.imageQuality,
       requestedSkills: request.requestedSkills,
@@ -2342,16 +2345,49 @@ function turnRunContext(turn) {
   return resolved.ok ? resolved.context : null;
 }
 
+/** Sub-agents a wake marker names at most, and the length of a name. */
+const MAX_WAKE_SUB_AGENTS = 10;
+const MAX_WAKE_TITLE_CHARS = 120;
+
+/**
+ * The sub-agent whose report a wake took in, from the fields the server set
+ * on the report (`delegation/report.js`): its run, the title the server gave
+ * it, how it ended and its stored report. Never the report's text.
+ *
+ * @param {WakeRequest} wake
+ * @returns {{runId: string, title?: string, state?: string, reportId?: string}|null}
+ */
+function wakeSubAgentOf(wake) {
+  const fields = wake?.fields && typeof wake.fields === 'object' ? wake.fields : {};
+  if (typeof fields.child !== 'string' || !fields.child) return null;
+  const text = value => (typeof value === 'string' && value ? value : null);
+  const title = text(fields.title);
+  return {
+    runId: fields.child,
+    ...(title ? { title: title.slice(0, MAX_WAKE_TITLE_CHARS) } : {}),
+    ...(text(fields.state) ? { state: fields.state } : {}),
+    ...(text(fields.report) ? { reportId: fields.report } : {})
+  };
+}
+
 /**
  * What the answer of a woken turn records of the event that woke it: ids,
- * the origin and the times, never its text.
+ * the origin and the times, never its text. A wake by reports also names the
+ * sub-agents that reported (`subAgents`, ten at most).
  *
  * @param {WakeRequest} wake
  * @returns {{eventId: string, origin: string, type: string, scheduledAt: string,
- *   dueAt?: string, reports?: number}}
+ *   dueAt?: string, reports?: number, subAgents?: Object[]}}
  */
 export function wakeMarkerOf(wake) {
   const more = Array.isArray(wake.more) ? wake.more.length : 0;
+  const subAgents =
+    wake.type === 'delegate.report'
+      ? [wake, ...(Array.isArray(wake.more) ? wake.more : [])]
+          .map(wakeSubAgentOf)
+          .filter(Boolean)
+          .slice(0, MAX_WAKE_SUB_AGENTS)
+      : [];
   return {
     eventId: wake.eventId,
     origin: wake.origin,
@@ -2360,6 +2396,7 @@ export function wakeMarkerOf(wake) {
     ...(wake.dueAt ? { dueAt: wake.dueAt } : {}),
     // How many sub-agent reports the wake took in.
     ...(wake.type === 'delegate.report' ? { reports: 1 + more } : {}),
+    ...(subAgents.length > 0 ? { subAgents } : {}),
     // Which new run of a goal this is (`agents/goalContinuation.js`).
     ...(wake.type === GOAL_CONTINUE_EVENT_TYPE && Number.isInteger(wake.fields?.continuation)
       ? { continuation: wake.fields.continuation }
@@ -2459,7 +2496,8 @@ async function buildModelRequest(run) {
       ...turn.requestOptions,
       // Only a person's chat turn may hand work to sub-agents: an MCP, A2A
       // or scheduled run of the app gets a chat id too, but no chat to report to.
-      offersDelegation: true,
+      // And only while the person has not switched sub-agents off for the chat.
+      offersDelegation: turn.requestOptions?.subAgentsEnabled !== false,
       // Follow-ups wake the chat later: only a saved chat can be woken.
       // and only a run on the run service, whose taint the follow-up carries.
       offersFollowUps: run.onRunService === true && turn.persistence?.temporary !== true,

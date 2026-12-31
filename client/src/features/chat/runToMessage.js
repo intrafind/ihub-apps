@@ -356,7 +356,9 @@ export function buildSubAgentInteraction(interaction) {
       title: subAgent.title || '',
       depth: subAgent.depth || 1,
       actsAs: subAgent.actsAs || 'user',
-      appName: subAgent.appName || ''
+      appName: subAgent.appName || '',
+      readsOnly: subAgent.readsOnly === true,
+      readOutside: subAgent.readOutside === true
     },
     prompt: interaction.prompt || {},
     ...(interaction.kind === 'approval' ? { approval: buildToolApproval(interaction) } : {}),
@@ -366,8 +368,9 @@ export function buildSubAgentInteraction(interaction) {
 }
 
 /**
- * The sub-agents' cards still waiting, across the chat run's children, in the
- * order they were raised.
+ * The sub-agents' cards across the chat run's children, in the order they
+ * were raised: those still waiting, and those whose time ran out (the
+ * sub-agent went on without the person, also when it has ended since).
  *
  * @param {Object[]} childRuns
  * @returns {Object[]}
@@ -375,9 +378,11 @@ export function buildSubAgentInteraction(interaction) {
 function subAgentInteractionsOf(childRuns) {
   const cards = [];
   for (const child of childRuns) {
-    if (isRunFinished(child)) continue;
+    const finished = isRunFinished(child);
     for (const interaction of getInteractions(child)) {
-      if (isSubAgentInteraction(interaction) && interaction.status === 'pending') {
+      if (!isSubAgentInteraction(interaction)) continue;
+      const waiting = interaction.status === 'pending' && !finished;
+      if (waiting || interaction.status === 'expired') {
         cards.push(buildSubAgentInteraction(interaction));
       }
     }

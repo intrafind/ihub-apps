@@ -503,7 +503,8 @@ function boundChild(child) {
     child.refusal && typeof child.refusal === 'object'
       ? compact({
           code: text(child.refusal.code, 100),
-          title: text(child.refusal.title, MAX_LABEL_CHARS)
+          title: text(child.refusal.title, MAX_LABEL_CHARS),
+          reason: text(child.refusal.reason, 50)
         })
       : undefined;
   return compact({
@@ -513,6 +514,7 @@ function boundChild(child) {
     reason: text(child.reason, 50),
     report,
     openQuestions: integer(child.openQuestions),
+    unanswered: integer(child.unanswered) > 0 ? integer(child.unanswered) : undefined,
     refusal,
     tokens:
       child.tokens && typeof child.tokens === 'object'

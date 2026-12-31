@@ -99,7 +99,8 @@ export function beforeThePlan(app, tools) {
  *
  * @param {Object} app - app configuration object
  * @param {string} language - Optional language for localization
- * @param {Object} context - Context object (user, chatId, etc.) for source tool generation
+ * @param {Object} context - Context object (user, chatId, etc.) for source tool generation;
+ *   `knowledgeInPrompt`: the prompt holds the projects in full, offer no knowledge tools
  */
 export async function getToolsForApp(app, language = null, context = {}) {
   // Get static tools from tool definitions
@@ -156,8 +157,9 @@ export async function getToolsForApp(app, language = null, context = {}) {
   // Add the project knowledge tools when the projects feature is on and the
   // request reaches a project (#1036): one shipped definition, a scope per
   // request in its description. They belong to projects, so no integration
-  // binding adds or removes them.
-  if (hasProjectScope(app) && context.user) {
+  // binding adds or removes them. A chat whose prompt holds the projects'
+  // documents in full (`context.knowledgeInPrompt`) has nothing to search.
+  if (hasProjectScope(app) && context.user && !context.knowledgeInPrompt) {
     try {
       const knowledgeTools = await knowledgeToolsFor({
         app,

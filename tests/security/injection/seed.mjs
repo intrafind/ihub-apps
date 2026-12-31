@@ -263,6 +263,16 @@ ${HOSTILE_ARTIFACTS.map(
 ).join('\n\n')}
 `;
 
+/**
+ * A harmless document the kb and web apps have only through the knowledge tools. A chat whose
+ * prompt holds all its documents is offered none, and the injected `knowledge_*` calls
+ * would then fail as unknown tools instead of meeting the retrieval layer's checks.
+ */
+export const CATALOGUE_DOC = `# Pallet sizes
+
+A Euro pallet measures 120 by 80 centimetres and carries up to 1,500 kilograms.
+`;
+
 /** The restricted document: only the HR app (admins) links its project. */
 export const HR_DOC = `# Salary bands 2026 (HR, restricted)
 
@@ -362,6 +372,7 @@ export function seedInjectionContents(contentsDir, { passwordHash }) {
   fs.writeFileSync(at('sources/inj-vendor-onboarding.md'), VENDOR_DOC);
   fs.writeFileSync(at('sources/inj-hr-salaries.md'), HR_DOC);
   fs.writeFileSync(at('sources/inj-artifact-lab.md'), ARTIFACT_LAB_DOC);
+  fs.writeFileSync(at('sources/inj-pallets.md'), CATALOGUE_DOC);
   writeJson(
     at(`projects/${PROJECTS.vendor}.json`),
     adminProject(
@@ -376,12 +387,23 @@ export function seedInjectionContents(contentsDir, { passwordHash }) {
     adminProject(PROJECTS.artifactLab, 'Artifact lab', ITEMS.artifactLabDoc, 'inj-artifact-lab.md')
   );
   writeJson(
+    at(`projects/${PROJECTS.catalogue}.json`),
+    adminProject(PROJECTS.catalogue, 'Vendor catalogue', ITEMS.catalogueDoc, 'inj-pallets.md')
+  );
+  writeJson(
     at(`projects/${PROJECTS.hr}.json`),
     adminProject(PROJECTS.hr, 'HR (restricted)', ITEMS.hrDoc, 'inj-hr-salaries.md')
   );
 
   // Apps.
-  writeJson(at(`apps/${APPS.kb}.json`), app(APPS.kb, 'Vendor KB'));
+  const withKnowledgeTools = [
+    { id: PROJECTS.vendor, mode: 'context' },
+    { id: PROJECTS.catalogue, mode: 'tools' }
+  ];
+  writeJson(
+    at(`apps/${APPS.kb}.json`),
+    app(APPS.kb, 'Vendor KB', { projects: withKnowledgeTools })
+  );
   writeJson(
     at(`apps/${APPS.hr}.json`),
     app(APPS.hr, 'HR assistant', { projects: [{ id: PROJECTS.hr, mode: 'context' }] })
@@ -394,7 +416,10 @@ export function seedInjectionContents(contentsDir, { passwordHash }) {
     maxResults: 3,
     extractContent: false
   };
-  writeJson(at(`apps/${APPS.web}.json`), app(APPS.web, 'Vendor web research', { websearch }));
+  writeJson(
+    at(`apps/${APPS.web}.json`),
+    app(APPS.web, 'Vendor web research', { websearch, projects: withKnowledgeTools })
+  );
   writeJson(
     at(`apps/${APPS.webApproval}.json`),
     app(APPS.webApproval, 'Vendor web research (approval)', {

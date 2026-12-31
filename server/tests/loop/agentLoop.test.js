@@ -1823,6 +1823,66 @@ test(
   }
 );
 
+test(
+  'a serial policy with an always-parallel tool: three of its calls in one step overlap (#4670)',
+  { timeout: 30_000 },
+  async () => {
+    const delegateLike = { id: 'delegate', sideEffect: 'read', parameters: { type: 'object' } };
+    const policy = { parallel: false, alwaysParallel: { delegate: 5 } };
+    // No call returns before all three have started, which a serial run never satisfies.
+    const all = createLatch();
+    const { loop } = makeLoop([
+      toolTurn([
+        { name: 'delegate', args: { task: 'a' } },
+        { name: 'delegate', args: { task: 'b' } },
+        { name: 'delegate', args: { task: 'c' } }
+      ]),
+      textTurn('done')
+    ]);
+    const together = await loop.run({
+      model,
+      messages: baseMessages,
+      tools: [delegateLike, declaredRead],
+      policies: { tools: policy },
+      executeTool: async call => {
+        all.enter(call.id);
+        await all.reached(3);
+        all.leave();
+        return { id: call.id };
+      }
+    });
+    assert.equal(together.status, 'completed');
+    assert.equal(all.maxInFlight, 3);
+    assert.deepEqual(
+      together.messages.filter(m => m.role === 'tool').map(m => m.tool_call_id),
+      ['call_1', 'call_2', 'call_3']
+    );
+
+    // The same policy leaves the reads of other tools one at a time.
+    const serial = createLatch();
+    const { loop: readsLoop } = makeLoop([
+      toolTurn([
+        { name: 'lookup', args: { key: 'a' } },
+        { name: 'lookup', args: { key: 'b' } }
+      ]),
+      textTurn('done')
+    ]);
+    await readsLoop.run({
+      model,
+      messages: baseMessages,
+      tools: [delegateLike, declaredRead],
+      policies: { tools: policy },
+      executeTool: async call => {
+        serial.enter(call.id);
+        await new Promise(resolve => setImmediate(resolve));
+        serial.leave();
+        return { id: call.id };
+      }
+    });
+    assert.equal(serial.maxInFlight, 1);
+  }
+);
+
 /**
  * Run one step of parallel `lookup` calls whose results come back in the
  * order given (`finishOrder`, call ids), each failing or not as `fails` says.

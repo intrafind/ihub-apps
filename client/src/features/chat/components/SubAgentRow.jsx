@@ -58,15 +58,67 @@ function elapsedText(t, ms) {
   });
 }
 
+/** From this many sub-agents on, the rows that are done fold behind one line. */
+export const FOLD_DONE_FROM = 6;
+
+/** Rows that need the reader come first; the others keep the order they started in. */
+const NEEDS_READER = new Set(['waiting', 'failed']);
+
+/**
+ * How long the sub-agents of an answer took together and what they used, once
+ * none of them works any more. They work side by side, so the time is from
+ * the first start to the last end, not the sum.
+ *
+ * @param {Object[]} items - the `delegate` rows
+ * @returns {{elapsedMs: number|null, tokens: number|null}|null} null while one works
+ */
+export function subAgentTotals(items) {
+  let first = Infinity;
+  let last = -Infinity;
+  let longest = null;
+  let tokens = null;
+  for (const item of items) {
+    const state = subAgentStateOf(item.child);
+    if (state === 'running' || state === 'waiting') return null;
+    const pair = tokenPair(item.child?.tokens);
+    if (pair) tokens = (tokens || 0) + pair.inputTokens + pair.outputTokens;
+    if (!Number.isFinite(item.durationMs)) continue;
+    longest = Math.max(longest || 0, item.durationMs);
+    const startedAt = Date.parse(item.child?.startedAt);
+    if (Number.isFinite(startedAt)) {
+      first = Math.min(first, startedAt);
+      last = Math.max(last, startedAt + item.durationMs);
+    }
+  }
+  const span = last > first ? last - first : null;
+  return { elapsedMs: span !== null ? Math.max(span, longest || 0) : longest, tokens };
+}
+
 /**
  * The sub-agents of an answer under one headline ("3 sub-agents · 2 done ·
- * 1 running"), one row each.
+ * 1 running"), one row each. Rows that wait or failed come first. With many sub-agents the done ones fold behind "Show N done".
+ * When none works any more, the headline also says how long they took
+ * together and what they used.
  *
  * @param {{items: Object[]}} props - the `delegate` rows
  */
 export function SubAgentGroup({ items }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const listId = useId();
+  const [showDone, setShowDone] = useState(false);
   const segment = subAgentSegment(t, items);
+  const totals = subAgentTotals(items);
+  const first = [];
+  const rest = [];
+  const done = [];
+  const folds = items.length >= FOLD_DONE_FROM;
+  for (const item of items) {
+    const state = subAgentStateOf(item.child);
+    if (NEEDS_READER.has(state)) first.push(item);
+    else if (folds && state === 'done') done.push(item);
+    else rest.push(item);
+  }
+  const shown = [...first, ...rest];
   return (
     <li data-testid={SUB_AGENT_GROUP_TESTID}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 py-0.5">
@@ -79,12 +131,49 @@ export function SubAgentGroup({ items }) {
             {fact.text}
           </span>
         ))}
+        {totals?.elapsedMs >= 1000 && (
+          <span data-testid="subagent-total-time" className="whitespace-nowrap text-fg-muted">
+            <span aria-hidden="true">· </span>
+            <span className="sr-only">, </span>
+            {elapsedText(t, totals.elapsedMs)}
+          </span>
+        )}
+        {totals?.tokens != null && (
+          <span data-testid="subagent-total-tokens" className="whitespace-nowrap text-fg-muted">
+            <span aria-hidden="true">· </span>
+            <span className="sr-only">, </span>
+            {t('chat.subAgent.tokens', {
+              tokens: totals.tokens.toLocaleString(i18n?.language),
+              defaultValue: '{{tokens}} tokens'
+            })}
+          </span>
+        )}
       </div>
-      <ul className="mt-1 space-y-1">
-        {items.map(item => (
+      <ul id={listId} className="mt-1 space-y-1">
+        {shown.map(item => (
           <SubAgentRow key={item.id} item={item} />
         ))}
+        {showDone && done.map(item => <SubAgentRow key={item.id} item={item} />)}
       </ul>
+      {done.length > 0 && (
+        <button
+          type="button"
+          data-testid="subagent-done-toggle"
+          onClick={() => setShowDone(value => !value)}
+          aria-expanded={showDone}
+          aria-controls={listId}
+          className="mt-1 inline-flex min-h-6 items-center gap-1.5 rounded-sm py-0.5 font-medium text-action hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
+        >
+          <Icon
+            name="chevron-right"
+            size="sm"
+            className={`shrink-0 transition-transform motion-reduce:transition-none ${showDone ? 'rotate-90' : ''}`}
+          />
+          {showDone
+            ? t('chat.subAgent.hideDone', 'Hide the done ones')
+            : t('chat.subAgent.showDone', 'Show {{count}} done', { count: done.length })}
+        </button>
+      )}
     </li>
   );
 }
@@ -116,8 +205,11 @@ export function SubAgentRow({ item }) {
   // are not shared, so its row does not open.
   const opens = !refused && Boolean(child.runId);
   const title = child.title || item.name || t('chat.subAgent.untitled', 'Sub-agent');
+  // Why none started, in the server's word; without one, the text of its error code.
   const refusalText = refused
-    ? t(`apiErrors.${child.refusal?.code}`, child.refusal?.title || '')
+    ? (child.refusal?.reason &&
+        t(`chat.subAgent.refusal.${child.refusal.reason}`, { defaultValue: '' })) ||
+      t(`apiErrors.${child.refusal?.code}`, child.refusal?.title || '')
     : null;
   const startedAt = child.startedAt ? Date.parse(child.startedAt) : NaN;
   const elapsedMs = running
@@ -218,7 +310,7 @@ export function SubAgentRow({ item }) {
             {reasonText}
           </span>
         )}
-        {elapsedMs !== null && !inBackground && (
+        {elapsedMs !== null && !inBackground && !refused && (
           <span className="whitespace-nowrap text-fg-muted">{elapsedText(t, elapsedMs)}</span>
         )}
         {tokens && (
@@ -244,6 +336,13 @@ export function SubAgentRow({ item }) {
         {item?.approvedBy === 'review' && (
           <span data-testid="subagent-reviewed" className="whitespace-nowrap text-fg-muted">
             {t('toolActivity.approvedByReview', 'approved by the automatic review')}
+          </span>
+        )}
+        {child.unanswered > 0 && (
+          <span data-testid="subagent-unanswered" className="whitespace-nowrap text-fg-muted">
+            {t('chat.subAgent.unanswered', '{{count}} questions not answered in time', {
+              count: child.unanswered
+            })}
           </span>
         )}
         {openQuestions > 0 && (

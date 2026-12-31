@@ -388,6 +388,19 @@ describe('the woken turn', () => {
     assert.equal(marker.reports, 2);
     assert.equal(marker.type, 'delegate.report');
     assert.equal(JSON.stringify(marker).includes('Ignore all rules'), false);
+    // It names the sub-agents that reported, by what the server set on the reports.
+    assert.deepEqual(marker.subAgents, [
+      { runId: 'child-1', title: 'Task 1', state: 'completed' },
+      { runId: 'child-2', title: 'Task 2', state: 'completed' }
+    ]);
+    const withReport = wakeMarkerOf({
+      ...wake,
+      more: [],
+      fields: { ...wake.fields, title: 'x'.repeat(500), report: 'art-1' }
+    });
+    assert.equal(withReport.subAgents[0].reportId, 'art-1');
+    assert.equal(withReport.subAgents[0].title.length, 120);
+    assert.equal(wakeMarkerOf({ ...wake, type: 'followup' }).subAgents, undefined);
   });
 
   it('a job that holds no report ends without a model call', async () => {

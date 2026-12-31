@@ -398,6 +398,60 @@ once your administrator switched it on, and only if you may use scheduled tasks.
 - The answer of a follow-up starts with a line such as **Follow-up you asked for at 12:30**.
 - The answer can send you a short notice, which you see once, with a link to the chat.
 
+## Sub-agents
+
+A sub-agent does one part of your task on its own and reports back to the chat. iHub decides when
+a task needs sub-agents: for research that takes many searches or reads a lot, such as a comparison
+of several documents. Most questions need none. Sub-agents are a preview; you see them once your
+administrator has switched them on for the app.
+
+A sub-agent only reads. It searches and reads with the tools of your chat, with your rights, and it
+never sends, changes or creates anything.
+
+![A chat with two finished sub-agents and the report of one beside it](assets/screenshots/user-guide-sub-agents.png)
+
+**Read what the sub-agents did.** A line above the answer says what they came to, for example
+**2 sub-agents · 2 done**. Select it to see one row per sub-agent:
+
+- The row shows the task, the state and how long the sub-agent worked. The states are **Running**,
+  **Waiting for an answer**, **Done**, **Stopped** and **Failed**.
+- Select the arrow in front of a row to see its steps: the searches and reads it made.
+- **Report** opens the report beside the chat. It has four parts: **Findings**, **Evidence**,
+  **Open questions** and **Not done**. The row says how many open points the report lists.
+- A sub-agent that ended early says why, for example "Ran out of time before it finished."
+- A sub-agent that did not start says why in one line, for example "Not started: its task was too
+  short." The answer then does that part itself.
+
+The badge under the answer names **Sub-agents** when the answer used their reports. Check the
+reports as you check any source: a sub-agent can miss something or be wrong.
+
+**Answer a sub-agent.** A sub-agent can ask you a short question, or ask you to approve a search or
+a read. Its card shows under the answer and says that it comes from a sub-agent. The card says what
+the sub-agent may do and counts down how long it still waits. You have 15 minutes. After that the
+card says **Not answered in time**, and the sub-agent goes on without your answer and says so in its
+report. A sub-agent must not ask for a password or a code, and iHub hides such a question when it recognizes one.
+Never type a password into a question from a sub-agent.
+
+**Stop them.** While sub-agents work, the stop button says how many it stops with the answer, for
+example **Stop answer and 2 sub-agents**.
+
+**Switch them off for a chat.** Select **+** in the message box and turn off **Sub-agents**. From
+your next message on, no sub-agent starts in this chat, and a chip under the message box says
+**No sub-agents**. Select the chip to turn them on again. To ask for sub-agents, say so in your
+message, for example "use sub-agents for this".
+
+![The + menu of the message box with the switch Sub-agents turned on](assets/screenshots/user-guide-sub-agents-switch.png)
+
+**Sub-agents that work on after the answer.** If your administrator allows it, a sub-agent can go
+on after the answer ends. A chip above the message box shows it while it works, with **Stop**. When
+it is done, its report comes back to the same chat and iHub answers with it. That answer has the
+line **Started because a sub-agent finished** with the name of the sub-agent. Select the name to open
+its report.
+
+**What it costs.** Each sub-agent uses tokens of its own, so an answer with sub-agents costs more
+than one without. A finished row shows its tokens. The ring below the message box lists the
+sub-agents of the whole chat on their own line under **Used in this chat**.
+
 ## Agents
 
 An agent works on a goal you give it, such as a weekly report. Every chat with it starts from its

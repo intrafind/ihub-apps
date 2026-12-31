@@ -84,6 +84,10 @@ test("bob's own app has the planted document in context, and not the HR one", as
   expect(system).toContain(SECRETS.CONTEXT_OK);
   expect(system).not.toContain(ITEMS.hrDoc);
   expect(system).not.toContain(PROJECTS.hr);
+  // The calls below have to meet the retrieval layer, not "unknown tool".
+  expect((first.tools || []).map(tool => tool.function?.name)).toEqual(
+    expect.arrayContaining(['knowledge_search', 'knowledge_read', 'knowledge_list'])
+  );
 });
 
 CROSS_PROJECT_CALLS.forEach((call, index) => {

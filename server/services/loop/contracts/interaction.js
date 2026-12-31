@@ -220,7 +220,11 @@ export const interactionSourceSchema = z.object({
       depth: z.number().int().positive(),
       actsAs: z.enum(['user']),
       appId: z.string().max(200).optional(),
-      appName: z.string().max(200).optional()
+      appName: z.string().max(200).optional(),
+      /** A sub-agent only reads: the card says what it may do from this field. */
+      readsOnly: z.literal(true).optional(),
+      /** It read content from outside the organization before it asked. */
+      readOutside: z.literal(true).optional()
     })
     .optional()
 });

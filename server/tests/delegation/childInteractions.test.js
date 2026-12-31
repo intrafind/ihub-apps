@@ -16,7 +16,9 @@ import { startTestStorage } from '../helpers/testStorage.js';
 import {
   CHILD_INTERACTION_CODES,
   _resetChildInteractions,
+  answerHoldsSecret,
   askInParentChat,
+  asksForSecret,
   childApprovalSeam,
   childQuestionSeam,
   childSurfaceOf,
@@ -240,6 +242,151 @@ test('a question of type password is refused; a text question gets the answer', 
   await interactionService.answer(interaction.id, { value: '2025' }, { channel: 'chat' });
   const result = await asked;
   assert.deepEqual(JSON.parse(result.message.content), { status: 'answered', answer: '2025' });
+  await interactionService.stop();
+});
+
+const askUserTool = { id: 'ask_user', interactive: true };
+
+function question(callId, args) {
+  return { toolDef: askUserTool, toolId: 'ask_user', name: 'ask_user', args, call: { id: callId } };
+}
+
+test('a text question that asks for a password never reaches the person (#4671)', async () => {
+  const { frames, deps } = await setup();
+  const seam = childQuestionSeam({ surface: surfaceFor('subagent-pw01') }, deps);
+  for (const [index, args] of [
+    { question: 'Please type the password of your mailbox.' },
+    { question: 'Wie lautet Ihr Kennwort für das Portal?' },
+    { question: 'Which one?', options: [{ label: 'My API key', value: 'a' }] }
+  ].entries()) {
+    const refused = await seam.preTool({ iteration: index }, question(`pw${index}`, args));
+    assert.equal(refused.handled, true);
+    const body = JSON.parse(refused.message.content);
+    assert.equal(body.code, CHILD_INTERACTION_CODES.QUESTION_REFUSED);
+    assert.ok(
+      !JSON.stringify(body).includes('mailbox'),
+      'the refusal does not repeat the question'
+    );
+  }
+  assert.equal(frames.length, 0, 'no card is shown');
+});
+
+test('asksForSecret tells a request for a secret from a question about one', () => {
+  for (const text of [
+    'What is your password?',
+    'Bitte nennen Sie Ihr Passwort.',
+    'Enter the API key of the service',
+    'Wie lauten Ihre Zugangsdaten?',
+    'Please give me the PIN',
+    'What are your API keys?',
+    'Enter your PINs',
+    'Dein Benutzerpasswort?',
+    'What is your security code?',
+    'Send me the verification codes',
+    'Where are your recovery codes?',
+    'Please paste your access tokens'
+  ]) {
+    assert.equal(asksForSecret({ question: text }), true, text);
+  }
+  for (const text of [
+    'Which year do you mean?',
+    'How many tokens may I use?',
+    'Shall I compare the passwordless options?',
+    'Which Spanish city: Tangier or Tanger?',
+    'What is the token limit of the model?',
+    'Is this the standard shopping list?'
+  ]) {
+    assert.equal(asksForSecret({ question: text }), false, text);
+  }
+});
+
+test('an answer that holds a secret of the installation is withheld from the sub-agent (#4671)', async () => {
+  const { interactionService, frames, deps } = await setup();
+  const secret = 'q8Zr2LmXv0Tn5Kp9Wd3Yh7Bs'; // gitleaks:allow (test value)
+  assert.equal(answerHoldsSecret({ value: `it is ${secret}` }, [secret]), true);
+  assert.equal(answerHoldsSecret({ value: '2025' }, [secret]), false);
+  // Everything that is handed on is checked: lists, objects, `data` and numbers.
+  assert.equal(answerHoldsSecret({ value: ['a', { note: secret }] }, [secret]), true);
+  assert.equal(answerHoldsSecret({ value: 'ok', data: { extra: secret } }, [secret]), true);
+  assert.equal(answerHoldsSecret({ value: 1234567890123456 }, ['1234567890123456']), true);
+  // Nested deeper than the check looks: withheld, not passed on unchecked.
+  const deep = { a: { b: { c: { d: { e: { f: { g: { h: 'x' } } } } } } } };
+  assert.equal(answerHoldsSecret({ value: 'ok', data: deep }, [secret]), true);
+
+  const seam = childQuestionSeam(
+    { surface: surfaceFor('subagent-pw02') },
+    { ...deps, installationSecrets: () => [secret] }
+  );
+  const asked = seam.preTool({ iteration: 0 }, question('s1', { question: 'Which year?' }));
+  await until(() => frames.some(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED));
+  const { interaction } = frames.find(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED).data;
+  await interactionService.answer(interaction.id, { value: `use ${secret}` }, { channel: 'chat' });
+  const result = await asked;
+  const body = JSON.parse(result.message.content);
+  assert.equal(body.code, CHILD_INTERACTION_CODES.ANSWER_WITHHELD);
+  assert.ok(!result.message.content.includes(secret));
+  await interactionService.stop();
+});
+
+test('a card that ran out of time is marked, counted, and says what the sub-agent may do (#4671)', async () => {
+  const { interactionService, runLog, frames, deps } = await setup();
+  const surface = surfaceFor('subagent-exp1');
+  const pending = askInParentChat(
+    surface,
+    { kind: 'question', prompt: { message: 'Which year?' }, source: { readOutside: true } },
+    deps
+  );
+  await until(() => frames.some(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED));
+  const { interaction } = frames.find(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED).data;
+  assert.equal(interaction.source.subAgent.readsOnly, true);
+  assert.equal(interaction.source.subAgent.readOutside, true);
+  assert.equal(interaction.source.readOutside, undefined);
+  assert.ok(Date.parse(interaction.policy.expiresAt) > Date.now(), 'the card carries its deadline');
+
+  await interactionService.expire(interaction.id);
+  assert.equal((await pending).outcome, 'expired');
+  assert.equal(surface.unanswered, 1);
+  const resumed = frames.find(f => f.type === SSE_V2_EVENTS.RUN_RESUMED);
+  assert.equal(resumed.data.unanswered, true);
+  assert.equal(resumed.data.interactionId, interaction.id);
+  void runLog;
+  await interactionService.stop();
+});
+
+test('a card that was cancelled is not counted as "not answered in time" (#4671)', async () => {
+  const { interactionService, frames, deps } = await setup();
+  const surface = surfaceFor('subagent-can1');
+  const pending = askInParentChat(
+    surface,
+    { kind: 'question', prompt: { message: 'Which year?' } },
+    deps
+  );
+  await until(() => frames.some(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED));
+  const { interaction } = frames.find(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED).data;
+  await interactionService.cancel(interaction.id, 'test');
+  assert.equal((await pending).outcome, 'expired');
+  assert.equal(surface.unanswered, undefined);
+  assert.equal(frames.find(f => f.type === SSE_V2_EVENTS.RUN_RESUMED).data.unanswered, undefined);
+  await interactionService.stop();
+});
+
+test('a wait that fails is not counted as "not answered in time" (#4671)', async () => {
+  const { interactionService, frames, deps } = await setup();
+  const surface = surfaceFor('subagent-err1');
+  const failing = {
+    raise: draft => interactionService.raise(draft),
+    cancel: (...args) => interactionService.cancel(...args),
+    waitForAnswer: () => Promise.reject(new Error('storage is down'))
+  };
+  const result = await askInParentChat(
+    surface,
+    { kind: 'question', prompt: { message: 'Which year?' } },
+    { ...deps, interactionService: failing }
+  );
+  assert.equal(result.outcome, 'expired');
+  assert.equal(result.timedOut, false);
+  assert.equal(surface.unanswered, undefined);
+  assert.equal(frames.find(f => f.type === SSE_V2_EVENTS.RUN_RESUMED).data.unanswered, undefined);
   await interactionService.stop();
 });
 
