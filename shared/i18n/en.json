@@ -936,7 +936,8 @@
         "error": "The steps could not be loaded.",
         "retry": "Try again",
         "empty": "No steps yet.",
-        "none": "It used no tools."
+        "none": "It used no tools.",
+        "failed": "Failed"
       },
       "stopWith_one": "Stop answer and {{count}} sub-agent",
       "stopWith_other": "Stop answer and {{count}} sub-agents",

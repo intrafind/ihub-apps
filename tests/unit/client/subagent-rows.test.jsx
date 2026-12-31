@@ -286,7 +286,7 @@ describe('the sub-agent rows', () => {
       nextCursor: null
     });
     renderRows();
-    const button = screen.getByRole('button', { name: 'Find the 2025 travel policy' });
+    const button = screen.getByRole('button', { name: /^Find the 2025 travel policy, / });
     expect(button).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
@@ -299,7 +299,7 @@ describe('the sub-agent rows', () => {
     fetchRunEvents.mockRejectedValueOnce(new Error('down'));
     fetchRunEvents.mockResolvedValueOnce({ items: [], nextCursor: null });
     renderRows();
-    fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Find the 2025 travel policy, / }));
     expect(await screen.findByText('The steps could not be loaded.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('chat.subAgent.steps.none')).toBeInTheDocument();
@@ -310,14 +310,14 @@ describe('the sub-agent rows', () => {
       Object.assign(new Error('gone'), { code: 'JOURNAL_NOT_KEPT' })
     );
     renderRows();
-    fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Find the 2025 travel policy, / }));
     await waitFor(() => expect(screen.getByText('chat.subAgent.steps.gone')).toBeInTheDocument());
   });
 
   it('says the same once the run log deleted the sub-agent run', async () => {
     fetchRunEvents.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'NOT_FOUND' }));
     renderRows();
-    fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Find the 2025 travel policy, / }));
     await waitFor(() => expect(screen.getByText('chat.subAgent.steps.gone')).toBeInTheDocument());
   });
 
@@ -356,7 +356,7 @@ describe('the sub-agent rows', () => {
       </ul>
     );
     const { rerender } = render(row('running'));
-    fireEvent.click(screen.getByRole('button', { name: 'Task' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Task, / }));
     expect(await screen.findByText('chat.subAgent.steps.empty')).toBeInTheDocument();
     rerender(row('completed'));
     expect(await screen.findByText('Look up a record')).toBeInTheDocument();
@@ -378,7 +378,7 @@ describe('the sub-agent rows', () => {
       nextCursor: null
     });
     renderRows();
-    fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Find the 2025 travel policy, / }));
     expect(await screen.findByText('Look up a record')).toBeInTheDocument();
     expect(fetchRunEvents).toHaveBeenLastCalledWith('sub-c1', { view: 'sse', cursor: 'c1' });
   });

@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
-import RunStateBadge from '../../../shared/components/RunStateBadge';
+import RunStateBadge, { runStateLabel } from '../../../shared/components/RunStateBadge';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { createStreamState, rebuildRunFromLedger } from '../../../../../shared/run/runReducer.js';
 import { buildToolActivity } from '../../../../../shared/run/toolActivity.js';
 import { activeLabel, subAgentSegment } from '../activityHeadline.js';
@@ -92,6 +93,33 @@ export function subAgentTotals(items) {
   }
   const span = last > first ? last - first : null;
   return { elapsedMs: span !== null ? Math.max(span, longest || 0) : longest, tokens };
+}
+
+/**
+ * Says to a screen reader when the sub-agents of an answer start working and
+ * when the last one ended, with the group's headline. An answer that is only
+ * read again says nothing. Called where the answer's activity is always
+ * mounted, so a closed list still says the end and an opened one says no
+ * second start.
+ *
+ * @param {Object[]} items - the `delegate` rows of the answer (may be empty)
+ */
+export function useSubAgentAnnouncements(items) {
+  const { t } = useTranslation();
+  const announce = useAnnounce();
+  const working = items.filter(item =>
+    ['running', 'waiting'].includes(subAgentStateOf(item.child))
+  ).length;
+  const beforeRef = useRef(null);
+  const segment = items.length > 0 ? subAgentSegment(t, items) : null;
+  const summary = segment ? [segment.noun, ...segment.facts.map(fact => fact.text)].join(', ') : '';
+  useEffect(() => {
+    const before = beforeRef.current;
+    beforeRef.current = working;
+    const started = working > 0 && !before;
+    const ended = working === 0 && before > 0;
+    if (summary && (started || ended)) announce(summary);
+  }, [working, summary, announce]);
 }
 
 /**
@@ -227,6 +255,12 @@ export function SubAgentRow({ item }) {
     ? t(`chat.subAgent.reason.${child.reason}`, { defaultValue: '' })
     : '';
 
+  // The row's name for a screen reader carries its state, which sighted
+  // readers see beside it.
+  const stateText = inBackground
+    ? t('chat.subAgent.background', 'Continues in the background')
+    : runStateLabel(t, state);
+
   const load = useCallback(async () => {
     setSteps({ status: 'loading', items: [], loadedIn: null });
     try {
@@ -284,6 +318,7 @@ export function SubAgentRow({ item }) {
             onClick={toggle}
             aria-expanded={open}
             aria-controls={panelId}
+            aria-label={stateText ? `${title}, ${stateText}` : undefined}
             className="inline-flex min-w-0 items-start gap-1.5 rounded-sm py-0.5 text-start text-fg hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
           >
             <Icon
@@ -406,6 +441,11 @@ function SubAgentSteps({ steps, onRetry }) {
             className={`mt-px shrink-0 ${step.status === 'error' ? 'text-danger' : 'text-fg-muted'}`}
           />
           <span className="min-w-0 break-words text-fg-secondary">{stepLabel(t, step)}</span>
+          {step.status === 'error' && (
+            <span data-testid="subagent-step-failed" className="whitespace-nowrap text-danger">
+              {t('chat.subAgent.steps.failed', 'Failed')}
+            </span>
+          )}
         </li>
       ))}
     </ol>
