@@ -439,7 +439,8 @@ message, for example "use sub-agents for this".
 **Sub-agents that work on after the answer.** If your administrator allows it, a sub-agent can go
 on after the answer ends. A chip above the message box shows it while it works, with **Stop**. When
 it is done, its report comes back to the same chat and iHub answers with it. That answer has the
-line **Started because a sub-agent finished**.
+line **Started because a sub-agent finished** with the name of the sub-agent. Select the name to open
+its report.
 
 **What it costs.** Each sub-agent uses tokens of its own, so an answer with sub-agents costs more
 than one without. A finished row shows its tokens. The ring below the message box lists the
