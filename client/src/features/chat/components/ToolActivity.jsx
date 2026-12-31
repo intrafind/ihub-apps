@@ -252,7 +252,11 @@ function ToolActivity({ activity, loading = false, applied = null }) {
             row.type === 'applied' ? (
               <AppliedMessageRow key={`applied-${row.entry.id}`} entry={row.entry} />
             ) : row.type === 'subAgents' ? (
-              <SubAgentGroup key="sub-agents" items={row.items} />
+              <SubAgentGroup
+                key="sub-agents"
+                items={row.items}
+                counted={headline.mode === 'summary' || headline.mode === 'between'}
+              />
             ) : (
               <ActivityItem
                 key={row.item.id}

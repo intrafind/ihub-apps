@@ -128,9 +128,12 @@ export function useSubAgentAnnouncements(items) {
  * When none works any more, the headline also says how long they took
  * together and what they used.
  *
- * @param {{items: Object[]}} props - the `delegate` rows
+ * @param {Object} props
+ * @param {Object[]} props.items - the `delegate` rows
+ * @param {boolean} [props.counted] - the line above the list already counts the
+ *   sub-agents and their states, so the group says only what that line lacks
  */
-export function SubAgentGroup({ items }) {
+export function SubAgentGroup({ items, counted = false }) {
   const { t, i18n } = useTranslation();
   const listId = useId();
   const [showDone, setShowDone] = useState(false);
@@ -147,36 +150,50 @@ export function SubAgentGroup({ items }) {
     else rest.push(item);
   }
   const shown = [...first, ...rest];
+  // The line above the list counts the sub-agents once the answer ended; the
+  // group then says only what that line lacks: the time and the tokens.
+  const parts = counted ? [] : [{ key: 'noun', text: segment.noun }, ...segment.facts];
+  if (totals?.elapsedMs >= 1000) {
+    parts.push({
+      key: 'time',
+      testId: 'subagent-total-time',
+      text: elapsedText(t, totals.elapsedMs)
+    });
+  }
+  if (totals?.tokens != null) {
+    parts.push({
+      key: 'tokens',
+      testId: 'subagent-total-tokens',
+      text: t('chat.subAgent.tokens', {
+        tokens: totals.tokens.toLocaleString(i18n?.language),
+        defaultValue: '{{tokens}} tokens'
+      })
+    });
+  }
   return (
     <li data-testid={SUB_AGENT_GROUP_TESTID}>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 py-0.5">
-        <Icon name="user-group" size="sm" className="shrink-0 text-fg-muted" />
-        <span className="font-medium text-fg">{segment.noun}</span>
-        {segment.facts.map(fact => (
-          <span key={fact.key} className="whitespace-nowrap text-fg-muted">
-            <span aria-hidden="true">· </span>
-            <span className="sr-only">, </span>
-            {fact.text}
-          </span>
-        ))}
-        {totals?.elapsedMs >= 1000 && (
-          <span data-testid="subagent-total-time" className="whitespace-nowrap text-fg-muted">
-            <span aria-hidden="true">· </span>
-            <span className="sr-only">, </span>
-            {elapsedText(t, totals.elapsedMs)}
-          </span>
-        )}
-        {totals?.tokens != null && (
-          <span data-testid="subagent-total-tokens" className="whitespace-nowrap text-fg-muted">
-            <span aria-hidden="true">· </span>
-            <span className="sr-only">, </span>
-            {t('chat.subAgent.tokens', {
-              tokens: totals.tokens.toLocaleString(i18n?.language),
-              defaultValue: '{{tokens}} tokens'
-            })}
-          </span>
-        )}
-      </div>
+      {parts.length > 0 && (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 py-0.5">
+          <Icon name="user-group" size="sm" className="shrink-0 text-fg-muted" />
+          {parts.map((part, index) => (
+            <span
+              key={part.key}
+              data-testid={part.testId}
+              className={
+                index === 0 && !counted ? 'font-medium text-fg' : 'whitespace-nowrap text-fg-muted'
+              }
+            >
+              {index > 0 && (
+                <>
+                  <span aria-hidden="true">· </span>
+                  <span className="sr-only">, </span>
+                </>
+              )}
+              {part.text}
+            </span>
+          ))}
+        </div>
+      )}
       <ul id={listId} className="mt-1 space-y-1">
         {shown.map(item => (
           <SubAgentRow key={item.id} item={item} />

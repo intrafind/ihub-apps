@@ -408,6 +408,21 @@ describe('many sub-agents under one answer', () => {
   const titles = () =>
     screen.getAllByTestId('subagent-row').map(el => el.textContent.match(/Task \d+/)[0]);
 
+  it('says the count once: not again under a line that already counts', () => {
+    const items = [row(1, 'done'), row(2, 'done')];
+    const { unmount } = group(items);
+    expect(screen.getByText('chat.subAgent.count.total|2')).toBeInTheDocument();
+    unmount();
+    render(
+      <ul>
+        <SubAgentGroup items={items} counted />
+      </ul>
+    );
+    expect(screen.queryByText('chat.subAgent.count.total|2')).not.toBeInTheDocument();
+    expect(screen.getByTestId('subagent-total-time')).toBeInTheDocument();
+    expect(screen.getByTestId('subagent-total-tokens')).toBeInTheDocument();
+  });
+
   it('puts the rows that wait or failed first and folds the done ones', () => {
     group([
       row(1, 'completed'),
