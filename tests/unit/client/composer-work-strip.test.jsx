@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import '@testing-library/jest-dom';
+import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import ComposerWorkStrip from '../../../client/src/features/chat/components/ComposerWorkStrip';
 
@@ -57,6 +58,49 @@ describe('the work strip beside the composer', () => {
     );
     expect(screen.getByTestId('lists')).toBeVisible();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  test('stays open after a notice had to be seen', () => {
+    const { rerender } = render(
+      <ComposerWorkStrip counts={{ background: 1, messages: 20 }} forceOpen>
+        {lists}
+      </ComposerWorkStrip>
+    );
+    rerender(
+      <ComposerWorkStrip counts={{ background: 1, messages: 19 }}>{lists}</ComposerWorkStrip>
+    );
+    expect(screen.getByTestId('lists')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Hide' })).toBeInTheDocument();
+  });
+
+  test('keeps the state of the lists when a kind comes or goes', () => {
+    function Item() {
+      const [open, setOpen] = useState(false);
+      return (
+        <button type="button" onClick={() => setOpen(true)}>
+          {open ? 'opened' : 'closed'}
+        </button>
+      );
+    }
+    const { rerender } = render(
+      <ComposerWorkStrip counts={{ followUps: 1 }}>
+        <Item />
+      </ComposerWorkStrip>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'closed' }));
+    rerender(
+      <ComposerWorkStrip counts={{ followUps: 1, background: 1 }}>
+        <Item />
+      </ComposerWorkStrip>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+    expect(screen.getByRole('button', { name: 'opened' })).toBeVisible();
+    rerender(
+      <ComposerWorkStrip counts={{ followUps: 1 }}>
+        <Item />
+      </ComposerWorkStrip>
+    );
+    expect(screen.getByRole('button', { name: 'opened' })).toBeVisible();
   });
 
   test('renders nothing without work', () => {
