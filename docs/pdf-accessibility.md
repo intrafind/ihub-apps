@@ -189,10 +189,13 @@ highest and the lowest.
   description gives the entry of this color, under "Farbe der Fläche am Namen" (color of the area at the name).
 - When the color of a place is not clear, the description names the place and says that it could not be matched for
   sure. The page is on your list.
+- The description says "at the top" or "on the left". It names north or south only when the map has a north arrow that
+  points up, or when the document says so. When a sentence was left out for this reason, the page is on your list.
 
 **Long descriptions** always end with a whole sentence. When something had to be left out, the page is on your list.
 
 **Text in a picture**, such as a date or an address, is part of the description word for word.
+When the picture has no text in the file, iHub cannot compare it. A size in it, such as "3.5 m²", puts the page on your list.
 
 **Descriptions in the file.** One that only repeats the caption or is a file name counts as missing. It stays until
 you or the model write a better one.

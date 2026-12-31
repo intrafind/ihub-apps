@@ -392,14 +392,20 @@ explain it.
 Of a map or a plan it gives two lists instead: the legend in full, each entry with its heading and the look of its sign, and
 the places, each with the entry it belongs to and whether that is sure. The file tells the model the color of each sign
 of the legend where it can. Of a large map the model gets five pictures: the whole map, and its four parts larger, as the
-small print of a legend is lost otherwise.
+small print of a legend is lost otherwise. A drawing from 300 points on that is mostly white and has no letters in the file
+gets its four parts too, up to six times as large: nobody can compare its small print, so it must at least be readable.
+
+**Where something lies** is said in the words of the page: above, on the left. The model says in the field `north` whether it
+saw a north arrow that points up. Without one, the server drops the sentences with a point of the compass and a person looks
+at the page, unless the word stands in the document.
 
 **The color at a name** (`service/areaClasses.js`). On a map of colored areas the server also looks at the picture: which
 color of the legend lies around the middle of each name. It counts only signs that are plain patches of clearly different
 colors, and only a name on which at least 78 % of the colored points have one of them. Such a color confirms the class of
 the model, fills in an open one, or replaces a wrong one. A class the server took from the color is said apart, as "color
 of the area at the name", because a county can have several areas. When the model is sure of a class whose color does not lie
-at the name at all, the place becomes "not sure". A town with a sign of its own keeps its class. Names that stand twice are
+at the name at all, the place becomes "not sure". A short name such as `PS` is judged by its very middle, as its area can be
+hardly wider than the letters. When the middle and the area around it say two different things, it stays open. A town with a sign of its own keeps its class. Names that stand twice are
 left alone.
 
 **Small signs at a name**, such as those of a sports hall and a tennis court, are judged one by one. The clear ones are said, and
@@ -437,11 +443,16 @@ leaves it open.
 | A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names. Of a map, only its sentences are added. Numbers of a grid and loose signs are never quoted |
 | A description of at most three letters, such as `LG`, or of one word that others usually follow, such as `und` | It is said as `Schriftzug „LG“`. So short a description counts as none, and `und` alone is no sentence that breaks off |
 | Estimated values with another highest or lowest bar than the one measured | The values of that series are dropped, what was measured is said, and the page goes to a person |
+| `1.000` or `500 km` with a sign in the legend, which is drawn and no letter in the file | It is said, and the page goes to a person |
+| A point of the compass without a north arrow that points up | The sentence is dropped, unless the document says the word itself. The page goes to a person |
+| A number with a unit of length or area, in a picture without letters in the file | It is said, and the page goes to a person |
+| An average with one value at a name of its own, such as `1951–2023` | It is no series with a gap |
+| A label such as `Unternehmen in %` that the sentence does not say | It becomes the unit of the list of values |
 | A map with a text box on it, whose numbers and dates the answer leaves out | They are added from the file, each with its word: `Ende 2017; circa 9.500 Wohnungen`. The text box also stays a paragraph of its own |
 | A map with at least eight numbers at its marks, of which the answer names a few | How many there are, the highest and the lowest are added. When the answer names none, they can be numbers of houses, and nothing is added |
 | A title, a scale or an entry of the legend in the picture that the answer leaves out | It is added from the file |
 
-A description has room for 2,000 characters, and for 4,000 (`MAX_ALT_LENGTH`) when the numbers of the chart stand in the file.
+A description has room for 2,000 characters, and for 4,000 (`MAX_ALT_LENGTH`) when the numbers of the chart stand in the file, or when it quotes the words of a picture.
 Of 64 real answers, four had lost 85 of their 222 values to the limit, among them the clear outliers. Now all 700 values of
 the 64 are said, and the longest text has about 1,850 characters.
 
@@ -464,8 +475,13 @@ its picture:
 | Charts with bars without numbers, and others | 60 | 1,074 | 3 | 42 / 15 / 3 |
 | Maps, plans and charts with several series, first look | 32 | 816 | 10 | 13 / 17 / 2 |
 | The same after the causes were mended | 32 | 935 | 0 | 23 / 9 / 0 |
+| New maps, plans and charts, never seen before | 32 | 1,086 | 5 | 16 / 14 / 2 |
 
-The rules were mended on these very pictures. The numbers say what is reached there, not what new files will give.
+The last row is the one that says what new files give. In the rows above it, the rules were mended on these very pictures.
+In the new round 52 values that matter were missing as well. Two descriptions misled: one named points of the compass on a
+plan whose north is not at the top, and one read `3,5m2` as "15 m2". The causes are mended, but no judge has looked at the
+result. The saved answers were checked again with the new rules. What a model does with the new instructions about north and
+small print is not known yet.
 
 **A description in the file counts as missing** when it is a file name, was written by an office program, or only
 repeats the caption within 100 points (`engine/emptyWords.js`). The old words stay until there are better ones, and the page goes to a
