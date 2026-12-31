@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { DENIAL } from './checks.js';
 import { squash } from './units.js';
 
 /** What a value of a type looks like. The way it is written decides, not the model. */
@@ -52,14 +53,14 @@ function cleanEnd({ type, value }, text) {
   return isName(name) ? { type, value: name } : null;
 }
 
-/** "Hat nicht gesprochen mit" is what somebody says, not a link. */
-const DENIES = /(?<!\p{L})(?:kein\p{L}*|nicht|nie|no|not|never)(?!\p{L})/iu;
-
-/** A link the model found, with ends that are what they are called, or null. */
+/**
+ * A link the model found, with ends that are what they are called, or null. "Hat nicht gesprochen
+ * mit" is what somebody says, not a link.
+ */
 export function cleanLink(link, text) {
   const a = cleanEnd(link.a, text);
   const b = cleanEnd(link.b, text);
-  if (!a || !b || squash(a.value) === squash(b.value) || DENIES.test(link.relation)) return null;
+  if (!a || !b || squash(a.value) === squash(b.value) || DENIAL.test(link.relation)) return null;
   return a.type === 'address' && b.type === 'address' ? null : { ...link, a, b };
 }
 

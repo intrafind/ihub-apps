@@ -20945,6 +20945,7 @@
       "timeline": "Building the timeline",
       "questions": "Finding out what each statement answers",
       "compare": "Comparing statements",
+      "denials": "Holds each denial against the whole file",
       "report": "Writing the draft report"
     },
     "new": {

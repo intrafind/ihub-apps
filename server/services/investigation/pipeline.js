@@ -12,7 +12,7 @@ import {
   weekdayOf,
   weekdaysIn
 } from './dates.js';
-import { checkSentence, protectedUnits } from './checks.js';
+import { DENIAL, checkSentence, protectedUnits } from './checks.js';
 import * as P from './prompts.js';
 import { buildReport, texts } from './report.js';
 
@@ -99,29 +99,27 @@ export async function buildWorkspace({
     // What the first reading left out: lines with a date that has no entry, and lines without any.
     const covered = new Set(own.filter(s => s.date).flatMap(s => s.units));
     const noted = new Set(own.flatMap(s => s.units));
-    const open = page.open
-      .filter(u => !covered.has(u.n) && hasDate(u.text) && !onlyBirthDate(u.text))
-      .map(u => u.n);
-    const skipped = page.open
-      .filter(u => !noted.has(u.n) && !open.includes(u.n) && saysSomething(u.text))
-      .map(u => u.n);
-    if (open.length || skipped.length) {
-      const more = await ask(
-        'dates',
-        block,
-        P.missingLines(open, skipped, calendarOf(doc, page, language)),
-        2500
-      );
-      own.push(
-        ...(more.statements || [])
-          .map(take)
-          .filter(
-            s =>
-              s &&
-              (s.date || s.units.some(n => skipped.includes(n))) &&
-              !own.some(o => o.date === s.date && o.text === s.text)
-          )
-      );
+    let missing = page.open.filter(
+      u =>
+        (!covered.has(u.n) && hasDate(u.text) && !onlyBirthDate(u.text)) ||
+        (!noted.has(u.n) && saysSomething(u.text))
+    );
+    // A small model ends a long list early: a few lines at a time, and once more what got no answer.
+    const calendar = missing.length ? calendarOf(doc, page, language) : [];
+    for (let round = 0; round < 2 && missing.length; round++) {
+      const answered = new Set();
+      for (let i = 0; i < missing.length; i += LINES_AT_ONCE) {
+        const part = missing.slice(i, i + LINES_AT_ONCE);
+        const more = await ask('dates', block, P.missingLines(part, calendar), 1500);
+        for (const line of more.lines || []) {
+          if (!part.some(u => u.n === line.n)) continue;
+          answered.add(line.n);
+          const s = take({ ...line, u: [...(line.u || []), line.n] });
+          const known = o => o.date === s.date && o.text === s.text;
+          if (s && (s.date || !noted.has(line.n)) && !own.some(known)) own.push(s);
+        }
+      }
+      missing = missing.filter(u => !answered.has(u.n));
     }
     own = own.map(s => ({
       ...s,
@@ -339,6 +337,9 @@ function prepareDocument(d) {
     })
   };
 }
+
+/** How many left out lines are asked for in one question. */
+const LINES_AT_ONCE = 8;
 
 const isQuestion = text => /^(?:F|Frage|Q)\s*:/i.test(text) || /\?["“»]?$/.test(text);
 
@@ -664,6 +665,10 @@ async function buildEvents(statements, { ask, docs, order, concurrency, say }) {
   return events;
 }
 
+/** How many statements are shown at once for a denial, and how many such lists it is held against. */
+const LIST_LENGTH = 50;
+const LISTS_PER_DENIAL = 10;
+
 async function findConflicts({
   statements,
   docs,
@@ -745,6 +750,47 @@ async function findConflicts({
       }
     }
     onProgress({ step: 'compare', done: ++done, total: claims.length });
+  });
+
+  // What contradicts a denial shares neither its words nor its question, so nearness does not find it:
+  // each denial is held against the whole file, or in a large file against the closest lists.
+  const lists = [];
+  for (let i = 0; i < items.length; i += LIST_LENGTH) lists.push(items.slice(i, i + LIST_LENGTH));
+  const denials = items.filter(s => DENIAL.test(s.source.quote));
+  const listsOf = new Map(
+    denials.map(s => {
+      const own = place.get(s);
+      const closeness = list =>
+        Math.max(...list.map(t => (t === s ? -1 : byText(own, place.get(t)))));
+      const chosen =
+        lists.length > LISTS_PER_DENIAL
+          ? lists
+              .map(list => ({ list, w: closeness(list) }))
+              .sort((x, y) => y.w - x.w)
+              .slice(0, LISTS_PER_DENIAL)
+              .map(({ list }) => list)
+          : lists;
+      return [s, new Set(chosen)];
+    })
+  );
+  const held = lists.flatMap(list =>
+    denials.filter(s => listsOf.get(s).has(list)).map(s => ({ list, s }))
+  );
+  let compared = 0;
+  await pool(held, concurrency, async ({ list, s }) => {
+    const { numbers = [] } = await ask(
+      'denials',
+      P.statementList(list.map(label)),
+      P.againstDenial(label(s)),
+      80
+    );
+    for (const n of new Set(numbers)) {
+      const other = list[n - 1];
+      if (!other || overlap(s, other)) continue;
+      const pair = place.get(s) < place.get(other) ? [s, other] : [other, s];
+      pairs.set(pair[0].id + '|' + pair[1].id, pair);
+    }
+    onProgress({ step: 'denials', done: ++compared, total: held.length });
   });
 
   const passage = s => {

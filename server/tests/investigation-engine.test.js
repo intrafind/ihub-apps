@@ -208,6 +208,63 @@ describe('investigation: workspace', () => {
     expect(await conflicts(undefined)).toBe(0);
   });
 
+  test('asks for each line that was left out, and once more for one without an answer', async () => {
+    const lines = Array.from({ length: 11 }, (_, i) => `Das Gerät ${i + 20} stand in der Halle.`);
+    const asked = [];
+    const r = await buildWorkspace({
+      caseInfo: { caseId: 'c', language: 'de' },
+      documents: [{ id: 'D01', title: 'Vermerk', pages: [{ page: 1, text: lines.join('\n\n') }] }],
+      complete: async ({ step, messages }) => {
+        if (step === 'support')
+          return {
+            checks: Array.from({ length: 15 }, (_, i) => ({ n: i + 1, ok: true, c: null }))
+          };
+        if (step !== 'dates') return {};
+        const task = messages[1].content.split('---\n')[1];
+        const shown = [...task.matchAll(/^\[(\d+)\] (.*)$/gm)].map(m => [Number(m[1]), m[2]]);
+        asked.push(shown.length);
+        // The first time the model stops after three lines.
+        return {
+          lines: shown
+            .slice(0, asked.length === 1 ? 3 : undefined)
+            .map(([n, s]) => ({ n, s, d: null, k: 'finding', u: [n] }))
+        };
+      }
+    });
+    expect(asked).toEqual([8, 3, 5]);
+    expect(r.statements.map(s => s.text)).toEqual(lines);
+  });
+
+  test('holds a denial against the whole file, not only against what is close to it', async () => {
+    const pages = [
+      'Von einer Scheune höre ich heute zum ersten Mal.',
+      ...Array.from({ length: 30 }, (_, i) => `Von Lager ${i + 10} höre ich heute.`),
+      'Der Chef hat mich dorthin geschickt.'
+    ].map((text, i) => ({ page: i + 1, text }));
+    const held = [];
+    const r = await buildWorkspace({
+      caseInfo: { caseId: 'c', language: 'de' },
+      documents: [{ id: 'D01', title: 'Vermerk', pages }],
+      complete: async ({ step, messages }) => {
+        const text = messages[1].content;
+        if (step === 'support') return { checks: [{ n: 1, ok: true, c: null }] };
+        if (step === 'dates') {
+          const [, n, s] = text.split('---\n')[1].match(/^\[(\d+)\] (.*)$/m);
+          return { lines: [{ n: Number(n), s, d: null, k: 'statement', u: [Number(n)] }] };
+        }
+        if (step === 'denials') {
+          held.push(text.split('---\n')[1].includes('zum ersten Mal'));
+          return { numbers: [Number(text.match(/^(\d+)\. Der Chef/m)[1])] };
+        }
+        if (step === 'conflict')
+          return { question: 'Kannte er sie?', topic: 'Scheune', a: 'nein', b: 'ja', both: false };
+        return {};
+      }
+    });
+    expect(held).toEqual([true]);
+    expect(r.contradictions.map(c => c.sides.map(s => s.source.page))).toEqual([[1, 32]]);
+  });
+
   test('keeps a classified passage away from the model and out of the result', async () => {
     const r = await buildWorkspace({
       caseInfo: { caseId: 'c', language: 'de' },
@@ -357,6 +414,10 @@ describe('investigation: what a source does not say', () => {
   });
 
   test('a judging word is not found in its opposite', () => {
+    expect(check('Der Beschuldigte war dort.', 'Ich war dort.')).toEqual([]);
+    expect(check('Der Beschuldigte ist schuldig.', 'Ich war dort.')).toEqual([
+      'judgement:schuldig'
+    ]);
     expect(check('Er ist schuldig.', 'Er ist unschuldig.')).toEqual(['judgement:schuldig']);
     expect(check('Sie nennt ihn schuldig.', 'Er sei schuldig, sagte sie.')).toEqual([]);
   });

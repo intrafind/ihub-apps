@@ -78,13 +78,34 @@ Every line with a date of something that happened needs an entry with d, also ea
   schema: obj({ statements: list(STATEMENT) })
 };
 
-const lines = numbers => numbers.map(n => '[' + n + ']').join(' ');
-
 /** The second look at a page: `dated` lines have a date without an entry, `others` no entry at all. */
-export const missingLines = (dated, others, calendar = []) => ({
-  task: `${calendar.length ? `Dates named in this document so far: ${calendar.join(', ')}.\n` : ''}Something of this page is not written down yet.
-${dated.length ? `These lines name a date or a weekday that has no entry: ${lines(dated)}\nFor each of them that says that something happened or was done on that date, write one entry with d. Work out a weekday or "am Tag danach" from the dates named so far; if that is not certain, d is null. Leave out dates of laws and forms, and dates that only name another document.\n` : ''}${others.length ? `These lines have no entry at all: ${lines(others)}\nFor each of them that states a fact about the matter, also a short answer, a denial or a side remark, write one entry.\n` : ''}An entry has: u line numbers, d YYYY-MM-DD or null, t time if given, p place if given, k one of event, statement, finding, measure, task, person, s one sentence understandable without the page and with its speaker. Leave out letterheads, form labels, page numbers, birth dates, legal instructions, signatures and greetings. If nothing is missing, give an empty list.`,
-  schema: obj({ statements: list(STATEMENT) })
+/** Lines the first reading left out. Each needs an answer, so that a short list is seen as such. */
+export const missingLines = (units, calendar = []) => ({
+  task: `${calendar.length ? `Dates named in this document so far: ${calendar.join(', ')}.\n` : ''}These lines of the page are not written down yet:
+${units.map(u => `[${u.n}] ${u.text}`).join('\n')}
+Give one answer for each of these ${units.length} lines, in this order, and none for other lines:
+- n: the number of the line
+- s: what the line says about the matter, also a short answer, a denial or a side remark: one sentence understandable without the page and with its speaker. null if it is only a letterhead, a form label, a page number, a legal instruction, a signature, a greeting or a question
+- d: YYYY-MM-DD if the line says that something happened or was done on a date. Work out a weekday or "am Tag danach" from the dates named so far; if that is not certain, null. Also null for birth dates, dates of laws and forms, and dates that only name another document
+- k: one of event, statement, finding, measure, task, person
+- t: time, p: place, if given
+- u: the numbers of all lines that are needed for the sentence`,
+  schema: obj({
+    lines: list(
+      obj(
+        {
+          n: { type: 'integer' },
+          s: nstr,
+          d: nstr,
+          k: { type: 'string', enum: KINDS },
+          t: nstr,
+          p: nstr,
+          u: ints
+        },
+        ['t', 'p']
+      )
+    )
+  })
 });
 
 export const support = items => ({
@@ -144,6 +165,18 @@ Other statements from the same file:
 ${items.map((s, i) => `${i + 1}. ${s}`).join('\n')}
 
 Which of them speak about the same thing as A but give a different time, place, amount, person, object or order, or deny what A says, or tell of something that cannot have happened if A is right? Give the numbers, or an empty list.`,
+  schema: obj({ numbers: ints })
+});
+
+/** The statements of the file stand first and stay the same, so that a model server reads them once. */
+export const statementList = items =>
+  `Statements from one file:\n${items.map((s, i) => `${i + 1}. ${s}`).join('\n')}`;
+
+export const againstDenial = denial => ({
+  task: `Somebody in this file says that something did not happen, was not there, was not done or was not known:
+${denial}
+
+Which of the numbered statements tell or show that exactly this did happen, was there, was done or was known? This can be another person, the same person later, a paper, an entry in a list or a thing that was found. Leave out statements that say the same as the denial, that speak of something else, or that are only about the same subject. Give the numbers, or an empty list.`,
   schema: obj({ numbers: ints })
 });
 

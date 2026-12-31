@@ -20944,6 +20944,7 @@
       "timeline": "Baut die Zeitachse auf",
       "questions": "Stellt fest, welche Frage jede Angabe beantwortet",
       "compare": "Vergleicht die Angaben",
+      "denials": "Hält jede Verneinung gegen die ganze Akte",
       "report": "Schreibt den Berichtsentwurf"
     },
     "new": {
