@@ -142,6 +142,13 @@ test('a count that looks like a year is compared as a count', () => {
   const source = 'Im Jahr 2024 wurden 1000 Anträge bewilligt.';
   assert.equal(passes(source, 'Im Jahr 2024 wurden 2024 Anträge bewilligt.'), false);
   assert.equal(passes(source, 'Im Jahr 2024 wurden 1000 Anträge bewilligt.'), true);
+  for (const wrong of [
+    '2024 Anträge wurden bewilligt.',
+    'Es wurden 2024 neue Anträge bewilligt.'
+  ]) {
+    assert.equal(passes(source, wrong), false, wrong);
+  }
+  assert.equal(passes(source, '2024 wurden 1000 Anträge bewilligt.'), true);
   const years = 'In den Jahren 2023 und 2024 wurden 1000 Anträge bewilligt.';
   assert.equal(passes(years, 'In den Jahren 2023 und 2024 Anträge: 1000 Anträge.'), true);
 });

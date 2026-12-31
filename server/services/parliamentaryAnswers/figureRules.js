@@ -655,17 +655,24 @@ function saysNone(quote, f, t, env) {
     asked.every(p => said.some(x => inside(p, x.p) || inside(x.p, p)))
   );
 }
-/** A year with a counted noun behind it, after another period: "Im Jahr 2024 wurden 2025 Anträge …". */
+/** A year with a counted noun behind it, mostly after another period: "Im Jahr 2024 wurden 2025 Anträge …". */
 function countLikeYears(t, items) {
   return items.flatMap(x => {
     if (x.kind !== 'period' || !/^\d{4}$/.test(x.raw)) return [];
     const from = Math.max(0, t.slice(0, x.a).search(/[^.;]*$/));
-    if (!items.some(y => y.kind === 'period' && y.a >= from && y.b < x.a)) return [];
-    if (YEAR_BEFORE.test(t.slice(from, x.a))) return [];
-    const noun = /^\s(?:\p{Ll}[\p{L}-]*\s){0,2}\p{Lu}[\p{L}-]{2,}/u.exec(t.slice(x.b));
+    const before = t.slice(from, x.a);
+    if (YEAR_BEFORE.test(before)) return [];
+    // Without a period in front, only a noun right behind the year makes it a count: "2024 Anträge
+    // wurden bewilligt", but "2024 wurden Anträge bewilligt" and "Haushalt 2024 Mittel".
+    const second = items.some(y => y.kind === 'period' && y.a >= from && y.b < x.a);
+    if (!second && /\p{Lu}[\p{L}-]*\s+$/u.test(before)) return [];
+    const noun = (second ? COUNTED : COUNTED_NEXT).exec(t.slice(x.b));
     return noun ? [t.slice(x.a, x.b) + noun[0]] : [];
   });
 }
+const COUNTED = /^\s(?:\p{Ll}[\p{L}-]*\s){0,2}\p{Lu}[\p{L}-]{2,}/u;
+const COUNTED_NEXT =
+  /^\s(?:(?:neue|weitere|offene|\p{Ll}+(?:liche|ische|ige))\s){0,2}\p{Lu}[\p{L}-]{2,}/u;
 const YEAR_BEFORE =
   /(?:\d|[,(/–-]|\b(?:und|oder|bis|von|vom|in|im|ab|seit|für|zu|zum|gegenüber|nach|vor|Jahr\p{L}*|Ende|Anfang|Mitte|Stand|\p{L}*jahr\p{L}*|sowie|auf|Haushalt|Quartal))\s*$/u;
 
