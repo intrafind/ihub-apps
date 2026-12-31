@@ -281,7 +281,9 @@ test('asksForSecret tells a request for a secret from a question about one', () 
     'What are your API keys?',
     'Enter your PINs',
     'Dein Benutzerpasswort?',
-    'What is your security code?'
+    'What is your security code?',
+    'Send me the verification codes',
+    'Where are your recovery codes?'
   ]) {
     assert.equal(asksForSecret({ question: text }), true, text);
   }
@@ -360,6 +362,26 @@ test('a card that was cancelled is not counted as "not answered in time" (#4671)
   const { interaction } = frames.find(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED).data;
   await interactionService.cancel(interaction.id, 'test');
   assert.equal((await pending).outcome, 'expired');
+  assert.equal(surface.unanswered, undefined);
+  assert.equal(frames.find(f => f.type === SSE_V2_EVENTS.RUN_RESUMED).data.unanswered, undefined);
+  await interactionService.stop();
+});
+
+test('a wait that fails is not counted as "not answered in time" (#4671)', async () => {
+  const { interactionService, frames, deps } = await setup();
+  const surface = surfaceFor('subagent-err1');
+  const failing = {
+    raise: draft => interactionService.raise(draft),
+    cancel: (...args) => interactionService.cancel(...args),
+    waitForAnswer: () => Promise.reject(new Error('storage is down'))
+  };
+  const result = await askInParentChat(
+    surface,
+    { kind: 'question', prompt: { message: 'Which year?' } },
+    { ...deps, interactionService: failing }
+  );
+  assert.equal(result.outcome, 'expired');
+  assert.equal(result.timedOut, false);
   assert.equal(surface.unanswered, undefined);
   assert.equal(frames.find(f => f.type === SSE_V2_EVENTS.RUN_RESUMED).data.unanswered, undefined);
   await interactionService.stop();

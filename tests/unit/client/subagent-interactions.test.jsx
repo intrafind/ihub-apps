@@ -313,6 +313,13 @@ describe('the sub-agent cards of an answer', () => {
       env(7, 'run/ended', { status: 'completed', finishReason: 'stop' }, 'subagent-b')
     ]);
     expect(extras.subAgentInteractions.map(card => card.status)).toEqual(['expired']);
+    // Without the mark, as an answered question is resumed, the card leaves.
+    const answered = project([
+      rootStarted,
+      ...cardFrames(3, questionB),
+      env(6, 'run/resumed', { interactionId: 'sa-2' }, 'subagent-b')
+    ]);
+    expect(answered.subAgentInteractions).toBeUndefined();
     render(
       <>
         <InteractionStack cards={extras.subAgentInteractions} />

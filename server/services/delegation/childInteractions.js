@@ -90,7 +90,7 @@ export const CHILD_INTERACTION_CODES = Object.freeze({
  * "tokens" as a unit does: the word must stand for a credential.
  */
 const SECRET_REQUEST =
-  /(?<![\p{L}\p{N}])(?:[\p{L}-]*passwor[dt]e?s?|[\p{L}-]*passwörter|[\p{L}-]*kennwort|[\p{L}-]*kennwörter|passphrases?|passcodes?|pins?|pin(?:[- ]?codes?|[- ]?nummer| numbers?)|tans?|otps?|one[- ]time (?:code|password)|einmal(?:code|passwort|kennwort)|verification code|bestätigungscode|2fa[- ]code|mfa[- ]code|api[- _]?keys?|api[- ]?schlüssel|access[- _]?keys?|secret[- _]?keys?|private[- _]?keys?|privater schlüssel|client[- _]?secrets?|access[- _]?tokens?|bearer[- _]?tokens?|auth(?:entication)?[- _]?tokens?|session[- _]?tokens?|refresh[- _]?tokens?|security codes?|sicherheitscode|zugangsdaten|anmeldedaten|login[- ]?daten|credentials|login details|recovery (?:code|key|phrase)|seed phrase|cvv|cvc|card number|kartennummer|kreditkartennummer)(?![\p{L}\p{N}])/iu;
+  /(?<![\p{L}\p{N}])(?:[\p{L}-]*passwor[dt]e?s?|[\p{L}-]*passwörter|[\p{L}-]*kennwort|[\p{L}-]*kennwörter|passphrases?|passcodes?|pins?|pin(?:[- ]?codes?|[- ]?nummer| numbers?)|tans?|otps?|one[- ]time (?:code|password)s?|einmal(?:code|passwort|kennwort)|verification codes?|bestätigungscode|2fa[- ]codes?|mfa[- ]codes?|api[- _]?keys?|api[- ]?schlüssel|access[- _]?keys?|secret[- _]?keys?|private[- _]?keys?|privater schlüssel|client[- _]?secrets?|access[- _]?tokens?|bearer[- _]?tokens?|auth(?:entication)?[- _]?tokens?|session[- _]?tokens?|refresh[- _]?tokens?|security codes?|sicherheitscode|zugangsdaten|anmeldedaten|login[- ]?daten|credentials|login details|recovery (?:code|key|phrase)s?|seed phrases?|cvv|cvc|card numbers?|kartennummer|kreditkartennummer)(?![\p{L}\p{N}])/iu;
 
 /**
  * Whether an `ask_user` call asks the person for a secret: in its question,
@@ -357,8 +357,8 @@ export async function askInParentChat(
       result = { outcome: 'stopped' };
     } else {
       // Only time that ran out counts as "not answered in time": a card that was
-      // cancelled, or whose run was deleted, ends the wait without that mark.
-      const timedOut = error?.code !== 'CANCELLED' && error?.code !== 'RUN_DELETED';
+      // cancelled, whose run was deleted, or a failure ends the wait without that mark.
+      const timedOut = error?.code === 'EXPIRED';
       result = { outcome: 'expired', timedOut };
       // The row of the sub-agent says that it went on without the person.
       if (timedOut) surface.unanswered = (surface.unanswered || 0) + 1;
