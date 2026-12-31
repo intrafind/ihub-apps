@@ -33,6 +33,7 @@ import {
 import { cellFinder, cellsOf, compact, isFramed } from './grid.js';
 import { noteMark } from './flow.js';
 import { paragraphsOf, readingOrder } from './layout.js';
+import { basesOf, isFullText, isMelted } from './levelRows.js';
 import { marginsOf } from './margins.js';
 import { joinPieces, outlinedBlocks, outlinedLines, withOutlined } from './outlines.js';
 import { withRowsInGaps, withRowsOfFields } from './rowGaps.js';
@@ -1420,13 +1421,32 @@ function tableIn(all, glyphs, fields, turn) {
   const isBoxes =
     full.length > 2 &&
     full.every(({ glyphs: own }) => own.filter(({ isSpace }) => !isSpace).length > 60);
+  // Short names above cells whose lines are rows.
+  const isBelowNames =
+    heads.length === columns && heads.every(cell => hasText(cell) && cell.glyphs.length < 40);
+  const long = isBelowNames
+    ? full
+        .filter(({ row }) => row)
+        .map(cell => ({ cell, lines: linesOf(cell.glyphs, []).lines }))
+        .filter(({ lines }) => lines.length)
+    : [];
+  const isInRows =
+    rows === 2 &&
+    long.length === columns &&
+    !full.some(isUpright) &&
+    isFullText(long, basesOf(long));
   const isLayout =
     isBoxes ||
     (isMargin && !isNamed && !isNumbered && !isKey) ||
     isOptions ||
     (longest > 900 && full.length <= 6) ||
-    (longest > 0.5 * inside && inside > 300 && full.length <= 6 && !isNamed && !isNumbered) ||
-    (longest > 0.85 * inside && inside > 300 && !isNamed);
+    (longest > 0.5 * inside &&
+      inside > 300 &&
+      full.length <= 6 &&
+      !isNamed &&
+      !isNumbered &&
+      !isInRows) ||
+    (longest > 0.85 * inside && inside > 300 && !isNamed && !isInRows);
   const isTable =
     rows >= 2 &&
     columns >= 2 &&
@@ -1440,7 +1460,8 @@ function tableIn(all, glyphs, fields, turn) {
     named < 0.4 * full.length &&
     !isLayout;
   const starts = startsOf(kept, columns);
-  return { cells: kept, rows, columns, isTable, inside, found, starts };
+  const isMeltedLayout = isLayout && rows === 2 && isMelted(long);
+  return { cells: kept, rows, columns, isTable, inside, found, starts, isMelted: isMeltedLayout };
 }
 
 /**
@@ -1491,12 +1512,6 @@ function withoutPage(table, walls) {
     rows: mostOf(cells.map(({ row, rowSpan }) => row + rowSpan)),
     starts: startsOf(cells, columns)
   };
-}
-
-/** Where the first word of a line ends. */
-function wordEnd(drawn) {
-  const next = drawn.findIndex(({ isWord }, at) => at && isWord);
-  return drawn[next < 0 ? drawn.length - 1 : next - 1].u1;
 }
 
 /**
@@ -1559,7 +1574,7 @@ function splitRows(table, walls) {
     const isPlain = row.every(({ rowSpan }) => rowSpan === 1);
     const filled = lined.filter(({ lines }) => lines.length);
     const within =
-      isPlain && filled.length >= 0.4 * lined.length
+      isPlain && (filled.length >= 0.4 * lined.length || filled.length > 2)
         ? rowsWithin(lined.map(({ lines }) => lines))
         : null;
     if (within) {
@@ -1596,12 +1611,7 @@ function splitRows(table, walls) {
       continue;
     }
     if (isPlain && filled.length >= 2 && filled.length >= 0.6 * lined.length) {
-      const all = filled.flatMap(({ lines }) => lines).sort((a, b) => b.base - a.base);
-      for (const { base, size } of all) {
-        if (!bases.length || last(bases).base - base > 0.4 * size)
-          bases.push({ base, size, count: 1 });
-        else last(bases).count += 1;
-      }
+      addTo(bases, basesOf(filled));
     }
     // Every line of text has something in nearly every column, and numbers beside words.
     const wide = bases.filter(({ count }) => count >= Math.max(2, 0.7 * filled.length)).length;
@@ -1638,31 +1648,11 @@ function splitRows(table, walls) {
       filled[0].cell.column === 0 &&
       isInEach(filled[0]) &&
       filled.slice(1).some(own => isInEach(own) && own.lines.every(({ text }) => isNumeric(text)));
-    // Words in every line of every column that were not broken there: the next word had room.
-    const isFullText =
-      bases.length >= 3 &&
-      filled.every(
-        ({ lines }) =>
-          lines.length === bases.length && lines.every(({ text }) => !/[-,;]$/.test(text))
-      ) &&
-      filled.every(({ lines }) => {
-        const small = lines.filter(({ text }) => /^\p{Ll}/u.test(text)).length;
-        return small === 0 || small === lines.length;
-      }) &&
-      filled.filter(({ cell, lines }) =>
-        lines
-          .slice(1)
-          .every(
-            ({ drawn, size, u0 }, at) =>
-              lines[at].u1 + 0.4 * size + wordEnd(drawn) - u0 < cell.box[2] - 0.3 * size
-          )
-      ).length >
-        0.5 * filled.length;
     if (
       isNamedPair ||
       isNamedRows ||
       isFullPair ||
-      isFullText ||
+      isFullText(filled, bases) ||
       (bases.length >= 3 && wide >= 0.8 * bases.length && numbers >= 1)
     ) {
       // Words over fewer lines than there are rows name all of these rows.
@@ -1688,7 +1678,10 @@ function splitRows(table, walls) {
         }
       });
       added += bases.length - 1;
-    } else addTo(cells, row);
+    } else {
+      table.isMelted ||= isPlain && isMelted(filled);
+      addTo(cells, row);
+    }
   }
   return { ...table, cells, rows: table.rows + added };
 }
@@ -1935,7 +1928,7 @@ function boxesOf(parts, tables, grids, sheet) {
  * The blocks of a page.
  *
  * @param {Object} state - From `readPage`; glyphs with `isRunning` are left out.
- * @returns {{ blocks: Object[], doubt: number }}
+ * @returns {{ blocks: Object[], doubt: number, isUnsureTable: boolean }}
  */
 export function layPage(state) {
   const { parts, turn } = state;
@@ -2016,6 +2009,7 @@ export function layPage(state) {
     let table = tableIn(withSides(grid, open), open, state.forms, turn);
     if (!table) continue;
     if (!table.isTable) {
+      notes.unsureTable ||= table.isMelted;
       // A row of boxes can be the head of what stands below it.
       const { cells, rows: count, columns } = table;
       if (count === 1 && columns > 3 && cells.length === columns) {
@@ -2040,6 +2034,7 @@ export function layPage(state) {
     for (const cell of table.cut || []) if (isFramed(grid, cell.box)) frames.push(cell.box);
     table = withRowsInGaps(withRowsOfFields(table), walls);
     table = splitRows(splitColumns(partRows(splitSpans(table, walls))), walls);
+    notes.unsureTable ||= Boolean(table.isMelted);
     for (const cell of table.cells) {
       for (const glyph of cell.glyphs) taken.add(glyph);
       cell.blocks = cell.glyphs.some(({ isSpace }) => !isSpace)
@@ -2311,7 +2306,7 @@ export function layPage(state) {
   notesLast(blocks, body);
   marginLast(blocks, turn);
   if (isScattered(blocks, parts) || isTornText(blocks) || isBackwards(blocks)) notes.doubt += 0.3;
-  return { blocks, doubt: notes.doubt };
+  return { blocks, doubt: notes.doubt, isUnsureTable: notes.unsureTable };
 }
 
 /** An upright line in the margin, as the number of a form, does not belong between the texts. */

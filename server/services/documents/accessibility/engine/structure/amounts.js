@@ -285,6 +285,21 @@ function sumsBelow(rows, stretch, places) {
   return more;
 }
 
+/** Years with more names below them, each year over several columns: they are names, no amounts. */
+function dropYears(stretch, places) {
+  const { rows, full } = stretch;
+  const [top, next] = full;
+  const years = top.words.filter(({ hasDigit }) => hasDigit);
+  const isOfYears = years.every(({ text }) => /^(?:19|20)\d\d$/.test(text));
+  const from = rows.indexOf(next);
+  const between = rows.slice(rows.indexOf(top) + 1, from);
+  const isNamed = between.some(({ words }) => words.length > 1);
+  if (full.length < 4 || !isOfYears || !isNamed || 2 * years.length > places.length) return;
+  stretch.first += from;
+  stretch.rows = rows.slice(from);
+  stretch.full = full.slice(1);
+}
+
 /** Words without a wide gap between them. */
 function phrasesOf({ words }, places) {
   const phrases = [];
@@ -600,6 +615,7 @@ function amountTablesOf(glyphs) {
   const rows = rowsOf(drawn);
   return joinedStretches(rows).flatMap(({ places, ...stretch }) => {
     if (!places.length || isContents(stretch.full, places)) return [];
+    dropYears(stretch, places);
     for (const row of sumsBelow(rows, stretch, places)) stretch.rows.push(row);
     for (const row of restOfLast(rows, stretch, places)) stretch.rows.push(row);
     const left = leastOf(stretch.full.map(({ words }) => words[0].u0));

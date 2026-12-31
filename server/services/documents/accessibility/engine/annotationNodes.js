@@ -72,6 +72,9 @@ const wordsOf = fieldName =>
 const NO_NAME =
   /^(?:undefined|null|unbenannt|untitled|(?:text|check|chk|radio|options?|kontroll|auswahl|formular)?[ _-]?(?:feld|field|box|button|k(?:ä|ae)stchen)|text)?[\s_\-.]*\d*(?:\[\d+\])*$/i;
 
+/** Whether the author gave a field a name to be read out. */
+export const hasOwnName = ({ tooltip = '' }) => !NO_NAME.test(tooltip.trim());
+
 const partsOf = text =>
   text
     .toLowerCase()
@@ -106,7 +109,7 @@ function findSlipped(annotations, labelOf) {
   );
   const slipped = fields.filter(entry => {
     const { tooltip } = entry;
-    if (NO_NAME.test(tooltip.trim()) || isAlike(tooltip, labelOf(entry))) return false;
+    if (!hasOwnName(entry) || isAlike(tooltip, labelOf(entry))) return false;
     return fields.some(other => other !== entry && isSameName(tooltip, labelOf(other)));
   });
   const isProven = entry => isAlike(wordsOf(entry.fieldName), labelOf(entry));
@@ -140,7 +143,7 @@ export function describeAnnotations(doc, pages, placed) {
       const node = placed.get(`${index}/${entry.index}`);
       if (entry.subtype === 'Widget') {
         const label = labelOf(entry);
-        const hasName = !NO_NAME.test(entry.tooltip.trim());
+        const hasName = hasOwnName(entry);
         if (hasName && !slipped.get(entry)) {
           // The name of another field, and nothing proves which one is right.
           if (slipped.has(entry)) unsure.push({ page: index, code: 'form-label' });

@@ -83,7 +83,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
     hasScans && letters < 300 && pictures.some(({ box }) => shareInside(sheet, box) > 0.85);
   for (const state of states) {
     const { index } = state;
-    const { blocks: laid, doubt } = layPage(state);
+    const { blocks: laid, doubt, isUnsureTable } = layPage(state);
     const own = nameTables(laid);
     setPage(own, index, state.turn);
     const { sheet } = state.parts;
@@ -94,6 +94,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
     }
     confidence.push(Math.max(0, Math.min(1, 1 - doubt)));
     if (doubt > DOUBTFUL || isTorn(own)) reasons[index].push('unsure-order');
+    if (isUnsureTable) reasons[index].push('unsure-table');
     if (state.isScan || isPartScan(state)) reasons[index].push('scanned');
     addTo(blocks, own);
   }

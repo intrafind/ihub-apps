@@ -38,7 +38,10 @@ the page itself shows that there is no doubt.
   becomes decoration, a text a paragraph at the end, and the page gets the same flag.
 - **Fields** take their name from words beside, above or below them, or from the heads of their row and
   column. A box to tick after its words gets the first words of its row as well: `Yes, Alarm in the hall`.
-  Fields for one letter each share one name and are numbered. Only a field without any such words is unsure.
+  Fields for one letter each share one name and are numbered. Fields of a page with the same name also get
+  the title over them. Only a field without any such words is unsure.
+- **Columns of words in one drawn row** are read row by row when each line is an entry of its own. When some
+  lines are and others may not be, the page gets `unsure-table` (`structure/levelRows.js`).
 - **A title of several lines** that comes back on several pages is read whole or left out whole, never in part.
 
 Known gap: without the second look, no flag covers wrong heading levels, for example when bold lines are no

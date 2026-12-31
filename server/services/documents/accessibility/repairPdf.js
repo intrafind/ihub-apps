@@ -32,6 +32,7 @@ import { reviewPlan } from './engine/reviewPlan.js';
 import { sideBySide } from './engine/sideBySide.js';
 import { silentLines } from './engine/silentText.js';
 import { writeTags } from './engine/tagWriter.js';
+import { tellFieldsApart } from './engine/tellFieldsApart.js';
 import { addTextLayer, pageOfWords, scanOf, withPicturePlace } from './engine/textLayer.js';
 import { readWrongLetters, writeLetters } from './engine/wrongLetters.js';
 import { RepairRefusal } from './errors.js';
@@ -252,6 +253,7 @@ export async function repairPdf(bytes, options = {}) {
     if (old.isKept) findPlaces(plan, pages);
     if (first) findEmptyWords(plan.children);
     const withoutWords = await describe(plan, pages, describeFigures);
+    tellFieldsApart(plan, pages);
     const placed = placeAnnotations(plan, pages);
     onProgress({ step: 'write' });
     const isFirstArchive = archiveClaim(doc)?.part === '1';

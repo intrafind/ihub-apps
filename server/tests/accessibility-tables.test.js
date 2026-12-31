@@ -231,7 +231,121 @@ describe('tables with few lines', () => {
   });
 });
 
+/** Two columns in a frame, with a name over each of them and no line between the rows. */
+const framed = (left, right) => addPage => {
+  const page = addPage();
+  for (const x of [60, 220, 480]) page.line(x, 718, x, 510);
+  for (const y of [718, 696, 510]) page.line(60, y, 480, y);
+  page.left('Town', 64, 702);
+  page.left('Office', 224, 702);
+  left.forEach((text, row) => page.left(text, 64, 680 - row * 15));
+  right.forEach((text, row) => page.left(text, 224, 680 - row * 15));
+};
+
+describe('two columns of words in a frame', () => {
+  it('reads them row by row when each line is an entry', async () => {
+    const offices = TOWNS.map((_, row) => `Office no. ${valueOf(row, 2)} in the town hall`);
+    const { tables, reasons } = await planOf(framed(TOWNS, offices));
+    assert.equal(tables[0].length, 9);
+    assert.deepEqual(tables[0][3], ['Coesfeld', offices[2]]);
+    assert.ok(!reasons.includes('unsure-table'));
+  });
+
+  it('asks a person when some of the rows cannot be told apart', async () => {
+    const offices = TOWNS.map((_, row) => (row === 4 ? 'by appointment,' : `Office no. ${row}`));
+    const { reasons } = await planOf(framed(TOWNS, offices));
+    assert.ok(reasons.includes('unsure-table'));
+  });
+
+  it('leaves columns of a running text as they are', async () => {
+    const de = [
+      'Das Amt ist an jedem',
+      'Werktag von acht Uhr an',
+      'geöffnet. Am Mittwoch',
+      'bleibt es geschlossen,',
+      'auch in den Ferien und',
+      'an allen Feiertagen.'
+    ];
+    const en = [
+      'The office is open on every working day from eight',
+      'in the morning. It is closed on each Wednesday, also',
+      'during the holidays, and on every public holiday in',
+      'the whole of the district. Please bring a passport or',
+      'another paper with a photo when you come for the first',
+      'time.'
+    ];
+    const { text, reasons } = await planOf(framed(de, en));
+    assert.ok(text.includes(de.join(' ')));
+    assert.ok(text.includes(en.join(' ')));
+    assert.ok(!reasons.includes('unsure-table'));
+  });
+});
+
+describe('heads of three rows', () => {
+  const drawnWith = middle => addPage => {
+    const { left, right, line } = addPage();
+    line(60, 714, 540, 714);
+    left('Town', 60, 700);
+    left('2020', 264, 700);
+    left('2021', 434, 700);
+    middle(left);
+    ['Number', 'Share', 'Number', 'Share'].forEach((name, at) => right(name, 250 + at * 85, 672));
+    line(60, 667, 540, 667);
+    TOWNS.forEach((town, row) => {
+      left(town, 60, 650 - row * 15);
+      for (let at = 0; at < 4; at += 1) {
+        const value = at % 2 ? `${((row * 7 + at) % 60) + 10},5` : valueOf(row, at);
+        right(value, 250 + at * 85, 650 - row * 15);
+      }
+    });
+  };
+
+  it('keeps a name over everything in the middle row', async () => {
+    const { tables } = await planOf(drawnWith(left => left('Boys and girls together', 306, 686)));
+    assert.deepEqual(tables[0].slice(0, 3), [
+      ['*Town', '*2020', '*2021'],
+      ['*Boys and girls together'],
+      ['*Number', '*Share', '*Number', '*Share']
+    ]);
+  });
+
+  it('keeps a name that comes back under each year', async () => {
+    const { tables } = await planOf(
+      drawnWith(left => [235, 405].forEach(x => left('in thousand euros', x, 686)))
+    );
+    assert.deepEqual(tables[0][0], ['*Town', '*2020 in thousand euros', '*2021 in thousand euros']);
+    assert.deepEqual(tables[0][1], ['*Number', '*Share', '*Number', '*Share']);
+    assert.equal(tables[0][2][0], '*Ahlen');
+  });
+});
+
 describe('names of form fields', () => {
+  it('tells fields with the same name apart by the title over their table', async () => {
+    const { names } = await planOf(addPage => {
+      const { left, line, write } = addPage();
+      ['Bins you have now', 'Bins you want'].forEach((title, no) => {
+        const top = 700 - no * 160;
+        left(title, 60, top + 24, { size: 14, isBold: true });
+        left('How often', 64, top);
+        ['80 litres', '240 litres'].forEach((size, at) => left(size, 224 + at * 100, top));
+        ['every week', 'every month'].forEach((name, row) => {
+          left(name, 64, top - 20 - row * 20);
+          for (let at = 0; at < 2; at += 1) write(222 + at * 100, top - 24 - row * 20, 96, 16);
+        });
+        for (let row = 0; row <= 3; row += 1)
+          line(60, top + 14 - row * 20, 420, top + 14 - row * 20);
+        for (const x of [60, 220, 320, 420]) line(x, top + 14, x, top - 46);
+      });
+      left('Remarks', 60, 380);
+      write(120, 376);
+    });
+    assert.equal(names.length, 9);
+    assert.equal(names[0], 'Bins you have now, 80 litres, every week');
+    assert.equal(names[7], 'Bins you want, 240 litres, every month');
+    // Nothing else is called like that.
+    assert.equal(names[8], 'Remarks');
+  });
+
   it('names a box in a table by its column and its row', async () => {
     const { names, reasons } = await planOf(addPage => {
       const { left, line, tick } = addPage();
