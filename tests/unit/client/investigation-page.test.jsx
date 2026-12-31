@@ -290,6 +290,34 @@ describe('the review', () => {
     expect(await screen.findByText(en.investigation.review.conflict)).toBeInTheDocument();
   });
 
+  test('says so when the review moved on after a change that could not be saved', async () => {
+    api.saveReview.mockRejectedValue(failure(503, 'STORAGE_UNAVAILABLE'));
+    await openReport();
+    keep();
+    cleanup();
+    await waitFor(() => expect(api.saveReview).toHaveBeenCalledTimes(1));
+    const stored = await api.fetchReview.mock.results[0].value;
+    api.fetchReview.mockResolvedValue({ ...stored, revision: stored.revision + 1 });
+    open('/investigations/c1');
+    expect(await screen.findByText(en.investigation.review.conflict)).toBeInTheDocument();
+    expect(api.saveReview).toHaveBeenCalledTimes(1);
+  });
+
+  test('keeps the news of lost changes for a visit that can show it', async () => {
+    let refuse;
+    api.saveReview.mockImplementation(() => new Promise((_, reject) => (refuse = reject)));
+    await openReport();
+    keep();
+    cleanup();
+    await waitFor(() => expect(api.saveReview).toHaveBeenCalledTimes(1));
+    open('/investigations/c1');
+    await act(async () => {});
+    cleanup();
+    await act(async () => refuse(failure(409, 'INVESTIGATION_REVIEW_CONFLICT')));
+    open('/investigations/c1');
+    expect(await screen.findByText(en.investigation.review.conflict)).toBeInTheDocument();
+  });
+
   test('stays on the screen when it could not be saved', async () => {
     api.saveReview.mockRejectedValueOnce(failure(503, 'STORAGE_UNAVAILABLE'));
     await openReport();

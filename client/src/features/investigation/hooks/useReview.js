@@ -21,8 +21,15 @@ export const reviewSaved = id => saving.get(id) || Promise.resolve();
 /** Cases whose last changes the server refused, because the review was changed somewhere else. */
 const refused = new Set();
 
-/** Whether changes to the case were lost since this was last asked, also after its page was left. */
-export const changesRefused = id => refused.delete(id);
+/**
+ * Whether changes to the case were lost since this was last asked, also after its page was left:
+ * refused by the server, or written for an older review than the one it has now.
+ */
+export const changesLost = (id, revision) => {
+  const isOutdated = left.has(id) && left.get(id).revision !== revision;
+  if (isOutdated) left.delete(id);
+  return refused.delete(id) || isOutdated;
+};
 
 const takeLeft = (id, { revision }) => {
   const kept = left.get(id);

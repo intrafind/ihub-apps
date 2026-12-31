@@ -73,7 +73,9 @@ function namesAnother(text, name) {
   const surname = words.pop();
   const own = new Set(words.map(squash));
   const others = [
-    ...text.matchAll(new RegExp(`(\\p{Lu}[\\p{L}.-]*)\\s+${escaped(surname)}(?!\\p{L})`, 'gu')),
+    ...text.matchAll(
+      new RegExp(`(?<![\\p{L}.-])(\\p{Lu}[\\p{L}.-]*)\\s+${escaped(surname)}(?!\\p{L})`, 'gu')
+    ),
     ...text.matchAll(new RegExp(`(?<!\\p{L})${escaped(surname)},\\s+(\\p{Lu}[\\p{L}.-]*)`, 'gu'))
   ];
   return others.some(
@@ -116,6 +118,7 @@ export function sameNames(links, docs) {
     }
     const own = words(end.value);
     if (own.length > 1) return end;
+    if (!own.length) return null;
     const [first, ...others] = [...(full.get(docId) || [])].filter(
       name => squash(name.split(/\s+/).pop()) === squash(own[0])
     );
@@ -145,7 +148,7 @@ const FIELDS = [
 const FIELD_REACH = 6;
 /** Fields of the same person that give no link. Any other field ends what is said about them. */
 const OTHER_FIELD =
-  /^(?:geb|beruf|familienstand|staatsang|alter|ausweis|born|date of birth|occupation|nationality)/i;
+  /^(?:geb|vorname|nachname|name|geschlecht|beruf|familienstand|staatsang|alter|ausweis|born|first name|last name|sex|gender|date of birth|occupation|nationality)/i;
 const ANY_FIELD = /^\p{L}[\p{L} .\/-]*(?:\([^)]*\))?\s*:/u;
 const MAIL_NAME =
   /(\p{Lu}[\p{L}'’.-]+(?:\s\p{Lu}[\p{L}'’.-]+){1,3})\s*<([^\s<>@]+@[^\s<>@]+\.[a-z]{2,})>/gu;

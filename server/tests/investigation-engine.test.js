@@ -270,6 +270,8 @@ describe('investigation: links', () => {
       (text, i) => ({ n: i + 1, text })
     );
     expect(formLinks(open, 'Jan Ost')).toEqual([]);
+    open[1].text = 'Vorname: Jan';
+    expect(formLinks(open, 'Jan Ost').map(l => l.b.value)).toEqual(['Kiel, Am Deich 6']);
   });
 
   test('a surname stays short when the text names another person of that name', () => {
@@ -286,6 +288,12 @@ describe('investigation: links', () => {
     expect(first('Zeuge: Jan Ost. Ina Ost, Frau Ost genannt, nutzt 0171 3920014.')).toBe(
       'Frau Ost'
     );
+    links[0].a.value = 'Frau';
+    expect(sameNames(links, [])).toEqual([]);
+    links[0].a.value = 'Frau Ost';
+    const started = Date.now();
+    expect(first(`${'A'.repeat(60000)} Frau Ost`)).toBe('Jan Ost');
+    expect(Date.now() - started).toBeLessThan(1000);
     expect(first('Beschuldigte: Ost, Ina. Frau Ost nutzt 0171 3920014.')).toBe('Frau Ost');
     expect(first('Zeuge: Ost, Jan. Zeuge Ost nutzt 0171 3920014, sagt J. Ost.')).toBe('Jan Ost');
   });

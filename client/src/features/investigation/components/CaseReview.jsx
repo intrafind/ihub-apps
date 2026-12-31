@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Button from '../../../shared/components/Button';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { downloadReport, fetchCaseDocuments, fetchResult, fetchReview } from '../api';
-import { changesRefused, reviewSaved, useReview } from '../hooks/useReview';
+import { changesLost, reviewSaved, useReview } from '../hooks/useReview';
 import InvestigationWorkspace from '../InvestigationWorkspace';
 import Spoken from './Spoken';
 
@@ -19,23 +19,31 @@ export default function CaseReview(props) {
   const [error, setError] = useState(null);
   const [conflict, setConflict] = useState(false);
 
+  const openRef = useRef(false);
+
   const load = useCallback(async () => {
     setError(null);
     try {
       await reviewSaved(id);
-      if (changesRefused(id)) setConflict(true);
       const [documents, result, review] = await Promise.all([
         fetchCaseDocuments(id),
         fetchResult(id),
         fetchReview(id)
       ]);
+      // Only a page that is still open can say it.
+      if (!openRef.current) return;
+      if (changesLost(id, review.revision)) setConflict(true);
       setLoaded(before => ({ documents, result, review, count: (before?.count || 0) + 1 }));
     } catch (failure) {
       setError(failure);
     }
   }, [id]);
   useEffect(() => {
+    openRef.current = true;
     load();
+    return () => {
+      openRef.current = false;
+    };
   }, [load]);
 
   if (error) {
