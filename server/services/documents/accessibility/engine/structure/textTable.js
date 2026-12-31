@@ -40,6 +40,8 @@ function levelsOf(columns) {
   return levels;
 }
 
+const LEADERS = /(?:[.…·]\s?){4,}$/;
+
 /**
  * Lines of a table, from the top, as rows: a name over several lines stands with its values
  * in the middle, at the top or at the end of it, and further away from the rows around it.
@@ -55,8 +57,12 @@ export function wrappedRows(levels, hasValues) {
   if (!inner.length) return alone;
   const tight = leastOf(inner.filter((step, at) => step > 0.8 * levels[at].size));
   const blocks = [[levels[0]]];
+  // Dots lead from the end of a name to its values: the next line is another name.
+  const isEnded = ({ entries = [] }) =>
+    entries.some(({ line }) => LEADERS.test(line?.text) && /\p{L}/u.test(line.text));
   levels.slice(1).forEach((level, at) => {
-    if (steps[at] < 1.12 * tight && steps[at] < 1.6 * level.size) last(blocks).push(level);
+    if (!isEnded(levels[at]) && steps[at] < 1.12 * tight && steps[at] < 1.6 * level.size)
+      last(blocks).push(level);
     else blocks.push([level]);
   });
   return blocks.flatMap(block =>
@@ -99,7 +105,18 @@ export function rowsWithin(columns) {
     // The sums can stand below the last row without a name.
     const isSum = !isNamed(last(own)) && linesOf(last(own)).every(isNumber);
     const named = isSum ? own.slice(0, -1) : own;
-    if (own.length === values && named.filter(isNamed).length >= 0.75 * named.length) return rows;
+    // Two halves side by side, each with names and values: a row can have a name in one of them.
+    const nameOf = column => filled.findLast(own => own < column && !numeric.includes(own));
+    const isTwofold = new Set(numeric.map(nameOf)).size > 1;
+    const isHalfNamed = row => {
+      const entries = linesOf(row);
+      const valued = entries.filter(entry => numeric.includes(entry.column));
+      return valued.some(({ column }) =>
+        entries.some(({ column: other }) => other === nameOf(column))
+      );
+    };
+    const hasName = row => isNamed(row) || (isTwofold && isHalfNamed(row));
+    if (own.length === values && named.filter(hasName).length >= 0.75 * named.length) return rows;
   }
   if (levels.length < 3) return null;
   // Wider gaps through all columns, with a name below each of them.

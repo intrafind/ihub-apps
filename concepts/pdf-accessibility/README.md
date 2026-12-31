@@ -36,8 +36,10 @@ the page itself shows that there is no doubt.
   may be silent: page numbers, lines that come back on other pages, letters drawn twice, white on white, and what
   lies outside of the page. The writer looks at its finished instructions once more: a drawing without a mark
   becomes decoration, a text a paragraph at the end, and the page gets the same flag.
-- **Fields** take their name from words beside, above or below them, or from the head of their column.
-  Only a field without any such words is unsure.
+- **Fields** take their name from words beside, above or below them, or from the heads of their row and
+  column. A box to tick after its words gets the first words of its row as well: `Yes, Alarm in the hall`.
+  Fields for one letter each share one name and are numbered. Only a field without any such words is unsure.
+- **A title of several lines** that comes back on several pages is read whole or left out whole, never in part.
 
 Known gap: without the second look, no flag covers wrong heading levels, for example when bold lines are no
 headings.

@@ -439,17 +439,78 @@ function cellsIn(lines, places, start) {
   return { cells, rows: start + rows.length };
 }
 
+/**
+ * Names in the middle over groups of columns, also where they are shorter than what they stand over:
+ * `Children` over `boys`, `girls`, `all`. It needs a line below that names every column.
+ *
+ * @param {Object[][]} levels - `{ phrase, from, to }` for each line of the head, from the top;
+ *   `from` and `to` are put right.
+ * @param {Object[]} rows - These lines, with `base` and `size`.
+ * @param {number} count - Of the columns behind the first one.
+ */
+function spreadGroups(levels, rows, count) {
+  const middle = ({ u0, u1 }) => (u0 + u1) / 2;
+  const others = own => own.filter(({ to }) => to > 0);
+  const lowest = levels.findLastIndex(own => {
+    const names = others(own);
+    return (
+      names.length === count && names.every(({ from, to }, at) => from === to && to === at + 1)
+    );
+  });
+  if (lowest < 1 || count < 3) return;
+  const below = others(levels[lowest]).map(({ phrase }) => phrase);
+  // Names of one and of two lines side by side stand half a line apart.
+  const isUneven = at =>
+    rows.some(
+      ({ base }, other) => other !== at && Math.abs(base - rows[at].base) < 0.9 * rows[at].size
+    );
+  for (const [at, own] of levels.slice(0, lowest).entries()) {
+    if (isUneven(at)) continue;
+    const names = others(own);
+    if (!names.length || names.length >= count || names.some(({ from }) => !from)) continue;
+    const nearest = below.map(column => {
+      const gaps = names.map(({ phrase }) =>
+        Math.max(phrase.u0 - middle(column), middle(column) - phrase.u1, 0)
+      );
+      return gaps.indexOf(leastOf(gaps));
+    });
+    const isOrdered = nearest.every((name, at) => !at || name >= nearest[at - 1]);
+    const groups = names.map(({ phrase }, no) => {
+      const columns = below.filter((_, column) => nearest[column] === no);
+      if (!columns.length) return null;
+      const from = below.indexOf(columns[0]);
+      const range = { u0: columns[0].u0, u1: last(columns).u1 };
+      const { size } = phrase.words[0];
+      const isCentred =
+        Math.abs(middle(phrase) - middle(range)) < size + 0.08 * (range.u1 - range.u0);
+      // Over one of them just as well: the first line of its name.
+      const isOverOne = columns.some(
+        column =>
+          columns.length > 1 &&
+          Math.abs(middle(column) - middle(phrase)) < 0.5 * size &&
+          phrase.u1 - phrase.u0 < 1.5 * (column.u1 - column.u0)
+      );
+      return isCentred && !isOverOne ? { from: from + 1, to: from + columns.length } : null;
+    });
+    if (isOrdered && groups.every(Boolean))
+      names.forEach((name, no) => Object.assign(name, groups[no]));
+  }
+}
+
 /** Names of columns: the lines of each as one, and those of several columns over their parts. */
 function namesIn(rows, places) {
   const names = [];
   const middle = ({ u0, u1 }) => (u0 + u1) / 2;
   const isOver = (a, b) => a.from <= b.to && b.from <= a.to;
-  for (const row of rows) {
-    const { base, size } = row;
-    const own = phrasesOf(row, places).map(phrase => {
-      const [from, to] = columnsUnder(phrase, places, size);
+  const levels = rows.map(row =>
+    phrasesOf(row, places).map(phrase => {
+      const [from, to] = columnsUnder(phrase, places, row.size);
       return { phrase, from, to };
-    });
+    })
+  );
+  spreadGroups(levels, rows, places.length);
+  for (const [at, own] of levels.entries()) {
+    const { base, size } = rows[at];
     for (const next of own) {
       const { phrase, from, to } = next;
       // The lowest names above it.

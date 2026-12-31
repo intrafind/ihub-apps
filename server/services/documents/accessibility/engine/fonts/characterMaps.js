@@ -58,6 +58,14 @@ export class CharacterMap {
     return this.base?.textOf(code);
   }
 
+  /** A range may count up its last byte only. `<0000> <FFFF> <0000>` says nothing to many readers. */
+  get hasWideRange() {
+    return this.textRanges.some(
+      ({ first, last, list, text }) =>
+        !list && text && (text.charCodeAt(text.length - 1) & 0xff) + last - first > 0xff
+    );
+  }
+
   /** @returns {number|undefined} */
   cidOf(code) {
     if (this.isIdentity) return code;

@@ -35,6 +35,7 @@ import { noteMark } from './flow.js';
 import { paragraphsOf, readingOrder } from './layout.js';
 import { marginsOf } from './margins.js';
 import { joinPieces, outlinedBlocks, outlinedLines, withOutlined } from './outlines.js';
+import { withRowsInGaps, withRowsOfFields } from './rowGaps.js';
 import { isNumeric, rowsWithin, spreadNames, TABLE_NAME, textTableOf } from './textTable.js';
 import {
   besideText,
@@ -2037,6 +2038,7 @@ export function layPage(state) {
     }
     const box = table.cut ? around(table.cells.map(cell => cell.box)) : grid.box;
     for (const cell of table.cut || []) if (isFramed(grid, cell.box)) frames.push(cell.box);
+    table = withRowsInGaps(withRowsOfFields(table), walls);
     table = splitRows(splitColumns(partRows(splitSpans(table, walls))), walls);
     for (const cell of table.cells) {
       for (const glyph of cell.glyphs) taken.add(glyph);

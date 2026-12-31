@@ -7,7 +7,17 @@
  *
  * @module services/documents/accessibility/engine/structure/running
  */
-import { around, heightOf, isInside, last, linesOf, median, leastOf, mostOf } from './glyphs.js';
+import {
+  around,
+  heightOf,
+  isBold,
+  isInside,
+  last,
+  linesOf,
+  median,
+  leastOf,
+  mostOf
+} from './glyphs.js';
 import { gridRules, gridsOf } from './shapes.js';
 
 const EDGE = 0.13;
@@ -255,6 +265,7 @@ export function markRunning(states) {
   }
   for (const [index, lines] of edges.entries()) keepNear(states[index], lines);
   for (const state of states) keepHeads(state);
+  keepWhole(states, usual);
   for (const [index, lines] of edges.entries()) keepTitle(states[index], lines);
 }
 
@@ -349,6 +360,58 @@ function keepHeads({ glyphs, parts: { sheet } }) {
   // Some columns can be empty in the first row; then it has to stand close below its head.
   const own = wide.length || !levels[lowest + 1] ? wide : headAbove(lowest + 1, 2.8);
   for (const level of own) level.lines.forEach(keep);
+}
+
+/** The lines at the top of a page that go on from one to the next as those of one title do. */
+function titlesOf({ glyphs, parts: { sheet } }, usual) {
+  const low = sheet[3] - 2 * EDGE * heightOf(sheet);
+  const top = glyphs.filter(({ base, turn, form }) => !turn && !form && base > low);
+  const lines = linesOf(top).lines.sort((a, b) => b.base - a.base);
+  const isAlone = line =>
+    !lines.some(other => other !== line && Math.abs(other.base - line.base) < 0.4 * line.size);
+  const goesOn = (line, next) => {
+    const step = line.base - next.base;
+    return (
+      step > 0.8 * line.size &&
+      step < 1.6 * line.size &&
+      Math.abs(line.size - next.size) < 0.05 * line.size &&
+      isBold(line) === isBold(next) &&
+      (Math.abs(line.u0 - next.u0) < line.size ||
+        Math.abs(line.u0 + line.u1 - next.u0 - next.u1) < 2 * line.size)
+    );
+  };
+  const runs = [];
+  for (const line of lines.filter(isAlone)) {
+    const run = last(runs);
+    if (run && goesOn(last(run), line)) run.push(line);
+    else runs.push([line]);
+  }
+  const isTitle = ([line]) => NAMED.test(line.text) || isBold(line) || line.size > 1.15 * usual;
+  return runs.filter(run => run.length > 1 && isTitle(run));
+}
+
+/**
+ * A title of several lines is read as a whole or not at all. Not all of its lines may be the same on
+ * the other pages, or stand high enough for the head of a page.
+ */
+function keepWhole(states, usual) {
+  const said = new Set();
+  const isGone = ({ drawn }) => drawn.some(({ isRunning }) => isRunning);
+  for (const state of states) {
+    if (!state.glyphs.some(({ isRunning }) => isRunning)) {
+      for (const run of titlesOf(state, usual)) said.add(run.map(({ text }) => text).join(' '));
+      continue;
+    }
+    for (const run of titlesOf(state, usual)) {
+      const text = run.map(line => line.text).join(' ');
+      const isSplit = run.some(isGone) && !run.every(isGone);
+      if (isSplit) {
+        const isSaid = said.has(text);
+        for (const { glyphs } of run) for (const glyph of glyphs) glyph.isRunning = isSaid;
+      }
+      if (!run.some(isGone)) said.add(text);
+    }
+  }
 }
 
 /** A page with nothing but a picture keeps its title, also when the page before has the same one. */

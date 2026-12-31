@@ -275,10 +275,10 @@ export class RepairContext {
     this.finalTexts.set(font, texts);
     if (unknown.length) this.problem('unknown-character', fontName, use, { font, codes: unknown });
     if (reading?.isUnsure) this.problem('unsure-character', fontName, use, { font, codes: read });
-    if (!isWrong) return;
-    this.fix('text-of-characters', named);
+    if (!isWrong && !existing?.hasWideRange) return;
+    if (isWrong) this.fix('text-of-characters', named);
     this.fix('text-read-by-shape', read.length);
-    if (existing && !existing.isName) {
+    if (isWrong && existing && !existing.isName) {
       for (const [code, text] of existing.texts)
         if (!texts.has(code) && isAllowed(text)) texts.set(code, text);
       for (const { first, last } of existing.textRanges) {

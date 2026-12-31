@@ -123,7 +123,8 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
     for (const cell of block.cells) cell.blocks = gatherLists(cell.blocks);
     const odd = oddPages(block, at => pages[at]?.isRead || states[at]?.isRecognised);
     for (const page of odd) reasons[page].push('unsure-table');
-    if (!odd.length) labelCells(block);
+    // Where the table is in doubt, its names are only better than none.
+    labelCells(block, odd.length > 0);
   }
   blocks.forEach((block, at) => {
     if (block.kind === 'table' && hasHeadOutside(block, blocks[at - 1]))

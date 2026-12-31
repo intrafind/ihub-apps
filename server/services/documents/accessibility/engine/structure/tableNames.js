@@ -281,10 +281,10 @@ const DAY_OR_YEAR = /^(?:\d{1,2}\.\s?\d{1,2}\.\s?)?(?:19|20)\d\d(?:\/\d\d(?:\d\d
 function splitHeads(table) {
   const wordsAt = (row, column) => {
     const cell = table.cells.find(own => own.row === row && own.column === column);
-    return cell && cell.colSpan === 1 ? wordsIn(cell) : '';
+    return cell && cell.colSpan === 1 ? wordsIn(cell).trim() : '';
   };
   const name = wordsAt(0, 0);
-  if (!/\p{L}{3}/u.test(name) || table.cells.some(({ rowSpan }) => rowSpan > 1)) return [table];
+  if (!name || table.cells.some(({ rowSpan }) => rowSpan > 1)) return [table];
   const filledIn = row => table.cells.filter(cell => cell.row === row && isFilled(cell));
   // Values of a street or a year that comes back are no names.
   const isHead = row => {
@@ -293,9 +293,19 @@ function splitHeads(table) {
     return values.length < 0.5 * Math.max(1, own.length);
   };
   if (!isHead(0)) return [table];
+  const names = filledIn(0).filter(({ column }) => column > 0);
+  const isWord = text => /\p{L}{3}/u.test(text) && !isNumeric(text);
+  const isAgain = row =>
+    names.length > 1 &&
+    names.length === table.columns - 1 &&
+    names.some(cell => isWord(wordsIn(cell))) &&
+    names.every(({ column }) => wordsAt(row, column) === wordsAt(0, column));
   for (let row = 3; row < table.rows - 2; row += 1) {
-    if (wordsAt(row, 0) !== name || filledIn(row).length !== filledIn(0).length) continue;
-    if (!isHead(row)) continue;
+    if (filledIn(row).length !== filledIn(0).length || !isHead(row)) continue;
+    // `Large bins`, `a year`, `a month` below `Small bins`, `a year`, `a month`: another first name.
+    const isOther = wordsAt(row, 0) !== name;
+    if (isOther ? !isAgain(row) || !isWord(wordsAt(row, 0)) : !isWord(name) && !isAgain(row))
+      continue;
     const isSame = filledIn(row).every(cell => wordsIn(cell) === wordsAt(0, cell.column));
     const [title, ...more] = filledIn(row - 1);
     const isTitled = title && !more.length && title.column === 0;

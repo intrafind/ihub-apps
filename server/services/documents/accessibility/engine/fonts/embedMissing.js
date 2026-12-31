@@ -29,6 +29,9 @@ import { readCompositeWidths } from './compositeRepair.js';
 import { standardWidthsOf } from './standardWidths.js';
 import { readableText, symbolTableOf } from './symbolFonts.js';
 
+const NOTHING = '.notdef';
+/** From the Adobe Glyph List. */
+const BLANK = 'zerowidthspace';
 const FIXED = 1;
 const SERIF = 2;
 const ITALIC = 64;
@@ -228,7 +231,9 @@ export async function embedSimple(repair, { font, tag, fontName, use }) {
     if (!widths.isStated(code)) widths.add(code, width);
     wanted.push(place ? placed(place, main, width) : { glyph: null, width });
     glyphs.set(code, wanted.length);
-    names.set(code, nameOf(code) ?? (text ? nameOfText(text) : null));
+    // A code that shows nothing gets a sign that shows nothing: no text may use `.notdef`.
+    const isNothing = nameOf(code) === NOTHING && !place;
+    names.set(code, isNothing ? BLANK : (nameOf(code) ?? (text ? nameOfText(text) : null)));
   }
   if (missing.length) repair.problem('missing-glyph', fontName, use, { font, codes: missing });
   const program = main.subset(wanted);

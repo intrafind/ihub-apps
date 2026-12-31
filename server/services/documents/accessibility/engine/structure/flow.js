@@ -571,9 +571,19 @@ export function joinTables(blocks, onRepeated, headRowsOf) {
   return result;
 }
 
+/** Whether a table has a title of its own over the names of the columns that come back. */
+function isTitledAnew(before, block) {
+  const [title, ...more] = block.cells.filter(({ row }) => row === 0);
+  if (!title || more.length || title.colSpan < block.columns || !cellText(title)) return false;
+  const names = rowTexts(block, 1);
+  const own = [0, 1].find(row => isSameRow(names, rowTexts(before, row)));
+  return own !== undefined && (own === 0 || !isSameRow(rowTexts(block, 0), rowTexts(before, 0)));
+}
+
 function continues(before, block) {
   if (before.columns !== block.columns || before.isDrawn !== block.isDrawn) return false;
   if (block.page !== (before.endPage ?? before.page) + 1) return false;
+  if (isTitledAnew(before, block)) return false;
   const a = before.lastBox || before.box;
   const b = block.box;
   if (Math.abs(a[0] - b[0]) > 12 || Math.abs(a[2] - b[2]) > 12) return false;

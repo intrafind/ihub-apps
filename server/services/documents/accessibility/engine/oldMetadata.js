@@ -101,6 +101,30 @@ const describesUa = node =>
   );
 
 /**
+ * An entry with parts of its own may carry marks of RDF only. `xmpMM:parseType` instead of
+ * `rdf:parseType` makes the whole of the metadata unreadable: it is what the author meant.
+ *
+ * @returns {Object|null} The entry as RDF has it, or null when it cannot be saved.
+ */
+function readable(node) {
+  if (typeof node === 'string') return node;
+  const children = node.children.map(readable);
+  if (children.includes(null)) return null;
+  if (isOne(node, RDF, 'Description') || !children.some(child => typeof child !== 'string')) {
+    return { ...node, children };
+  }
+  const prefix = Object.entries(node.spaces).find(([, space]) => space === RDF)?.[0];
+  const attributes = node.attributes.map(attribute => {
+    const { key, value } = attribute;
+    if (key.startsWith('xmlns') || !key.includes(':')) return attribute;
+    const [space, local] = fullName(key, node.spaces);
+    if (space === RDF || space === XML) return attribute;
+    return local === 'parseType' && prefix ? { key: `${prefix}:parseType`, value } : null;
+  });
+  return attributes.includes(null) ? null : { ...node, attributes, children };
+}
+
+/**
  * @param {string} text - The old metadata.
  * @param {(space: string, name: string) => boolean} isOurs - Whether the repair writes an entry.
  * @returns {{ blocks: string[], schemas: string[] }} `blocks`: descriptions to put beside ours.
@@ -134,16 +158,17 @@ export function keptMetadata(text, isOurs) {
         for (const entry of bag?.children || []) {
           if (isOne(entry, RDF, 'li') && !describesUa(entry)) schemas.push(written(entry));
         }
-      } else if (isForeign(child.name, child.spaces)) children.push(child);
+      } else if (isForeign(child.name, child.spaces)) children.push(readable(child));
     }
-    if (!attributes.length && !children.length) continue;
+    const kept = children.filter(Boolean);
+    if (!attributes.length && !kept.length) continue;
     // All descriptions of a file must be about the same thing.
     const about = Object.entries(block.spaces).find(([, space]) => space === RDF)[0];
     blocks.push(
       written({
         ...block,
         attributes: [{ key: `${about}:about`, value: '""' }, ...attributes],
-        children
+        children: kept
       })
     );
   }

@@ -62,9 +62,9 @@ function nearest(letters, from, size, direction) {
 }
 
 /** The line that starts at the left edge of a field, right above (`1`) or below (`-1`) it. */
-function captionOf([l, b, r, t], letters, size, side) {
+function captionOf([l, b, r, t], letters, size, side, reach = 1) {
   const away = ({ base, size: own }) => (side > 0 ? base - t : b - base - 0.7 * own);
-  const near = letters.filter(glyph => away(glyph) > -0.35 * size && away(glyph) < size);
+  const near = letters.filter(glyph => away(glyph) > -0.35 * size && away(glyph) < reach * size);
   const under = near.filter(({ u0, u1 }) => u1 > l - 1 && u0 < Math.min(r, l + 2.5 * size));
   if (!under.length) return null;
   const [closest] = [...under].sort((a, b) => away(a) - away(b));
@@ -118,6 +118,7 @@ export function labelFields(state) {
       below += isNamedBy(field.lower) ? 3 : -3;
     }
   }
+  const unnamed = [];
   for (const field of fields) {
     const { form, box, upper, lower } = field;
     const [l, b, r, t] = box;
@@ -162,6 +163,7 @@ export function labelFields(state) {
       if (below > 0 && lower && !isNamed) found = lower;
       else found = beside || (isName(over.text) ? over : left);
       if (found && !isName(found.text)) found = null;
+      if (!found) unnamed.push(field);
     }
     if (!found) continue;
     for (const glyph of found.glyphs) glyph.isLabel = true;
@@ -169,9 +171,66 @@ export function labelFields(state) {
     form.label = tidy(found.text);
     // The words for several fields begin at the first of them.
     field.isWide = found === lower && found.edge > r;
+    field.isBeside = found === left;
   }
+  // Words well below a line to write on name it when no other field has them.
+  for (const { form, box } of unnamed) {
+    const found = captionOf(box, letters, size, -1, 2.2);
+    if (!found || found.glyphs.some(({ isLabel }) => isLabel)) continue;
+    const { base, size: own } = found.glyphs[0];
+    // `2. Assets` or large letters are the title of what follows.
+    if (own > 1.15 * size || /^(?:\d+|[IVX]+)[.)]\s/.test(found.text)) continue;
+    const isOfNext = fields.some(
+      ({ box: [l, b, r, t] }) =>
+        l < found.edge && r > found.glyphs[0].u0 && b < base && base - t < 2.2 * size
+    );
+    if (isOfNext) continue;
+    for (const glyph of found.glyphs) glyph.isLabel = true;
+    form.label = tidy(found.text);
+  }
+  labelCombs(fields, size);
   labelParts(fields, size);
   takeNames(fields);
+}
+
+/** A row of narrow fields of one width, one for each letter or digit: they share one name. */
+function labelCombs(fields, size) {
+  const isSame = (a, b) => Math.abs(a - b) < 1.5;
+  const combs = [];
+  for (const field of [...fields].sort((a, b) => a.box[0] - b.box[0])) {
+    const [l, b, r, t] = field.box;
+    if (field.form.fieldType !== 'Tx' || r - l > 3 * size) continue;
+    const comb = combs.find(own => {
+      const before = own.at(-1).box;
+      const isLevel = isSame(before[1], b) && isSame(before[3], t);
+      const isNext = l > before[2] - 1.5 && l - before[2] < r - l;
+      return isLevel && isNext && Math.abs(before[2] - before[0] - r + l) < 0.25 * size;
+    });
+    if (comb) comb.push(field);
+    else combs.push([field]);
+  }
+  for (const comb of combs) {
+    const [first] = comb;
+    const [l, b, , t] = first.box;
+    // Rows that touch are a table, and there each column has a meaning of its own.
+    const isRow = other =>
+      other !== first &&
+      isSame(other.box[0], l) &&
+      (Math.abs(other.box[3] - b) < 0.6 * size || Math.abs(other.box[1] - t) < 0.6 * size);
+    // The letters can go on where a wider field of the same name ends.
+    const whole = fields.find(
+      ({ box, isBeside }) =>
+        !isBeside && isSame(box[1], b) && isSame(box[3], t) && box[2] < l && l - box[2] < 6 * size
+    );
+    const caption = first.isBeside ? null : (first.upper || first.lower)?.text;
+    const label = caption ? tidy(caption) : first.form.label || whole?.form.label;
+    // Each field can have got the part of the words that stands right above it.
+    const named = comb.filter(({ form }) => form.label && !label?.includes(form.label)).length;
+    if (comb.length < 6 || !label || first.isBeside || named > 2 || fields.some(isRow)) continue;
+    comb.forEach(({ form }, at) => {
+      form.label = `${label} (${at + 1}/${comb.length})`;
+    });
+  }
 }
 
 /** Fields side by side without a gap are the parts of one: the groups of an account number. */
@@ -233,8 +292,13 @@ export function isTorn(blocks) {
   return torn > 2 && torn > 0.2 * words.length;
 }
 
-/** Fields in the cells of a table are named by the heads of their row and column. */
-export function labelCells(table) {
+/**
+ * Fields in the cells of a table are named by the heads of their row and column.
+ *
+ * @param {Object} table - A block of the kind `table`.
+ * @param {boolean} [isUnsure] - Whether fields to write in keep the name they have.
+ */
+export function labelCells(table, isUnsure = false) {
   const { cells } = table;
   const head = headOf(table);
   const linesOf = cell => cell.blocks.flatMap(({ lines = [] }) => lines);
@@ -249,18 +313,29 @@ export function labelCells(table) {
     const main = lines.filter(({ size }) => size > 0.9 * lines[0].size);
     return tidy(textOf(main));
   };
+  const withoutColon = text => text.replace(/\s*:$/, '');
   const hasWords = cell => textIn(cell).length > 3;
-  for (const cell of cells) {
-    const forms = formsIn(cell);
-    if (forms.length !== 1 || isWord(textIn(cell)) || cell.row < head.rows) continue;
-    const [form] = forms;
-    const row = cells.filter(other => other.row === cell.row && isWord(textIn(other)));
-    if (form.fieldType === 'Btn') {
-      const next = row.find(({ column }) => column === cell.column + cell.colSpan);
-      if (next) form.label = textIn(next);
-      continue;
+  // Several boxes in one cell stand beside the lines of the cell before: `1.` and `2.` below a text.
+  const nameByLines = cell => {
+    const marks = linesOf(cell).flatMap(({ drawn }) => drawn.filter(({ form }) => form));
+    const before = cells.find(
+      ({ row, column, colSpan }) => row === cell.row && column + colSpan === cell.column
+    );
+    const lines = before ? linesOf(before) : [];
+    const pairs = marks.map(({ form, place: [, low, , high] }) => {
+      const level = lines.filter(({ base, size }) => base > low - 0.4 * size && base < high);
+      return { form, line: level.length === 1 && level[0] };
+    });
+    if (new Set(pairs.map(({ line }) => line)).size < marks.length) return;
+    for (const { form, line } of pairs) {
+      if (!line || form.label || form.fieldType !== 'Btn') continue;
+      const own = tidy(textOf([line]));
+      const asked = isName(own) || line === lines[0] ? [] : [tidy(textOf([lines[0]]))];
+      form.label = tidy([...asked, own].join(', '));
     }
-    const heads = cells
+  };
+  const headsOf = cell =>
+    cells
       .filter(
         other =>
           other.row < head.rows &&
@@ -269,12 +344,44 @@ export function labelCells(table) {
           isWord(textIn(other))
       )
       .sort((a, b) => a.row - b.row);
+  const hasColumnHead = cell => (headsOf(cell).at(-1)?.colSpan ?? 9) < 3;
+  const lastBoxOf = at =>
+    mostOf(
+      cells
+        .filter(
+          other => other.row === at && formsIn(other).some(({ fieldType }) => fieldType === 'Btn')
+        )
+        .map(({ column }) => column)
+    );
+  for (const cell of cells) {
+    const forms = formsIn(cell);
+    if (forms.length > 1 && !isWord(textIn(cell))) nameByLines(cell);
+    if (forms.length !== 1 || isWord(textIn(cell)) || cell.row < head.rows) continue;
+    const [form] = forms;
+    if (isUnsure && form.label && form.fieldType !== 'Btn') continue;
+    const row = cells.filter(other => other.row === cell.row && isWord(textIn(other)));
+    const isBox = form.fieldType === 'Btn';
+    const next = row.find(({ column }) => column === cell.column + cell.colSpan);
+    const last = row.find(({ column, colSpan }) => column + colSpan === cell.column);
+    if (isBox && (next || last)) {
+      // `yes [ ] no [ ]`: when nothing stands after the last box, each box follows its words.
+      const isAfter = last && row.every(({ column }) => column < lastBoxOf(cell.row));
+      const own = isAfter ? last : next;
+      // `yes` alone does not say what is asked: the row begins with it.
+      const asked = isAfter && row[0] !== own && row[0].column === 0 ? [textIn(row[0])] : [];
+      if (own && (!isAfter || own.column > 0 || !hasColumnHead(cell))) {
+        form.label = tidy([textIn(own), ...asked].join(', '));
+        continue;
+      }
+    }
+    const heads = headsOf(cell);
     // A head over many columns is the title of the table, not the name of this one.
-    if (!heads.length || heads.at(-1).colSpan > 2) continue;
+    const reach = form.label ? 3 : table.columns;
+    if (!heads.length || heads.at(-1).colSpan >= reach) continue;
     const before = row.filter(({ column }) => column < cell.column);
     const name = before.find(hasWords) || before[0];
     // Rows without a name are told apart by their number.
     const rowName = name ? textIn(name) : `${cell.row - head.rows + 1}`;
-    form.label = tidy([...heads.map(nameOf), rowName].join(', '));
+    form.label = tidy([...heads.map(nameOf), rowName].map(withoutColon).join(', '));
   }
 }

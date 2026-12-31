@@ -475,7 +475,11 @@ export function headOf({ cells, rows, columns, headRows = 0 }) {
   // Rows above the first numbers, when nearly all rows below have some: heads in plain letters.
   const isData = cell => isNumeric(textIn(cell)) && !DATE.test(textIn(cell));
   const hasData = at => {
-    const own = row(at).filter(cell => cell.column > 0 && textIn(cell));
+    const filled = row(at).filter(cell => cell.column > 0 && textIn(cell));
+    // `x` and `–` stand where a value cannot be. They say nothing about the row, unless it has
+    // nothing else.
+    const own = filled.filter(cell => !/^[xX.…–—-]$/.test(textIn(cell)));
+    if (filled.length && !own.length) return true;
     return own.length > 0 && own.filter(isData).length >= 0.5 * own.length;
   };
   if (!head && rows > 4) {
@@ -513,6 +517,21 @@ export function headOf({ cells, rows, columns, headRows = 0 }) {
     row(at).every(cell => !isData(cell) && textIn(cell).length < 40) &&
     cells.some(cell => cell.row > at && cell.column > 0 && isData(cell));
   while (head && head < Math.min(rows - 1, 4) && isSecond(head)) head += 1;
+  // `240`, `660` below a name for several columns, and in all rows below only room to write.
+  const lastWritten = mostOf(
+    cells.filter(cell => cell.column > 0 && textIn(cell)).map(cell => cell.row)
+  );
+  const isAboveRoom =
+    lastWritten > 0 &&
+    lastWritten < Math.min(rows - 1, 4) &&
+    row(lastWritten - 1).some(cell => cell.colSpan > 1 && cell.colSpan < columns && textIn(cell)) &&
+    row(lastWritten).every(cell => cell.colSpan === 1 && textIn(cell).length < 40) &&
+    row(lastWritten).filter(cell => cell.column > 0 && textIn(cell)).length > 0.6 * (columns - 1);
+  if (isAboveRoom) {
+    head = Math.max(head, lastWritten + 1);
+    const isEach = cells.every(cell => cell.row < head || cell.column > 0 || textIn(cell));
+    if (isEach) return { rows: head, columns: 1 };
+  }
   // Units and second names below a head: the first column is part of the head, and no values yet.
   const isCounted = at => {
     const numbers = row(at).flatMap(cell => (textIn(cell) ? [textIn(cell)] : []));
