@@ -148,10 +148,23 @@ const FIELDS = [
 const FIELD_REACH = 6;
 /** Fields of the same person that give no link. Any other field ends what is said about them. */
 const OTHER_FIELD =
-  /^(?:geb|(?:vor|nach)?name\s*:|geschlecht|beruf|familienstand|staatsang|alter|ausweis|born|(?:first|last) name\s*:|sex|gender|date of birth|occupation|nationality)/i;
+  /^(?:geb|geschlecht|beruf|familienstand|staatsang|alter|ausweis|born|sex|gender|date of birth|occupation|nationality)/i;
+/** A field that names somebody: "Name", "Vorname", "Name der Beschuldigten". Its value decides who. */
+const NAME_FIELD = /^(?!geb)[^:]{0,40}name[^:]{0,40}:(.*)$/i;
 const ANY_FIELD = /^\p{L}[\p{L} .\/-]*(?:\([^)]*\))?\s*:/u;
 const MAIL_NAME =
   /(\p{Lu}[\p{L}'’.-]+(?:\s\p{Lu}[\p{L}'’.-]+){1,3})\s*<([^\s<>@]+@[^\s<>@]+\.[a-z]{2,})>/gu;
+
+/** Whether a line of the form still speaks about the person with these words in the name. */
+function staysWith(line, own) {
+  const named = line.match(NAME_FIELD)?.[1];
+  if (named !== undefined) {
+    const words = (named.match(/\p{L}[\p{L}'’.-]*/gu) || []).filter(word => !TITLE.test(word));
+    return words.length > 0 && words.every(word => own.has(squash(word)));
+  }
+  if (!ANY_FIELD.test(line) || OTHER_FIELD.test(line)) return true;
+  return FIELDS.some(([, pattern]) => pattern.test(line));
+}
 
 /**
  * Links that a page states by its form: the fields under the person who was heard, and the names
@@ -172,12 +185,12 @@ export function formLinks(open, person) {
   if (!person) return links;
   const name = plainName(person);
   const words = name.split(/\s+/).filter(w => w.length > 2);
+  const own = new Set(name.split(/\s+/).map(squash));
   const at = open.findIndex(u => words.every(w => squash(u.text).includes(squash(w))));
   if (at < 0) return links;
   for (const unit of open.slice(at + 1, at + 1 + FIELD_REACH)) {
     const line = unit.text.trim();
-    const isOwn = OTHER_FIELD.test(line) || FIELDS.some(([, pattern]) => pattern.test(line));
-    if (ANY_FIELD.test(line) && !isOwn) break;
+    if (!staysWith(line, own)) break;
     for (const [type, pattern] of FIELDS) {
       const found = line.match(pattern)?.[1]?.trim();
       if (!found) continue;

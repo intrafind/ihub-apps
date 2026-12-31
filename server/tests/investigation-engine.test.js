@@ -270,10 +270,29 @@ describe('investigation: links', () => {
       (text, i) => ({ n: i + 1, text })
     );
     expect(formLinks(open, 'Jan Ost')).toEqual([]);
-    open[1].text = 'Name der Beschuldigten: Eva Nord';
-    expect(formLinks(open, 'Jan Ost')).toEqual([]);
-    open[1].text = 'Vorname: Jan';
-    expect(formLinks(open, 'Jan Ost').map(l => l.b.value)).toEqual(['Kiel, Am Deich 6']);
+    for (const other of [
+      'Name der Beschuldigten: Eva Nord',
+      'Name: Eva Nord',
+      'Name: Jan Nord',
+      'Name, Vorname: Nord, Eva',
+      'Nachname: Nord',
+      'Name:'
+    ]) {
+      open[1].text = other;
+      expect([other, formLinks(open, 'Jan Ost')]).toEqual([other, []]);
+    }
+    for (const same of [
+      'Vorname: Jan',
+      'Name: Herr Jan Ost',
+      'Name, Vorname: Ost, Jan',
+      'Geburtsname: Meier'
+    ]) {
+      open[1].text = same;
+      expect([same, ...formLinks(open, 'Jan Ost').map(l => l.b.value)]).toEqual([
+        same,
+        'Kiel, Am Deich 6'
+      ]);
+    }
   });
 
   test('a surname stays short when the text names another person of that name', () => {
