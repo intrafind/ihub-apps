@@ -6,6 +6,7 @@
  *
  * @module services/documents/accessibility/engine/structure/page
  */
+import { isInStrips } from '../scanInStrips.js';
 import { betterTables, withHeads } from './amounts.js';
 import {
   areaOf,
@@ -627,7 +628,9 @@ export function readPage(page, index) {
     ({ box, hasCurves, isFilled }) =>
       hasCurves && isFilled !== false && heightOf(box) < 25 && widthOf(box) < 25
   ).length;
-  const isScan = letters < 20 && (wall.length > 0 || covered > 0.6 || outlines > 250);
+  const isScan =
+    (letters < 20 && (wall.length > 0 || covered > 0.6 || outlines > 250)) ||
+    isInStrips(parts.pictures, parts.sheet, letters);
   return {
     index,
     page,

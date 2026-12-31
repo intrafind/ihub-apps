@@ -889,6 +889,74 @@ describe('what a page shows without letters', () => {
     );
   });
 
+  describe('a scan in strips', () => {
+    const STAMP = 'City archive, received on 3 May, file 12 of the building office';
+    const reasonsFor = async draw => (await planOf(draw)).plan.pages[0].reasons;
+    /** Strips as a scanner cuts them: each as long as the words in it, some lines empty. */
+    const strips = (sheet, picture, { lengths, height = 24, count = 26, x = 60 }) => {
+      for (let at = 0; at < count; at += 1) {
+        if (at % 7 === 6) continue;
+        const width = lengths[at % lengths.length];
+        sheet.drawImage(picture, { x, y: 760 - at * height, width, height: height - 1 });
+      }
+    };
+
+    it('is a scan, also with a stamp in letters on it', async () => {
+      for (const stamp of [null, STAMP]) {
+        const reasons = await reasonsFor(({ page, picture }) => {
+          const { page: sheet, write } = page();
+          strips(sheet, picture, { lengths: [470, 300, 420, 180] });
+          if (stamp) write(stamp, 60, 40, 9);
+        });
+        assert.ok(reasons.includes('scanned'), String(stamp));
+      }
+    });
+
+    it('is not a page with a few photos and little text', async () => {
+      const reasons = await reasonsFor(({ page, picture }) => {
+        const { page: sheet, write } = page();
+        for (let at = 0; at < 8; at += 1)
+          sheet.drawImage(picture, {
+            x: 60 + (at % 2) * 250,
+            y: 600 - Math.floor(at / 2) * 170,
+            width: 230,
+            height: 150
+          });
+        write('Pictures of the summer party', 60, 780, 16);
+      });
+      assert.ok(!reasons.includes('scanned'));
+    });
+
+    it('is not a photo in strips over a page with little text', async () => {
+      const reasons = await reasonsFor(({ page, picture }) => {
+        const { page: sheet, write } = page();
+        strips(sheet, picture, { lengths: [475], count: 20 });
+        write('The new town hall seen from the market', 60, 200, 16);
+      });
+      assert.ok(!reasons.includes('scanned'));
+    });
+
+    it('is not a list with a small banner over each part', async () => {
+      const reasons = await reasonsFor(({ page, picture }) => {
+        const { page: sheet, write } = page();
+        [300, 200, 420, 260, 380, 150].forEach((width, at) => {
+          sheet.drawImage(picture, { x: 60, y: 740 - at * 110, width, height: 24 });
+          write(`Part ${at + 1} of the programme`, 60, 715 - at * 110);
+        });
+      });
+      assert.ok(!reasons.includes('scanned'));
+    });
+
+    it('is not a page of text with strips on it', async () => {
+      const reasons = await reasonsFor(({ page, picture }) => {
+        const { page: sheet, write } = page();
+        strips(sheet, picture, { lengths: [470, 300, 420, 180] });
+        for (let at = 0; at < 10; at += 1) write(PROSE[at % 5], 60, 120 - at * 10, 8);
+      });
+      assert.ok(!reasons.includes('scanned'));
+    });
+  });
+
   it('reads white words that lie below the picture of a page', async () => {
     const { plan } = await planOf(({ page, picture, plain }) => {
       for (let sheet = 0; sheet < 3; sheet += 1) {
