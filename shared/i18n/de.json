@@ -600,7 +600,13 @@
       "expiredApproval": "Nicht rechtzeitig beantwortet. Der Sub-Agent hat ohne diesen Aufruf weitergearbeitet.",
       "stackLabelDone": "Fragen der Sub-Agenten",
       "unanswered_one": "{{count}} Frage nicht rechtzeitig beantwortet",
-      "unanswered_other": "{{count}} Fragen nicht rechtzeitig beantwortet"
+      "unanswered_other": "{{count}} Fragen nicht rechtzeitig beantwortet",
+      "previous": "Zurück",
+      "next": "Weiter",
+      "pagerLabel": "Anfragen der Sub-Agenten",
+      "hideDone": "Fertige ausblenden",
+      "showDone_one": "{{count}} fertigen anzeigen",
+      "showDone_other": "{{count}} fertige anzeigen"
     },
     "followUp": {
       "chip": "Wiedervorlage {{when}}",

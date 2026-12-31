@@ -219,6 +219,32 @@ describe('the sub-agent cards of an answer', () => {
     expect(screen.queryByText(/approve all/i)).not.toBeInTheDocument();
   });
 
+  test('one card shows at a time; Previous and Next move, and a typed answer is kept', () => {
+    const extras = project([rootStarted, ...cardFrames(3, approvalA), ...cardFrames(6, questionB)]);
+    render(<InteractionStack cards={extras.subAgentInteractions} />);
+    const cards = screen.getAllByTestId('subagent-interaction-card');
+    expect(cards[0]).toBeVisible();
+    expect(cards[1]).not.toBeVisible();
+    const pager = screen.getByTestId('subagent-interaction-pager');
+    expect(pager).toHaveTextContent('1 of 2');
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(cards[0]).not.toBeVisible();
+    expect(cards[1]).toBeVisible();
+    expect(pager).toHaveTextContent('2 of 2');
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: '2024' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByLabelText('Your answer')).toHaveValue('2024');
+  });
+
+  test('a single card has no pager', () => {
+    const extras = project([rootStarted, ...cardFrames(6, questionB)]);
+    render(<InteractionStack cards={extras.subAgentInteractions} />);
+    expect(screen.queryByTestId('subagent-interaction-pager')).not.toBeInTheDocument();
+  });
+
   test('an approval answers only its own card', async () => {
     const extras = project([rootStarted, ...cardFrames(3, approvalA), ...cardFrames(6, questionB)]);
     render(<InteractionStack cards={extras.subAgentInteractions} />);

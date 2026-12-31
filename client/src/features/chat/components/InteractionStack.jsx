@@ -297,9 +297,10 @@ export function SubAgentCard({ card, position, total }) {
 }
 
 /**
- * The questions and approvals of the sub-agents of an answer, all at once,
- * in the order they arrived ("1 of 3"). Each is answered on its own; there is
- * no "approve all".
+ * The questions and approvals of the sub-agents of an answer, one at a time
+ * in the order they arrived ("1 of 3"), with Previous and Next. The cards
+ * that are not shown stay mounted, so a half-typed answer is kept. Each is
+ * answered on its own; there is no "approve all".
  *
  * @param {Object} props
  * @param {Object[]} props.cards - `message.subAgentInteractions`
@@ -307,8 +308,28 @@ export function SubAgentCard({ card, position, total }) {
  */
 function InteractionStack({ cards }) {
   const { t } = useTranslation();
+  const announce = useAnnounce();
   const list = Array.isArray(cards) ? cards.filter(card => card?.interactionId) : [];
+  const [currentId, setCurrentId] = useState(null);
   if (list.length === 0) return null;
+  // The card last looked at while it is there; otherwise the first that still waits.
+  const found = list.findIndex(card => card.interactionId === currentId);
+  const firstWaiting = list.findIndex(card => card.status !== 'expired');
+  const index = found >= 0 ? found : Math.max(0, firstWaiting);
+  const positionText = at =>
+    t('chat.subAgent.position', '{{position}} of {{total}}', {
+      position: at + 1,
+      total: list.length
+    });
+  const go = step => {
+    const next = list[index + step];
+    if (!next) return;
+    setCurrentId(next.interactionId);
+    // Said through the page's one live region, when the person moves.
+    announce(positionText(index + step));
+  };
+  const pagerButton =
+    'rounded px-2 py-1 font-medium text-fg hover:bg-surface-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring disabled:opacity-40';
   return (
     <section
       aria-label={
@@ -320,14 +341,36 @@ function InteractionStack({ cards }) {
       tabIndex={-1}
       className="mt-2 flex w-full max-w-2xl flex-col gap-2 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
     >
-      {list.map((card, index) => (
-        <SubAgentCard
-          key={card.interactionId}
-          card={card}
-          position={index + 1}
-          total={list.length}
-        />
+      {list.map((card, at) => (
+        <div key={card.interactionId} hidden={at !== index}>
+          <SubAgentCard card={card} position={at + 1} total={list.length} />
+        </div>
       ))}
+      {list.length > 1 && (
+        <nav
+          aria-label={t('chat.subAgent.pagerLabel', 'Requests of the sub-agents')}
+          data-testid="subagent-interaction-pager"
+          className="flex items-center justify-between gap-2 text-xs text-fg-secondary"
+        >
+          <button
+            type="button"
+            className={pagerButton}
+            disabled={index === 0}
+            onClick={() => go(-1)}
+          >
+            {t('chat.subAgent.previous', 'Previous')}
+          </button>
+          <span>{positionText(index)}</span>
+          <button
+            type="button"
+            className={pagerButton}
+            disabled={index === list.length - 1}
+            onClick={() => go(1)}
+          >
+            {t('chat.subAgent.next', 'Next')}
+          </button>
+        </nav>
+      )}
     </section>
   );
 }
