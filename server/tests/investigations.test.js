@@ -361,8 +361,17 @@ describe('the investigation workspace', () => {
       let made;
       model.pipeline = async args => {
         made = { asks: Boolean(args.recheck) };
-        const schema = { type: 'object', properties: { groups: {} } };
-        await args.recheck?.({ step: 'verdict', messages: [], schema, maxTokens: 10 });
+        await args.recheck?.({
+          step: 'verdict',
+          messages: [{ role: 'user', content: 'Which?' }],
+          schema: {
+            type: 'object',
+            properties: { groups: { type: 'array', items: { type: 'string' } } },
+            required: ['groups'],
+            additionalProperties: false
+          },
+          maxTokens: 10
+        });
         const { buildWorkspace } = await import('../services/investigation/pipeline.js');
         return buildWorkspace(args);
       };
