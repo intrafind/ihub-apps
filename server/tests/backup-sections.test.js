@@ -36,6 +36,7 @@ const FILES = {
   'agents/profiles/helper.json': 'configuration',
   '.migration-history.json': 'configuration',
   'config/users.json': 'users',
+  'data/user-activity/s00.json': 'users',
   '.encryption-key': 'keys',
   '.jwt-secret': 'keys',
   'data/audit-log/2026-12.jsonl': 'logs',
@@ -120,9 +121,9 @@ describe('the sections of a backup', () => {
     }
   });
 
-  it('counts every store of the running platform but the fonts as content', () => {
+  it('counts every store of the running platform but the fonts and activity days as content', () => {
     for (const namespace of Object.values(RUNTIME_NAMESPACES)) {
-      if (namespace === RUNTIME_NAMESPACES.fonts) continue;
+      if ([RUNTIME_NAMESPACES.fonts, RUNTIME_NAMESPACES.userActivity].includes(namespace)) continue;
       assert.equal(sectionOf(`data/${namespace}/x.json`), 'content', namespace);
     }
     for (const { dir } of Object.values(CONFIG_NAMESPACES)) {

@@ -18,6 +18,7 @@ import { ensureFirstUserIsAdmin } from './adminRescue.js';
 import { locateConfigFile } from './configFileLocation.js';
 import { localUsersFile } from './contentsPath.js';
 import { AccountDisabledError } from './accountDisabledError.js';
+import { noteUserActivity } from '../services/userActivity.js';
 
 /**
  * Where the users file lives — see {@link locateConfigFile}, which both this
@@ -277,10 +278,7 @@ export async function saveUsers(usersConfig, usersFilePath) {
     // Tell the other workers to re-read the file. Without this a user created or
     // updated on one worker stays invisible to the rest until their TTL fires,
     // and since every save rewrites the whole file from that worker's snapshot,
-    // a stale worker's next write would silently drop the change. This fires on
-    // each external login (`createOrUpdateExternalUser` always touches
-    // lastActiveDate), which is a login-rate broadcast of a small file — worth
-    // it for a config that decides authorization.
+    // a stale worker's next write would silently drop the change.
     announceConfigChange(cacheKey);
   } catch (error) {
     logger.error('Could not save users configuration', {
@@ -290,6 +288,12 @@ export async function saveUsers(usersConfig, usersFilePath) {
     throw error;
   }
 }
+
+/** Changes waiting for the next write of their users file in this process, by path. */
+const openBatches = new Map();
+
+/** How long the changes of one write may hold the event loop at a stretch. */
+const BATCH_SLICE_MS = 20;
 
 /**
  * Change users.json under the store's compare-and-set, so many people
@@ -301,17 +305,97 @@ export async function saveUsers(usersConfig, usersFilePath) {
  * must derive everything from the body it is handed. Returning `false` writes
  * nothing.
  *
+ * With many accounts a write takes a good part of a second, so the changes that
+ * arrive while one is under way share the next one. Each caller still waits
+ * until its own change is on disk. A `change` that returns `false` or throws
+ * must leave the body as it was handed over.
+ *
  * @param {string} usersFilePath - Path to users.json as configured
- * @param {(usersConfig: Object) => (boolean|void)} change
+ * @param {(usersConfig: Object) => (boolean|void)} change - Synchronous
+ * @returns {Promise<boolean>} Whether this change was written
+ */
+export function updateUsersFile(usersFilePath, change) {
+  const { fullPath } = locateUsersFile(usersFilePath);
+  const { promise, resolve, reject } = Promise.withResolvers();
+  const entry = { change, resolve, reject, written: false };
+  const open = openBatches.get(fullPath);
+  if (open) {
+    open.push(entry);
+  } else {
+    const batch = [entry];
+    openBatches.set(fullPath, batch);
+    writeBatch(usersFilePath, batch, () => {
+      if (openBatches.get(fullPath) === batch) openBatches.delete(fullPath);
+    });
+  }
+  return promise;
+}
+
+/**
+ * Write the changes of a batch at once and settle each of them. One that throws
+ * fails alone: the others start again without it.
+ *
+ * @param {string} usersFilePath
+ * @param {Object[]} batch - Grows until `close` is called
+ * @param {() => void} close - Ends the batch; called once the write has its turn
+ * @returns {Promise<void>} Never rejects
+ */
+async function writeBatch(usersFilePath, batch, close) {
+  while (batch.length > 0) {
+    let failed = null;
+    try {
+      await writeUsersFile(usersFilePath, async usersConfig => {
+        close();
+        failed = null;
+        let sliceStart = performance.now();
+        for (const entry of batch) {
+          try {
+            entry.written = entry.change(usersConfig) !== false;
+          } catch (error) {
+            failed = entry;
+            throw error;
+          }
+          if (performance.now() - sliceStart > BATCH_SLICE_MS) {
+            await new Promise(resolve => setImmediate(resolve));
+            sliceStart = performance.now();
+          }
+        }
+        return batch.some(entry => entry.written);
+      });
+      for (const entry of batch) {
+        entry.resolve(entry.written);
+        // What a sign-in does next walks every account: one after the other, with
+        // other requests in between, not all of a batch in one go.
+        await new Promise(resolve => setImmediate(resolve));
+      }
+      return;
+    } catch (error) {
+      close();
+      if (!failed) {
+        for (const entry of batch) entry.reject(error);
+        return;
+      }
+      failed.reject(error);
+      batch.splice(batch.indexOf(failed), 1);
+    }
+  }
+}
+
+/**
+ * Read a users file, change it and write it back, under the store's lock.
+ *
+ * @param {string} usersFilePath
+ * @param {(usersConfig: Object) => Promise<boolean>} change - Resolves to
+ *   `false` to write nothing
  * @returns {Promise<boolean>} Whether the file was written
  */
-export async function updateUsersFile(usersFilePath, change) {
+async function writeUsersFile(usersFilePath, change) {
   const { fullPath, cacheKey, relPath } = locateUsersFile(usersFilePath);
-  const apply = current => {
+  const apply = async current => {
     const usersConfig = current && typeof current === 'object' ? current : {};
     if (!usersConfig.users || typeof usersConfig.users !== 'object') usersConfig.users = {};
     if (!usersConfig.metadata) usersConfig.metadata = { version: '2.0.0' };
-    if (change(usersConfig) === false) return undefined;
+    if ((await change(usersConfig)) === false) return undefined;
     usersConfig.metadata.lastUpdated = new Date().toISOString();
     return usersConfig;
   };
@@ -324,7 +408,7 @@ export async function updateUsersFile(usersFilePath, change) {
     return await withFileLock(
       `${fullPath}.lock`,
       async () => {
-        const usersConfig = apply(await readUsersFileFresh({ fullPath, relPath }));
+        const usersConfig = await apply(await readUsersFileFresh({ fullPath, relPath }));
         if (usersConfig === undefined) return false;
         await saveUsers(usersConfig, usersFilePath);
         return true;
@@ -427,13 +511,25 @@ export function findLocalUserById(userId, usersFilePath) {
  * Create or update external user (OIDC/Proxy) in users.json
  * @param {Object} externalUser - External user data
  * @param {string} usersFilePath - Path to users.json file
+ * @param {{grantedGroups?: string[]}} [options] - The groups this sign-in grants, stored
+ *   with a new account (see {@link rememberGrantedGroups}) to spare it a second write
  * @returns {Object} Created/updated user object
  */
-export async function createOrUpdateExternalUser(externalUser, usersFilePath) {
+export async function createOrUpdateExternalUser(
+  externalUser,
+  usersFilePath,
+  { grantedGroups } = {}
+) {
   // Proxy auth and NTLM without a JWT land here on every request, and nearly all of
   // them change nothing: judged on the cached copy, they cost no read and no write.
+  // The first one of a day only stores the day, apart from the account.
   const unchanged = unchangedExternalUser(loadUsers(usersFilePath), externalUser);
-  if (unchanged) return unchanged;
+  if (unchanged) {
+    const day = today();
+    if (unchanged.lastActiveDate === day || (await noteUserActivity(unchanged.id, day))) {
+      return { ...unchanged, lastActiveDate: day };
+    }
+  }
 
   // Read, change and write under the store's lock: two first logins at once, or a
   // login next to an admin edit, must not overwrite each other. The change runs
@@ -441,7 +537,7 @@ export async function createOrUpdateExternalUser(externalUser, usersFilePath) {
   // from an earlier run.
   let result = null;
   await updateUsersFile(usersFilePath, usersConfig => {
-    const { user, changed } = provisionExternalUser(usersConfig, externalUser);
+    const { user, changed } = provisionExternalUser(usersConfig, externalUser, grantedGroups);
     result = user;
     return changed;
   });
@@ -480,9 +576,8 @@ function findExternalUser(usersConfig, externalUser, authMethod) {
 }
 
 /**
- * The cached record of an external login when the login would not change it:
- * same data, and already active today. Null when it has to be written (or the
- * user is new).
+ * The cached record of an external login when the login would not change it,
+ * its `lastActiveDate` aside. Null when it has to be written (or the user is new).
  *
  * @param {Object} usersConfig - Cached users configuration (not changed)
  * @param {Object} externalUser - External user data
@@ -493,7 +588,7 @@ function unchangedExternalUser(usersConfig, externalUser) {
   const existing = findExternalUser(usersConfig, externalUser, authMethod);
   if (!existing) return null;
   const record = usersConfig.users[existing.id];
-  if (!record || record.lastActiveDate !== today()) return null;
+  if (!record) return null;
   if (applyExternalLogin(asStored(record), externalUser, authMethod)) return null;
   return { ...record, id: existing.id };
 }
@@ -583,15 +678,17 @@ function applyExternalLogin(user, externalUser, authMethod) {
 /**
  * Apply an external login to a users configuration, in place.
  *
- * `updatedAt` moves only when the record's data changed; `lastActiveDate` once
- * a day.
+ * `updatedAt` moves only when the record's data changed. `lastActiveDate` is set
+ * along with any other change; on its own it goes to `services/userActivity.js`,
+ * and lands here only when that store cannot take it.
  *
  * @param {Object} usersConfig - Users configuration to change
  * @param {Object} externalUser - External user data
+ * @param {string[]} [grantedGroups] - Stored as the `groupSnapshot` of a new user
  * @returns {{user: Object, changed: boolean}} Created/updated user object, and
  *   whether `usersConfig` changed (false: nothing to write)
  */
-function provisionExternalUser(usersConfig, externalUser) {
+function provisionExternalUser(usersConfig, externalUser, grantedGroups) {
   const authMethod = externalAuthMethod(externalUser);
   const existingUser = findExternalUser(usersConfig, externalUser, authMethod);
 
@@ -665,6 +762,8 @@ function provisionExternalUser(usersConfig, externalUser) {
         username: externalUser.ldapData?.username
       };
     }
+
+    if (grantedGroups) newUser.groupSnapshot = { groups: groupSet(grantedGroups), at: now };
 
     usersConfig.users[userId] = newUser;
     return { user: newUser, changed: true };
@@ -1032,10 +1131,6 @@ export async function validateAndPersistExternalUser(externalUser, platformConfi
     );
   }
 
-  // Create new user (self-signup allowed)
-  const persistedUser = await createOrUpdateExternalUser(externalUser, usersFilePath);
-
-  // Combine external groups from auth provider with internal groups from users.json
   // Only call mapExternalGroups when raw external groups were actually supplied. Some
   // auth providers (e.g. LDAP) pre-map their groups before reaching this point and
   // intentionally omit externalGroups; calling mapExternalGroups([]) would otherwise
@@ -1047,6 +1142,12 @@ export async function validateAndPersistExternalUser(externalUser, platformConfi
 
   // Include automatic internal groups (authenticated, provider defaults) + manual internal groups
   const automaticInternalGroups = externalUser.groups || []; // These include authenticated, provider defaults
+  const grantedGroups = [...mappedExternalGroups, ...automaticInternalGroups];
+
+  // Create new user (self-signup allowed)
+  const persistedUser = await createOrUpdateExternalUser(externalUser, usersFilePath, {
+    grantedGroups
+  });
   const manualInternalGroups = persistedUser.internalGroups || []; // Manual groups from users.json
 
   // Merge all three: mapped external + automatic internal + manual internal
@@ -1070,15 +1171,9 @@ export async function validateAndPersistExternalUser(externalUser, platformConfi
   };
 
   userWithAdminCheck = await ensureFirstUserIsAdmin(userWithAdminCheck, authMethod, usersFilePath);
-  await rememberLoginGroups(
-    persistedUser.id,
-    [...mappedExternalGroups, ...automaticInternalGroups],
-    usersFilePath,
-    { complete: externalUser.groupsIncomplete !== true }
-  );
+  await rememberLoginGroups(persistedUser.id, grantedGroups, usersFilePath, {
+    complete: externalUser.groupsIncomplete !== true
+  });
 
-  return withSessionManualGroups(withRescuedManualGroups(userWithAdminCheck), [
-    ...mappedExternalGroups,
-    ...automaticInternalGroups
-  ]);
+  return withSessionManualGroups(withRescuedManualGroups(userWithAdminCheck), grantedGroups);
 }
