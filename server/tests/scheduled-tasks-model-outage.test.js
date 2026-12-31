@@ -87,6 +87,20 @@ function sourceWith({ ready = true } = {}) {
 
 const later = ms => Date.now() + ms;
 
+/**
+ * A daily schedule whose next slot is twelve hours away, for a test that moves
+ * the clock by hours and must not meet a planned run on the way.
+ */
+function dailyFarFromNow() {
+  const far = new Date(Date.now() + 12 * HOUR);
+  const two = n => String(n).padStart(2, '0');
+  return {
+    type: 'daily',
+    time: `${two(far.getUTCHours())}:${two(far.getUTCMinutes())}`,
+    timezone: 'UTC'
+  };
+}
+
 describe('a scheduled run whose model does not answer', () => {
   it('waits, holds no place, counts as no failure, and runs from the start afterwards', async () => {
     const task = await tasks.createTask(user, taskInput());
@@ -327,7 +341,7 @@ describe('a restart after an outage', () => {
   /** A task with a run that failed in an outage and did not wait. */
   async function failedTask({ script = down(), before: prepare } = {}) {
     setPlatform({ scheduledTasks: { modelWaitHours: 0 } });
-    const task = await tasks.createTask(user, taskInput());
+    const task = await tasks.createTask(user, taskInput({ schedule: dailyFarFromNow() }));
     if (prepare) await repository.mutateTask(task.id, prepare);
     const run = await tasks.requestRun(user, task.id);
     const { ended } = await execute(task, run, script);

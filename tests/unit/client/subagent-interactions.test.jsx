@@ -17,6 +17,8 @@ import {
 } from '../../../client/src/shared/run/interactionToCheckpoint';
 import InteractionStack, {
   SubAgentWaitingChip,
+  localDeadline,
+  minutesLeft,
   approvalAnswer,
   isAlreadyAnswered
 } from '../../../client/src/features/chat/components/InteractionStack';
@@ -97,7 +99,8 @@ function subAgentInteraction({ id, runId, kind, title, seq, prompt }) {
         title,
         depth: 1,
         actsAs: 'user',
-        appName: 'Concierge'
+        appName: 'Concierge',
+        readsOnly: true
       }
     },
     createdAt: ts(seq)
@@ -172,7 +175,9 @@ describe('the sub-agent cards of an answer', () => {
       title: 'Compare the travel policies',
       depth: 1,
       actsAs: 'user',
-      appName: 'Concierge'
+      appName: 'Concierge',
+      readsOnly: true,
+      readOutside: false
     });
     expect(extras.subAgentInteractions[0].approval.toolName).toBe('Search documents');
     // Neither card is the chat's own question or approval.
@@ -263,6 +268,77 @@ describe('the sub-agent cards of an answer', () => {
     );
     expect(fetchRunInteractions).toHaveBeenCalledWith('subagent-b');
     expect(screen.queryByTestId('subagent-interaction-error')).not.toBeInTheDocument();
+  });
+
+  test('a waiting card says how long the sub-agent waits and what it may do', () => {
+    const extras = project([rootStarted, ...cardFrames(3, questionB)]);
+    render(<InteractionStack cards={extras.subAgentInteractions} />);
+    const card = screen.getByTestId('subagent-interaction-card');
+    expect(card).toHaveAttribute('data-state', 'waiting');
+    expect(screen.getByTestId('subagent-time-left')).toHaveTextContent(
+      'The sub-agent waits 15 more minutes, then goes on without you.'
+    );
+    expect(screen.getByTestId('subagent-reads-only')).toHaveTextContent('Read only');
+    expect(screen.queryByTestId('subagent-read-outside')).not.toBeInTheDocument();
+    expect(card).not.toHaveTextContent(/level/i);
+    expect(minutesLeft(null, Date.now())).toBeNull();
+    // The countdown runs from the first showing: a device clock that is 16 minutes
+    // ahead of the server's still gives the full 15 minutes, and the same again later.
+    const skewed = Date.parse('2026-12-14T10:16:00.000Z');
+    const skewedCard = {
+      interactionId: 'sa-skew',
+      createdAt: '2026-12-14T10:00:00.000Z',
+      expiresAt: '2026-12-14T10:15:00.000Z'
+    };
+    expect(minutesLeft(localDeadline(skewedCard, skewed), skewed)).toBe(15);
+    expect(minutesLeft(localDeadline(skewedCard, skewed + 5 * 60000), skewed + 5 * 60000)).toBe(10);
+    expect(minutesLeft('2026-01-01T00:00:00.000Z', Date.parse('2026-01-01T00:05:00.000Z'))).toBe(0);
+  });
+
+  test('a card of a sub-agent that read content from outside says so', () => {
+    const outside = {
+      ...questionB,
+      source: { ...questionB.source, subAgent: { ...questionB.source.subAgent, readOutside: true } }
+    };
+    const extras = project([rootStarted, ...cardFrames(3, outside)]);
+    render(<InteractionStack cards={extras.subAgentInteractions} />);
+    expect(screen.getByTestId('subagent-read-outside')).toHaveTextContent('Content from outside');
+  });
+
+  test('a card whose time ran out stays, without controls, and is not counted as waiting', () => {
+    const extras = project([
+      rootStarted,
+      ...cardFrames(3, questionB),
+      env(6, 'run/resumed', { interactionId: 'sa-2', unanswered: true }, 'subagent-b'),
+      env(7, 'run/ended', { status: 'completed', finishReason: 'stop' }, 'subagent-b')
+    ]);
+    expect(extras.subAgentInteractions.map(card => card.status)).toEqual(['expired']);
+    // Without the mark, as an answered question is resumed, the card leaves.
+    const answered = project([
+      rootStarted,
+      ...cardFrames(3, questionB),
+      env(6, 'run/resumed', { interactionId: 'sa-2' }, 'subagent-b')
+    ]);
+    expect(answered.subAgentInteractions).toBeUndefined();
+    render(
+      <>
+        <InteractionStack cards={extras.subAgentInteractions} />
+        <SubAgentWaitingChip cards={extras.subAgentInteractions} />
+      </>
+    );
+    expect(screen.getByTestId('subagent-interaction-card')).toHaveAttribute(
+      'data-state',
+      'expired'
+    );
+    expect(screen.getByTestId('subagent-interaction-expired')).toHaveTextContent(
+      'Not answered in time. The sub-agent went on without your answer.'
+    );
+    expect(screen.getByTestId('subagent-question')).toHaveTextContent(
+      'Which year should I look at?'
+    );
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('subagent-time-left')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('subagent-waiting-chip')).not.toBeInTheDocument();
   });
 
   test('the chip says how many wait', () => {

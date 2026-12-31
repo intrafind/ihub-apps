@@ -299,6 +299,10 @@ a read tool whose approval mode is **Always**. Its card shows in the chat, under
 
 - The card says it comes from a sub-agent and names its task, the app, and that it acts as you, with
   your rights. Text the sub-agent wrote is in a box labelled **Written by the sub-agent**.
+- The card says what the sub-agent may do: **Read only. It changes nothing.** When the sub-agent has
+  read web pages or other content from outside before it asked, the card says so. Then check what
+  it asks for with more care.
+- The card counts down how long the sub-agent still waits for you.
 - When several sub-agents ask at once, all cards stay visible, in the order they came ("1 of 3"). A
   chip beside the message box says how many wait, and **Show** brings the cards into view.
 - Your answer goes only to the sub-agent that asked. The others, and the answer, keep waiting for
@@ -306,11 +310,17 @@ a read tool whose approval mode is **Always**. Its card shows in the chat, under
 - **Approve & allow for this chat** is not offered on a sub-agent's card, and tools you allowed for the
   chat still ask when a sub-agent calls them.
 - A sub-agent is told never to ask for a password or another secret, and its card has no hidden
-  input. Do not type a secret into a sub-agent's question.
+  input. iHub does not show a question in which it recognizes a request for a password, a key, a
+  PIN or a similar code: the sub-agent is told to go on without it. An answer in which iHub finds
+  a key or password of this installation is not passed on to the sub-agent. Both checks can miss a
+  case, so do not type a secret into a sub-agent's question. Operators count both cases with
+  `ihub.subagents.questions_refused`, and each one is in **Admin → Audit Log**.
 - While a sub-agent waits for you, its time and the answer's time stand still, and it does not count
   as working against `maxConcurrentPerUser`.
 - You have 15 minutes to answer. After that, or when you stop the answer, the sub-agent goes on without
-  your answer and says so in its report.
+  your answer and says so in its report. A card whose time ran out stays in the chat without its
+  buttons and says **Not answered in time**. The sub-agent's row says how many questions were not
+  answered in time.
 
 A sub-agent cannot ask anybody when the chat is not open, for example when the answer runs on after
 you left. Then it goes on without the call or the answer.

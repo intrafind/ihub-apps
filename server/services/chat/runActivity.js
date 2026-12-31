@@ -514,6 +514,7 @@ function boundChild(child) {
     reason: text(child.reason, 50),
     report,
     openQuestions: integer(child.openQuestions),
+    unanswered: integer(child.unanswered) > 0 ? integer(child.unanswered) : undefined,
     refusal,
     tokens:
       child.tokens && typeof child.tokens === 'object'
