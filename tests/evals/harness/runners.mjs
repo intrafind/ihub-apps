@@ -23,6 +23,7 @@ import { DEMO_ADMIN } from '../../config/demo-credentials.mjs';
 import { readOutput } from './outputs.mjs';
 
 const MAX_RESULT_CHARS = 20_000;
+const MAX_FILE_BYTES = 20_000_000;
 const cut = value => {
   const text = typeof value === 'string' ? value : JSON.stringify(value ?? '');
   return text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)} […]` : text;
@@ -83,6 +84,12 @@ async function newFiles(folder, task, keepIn) {
     const full = path.join(entry.parentPath, entry.name);
     const name = path.relative(folder, full);
     if (/(^|\/)(node_modules|\.[^/]+|__pycache__|venv)(\/|$)/.test(name)) continue;
+    const { size } = fs.statSync(full);
+    if (size > MAX_FILE_BYTES) {
+      // Something it downloaded to work with (a model, an archive), not a result.
+      found.push({ name, bytes: size, text: '' });
+      continue;
+    }
     const buffer = fs.readFileSync(full);
     if (given.get(name) === buffer.toString('utf8')) continue;
     found.push(await readOutput(name, buffer));
