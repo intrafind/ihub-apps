@@ -31,6 +31,7 @@ import { measuredBars } from './measuredBars.js';
 import { pyramidOf } from './pyramid.js';
 import { namesOfShares } from './rings.js';
 import { thinSlicesOf } from './thinSlices.js';
+import { nearIn } from './touching.js';
 
 /** `12,5 %`, `(0,1%)`, `112,4 Mio. Euro`, `670 €/ha`. */
 const NUMBER =
@@ -120,18 +121,23 @@ const labelsOf = letters =>
   }));
 
 /** Letters with a shadow are there twice. Equal numbers of two bars stand further apart. */
-const withoutShadows = labels =>
-  labels.filter(
+function withoutShadows(labels) {
+  const places = labels.map((label, at) => ({ ...label, at }));
+  const nearOf = new Map(
+    [...Map.groupBy(places, ({ text }) => text)].map(([text, own]) => [text, nearIn(own)])
+  );
+  return labels.filter(
     ({ text, box, size }, at) =>
-      !labels
-        .slice(0, at)
+      !nearOf
+        .get(text)(box, 0.5 * size)
         .some(
           other =>
-            other.text === text &&
+            other.at < at &&
             Math.abs(other.box[0] - box[0]) < 0.5 * size &&
             Math.abs(other.box[1] - box[1]) < 0.5 * size
         )
   );
+}
 
 /** What a label says as a number, or NaN. A point or a space can stand between thousands. */
 export function valueOf(text) {
@@ -243,12 +249,13 @@ const isGray = color =>
 
 /** The names of the legend by the color of their sign. A color with two names says nothing. */
 function legendOf(labels, shapes, years = []) {
-  const signs = shapes.filter(isSign);
+  const signsNear = nearIn(shapes.filter(isSign));
   const names = new Map();
   const used = new Set();
   for (const label of labels) {
     if ((label.isNumber && !years.includes(label)) || isLegendHeading(label.text)) continue;
-    const sign = signOf(label, signs);
+    const [left, low, , high] = label.box;
+    const sign = signOf(label, signsNear([left - 2 * label.size, low, left + 2, high]));
     if (!sign) continue;
     const color = String(sign.isFilled === false ? sign.lineColor : sign.color);
     names.set(color, names.has(color) ? null : { label, color });

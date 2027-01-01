@@ -22,7 +22,7 @@ import {
 } from './boxes.js';
 import { isMapLike } from './gatherMaps.js';
 import { linesOf } from './legends.js';
-import { byPlace, nearIn, touchingIn } from './touching.js';
+import { nearIn, touchingIn } from './touching.js';
 
 /** Drawings that look the same. Two can be the halves of one. */
 const FEWEST_PANELS = 3;
@@ -108,7 +108,9 @@ function onSameGround(shapes, drawn, pageArea) {
       );
     return !under.get(shape).some(other => others.has(other));
   };
-  const ofWidth = byPlace(large, ({ box }) => [widthOf(box)]);
+  const sizeOf = ({ box }) => [widthOf(box), heightOf(box)];
+  // Sizes as places: what has nearly the same one lies near it.
+  const ofSize = nearIn(large, shape => [...sizeOf(shape), ...sizeOf(shape)]);
   // Drawings of one size have the same others.
   const sizes = new Set();
   const found = large
@@ -118,9 +120,12 @@ function onSameGround(shapes, drawn, pageArea) {
     })
     .map(first => {
       const alike = new Set();
-      const width = widthOf(first.box);
-      const [least, most] = [(1 - SAME) * width, width / (1 - SAME)];
-      for (const shape of ofWidth(least - SAME_POINTS, most + SAME_POINTS)) {
+      const size = sizeOf(first);
+      const nearly = [
+        ...size.map(side => (1 - SAME) * side),
+        ...size.map(side => side / (1 - SAME))
+      ];
+      for (const shape of ofSize(nearly, SAME_POINTS)) {
         if (isSameSize(first, shape) && isApart(shape, alike)) alike.add(shape);
       }
       return [...alike];
