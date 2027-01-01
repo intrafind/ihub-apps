@@ -1882,3 +1882,12 @@ Upload a CSV or Excel file and ask for totals, averages, rankings or comparisons
 - The model must support tools.
 
 **Learn more:** [Calculate with uploaded tables](../../chat-files.md#calculate-with-uploaded-tables)
+
+## The Chat App Gives Finished, Clearer Answers
+
+**For:** users · admins · **Available:** on by default
+
+The **Chat** app now delivers a finished result you can use, and commits to one recommendation. It points out figures that contradict each other, and says what it assumes, for example the country.
+
+- If you changed the instructions of the **Chat** app in one language, that text stays as it is.
+- To change the new text, open **Admin → Apps → Chat** and edit the system prompt.

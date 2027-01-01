@@ -201,8 +201,10 @@ adds a short research instruction to the end of the system prompt:
 - open the most relevant pages and read them in full when the search excerpts are not enough
   (with an engine, and next to Anthropic and OpenAI native search, through the page reader,
   `read_url`);
-- check key claims against more than one source;
-- combine the findings into one answer, citing the source of each statement right after it;
+- check key claims against more than one source, and prefer the primary source (the maker, the law,
+  the official documentation or statistics);
+- combine the findings into one answer, citing the best source of each figure, price, date
+  and claim the answer depends on, once and right after it;
 - stop once the question is answered, without searching for things the model already knows.
 
 It is only added when web search is actually on for the turn (the user toggle, or

@@ -71,7 +71,7 @@ test('guidance is appended when web search is on by default', () => {
   assert.equal(appended, true);
   assert.equal(msgs[0].content, `${PROMPT}\n\n${DEFAULT_WEB_SEARCH_RESEARCH_GUIDANCE}`);
   assert.match(msgs[0].content, /several searches/);
-  assert.match(msgs[0].content, /cite the source of each statement/);
+  assert.match(msgs[0].content, /Cite the best source of each figure/);
   assert.equal(msgs[1].content, 'Compare X and Y on price, features and recent news.');
 });
 

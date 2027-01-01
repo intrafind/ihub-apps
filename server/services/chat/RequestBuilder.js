@@ -183,8 +183,8 @@ export const DEFAULT_WEB_SEARCH_RESEARCH_GUIDANCE =
   'in full.\n' +
   '- Check key claims against more than one source. Prefer the primary source (the maker, ' +
   'the law, the official documentation or statistics) to blogs, shops and forums.\n' +
-  '- Combine the findings into one answer, and cite the source of each statement right ' +
-  'after it.\n' +
+  '- Combine the findings into one answer. Cite the best source of each figure, price, date ' +
+  'and claim the answer depends on, once and right after it, not several for the same one.\n' +
   '- Stop searching once the question is answered, and do not search for things you ' +
   'already know reliably.';
 
