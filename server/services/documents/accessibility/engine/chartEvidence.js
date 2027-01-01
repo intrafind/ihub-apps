@@ -234,8 +234,17 @@ function drawingAt(axis, axes, shapes, pageArea) {
     .sort((a, b) => a.box[0] - b.box[0]);
   const own = [];
   let end = axis.box[2] + TO_AXIS;
+  // The lines of the chart start at its axis. Lines that start where those have ended are the rules
+  // of a table beside it.
+  const isRule = ({ box }) => heightOf(box) < SAME && widthOf(box) > 0.5 * height;
+  const isLines = part => isRule(part) || (part.shape.isFilled === false && !part.shape.hasCurves);
+  const lines = parts.filter(
+    part => isLines(part) && part.box[0] < end && widthOf(part.box) > 0.5 * height
+  );
+  const edge = lines.length > 1 ? Math.max(...lines.map(({ box }) => box[2])) : Infinity;
   for (const part of parts) {
     if (part.box[0] > end) break;
+    if (isRule(part) && part.box[0] > edge + SAME) break;
     own.push(part);
     end = Math.max(end, part.box[2] + Math.max(SMALLEST_GAP, LARGEST_GAP * height));
   }

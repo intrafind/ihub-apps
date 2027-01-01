@@ -1189,6 +1189,21 @@ describe('a chart nobody took for a picture', () => {
     assert.ok(figure.box[2] < 345);
   });
 
+  it('keeps a table beside it that has only level lines, where the lines of the chart end', () => {
+    const page = sheet();
+    bars(page);
+    for (const y of [500, 540, 580, 620]) page.draw([100, y, 320, y + 0.5]);
+    const texts = ['Jahr', 'Zahl', '2008', '36', '2013', '36', '2018', '27'].map((text, at) =>
+      page.write(text, 350 + 120 * (at % 2), 596 - 25 * Math.floor(at / 2))
+    );
+    for (const y of [512, 587, 611]) page.draw([340, y, 576, y + 0.9], { color: [0, 0, 0] });
+    const table = asTable(page, texts, [340, 512, 576, 612]);
+    const found = page.gather();
+    assert.ok(found.plan.children.includes(table));
+    const [figure] = figuresOf(found);
+    assert.ok(figure.box[2] < 340);
+  });
+
   /** Half a page of water, and on it bars that are small pictures over the lines of their axis. */
   const onPhoto = ({ isRuled = true } = {}) => {
     const page = sheet();
