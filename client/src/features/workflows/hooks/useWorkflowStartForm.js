@@ -30,6 +30,7 @@ import { withOriginals } from '../utils/workflowOriginals';
  *   run; without it the admin workflow route `/workflows/{id}/execute` is called
  * @param {boolean} [params.modelChoice=true] - Whether a legacy workflow offers the choice of a
  *   model; a chat has its own
+ * @param {Object} [params.inputs] - Start data the form opens with, to edit it
  * @returns {Object} The form, for `WorkflowStartFields`, with `start()` and `reset()`
  */
 export function useWorkflowStartForm({
@@ -37,7 +38,8 @@ export function useWorkflowStartForm({
   isOpen,
   onStarted,
   startRequest,
-  modelChoice = true
+  modelChoice = true,
+  inputs
 }) {
   const { t, i18n } = useTranslation();
   const acknowledgement = useAiAcknowledgement();
@@ -58,7 +60,7 @@ export function useWorkflowStartForm({
   const [seededFor, setSeededFor] = useState(null);
   if (openFor !== seededFor) {
     setSeededFor(openFor);
-    if (openFor) setInitialData(startValuesOf(openFor));
+    if (openFor) setInitialData(startValuesOf(openFor, inputs));
   }
 
   // The fields of the start node (legacy) or of the Start step (version 2)

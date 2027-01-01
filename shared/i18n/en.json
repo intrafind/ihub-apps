@@ -612,6 +612,7 @@
         "dropZone": "Drag and drop files here, or click to browse",
         "needsChatModel": "This workflow needs a chat model. The selected model only transcribes audio. Your answers are kept.",
         "notStarted": "The workflow has not started yet. Your answers are kept.",
+        "editAnswers": "Edit answers",
         "discard": "Discard",
         "workflowUnavailable": "The form of this app is not available to you at the moment. You can still write a message."
       },

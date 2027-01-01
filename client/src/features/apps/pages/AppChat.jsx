@@ -36,7 +36,8 @@ import {
   deleteChatFile,
   keepChat,
   reviseChatArtifact,
-  fetchUserWorkflow
+  fetchUserWorkflow,
+  fetchWorkflow
 } from '../../../api';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { useTranslation } from 'react-i18next';
@@ -585,7 +586,8 @@ function AppChat({
   // chat took it: `{ start: { text, workflowStart }, chatId, status }` with
   // status `ready`, `sending` or `held` (turned away; the person decides).
   const [pendingWorkflow, setPendingWorkflow] = useState(null);
-  // The workflow picked with `@` whose form is open over the chat.
+  // The workflow form open over the chat: `{ workflow, inputs }`, with the answers
+  // (`inputs`) when a start is edited.
   const [formWorkflow, setFormWorkflow] = useState(null);
   // The form of the message being sent again (`resentFormOf`), with the chat and
   // the text it belongs to: another message must not go out with its answers.
@@ -1110,9 +1112,18 @@ function AppChat({
 
   // A send the server refused and the person took back (the AI-use notice, a
   // content guardrail's Edit): the text and the files are theirs again, in the
-  // composer. The panels of a comparison share it.
+  // composer. The panels of a comparison share it. A workflow's form comes back
+  // as a form: its text alone would start nothing.
   const restoreRefusedSend = args => {
     const text = args?.displayMessage?.meta?.rawContent ?? args?.apiMessage?.content;
+    const form = args?.displayMessage?.meta?.workflowStart;
+    if (form?.inputs) {
+      const start = { text, workflowStart: form };
+      setPendingWorkflow({ start, chatId, status: 'held' });
+      void editWorkflowStart(start);
+      return;
+    }
+    if (form) resentWorkflowRef.current = { chatId, text, form };
     if (typeof text === 'string' && text) setInput(text);
     const files = ['imageData', 'audioData', 'fileData']
       .flatMap(field => [args?.apiMessage?.[field]].flat())
@@ -3277,7 +3288,8 @@ function AppChat({
           variables:
             carriesVariables && app?.variables?.length > 0 ? { ...validatedVariables } : undefined,
           ...(isVoiceTurn && !typedInVoiceMode ? { inputMode: 'voice' } : {}),
-          ...(workflowStart ? { workflowStart } : {}),
+          // Without its answers too: the page then still knows it as a form.
+          ...(startsWorkflow ? { workflowStart: workflowStart || resentForm } : {}),
           ...(sendsGoal ? { goal: { doneWhen: goalDoneWhen.trim() || null } } : {})
         }
       },
@@ -3362,6 +3374,7 @@ function AppChat({
   const waitingWorkflow = pendingWorkflow?.chatId === chatId ? pendingWorkflow : null;
   useEffect(() => {
     setPendingWorkflow(current => (current && current.chatId !== chatId ? null : current));
+    setFormWorkflow(null);
   }, [chatId]);
   const waitingWorkflowText =
     (waitingWorkflow && transcriptionModel && t('pages.appChat.startForm.needsChatModel')) ||
@@ -3404,10 +3417,22 @@ function AppChat({
           ? { ...(await fetchUserWorkflow(item.id)).workflow, id: item.id }
           : item;
       if (!needsForm(workflow) || openChatIdRef.current !== chatId) return false;
-      setFormWorkflow(workflow);
+      setFormWorkflow({ workflow });
       return true;
     } catch {
       return false; // The mention still starts it.
+    }
+  };
+  // The answers of a form that waits, in its form again. Until it is sent, the
+  // note above the message box keeps them.
+  const editWorkflowStart = async ({ workflowStart: { workflowId, inputs } }) => {
+    try {
+      const workflow = workflowId.startsWith('uwf_')
+        ? { ...(await fetchUserWorkflow(workflowId)).workflow, id: workflowId }
+        : await fetchWorkflow(workflowId);
+      if (openChatIdRef.current === chatId) setFormWorkflow({ workflow, inputs });
+    } catch (error) {
+      console.error('Failed to load the form of the workflow:', error);
     }
   };
 
@@ -3902,6 +3927,7 @@ function AppChat({
             text={waitingWorkflowText}
             needsChatModel={Boolean(transcriptionModel)}
             onStart={() => setPendingWorkflow({ ...waitingWorkflow, status: 'ready' })}
+            onEdit={() => void editWorkflowStart(waitingWorkflow.start)}
             onDiscard={() => setPendingWorkflow(null)}
           />
         )}
@@ -4581,7 +4607,8 @@ function AppChat({
             {formWorkflow && (
               <Suspense fallback={null}>
                 <StartWorkflowModal
-                  workflow={formWorkflow}
+                  workflow={formWorkflow.workflow}
+                  inputs={formWorkflow.inputs}
                   isOpen
                   modelChoice={false}
                   onClose={() => setFormWorkflow(null)}
@@ -4589,7 +4616,7 @@ function AppChat({
                   onStarted={inputs => {
                     setFormWorkflow(null);
                     setPendingWorkflow({
-                      start: chatStartOf(formWorkflow, inputs, currentLanguage, t),
+                      start: chatStartOf(formWorkflow.workflow, inputs, currentLanguage, t),
                       chatId,
                       status: 'ready'
                     });

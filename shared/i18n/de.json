@@ -963,6 +963,7 @@
         "dropZone": "Dateien hierher ziehen oder zum Auswählen klicken",
         "needsChatModel": "Dieser Workflow braucht ein Chat-Modell. Das ausgewählte Modell transkribiert nur Audio. Ihre Angaben bleiben erhalten.",
         "notStarted": "Der Workflow wurde noch nicht gestartet. Ihre Angaben bleiben erhalten.",
+        "editAnswers": "Angaben bearbeiten",
         "discard": "Verwerfen",
         "workflowUnavailable": "Das Formular dieser App ist für Sie gerade nicht verfügbar. Sie können trotzdem eine Nachricht schreiben."
       },

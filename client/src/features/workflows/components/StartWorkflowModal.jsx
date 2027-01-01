@@ -260,7 +260,7 @@ export function FormField({
       ) : variable.type === 'number' ? (
         <input
           type="number"
-          value={value || ''}
+          value={value ?? ''}
           id={inputId}
           aria-describedby={errorId}
           onChange={e => onChange(variable.name, e.target.value ? Number(e.target.value) : '')}
@@ -527,6 +527,7 @@ export function WorkflowStartFields({ workflow, form }) {
  *   workflow starts through `/user-workflows/{id}/executions`.
  * @param {boolean} [props.modelChoice=true] - Whether a legacy workflow offers the choice of a
  *   model; a chat has its own
+ * @param {Object} [props.inputs] - Start data to edit, such as of a start that was turned away
  * @param {React.ReactNode} [props.footerNote] - Shown above the buttons, such as where to start it
  */
 function StartWorkflowModal({
@@ -536,10 +537,18 @@ function StartWorkflowModal({
   onStarted,
   startRequest,
   modelChoice = true,
+  inputs,
   footerNote = null
 }) {
   const { t, i18n } = useTranslation();
-  const form = useWorkflowStartForm({ workflow, isOpen, onStarted, startRequest, modelChoice });
+  const form = useWorkflowStartForm({
+    workflow,
+    isOpen,
+    onStarted,
+    startRequest,
+    modelChoice,
+    inputs
+  });
 
   if (!isOpen || !workflow) return null;
 

@@ -331,9 +331,19 @@ jest.mock('../../../client/src/features/workflows/components/WorkflowStartForm',
     </button>
   )
 }));
+const mockWorkflowModal = { props: null };
 jest.mock('../../../client/src/features/workflows/components/StartWorkflowModal', () => ({
   __esModule: true,
-  default: () => null
+  default: props => {
+    mockWorkflowModal.props = props;
+    return <div data-testid="workflow-modal" />;
+  }
+}));
+// Only asked when the server refuses a message.
+const mockGuardrailPrompt = { ask: jest.fn() };
+jest.mock('../../../client/src/shared/contexts/guardrailPromptContextValue', () => ({
+  __esModule: true,
+  useGuardrailPrompt: () => mockGuardrailPrompt
 }));
 jest.mock('../../../client/src/features/chat/components/ChatInput', () => ({
   __esModule: true,
@@ -888,6 +898,33 @@ describe('AppChat with the form of a workflow', () => {
       expect(mockStream.opened).toBe(0);
       expect(screen.queryByTestId('waiting-workflow')).toBeNull();
     });
+  });
+
+  test('a refused form opens again with its answers and is not sent as text', async () => {
+    mockGuardrailPrompt.ask.mockResolvedValue({ choice: 'edit' });
+    renderApp(WITH_WORKFLOW);
+    fireEvent.click(await screen.findByTestId('workflow-start-form'));
+    await screen.findAllByTestId('composer');
+    sendAppChatMessage.mockRejectedValueOnce(
+      Object.assign(new Error('warned'), {
+        status: 428,
+        code: 'GUARDRAIL_WARNING',
+        details: { guardrails: [{ id: 'bank', name: 'Bank details', action: 'warn' }] }
+      })
+    );
+    const chatId = mockHeader.props.chatId;
+    await deliver('stream/connected', { runId: chatId, lastSeq: 0, protocol: 2 }, chatId);
+
+    await screen.findByTestId('workflow-modal');
+    expect(mockWorkflowModal.props.inputs).toEqual(STARTED.workflowStart.inputs);
+    expect(screen.getAllByTestId('composer-input')[0]).toHaveValue('');
+    expect(screen.getAllByTestId('waiting-workflow')[0]).toHaveTextContent('notStarted');
+
+    await act(async () => mockWorkflowModal.props.onStarted({ topic: 'Lakes', depth: 'short' }));
+    await waitFor(() => expect(mockStream.opened).toBe(2));
+    await answerTurn('run-1');
+    expect(requestMessages(1)[0].workflowStart.inputs).toEqual({ topic: 'Lakes', depth: 'short' });
+    expect(screen.queryByTestId('waiting-workflow')).toBeNull();
   });
 
   test('a form of a reopened chat goes out again without asking for the app variables', async () => {
