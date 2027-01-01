@@ -164,6 +164,31 @@ describe('corrections of a page', () => {
     assert.match(text, /row 1: H:#\d+ North \| #\d+ 120 \| #\d+ 14/);
   });
 
+  it('shows each of two tables that go on, though only the last one has numbers', async () => {
+    const { view } = await plannedPages();
+    const table = view.blocks.find(({ rows }) => rows);
+    const withoutNumbers = {
+      ...table,
+      number: undefined,
+      rows: table.rows.map(row =>
+        row.map(cell => ({
+          ...cell,
+          lines: cell.lines.map(({ number: _number, text: _text, ...line }) => line)
+        }))
+      )
+    };
+    const text = describeBlocks({
+      ...view,
+      blocks: [],
+      hidden: [],
+      before: [withoutNumbers, { ...table, number: 0 }]
+    });
+    assert.match(text, /^- {2}table, here 4 rows/m);
+    assert.match(text, /row 2: H:North \| 120 \| 14/);
+    assert.match(text, /^0 {2}table, here 4 rows/m);
+    assert.match(text, /row 2: H:#\d+ North \| #\d+ 120 \| #\d+ 14/);
+  });
+
   it('looks at a page whose words have all ended up in a picture', async () => {
     const { view } = await plannedPages();
     const box = [50, 50, 500, 700];

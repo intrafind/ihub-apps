@@ -557,7 +557,9 @@ function tableLines({ rows, headRows, headColumns, groupRows, number, heard = []
           if (!place) return '';
           const { cell, isFirst, isBelow } = place;
           if (!isFirst) return isBelow ? '^' : '<';
-          return `${cell.isHead ? 'H:' : ''}${cell.lines.length ? numbered(cell.lines) : clip(cell.text, CELL)}`;
+          // Only the last table that goes on from the page before has numbers at its lines.
+          const hasNumbers = cell.lines.some(({ number: own }) => own);
+          return `${cell.isHead ? 'H:' : ''}${hasNumbers ? numbered(cell.lines) : clip(cell.text, CELL)}`;
         });
         return [`   row ${at + 1}: ${texts.join(' | ')}`];
       }),
