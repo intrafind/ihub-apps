@@ -736,6 +736,9 @@ file of the blind round had one wrong row as the head of 30 pages:
 - `engine/dataRows.js`, for tables of an author and our own: a first row marked as head that holds a value like the rows
   below it (`289` above `290`, two columns with numbers of one shape) becomes a row. When the table on the page before
   has names for the same columns, both become one table. Years and names stay a head.
+- `engine/nestedFigures.js`: a `Figure` with tagged parts is one picture, and a model describes it once. A `Figure` in it
+  that has words of its own stays. A frame around pictures, of which the author described some, is no picture. The
+  texts tagged in a picture that is decoration are still read.
 
 ### Coloured dots in tables
 

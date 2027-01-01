@@ -35,6 +35,7 @@ import { freeDataRows } from './engine/dataRows.js';
 import { sayMisreadZeros } from './engine/misreadZeros.js';
 import { sayMixedLetters } from './engine/mixedLetters.js';
 import { sayMaps } from './engine/mapWords.js';
+import { joinNestedFigures, textsIn } from './engine/nestedFigures.js';
 import { normalizePlan } from './engine/normalizePlan.js';
 import { limitedReads } from './engine/extraReads.js';
 import { checkOldLayers } from './engine/oldLayer.js';
@@ -44,7 +45,7 @@ import { planStructure } from './engine/planStructure.js';
 import { openPdf, readDocument } from './engine/readDocument.js';
 import { sayRaisedNumbers } from './engine/raisedNumbers.js';
 import { readOutlined, withoutSaid, withOutlinedWords } from './engine/outlinedText.js';
-import { findPlaces, readingView } from './engine/readingView.js';
+import { findPlaces, gathererOf, readingView } from './engine/readingView.js';
 import { dropRepeats, wordsByPage } from './engine/repeatedWords.js';
 import { reviewPlan } from './engine/reviewPlan.js';
 import { sideBySide } from './engine/sideBySide.js';
@@ -90,9 +91,10 @@ async function describe(plan, pages, describeFigures) {
     else if (alt?.trim()) figure.alt = alt.trim();
     if (!isSure || (!isDecorative && !alt?.trim())) open.push(figure);
   }
+  const gather = gathererOf(pages);
   const without = nodes =>
     nodes
-      .filter(node => !decorative.has(node))
+      .flatMap(node => (decorative.has(node) ? textsIn(node, part => gather(part).text) : [node]))
       .map(node => {
         if (node.children) node.children = without(node.children);
         return node;
@@ -301,6 +303,7 @@ export async function repairPdf(bytes, options = {}) {
       }
     }
     const pictures = first ? picturesIn(plan) : [];
+    if (old.isKept) plan.children = joinNestedFigures(plan.children);
     if (first && !old.isKept) partTables(plan, pages);
     if (first) freeDataRows(plan, pages);
     normalizePlan(plan, pages);
