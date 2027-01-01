@@ -144,14 +144,17 @@ async function readScans(plan, pages, readPage, atOnce, blank) {
 }
 
 /** What was read is text now. Only a person can say whether it was read right. */
-function noteScans(plan, scans, doubtful) {
+function noteScans(plan, scans, { doubtful, unsureNumbers: unsure = [] }) {
   // A map whose old text said nothing has no words of its own now.
   const empty = scans.filter(({ lines }) => !lines.length).map(({ page }) => page);
+  const proven = scans.filter(({ isProven }) => isProven).map(({ page }) => page);
   for (const page of [...scans.map(scan => scan.page), ...doubtful]) {
     const own = plan.pages[page];
-    const code = empty.includes(page) ? NOT_READ : READ;
-    if (own) own.reasons = [...own.reasons.filter(old => old !== NOT_READ && old !== READ), code];
+    if (!own) continue;
+    own.reasons = own.reasons.filter(old => old !== NOT_READ && old !== READ);
+    if (!proven.includes(page)) own.reasons.push(empty.includes(page) ? NOT_READ : READ);
   }
+  for (const page of unsure) plan.pages[page]?.reasons.push(UNSURE_NUMBERS);
   for (const { page, unsureNumbers, isTextUnsure } of scans) {
     if (unsureNumbers) plan.pages[page]?.reasons.push(UNSURE_NUMBERS);
     if (isTextUnsure) plan.pages[page]?.reasons.push(UNREADABLE);
@@ -261,7 +264,7 @@ export async function repairPdf(bytes, options = {}) {
       const withLetters = await doc.save({ updateFieldAppearances: false, addDefaultPage: false });
       pages = await readDocument(withLetters, doc);
     }
-    let layers = { scans: [], doubtful: [], checked: [] };
+    let layers = { scans: [], doubtful: [], checked: [], unsureNumbers: [] };
     let blank = new Set();
     if (!plan) {
       first = planStructure(pages, { doc, ...options });
@@ -324,7 +327,7 @@ export async function repairPdf(bytes, options = {}) {
       );
       if (!old.isKept) gatherCharts(plan, pages);
       placeLostPictures(plan, pages, grounds);
-      noteScans(plan, scans, layers.doubtful);
+      noteScans(plan, scans, layers);
       leaveBlank(plan, blank, NOT_READ);
       if (letters) {
         plan.letters = letters;

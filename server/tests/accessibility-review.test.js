@@ -666,6 +666,31 @@ describe('tables that are laid again', () => {
     assert.equal(readingView(plan, pages).at(-1).text, 'Without heating.');
   });
 
+  it('takes no row of numbers out of a table, and says why', async () => {
+    const pages = await drawn([...COSTS.slice(0, -1), ['Sum', 60, 600], ['790', 230, 600]]);
+    const leaf = leafOf(pages);
+    const row = (...starts) => starts.map(start => cell('TD', leaf(0, start)));
+    const plan = planOf(pages, [
+      table(
+        row('Kind', 'Plan', 'Real'),
+        [cell('TD', leaf(0, 'Staff', 'helpers')), ...row('700', '690')],
+        row('Rent', '90', '95'),
+        row('Sum', '790')
+      )
+    ]);
+    const before = tablesIn(plan, pages);
+    const made = change(plan, pages, 0, at =>
+      lay({
+        blocks: [1],
+        columns: ['Rent', '700', '690'].map(at),
+        rows: ['Plan', 'Staff', 'Rent'].map(at),
+        out: ['Sum', '790'].map(at)
+      })
+    );
+    assert.deepEqual(made, { isChanged: false, refused: ['numbers-outside'] });
+    assert.deepEqual(tablesIn(plan, pages), before);
+  });
+
   it('makes a table of loose texts, with a head over two columns', async () => {
     const pages = await drawn(COSTS.concat([['Amounts', 265, 724]]));
     const leaf = leafOf(pages);

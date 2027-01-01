@@ -194,6 +194,8 @@ Heads side by side each get a column of their own, in their order: `m w m w` ove
 of them more often than not. Heads or numbers that the reader made one line of are parted. The table is refused when a
 row has more heads than columns, when a column has no head and nobody can tell which one, when a title would be the
 only head, and when a row above the first named one was left out.
+It is also refused when a number that stood in the table would stand outside of it (`numbers-outside`): a row of
+sums that is torn out says to nobody what it is the sum of.
 Below each table up to four rows stand as a listener hears them, each value after its heads: a wrong head is easier
 to notice there. It is refused when a column was forgotten (two lines far
 apart in one cell, in a quarter of the rows), when two rows are the same, or when the table also stands on other
@@ -1146,7 +1148,8 @@ the whole page. Pages with at least 200 letters, nearly all of them white on suc
    new reading is sure. Words that only one side has are not errors. Numbers and signs of paragraphs are also
    counted on their own. A strip of the page with 600 letters and as many numbers as possible comes first. When it has so few errors that the whole page is almost surely under the limit, the
    rest is not read. One program made the text of all pages, so good strips of a file count together. In a file
-   with more than 8 such pages, 8 are read; the others are read only when one of these is doubtful.
+   with more than 8 such pages, 8 are read; the others are read only when one of these is doubtful. Hidden text
+   is also read as a whole for its numbers, see below: up to 8 pages of it without a strip first.
 2. With at most 2 % different letters (5 % for white text) and 4 % different numbers the old text is right, and
    nobody has to look. One more wrong number can be an error of the new reading.
 3. Otherwise the page gets `read-from-scan`. When the new reading is at least 80 % sure and mends two words or
@@ -1164,6 +1167,36 @@ the whole page. Pages with at least 200 letters, nearly all of them white on suc
    outlined text share: 45 seconds for one look, 120 seconds for all looks of a file, and no look at a place with
    more than 20,000 drawn shapes, where recognition takes hatching for letters. A page that is not read any more
    keeps its flag. When most of the sample is wrong, the other pages are read as a whole without a strip first.
+
+**Numbers of a hidden text.** A wrong letter can be heard, a wrong digit cannot. So each number, date and sign
+of a paragraph is compared with the new reading one by one (`unprovenNumbers`), also where the new reading sees
+nothing, such as a date written by hand. The strip around each number that differs is read a third time, at most
+12 strips a page.
+
+- Two of three readings agree: this number is said, without a flag.
+- No two agree: the page gets `unsure-numbers`.
+- An amount with a comma wins over the same digits without one, and the page is flagged, because the same program
+  loses the same comma twice. `§` wins over `8`, `5`, `$` and `S`.
+- When one of the 8 pages of a longer file has a number that is wrong or unsure, all its other pages are read while
+  there is time. Pages with numbers that are not read then get `unsure-numbers`.
+
+**Words of a good hidden text** are mended too, and the page gets no `read-from-scan`. The gaps between words come
+from the new reading where both have the same letters. What only the new reading sees is left out when it is unsure,
+because on such a page it is mostly a stroke or a logo.
+
+Test: 12 printed pages of other files were made into poor scans, each with two old texts, one read with the wrong
+language at 105 dpi and one at 150 dpi.
+
+| Old text | Wrong letters: old text | Before | Now | Wrong numbers said without a flag: old text | Before | Now |
+| --- | --- | --- | --- | --- | --- | --- |
+| Poor | 21.8 % | 9.2 % | 7.6 % | 187 | 19 | 5 |
+| Better | 7.4 % | 5.9 % | 5.3 % | 166 | 0 | 0 |
+
+The 5 are single digits in scraps of a logo and small signs in a text.
+
+A model that looks at the page does not choose between the two readings. On the 13 real pages with such a text, 9
+numbers and 9 words were read in two ways; the third reading settles four of the numbers, three differ only by a
+comma, and for the date written by hand neither of the two is right.
 
 Where no second reading confirms the old text, its words are tested as well: from 30 words on, a page with at
 least 25 % impossible words gets the problem `badly-recognised`.

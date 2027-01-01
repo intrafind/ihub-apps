@@ -426,14 +426,14 @@ describe('many pages with old text', () => {
       });
     return { words };
   });
-  const check = async pages => {
+  const check = async (pages, found = lines) => {
     const calls = { parts: [], whole: [] };
     const result = await checkOldLayers(
       pages,
       async (page, at, total, part) => {
         calls[part ? 'parts' : 'whole'].push(page.index);
         const isIn = ({ words: [{ box }] }) => box[1] >= part.bottom && box[3] <= part.top;
-        return { confidence: 60, lines: part ? lines.filter(isIn) : lines };
+        return { confidence: 60, lines: part ? found.filter(isIn) : found };
       },
       2
     );
@@ -445,8 +445,9 @@ describe('many pages with old text', () => {
     const { doubtful, checked, calls } = await check(
       Array.from({ length: 50 }, (_, at) => layered(at))
     );
-    assert.deepEqual([doubtful, calls.whole], [[], []]);
+    assert.deepEqual(doubtful, []);
     assert.deepEqual(calls.parts, [0, 7, 14, 21, 28, 35, 42, 49]);
+    assert.deepEqual(calls.whole, calls.parts, 'these are read as a whole for their numbers');
     assert.deepEqual(checked, calls.parts, 'a page nobody read does not count as checked');
   });
 
@@ -456,7 +457,17 @@ describe('many pages with old text', () => {
     assert.deepEqual(doubtful, [0, 1, 2, 3, 4]);
     assert.equal(checked.length, 15);
     assert.equal(calls.parts.length, 20);
-    assert.deepEqual(calls.whole, [0, 1, 2, 3, 4]);
+    assert.deepEqual(calls.whole.slice(0, 5), [0, 1, 2, 3, 4]);
+    assert.equal(calls.whole.length, 13, 'and a sample of the good ones, for their numbers');
+  });
+
+  it('are all read when the sample has a wrong number', async () => {
+    const pages = Array.from({ length: 20 }, (_, at) => layered(at));
+    const [first, ...others] = lines;
+    const words = first.words.map((word, at) => (at ? word : { ...word, text: '2026' }));
+    const { calls, unsureNumbers } = await check(pages, [{ words }, ...others]);
+    assert.equal(calls.whole.length, 20);
+    assert.equal(unsureNumbers.length, 20);
   });
 });
 
