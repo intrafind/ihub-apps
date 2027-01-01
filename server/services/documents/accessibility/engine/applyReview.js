@@ -89,6 +89,7 @@ const ADVICE = {
   'would-be-silent':
     'only a page number, or a head or foot that is read on another page as well, may be silent'
 };
+const CHANGED_BEFORE = 'table 0 was corrected on the page before: look at its rows in this list';
 const noteOf = (step, { code, detail }) => `${step}: ${detail || ADVICE[code] || 'not possible'}`;
 
 const listOf = value => (Array.isArray(value) ? value : []);
@@ -616,13 +617,15 @@ class Correction {
     const all = rowsOf(node);
     const captions = (node.children || []).filter(({ role }) => role === 'Caption');
     // The list of a page counts only the rows that stand on it.
-    const { rowsAt = all.map((_, at) => at) } = this.entry(id) || {};
+    const { rowsAt = all.map((_, at) => at), rowCount = all.length } = this.entry(id) || {};
     const indexOf = count => (count ? (rowsAt[count - 1] ?? all.length) + 1 : 0);
     const groupsAt = listOf(groupRows).map(row => {
       if (!isCount(row, rowsAt.length) || !row) refuse('wrong-count');
       return all[rowsAt[row - 1]];
     });
     if (id === 0) {
+      // A correction of the page before took rows out of it: the numbers of the list hold no more.
+      if (rowCount !== all.length) refuse('goes-on', CHANGED_BEFORE);
       if (asText === 'rows' || asText === 'columns' || titleRows || headRows) refuse('goes-on');
       if (!isCount(headColumns, 3)) refuse('wrong-count');
       this.nameHeads(

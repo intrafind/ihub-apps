@@ -124,6 +124,8 @@ headings.
    model is only compared, never kept. An answer without anything to check is `unfounded` and adds no flag.
    A word that only has one or two spaces too much or missing is no wrong word, unless they part a number.
    Nor does a refused wish to silence a text (`would-be-silent`) add one. Both only when the model does not say `misleads`.
+   An error in this step must not cost the file: the plan is again as before the look, and every page gets
+   `not-looked-at`.
 6. **Flags.** Each doubt goes only by an answer about it. The list ends with what is not sure yet, and the model answers
    each of these in `doubts` with right, wrong or unsure: `order`, `tables`, `pictures`, `fields`, `letters`. Asked is what
    the rules doubt, what the look before found wrong, the order when five very short texts follow each other (labels of a

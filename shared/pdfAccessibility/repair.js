@@ -69,7 +69,8 @@ export const PAGE_REASONS = Object.freeze([
   'form-label',
   'link-text',
   'unreadable-text',
-  'looks-different'
+  'looks-different',
+  'not-looked-at'
 ]);
 
 export const LANGUAGE_TAG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;

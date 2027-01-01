@@ -353,8 +353,8 @@ function markSilent(views) {
  *   `under` the headings the page stands under. `isScan`: its words were recognised;
  *   `tableBefore`: a table at the end of the page before that may go on here. `lines` of a block are
  *   its pieces, see `reviewLines.js`, with a `number` where the list shows them; those of a table
- *   are also in its cells. `rowsAt`: which rows of the whole table `rows` are. The table that goes
- *   on from the page before has the number 0.
+ *   are also in its cells. `rowsAt`: which rows of the whole table `rows` are, of
+ *   `rowCount`. The table that goes on from the page before has the number 0.
  */
 export function blocksOf(plan, pages) {
   const gather = gathererOf(pages);
@@ -407,6 +407,7 @@ export function blocksOf(plan, pages) {
           .filter(({ cells }) => cells.some(cell => cell.box));
         block.rows = shown.map(({ cells }) => cells);
         block.rowsAt = shown.map(({ at }) => at);
+        block.rowCount = rows.length;
         block.groupRows = shown.flatMap(({ isGroup }, at) => (isGroup ? [at + 1] : []));
         block.lines = block.rows.flat().flatMap(({ lines }) => lines);
         const texts = new Map();

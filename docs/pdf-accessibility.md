@@ -84,6 +84,7 @@ prices or wide tables. Look at a few of these pages too before you publish a fil
 | A text on the page may not be read out | Look for words and numbers that the list leaves out. Numbers in a picture belong in its description |
 | A text may be read out that cannot be seen on the page | Compare the list with the page. If a text in the list is not on the page, select **Correct this page** and **Do not read** |
 | The page may look different from the original | Compare the two pictures |
+| The model could not check how this page is read | Compare the order of the list with the page. The automatic check by the model ended with an error |
 
 ### Correct a Page
 

@@ -288,6 +288,17 @@ async function repairFiles(
     });
     recordScannedPages(made.scans);
     recordReviewedPages(made.review);
+    if (made.review?.error) {
+      logger.warn(
+        'The look at the pages of a PDF ended with an error, so a person has to check them',
+        {
+          component: COMPONENT,
+          repairId: id,
+          fileId: file.id,
+          error: made.review.error
+        }
+      );
+    }
     if (made.scans?.failed) {
       logger.warn('Text recognition did not work, so the scans of a PDF were not read', {
         component: COMPONENT,

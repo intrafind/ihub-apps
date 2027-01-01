@@ -1489,6 +1489,21 @@ describe('tables that are laid again', () => {
     assert.equal(wide.isChanged, false);
   });
 
+  it('leaves a table alone whose rows changed since the page was shown', async () => {
+    const { plan, pages } = await twoPages();
+    continueTable(plan, pages, 1);
+    normalizePlan(plan, pages);
+    const [first, second] = blocksOf(plan, pages);
+    const heads = { titleRows: 0, headRows: 1, headColumns: 1, groupRows: [], asText: 'no' };
+    const title = { tables: [{ ...heads, id: first.blocks[0].number, titleRows: 1 }] };
+    assert.equal(applyReview(plan, pages, first, title).isChanged, true);
+    const before = tablesIn(plan, pages);
+    const made = applyReview(plan, pages, second, { tables: [{ ...heads, id: 0, headRows: 0 }] });
+    assert.deepEqual([made.isChanged, made.refused], [false, ['goes-on']]);
+    assert.match(made.notes[0], /table 0 was corrected on the page before/);
+    assert.deepEqual(tablesIn(plan, pages), before);
+  });
+
   it('keeps the heads as heads that come back on the next page', async () => {
     const pages = await drawn(
       [
@@ -1809,6 +1824,32 @@ describe('the second look in a repair', () => {
       ({ page, text }) => page === 0 && text.startsWith('All parks')
     );
     assert.equal(role, 'H2');
+  });
+
+  it('hands the file back as it was when the look ends with an error', async () => {
+    const without = await repairPdf(file, { fontProgram });
+    for (const failsAt of [1, 2]) {
+      let looks = 0;
+      const result = await repairPdf(file, {
+        fontProgram,
+        reviewPages: async requests => {
+          looks += 1;
+          if (looks === failsAt) throw new TypeError('All parks');
+          return new Map([[0, asHeading(requests[0], 'H2')]]);
+        }
+      });
+      assert.equal(looks, failsAt);
+      assert.deepEqual(result.reading, without.reading);
+      assert.deepEqual(result.plan.children, without.plan.children);
+      for (const page of [1, 2]) {
+        const was = reasonsOn(without, page);
+        assert.deepEqual(reasonsOn(result, page), [...was, 'not-looked-at']);
+      }
+      assert.equal(result.report.review.failed, 2);
+      // Never the message: it can hold words of the file.
+      assert.match(result.report.review.error, /^TypeError\b/);
+      assert.doesNotMatch(result.report.review.error, /parks/);
+    }
   });
 
   /** The reasons and the review of the first page: `first` is said of it, then `second`. */

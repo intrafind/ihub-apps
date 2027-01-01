@@ -110,6 +110,7 @@ const UNSURE_NUMBERS = 'unsure-numbers';
 const UNREADABLE = 'unreadable-text';
 const SILENT = 'silent-text';
 const UNSEEN = 'unseen-text';
+const NOT_LOOKED_AT = 'not-looked-at';
 
 /** `readScan` for one page of the file. */
 const pageReader =
@@ -186,6 +187,27 @@ function labelsNotSaid(plan, pages, open, ofAuthor) {
   const figures = figuresWithWords(plan).filter(figure => !open.includes(figure));
   if (!figures.length) return [];
   return silentLabels(figures, plan, pages, wordsByPage(readingView(plan, pages)), ofAuthor);
+}
+
+/**
+ * The look at how the pages are read, for which an error must not cost the whole file: the plan is
+ * again as it was, and every page goes to a person.
+ */
+async function lookAtPages(plan, pages, reviewPages) {
+  const before = structuredClone({ children: plan.children, pages: plan.pages });
+  try {
+    return await reviewPlan(plan, pages, reviewPages);
+  } catch (error) {
+    if (error instanceof RepairRefusal || error?.name === 'AbortError') throw error;
+    Object.assign(plan, before);
+    for (const { index } of pages) {
+      const own = plan.pages[index];
+      if (own) own.reasons = [...new Set([...(own.reasons || []), NOT_LOOKED_AT])];
+    }
+    // Where it happened. The message can hold words of the file.
+    const [, place = ''] = String(error?.stack).match(/accessibility\/([\w/.]+:\d+)/) || [];
+    return { failed: pages.length, error: `${error?.name || 'Error'} ${place}`.trim() };
+  }
 }
 
 const pagesOf = node => [
@@ -313,7 +335,7 @@ export async function repairPdf(bytes, options = {}) {
     if (reviewPages && first) {
       onProgress({ step: 'review' });
       if (old.isKept) plan.children = withoutSections(plan.children);
-      review = await reviewPlan(plan, pages, reviewPages);
+      review = await lookAtPages(plan, pages, reviewPages);
     }
     plan.language = namedLanguage(plan.language) || options.language || DEFAULT_LANGUAGE;
     plan.title ||= options.title || options.fileName?.replace(/\.pdf$/i, '') || 'Dokument';

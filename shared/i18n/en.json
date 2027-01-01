@@ -13774,6 +13774,7 @@
       "link-text": "A link does not say where it leads",
       "unreadable-text": "A text may be read out with wrong letters",
       "looks-different": "The page may look different from the original",
+      "not-looked-at": "The model could not check how this page is read",
       "other": "iHub is not sure about this page"
     },
     "check": {

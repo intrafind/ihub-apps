@@ -1807,6 +1807,7 @@
       "link-text": "Ein Link sagt nicht, wohin er führt",
       "unreadable-text": "Ein Text wird vielleicht mit falschen Buchstaben vorgelesen",
       "looks-different": "Die Seite sieht vielleicht anders aus als im Original",
+      "not-looked-at": "Das Modell konnte nicht prüfen, wie diese Seite vorgelesen wird",
       "other": "iHub ist sich bei dieser Seite nicht sicher"
     },
     "check": {
