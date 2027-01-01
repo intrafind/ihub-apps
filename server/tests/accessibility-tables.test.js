@@ -161,7 +161,7 @@ describe('tables with few lines', () => {
       });
     });
     const [rows] = tables;
-    const rowOf = name => rows.find(([first]) => first.replace('*', '') === name);
+    const rowOf = name => rows.find(([first]) => first.replaceAll('*', '') === name);
     assert.deepEqual(rowOf('of which:')?.slice(1).filter(Boolean), []);
     assert.equal(rowOf('Bridges')?.[1], String(valueOf(3, 0)));
     assert.equal(rowOf('Sports')?.[3], String(valueOf(6, 2)));

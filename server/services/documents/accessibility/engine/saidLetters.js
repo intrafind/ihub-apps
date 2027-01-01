@@ -114,7 +114,7 @@ function withWords(text, letters, runs, { textOf, wordsOf }) {
   let out = text;
   const patternOf = own =>
     [...textOf(own).replace(/\s+/g, '')]
-      .map(sign => sign.replace(/[\\^$.*+?()[\]{}|/]/, '\\$&'))
+      .map(sign => sign.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&'))
       .join('\\s*');
   for (const run of runs) {
     const before = patternOf(letters.slice(Math.max(0, run.from - 3), run.from));

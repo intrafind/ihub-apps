@@ -100,7 +100,7 @@ describe('inner titles', () => {
       assert.equal(rows.length, 21);
       const titles = rows.filter(row => row.length === 1).map(([cell]) => cell);
       assert.deepEqual(
-        titles.map(title => title.replace('*', '')),
+        titles.map(title => title.replaceAll('*', '')),
         ['<6>Landtagswahl 2029', '<6>Landtagswahl 2024']
       );
       assert.equal(rows.filter(row => row[1] === 'Anzahl').length, 18);
