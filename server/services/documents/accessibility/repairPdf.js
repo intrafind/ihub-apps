@@ -39,7 +39,7 @@ import { sayMixedLetters } from './engine/mixedLetters.js';
 import { sayMaps } from './engine/mapWords.js';
 import { looseCharts } from './engine/looseCharts.js';
 import { namelessRows } from './engine/namelessRows.js';
-import { joinNestedFigures, textsIn } from './engine/nestedFigures.js';
+import { joinNestedFigures, readTextPictures, textsIn } from './engine/nestedFigures.js';
 import { normalizePlan } from './engine/normalizePlan.js';
 import { limitedReads } from './engine/extraReads.js';
 import { checkOldLayers } from './engine/oldLayer.js';
@@ -332,7 +332,10 @@ export async function repairPdf(bytes, options = {}) {
       }
     }
     const pictures = first ? picturesIn(plan) : [];
-    if (old.isKept) plan.children = joinNestedFigures(plan.children);
+    if (old.isKept) {
+      readTextPictures(plan.children);
+      plan.children = joinNestedFigures(plan.children);
+    }
     if (first && !old.isKept) {
       joinSaidLetters(plan, pages);
       dropBlankTables(plan, pages);

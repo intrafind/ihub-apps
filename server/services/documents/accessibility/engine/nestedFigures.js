@@ -55,6 +55,29 @@ export function joinNestedFigures(nodes) {
   });
 }
 
+const hasWords = ({ alt, actualText }) => Boolean(alt || actualText);
+const hasText = ({ content = [], children = [] }) =>
+  content.some(({ keys = [] }) => keys.some(key => !key.endsWith('/') && !isDrawn(key))) ||
+  children.some(hasText);
+const showsAny = node => showsPicture(node) || (node.children || []).some(showsAny);
+
+/**
+ * Pictures and formulas of an author without a description that are only text: in many files a
+ * style of paragraphs has the wrong kind. Their letters are read, and nobody has to describe them. A
+ * formula that is drawn is a picture like others.
+ *
+ * @param {Object[]} nodes - Of the structure of an author; changed.
+ */
+export function readTextPictures(nodes) {
+  for (const node of nodes) {
+    if (!hasWords(node) && (isFigure(node) || node.role === 'Formula')) {
+      const isText = hasText(node) && !showsAny(node);
+      node.role = isText ? 'P' : 'Figure';
+    }
+    readTextPictures(node.children || []);
+  }
+}
+
 /**
  * What is left of a picture that tells nothing: the texts that are tagged in it. They were read before,
  * and nobody said that they are decoration.

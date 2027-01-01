@@ -128,6 +128,29 @@ describe('pictures of an author with tagged parts', () => {
     assert.equal(figuresOf(result).length, 1);
   });
 
+  it('reads a picture or a formula that is only text, and asks for one that is drawn', async () => {
+    const result = await repaired(
+      await tagged(({ show }) => [
+        { role: 'Figure', draw: show('Opening hours of the town hall', 60, 400) },
+        { role: 'Formula', draw: show('a = b + c', 60, 380) },
+        { role: 'Formula', draw: show('d = e', 60, 360), alt: 'd equals e' },
+        { role: 'Formula', draw: box(60, 200, 120, 80) }
+      ])
+    );
+    assert.equal(result.report.old.isKept, true);
+    assert.equal(result.asked.length, 1);
+    const last = result.elements.filter(({ role }) => role !== 'Document').slice(-4);
+    assert.deepEqual(
+      last.map(({ role, alt }) => [role, alt]),
+      [
+        ['P', null],
+        ['P', null],
+        ['Formula', 'd equals e'],
+        ['Figure', 'A photo of a park']
+      ]
+    );
+  });
+
   it('keeps the words the author has for the pictures in a frame', async () => {
     const result = await repaired(
       await tagged([
