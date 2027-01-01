@@ -14,6 +14,9 @@ import { startFieldsOf } from './workflowStart';
 /** Types of a field a chat message can fill as well as a form does. */
 const MESSAGE_TYPES = new Set(['text', 'textarea', 'string', undefined]);
 
+/** On a start: the names of its file fields. A symbol, so it stays in this page. */
+export const FILE_FIELDS = Symbol.for('ihub.workflowFileFields');
+
 /** The most characters of one answer the chat message repeats; the run gets all of it. */
 const MAX_ANSWER_CHARS = 4000;
 
@@ -112,9 +115,17 @@ export function formMessageOf(workflow, inputs, language, t) {
  */
 export function chatStartOf(workflow, inputs, language, t) {
   const text = formMessageOf(workflow, inputs, language, t);
-  return startFieldsOf(workflow).length === 0
-    ? { text }
-    : { text, workflowStart: { workflowId: workflow.id, inputs } };
+  const fields = startFieldsOf(workflow);
+  if (fields.length === 0) return { text };
+  const files = fields.filter(field => field.type === 'file' || field.type === 'image');
+  return {
+    text,
+    workflowStart: {
+      workflowId: workflow.id,
+      inputs,
+      [FILE_FIELDS]: files.map(field => field.name)
+    }
+  };
 }
 
 /**

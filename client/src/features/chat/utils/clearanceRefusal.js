@@ -10,6 +10,7 @@
  */
 import { detectPatterns } from '../../../../../shared/guardrails/detect.js';
 import { maskText } from '../../../../../shared/guardrails/mask.js';
+import { FILE_FIELDS } from '../../workflows/utils/workflowChatStart';
 
 /**
  * The `details` of a refusal of the model picked by hand, which is not
@@ -38,21 +39,27 @@ export function reviewRequestOf(error) {
   return details && typeof details === 'object' ? details : null;
 }
 
-/** A file or a reference to one: an attachment has a name and a type, a reference a source. */
-const isFileEntry = value =>
-  Boolean(value.fileName || value.fileType || typeof value.source?.kind === 'string');
+/** Every text in an answer, masked. */
+function maskedAnswer(value, mask) {
+  if (typeof value === 'string') return mask(value);
+  if (Array.isArray(value)) return value.map(entry => maskedAnswer(entry, mask));
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, maskedAnswer(entry, mask)])
+  );
+}
 
 /**
- * Every text in the answers of a workflow's form, masked. Files stay as they are,
- * as the files of a message do: the steps of the workflow check them.
+ * The filled-in form of a workflow with its answers masked. Files stay as they
+ * are, as the files of a message do: the steps of the workflow check them.
  */
-function maskedAnswers(value, mask) {
-  if (typeof value === 'string') return mask(value);
-  if (Array.isArray(value)) return value.map(entry => maskedAnswers(entry, mask));
-  if (!value || typeof value !== 'object' || isFileEntry(value)) return value;
-  return Object.fromEntries(
-    Object.entries(value).map(([key, entry]) => [key, maskedAnswers(entry, mask)])
-  );
+function maskedForm(form, mask) {
+  const files = form[FILE_FIELDS] || [];
+  const inputs = Object.entries(form.inputs).map(([name, value]) => [
+    name,
+    files.includes(name) ? value : maskedAnswer(value, mask)
+  ]);
+  return { ...form, inputs: Object.fromEntries(inputs) };
 }
 
 /**
@@ -72,9 +79,7 @@ export function maskedSendArgs(args, kinds) {
     maskText(value, detectPatterns(value, [{ type: 'builtin', patterns: kinds }]).findings);
   const masked = mask(text);
   const form = args.displayMessage?.meta?.workflowStart ?? args.apiMessage?.workflowStart;
-  const workflowStart = form?.inputs
-    ? { workflowStart: { ...form, inputs: maskedAnswers(form.inputs, mask) } }
-    : {};
+  const workflowStart = form?.inputs ? { workflowStart: maskedForm(form, mask) } : {};
   return {
     ...args,
     apiMessage: { ...args.apiMessage, content: masked, ...workflowStart },

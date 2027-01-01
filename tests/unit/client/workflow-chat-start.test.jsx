@@ -82,7 +82,9 @@ describe('the chat message of a form', () => {
   });
 
   it('sends the answers beside the text', () => {
-    expect(chatStartOf(full, inputs, 'en', t).workflowStart).toEqual({
+    // What goes to the server: which fields hold files stays in the page.
+    const { workflowStart } = chatStartOf(full, inputs, 'en', t);
+    expect(JSON.parse(JSON.stringify(workflowStart))).toEqual({
       workflowId: 'review',
       inputs
     });
