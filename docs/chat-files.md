@@ -28,6 +28,8 @@ must be stored.
 - Numbers with a leading zero, such as postcodes, stay text.
 - A query only reads. It runs in a process of its own, without network access, without the server's
   secrets and with limits: 20 seconds, 30 MB of files and 200 result rows.
+- Models whose own web search takes no other tools, such as Gemma and Gemini before version 3,
+  calculate instead. In a chat with a table they search the web only with an installed search engine.
 - iHub reads the original file. If it is no longer kept, a CSV file is read from its stored text, and
   an Excel file cannot be calculated with. If your server keeps only the text of uploads
   (`uploads.storageMode`), use CSV files.

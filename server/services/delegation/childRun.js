@@ -274,6 +274,19 @@ export class ChildHost extends HeadlessHost {
 }
 
 /**
+ * What a sub-agent gets of a file: its first part, and a note when it goes on. One that
+ * does not know its file is cut reports half of it as the whole.
+ *
+ * @param {{text: string, totalChars?: number}} page - the first page of `chat_files_read`
+ * @returns {string}
+ */
+export function fileExcerpt({ text, totalChars = text.length }) {
+  const part = text.slice(0, MAX_FILE_CHARS);
+  if (part.length >= totalChars) return part;
+  return `${part}\n\n[The file goes on: you have the first ${part.length} of ${totalChars} characters. Say so in your report.]`;
+}
+
+/**
  * The text of the parent chat's files a call names, or the id of one the
  * user cannot read there.
  *
@@ -287,7 +300,7 @@ async function readFiles(fileIds, { user, chatId }) {
   for (const fileId of ids.slice(0, MAX_FILES)) {
     const result = await read({ fileId, user, chatId });
     if (!result || result.error || typeof result.text !== 'string') return { denied: fileId };
-    files.push({ name: String(result.name || fileId), text: result.text.slice(0, MAX_FILE_CHARS) });
+    files.push({ name: String(result.name || fileId), text: fileExcerpt(result) });
   }
   return { files };
 }

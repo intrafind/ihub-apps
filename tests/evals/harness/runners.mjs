@@ -37,9 +37,23 @@ export function promptOf(task) {
 }
 
 /** Runs a command in `cwd`; every line of its output that is JSON, its error text and exit code. */
+/**
+ * What a command line gets of the environment: what it needs to start, to reach the
+ * network and to sign in to its own provider. A task may run any command in it, so no
+ * other key of this machine goes along.
+ */
+const PASSED_ON =
+  /^(?:PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_.*|TERM|TMPDIR|XDG_.*|(?:https?|no)_proxy|.*_CA_CERTS|SSL_CERT_.*|CLAUDE_.*|ANTHROPIC_.*)$/i;
+const environment = () =>
+  Object.fromEntries(Object.entries(process.env).filter(([name]) => PASSED_ON.test(name)));
+
 function runJsonLines(command, args, { cwd, timeoutMs }) {
   return new Promise(resolve => {
-    const child = spawn(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(command, args, {
+      cwd,
+      env: environment(),
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
     let out = '';
     let err = '';
     let timedOut = false;
@@ -120,7 +134,7 @@ export async function runClaude(task, { model, timeoutMs, keepIn }) {
       '',
       // Without it the thoughts come back empty. What comes is a summary, not every word.
       '--settings',
-      '{"showThinkingSummaries":true}',
+      '{"showThinkingSummaries":true,"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}}',
       '--permission-mode',
       'acceptEdits',
       '--tools',
@@ -370,11 +384,13 @@ export async function runIhub(task, { base, app, fileApp, model, timeoutMs, keep
     if (type === 'tool/completed') {
       const call = steps.find(step => step.kind === 'call' && step.callId === data.callId);
       if (call && data.args && !call.args) call.args = data.args;
+      const shown = data.error || data.resultPreview || data.result || data.summary || undefined;
       steps.push({
         kind: 'result',
         callId: data.callId,
-        error: Boolean(data.error),
-        text: cut(data.error || data.resultPreview || data.result || data.summary)
+        // Null: the stream did not say, which is not the same as no error.
+        error: data.error || shown?.error ? true : shown === undefined ? null : false,
+        text: shown === undefined ? '[not in the stream]' : cut(shown)
       });
     }
     // A search the provider ran itself has no tool event, only its queries and sources.

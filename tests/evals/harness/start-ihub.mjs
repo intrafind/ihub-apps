@@ -12,6 +12,8 @@
  * - `full` - the features an admin can switch on for a better chat, and the app
  *   `harness-assistant` with web search, uploads, sub-agents and the document skills
  * - `--models` - a JSON list of model files, as in `contents/models/`
+ * - `--system` - a JSON file `{ "en": "…", "de": "…" }` with other instructions for
+ *   `harness-assistant`, to compare them with the shipped ones
  * - `--keys-from` - a contents folder on this machine whose stored provider keys are used. They stay
  *   encrypted, and are deleted with the folder (`--clean` deletes it and starts nothing).
  *
@@ -36,6 +38,7 @@ const setup = option('setup', 'full');
 const contents = option('contents', `contents-e2e-harness-${setup}`);
 const port = option('port', setup === 'full' ? '3512' : '3511');
 const keysFrom = option('keys-from') ? path.resolve(option('keys-from')) : null;
+const systemFrom = option('system') ? path.resolve(option('system')) : null;
 const clean = args.includes('--clean');
 if (!clean && !option('models')) throw new Error('Needs --models <file>');
 // Read first: it may lie in the folder that is deleted below.
@@ -78,8 +81,10 @@ if (setup === 'full') {
   const shipped = readJson(at('apps', 'chat.json'));
   const upload = readJson(at('apps', 'file-analysis.json')).upload;
   const web = readJson(at('apps', 'web-chat.json')).websearch;
+  const system = systemFrom ? readJson(systemFrom) : shipped.system;
   writeJson(at('apps', 'harness-assistant.json'), {
     ...shipped,
+    system,
     id: 'harness-assistant',
     name: { en: 'Assistant', de: 'Assistent' },
     upload,

@@ -82,8 +82,8 @@
           "sql": {
             "type": "string",
             "description": {
-              "en": "One SQLite SELECT (WITH, joins, window functions, median() and strftime() work). Put column names in double quotes. Dates are text as YYYY-MM-DD. Dividing two counts needs * 1.0. Leave it out to see the tables.",
-              "de": "Ein SQLite-SELECT (WITH, Joins, Fensterfunktionen, median() und strftime() funktionieren). Spaltennamen in doppelte Anführungszeichen setzen. Datumswerte sind Text im Format JJJJ-MM-TT. Die Division zweier Anzahlen braucht * 1.0. Weglassen, um die Tabellen zu sehen."
+              "en": "One SQLite SELECT (WITH, joins, window functions, median() and strftime() work). Put column names in double quotes. Dates are text as YYYY-MM-DD. Dividing two counts needs * 1.0. ORDER BY after UNION takes only column names or numbers. Leave it out to see the tables.",
+              "de": "Ein SQLite-SELECT (WITH, Joins, Fensterfunktionen, median() und strftime() funktionieren). Spaltennamen in doppelte Anführungszeichen setzen. Datumswerte sind Text im Format JJJJ-MM-TT. Die Division zweier Anzahlen braucht * 1.0. ORDER BY nach UNION nimmt nur Spaltennamen oder -nummern. Weglassen, um die Tabellen zu sehen."
             }
           },
           "fileIds": {

@@ -74,12 +74,12 @@ Reply with one JSON object and nothing else:
 {"winner": "A" | "B" | "tie", "margin": "small" | "clear", "reason": "<one or two sentences, English>", "a_weakness": "<the worst thing about A, or empty>", "b_weakness": "<the worst thing about B, or empty>"}`;
 }
 
-/** Asks the reader; the prompt goes in over standard input, so its length has no limit. */
+/** Asks the reader. `claude` takes the prompt over standard input; `agy` reads only its argument. */
 function ask(reader, prompt) {
   const [tool, model] = [reader.split(':')[0], reader.split(':').slice(1).join(':')];
   const commands = {
     claude: ['-p', '--model', model, '--tools', '', '--strict-mcp-config', '--setting-sources', ''],
-    agy: ['--no-server', '--sandbox', '--model', model, '-p', '-']
+    agy: ['--no-server', '--sandbox', '--model', model, '-p', prompt]
   };
   if (!commands[tool]) throw new Error(`Unknown reader ${reader}`);
   return new Promise((resolve, reject) => {
@@ -99,7 +99,7 @@ function ask(reader, prompt) {
       else reject(new Error(`exit ${code}, no verdict: ${(out || err).slice(0, 200)}`));
     });
     child.stdin.on('error', () => {});
-    child.stdin.end(prompt);
+    child.stdin.end(tool === 'claude' ? prompt : '');
   });
 }
 

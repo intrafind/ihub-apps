@@ -18,6 +18,7 @@ import {
   appendWebSearchDisabledNotice,
   appendWebSearchSourceGuidance,
   buildWebSearchSourceGuidance,
+  searchBesideTables,
   resolveWebSearchResearchGuidance,
   DEFAULT_WEB_SEARCH_RESEARCH_GUIDANCE,
   WEB_SEARCH_CITATION_GUIDANCE,
@@ -35,6 +36,29 @@ const messages = (content = PROMPT) => [
   { role: 'system', content },
   { role: 'user', content: 'Compare X and Y on price, features and recent news.' }
 ];
+
+test('a table keeps its tool where the own search of a model takes no other', () => {
+  const app = appWith({ enabledByDefault: true });
+  const turn = { user: { id: 'u' }, websearchEnabled: true, tables: true };
+  const model = modelId => ({ id: modelId, modelId, provider: 'google' });
+
+  const gemma = searchBesideTables(app, { ...turn, model: model('gemma-4-26b-a4b-it') });
+  assert.equal(gemma.app.websearch.useNativeSearch, false);
+  // No search engine is installed here.
+  assert.equal(gemma.websearchEnabled, false);
+  assert.equal(app.websearch.useNativeSearch, undefined);
+
+  for (const same of [
+    { ...turn, model: model('gemini-4-neon') },
+    { ...turn, model: model('gemma-4-26b-a4b-it'), tables: false },
+    { ...turn, model: { id: 'c', provider: 'anthropic' } },
+    { ...turn, model: model('gemma-4-26b-a4b-it'), websearchEnabled: false }
+  ]) {
+    const result = searchBesideTables(app, same);
+    assert.equal(result.app, app);
+    assert.equal(result.websearchEnabled, same.websearchEnabled);
+  }
+});
 
 test('guidance is appended when web search is on by default', () => {
   const msgs = messages();

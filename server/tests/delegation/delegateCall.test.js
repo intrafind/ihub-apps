@@ -19,6 +19,7 @@ import {
   _resetDelegationState,
   childRunIdOf,
   delegate,
+  fileExcerpt,
   workingCount
 } from '../../services/delegation/childRun.js';
 import { createRunContext, withToolGrant } from '../../services/run/RunContext.js';
@@ -268,6 +269,14 @@ describe('a delegate call that is refused', () => {
     ends[1]();
     await Promise.all([first, second]);
     assert.equal(workingCount('u1'), 0);
+  });
+
+  it('tells the sub-agent when it has only the beginning of a file', () => {
+    assert.equal(fileExcerpt({ text: 'whole', totalChars: 5 }), 'whole');
+    assert.match(
+      fileExcerpt({ text: 'x'.repeat(20000), totalChars: 50000 }),
+      /first 20000 of 50000 characters/
+    );
   });
 
   it('refuses a file that is not a readable file of the chat', async () => {

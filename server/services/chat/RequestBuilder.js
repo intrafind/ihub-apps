@@ -6,7 +6,12 @@ import configCache from '../../configCache.js';
 import { getToolsForApp } from '../tools/appTools.js';
 import { appendToolIndex, prepareToolSearch } from '../tools/toolSearch.js';
 import { waitsForPlanApproval } from '../agents/planToolIds.js';
-import { resolveAppNativeWebSearch, READ_URL_TOOL_ID } from '../tools/webSearchResolver.js';
+import {
+  isWebSearchAvailableTo,
+  nativeSearchTakesTools,
+  resolveAppNativeWebSearch,
+  READ_URL_TOOL_ID
+} from '../tools/webSearchResolver.js';
 import { prepareActiveSkills } from '../skillAccess.js';
 import ErrorHandler from '../../utils/ErrorHandler.js';
 import ApiKeyVerifier from '../../utils/ApiKeyVerifier.js';
@@ -278,7 +283,9 @@ export const WEB_SEARCH_FIGURES_GUIDANCE =
   'Take figures, prices, dates and names about the world only from what your searches, page ' +
   'reads and condensed notes returned; figures the user gave you, and what you calculate from ' +
   'them, are fine. When one you need is missing, search for it; if it still cannot be found, ' +
-  'say that it is not available. Never fill it in from memory, not even approximately.';
+  'say that it is not available. Never fill it in from memory, not even approximately. When a ' +
+  'calculation needs a value you could not find, or a fact the user did not give (such as the ' +
+  'country), say that you assume it, and how the result changes with another value.';
 
 /**
  * No list of sources at the end of the answer — the chat lists the cited
@@ -291,6 +298,26 @@ export const WEB_SEARCH_FIGURES_GUIDANCE =
 export const WEB_SEARCH_NO_SOURCE_LIST_GUIDANCE =
   'Do not end the answer with a list of sources, references or links (such as "Sources:", ' +
   '"Quellen:" or "References"): the chat lists the cited sources under the answer.';
+
+/**
+ * The app and the search switch this turn works with. A model whose own web
+ * search takes no other tools (Gemma, Gemini before 3) would lose the table
+ * tool to it and guess the figures of an uploaded table. In a chat with a
+ * table it searches with the app's engine instead, or not at all when the user
+ * has none.
+ *
+ * @param {Object} app
+ * @param {{model: Object, user: Object, websearchEnabled: boolean|undefined, tables: boolean}} turn
+ * @returns {{app: Object, websearchEnabled: boolean|undefined}}
+ */
+export function searchBesideTables(app, { model, user, websearchEnabled, tables }) {
+  const own = resolveAppNativeWebSearch(app, model.provider, websearchEnabled, model);
+  if (!tables || nativeSearchTakesTools(own, model)) return { app, websearchEnabled };
+  return {
+    app: { ...app, websearch: { ...app.websearch, useNativeSearch: false } },
+    websearchEnabled: isWebSearchAvailableTo(user, app.websearch.provider)
+  };
+}
 
 /** When the user names a site, search that site. */
 export const WEB_SEARCH_NAMED_SITE_GUIDANCE =
@@ -899,6 +926,12 @@ class RequestBuilder {
       // defaults: an integration the app only makes available stays off.
       const requestTools = Array.isArray(enabledTools) ? enabledTools : appDefaultEnabledTools(app);
 
+      const search = searchBesideTables(app, {
+        model,
+        user,
+        websearchEnabled,
+        tables: chatContext?.tables === true
+      });
       const context = {
         user,
         chatId,
@@ -906,7 +939,7 @@ class RequestBuilder {
         enabledTools: requestTools,
         modelProvider: model.provider,
         model,
-        websearchEnabled,
+        websearchEnabled: search.websearchEnabled,
         activeSkills,
         chatContext,
         // The prompt already holds all the projects give the model: the
@@ -920,7 +953,7 @@ class RequestBuilder {
       };
       const offeredTools = applyIntegrationScopes(
         llmMessages,
-        await getToolsForApp(app, language, context),
+        await getToolsForApp(search.app, language, context),
         integrationScopes,
         integrationSearches
       );
@@ -955,7 +988,7 @@ class RequestBuilder {
       const searchInPlanOnly = waitsForPlanApproval(app);
       const nativeWebSearch = searchInPlanOnly
         ? null
-        : resolveAppNativeWebSearch(app, model.provider, websearchEnabled, model);
+        : resolveAppNativeWebSearch(search.app, model.provider, search.websearchEnabled, model);
 
       // A web-search-enabled app's system prompt typically instructs the model
       // to "use the web search tool". When web search is toggled OFF for the
@@ -967,13 +1000,14 @@ class RequestBuilder {
       // intermittently and especially on a resend. Appending a short directive
       // that web search is unavailable removes the contradiction so the model
       // answers directly instead of attempting a phantom tool call.
-      if (!searchInPlanOnly) appendWebSearchDisabledNotice(llmMessages, app, websearchEnabled);
+      if (!searchInPlanOnly)
+        appendWebSearchDisabledNotice(llmMessages, app, search.websearchEnabled);
       // The positive counterpart: with web search on, tell the model to research
       // in several steps so the loop's room for several tool rounds is used.
       if (!searchInPlanOnly) {
-        appendWebSearchResearchGuidance(llmMessages, app, websearchEnabled);
+        appendWebSearchResearchGuidance(llmMessages, app, search.websearchEnabled);
         // How to cite, search a named site and read pasted URLs.
-        appendWebSearchSourceGuidance(llmMessages, app, websearchEnabled, {
+        appendWebSearchSourceGuidance(llmMessages, app, search.websearchEnabled, {
           native: Boolean(nativeWebSearch),
           pageReader: tools.some(t => t.id === READ_URL_TOOL_ID)
         });
