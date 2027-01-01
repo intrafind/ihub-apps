@@ -1324,7 +1324,8 @@ export function wordsOf(content, picture = {}) {
     return { said, isSure, isMeasured, room, alt: said && withLegend(said, facts, words) };
   };
   let { said, isSure, isMeasured, room, alt } = spoken(0);
-  if (!said) return null;
+  // A point alone says nothing.
+  if (!said || !lettersOf(said)) return null;
   // The legend is not cut off for the last values.
   if (alt.length > room) ({ alt, isSure } = spoken(alt.length - said.length));
   const isWhole = alt.length <= room && isUnbroken && answer.kind !== 'decoration';
@@ -1333,4 +1334,31 @@ export function wordsOf(content, picture = {}) {
     confidence: (isMeasured || answer.sure === true) && isSure && isWhole ? SURE : UNSURE,
     by: 'model'
   };
+}
+
+const answerIn = content => {
+  const answer = typeof content === 'string' ? extractJson(content) : content;
+  return answer && typeof answer === 'object' ? answer : {};
+};
+
+/**
+ * What is said of a picture when the answers of the model have no words for it. Its own letters in
+ * the file are quoted. Without them it is not read, when the model called it decoration. A person
+ * looks at both.
+ *
+ * @param {Array<string|Object>} contents - All answers about this picture.
+ * @param {Object} [picture] - As for `wordsOf`.
+ * @returns {Object|null} Null when nobody can tell: the picture stays without a description.
+ */
+export function wordsWithoutDescription(contents, { facts = {}, language = 'de' } = {}) {
+  const words = wordsIn(language);
+  const texts = (facts.labels || []).map(({ text }) => tidy(text)).filter(lettersOf);
+  const text = textIn(facts)?.text || texts.join('; ');
+  if (text) {
+    const alt = shortened(`${words.text}: „${text}“`, MAX_ALT_LENGTH, words);
+    return { alt, confidence: UNSURE, by: 'file' };
+  }
+  return contents.some(content => answerIn(content).kind === 'decoration')
+    ? { decorative: true, confidence: UNSURE, by: 'model' }
+    : null;
 }

@@ -34,7 +34,9 @@ the page itself shows that there is no doubt.
 - **Silent text** is a line that is drawn and that nobody hears. `engine/silentText.js` compares the finished plan
   with the letters on the pages, whatever step left them out, and flags the page (`silent-text`). Only known kinds
   may be silent: page numbers, lines that come back on other pages, letters drawn twice, white on white, and what
-  lies outside of the page. The writer looks at its finished instructions once more: a drawing without a mark
+  lies outside of the page. A number at the edge is that of the page when at least three pages count on at one height. This
+  also finds Roman numbers, and numbers beside a table. It took the pages with this flag from 122 to 113 in 240 files. In one
+  file 41 pages keep it: each has another chart or map, with numbers of its own that its description leaves out. The writer looks at its finished instructions once more: a drawing without a mark
   becomes decoration, a text a paragraph at the end, and the page gets the same flag.
 - **Text beside a drawing** is read, not counted as its label. A long line that touches an emblem or a photo does
   not make the picture reach over the text beside it (`withoutLongRules` in `structure/shapes.js`). A sign smaller
@@ -430,6 +432,19 @@ left out. Where the file proves it, a number also has its names:
 When a chart has no legend of its own, but one elsewhere on the page names all of its colors, the model gets that legend with
 its colors: `#e0001a = SPD`. A color with two names on the page is not told.
 
+**When an answer has no words** (`wordsWithoutDescription` in `service/pictureAnswer.js`). A picture in the reading without a
+description fails the check of the whole file, and nobody hears anything of it. An answer ends like this when it is "decoration" but not sure
+of it, when its description is empty, blank or only points, when it is no JSON or breaks off, and when our checks cut all
+of it away. A text that is too long is only cut. The model is then asked once more for a description. When that brings none either:
+
+- The labels that the file has in the picture are quoted: `Text im Bild: „…“`.
+- Without labels, and when one of the two answers says "decoration", the picture is not read.
+- Otherwise the picture stays without a description, and the file does not pass. The same goes for no answer at all: the
+  model is down, a guardrail stopped the call, or no model is set. These are not asked twice.
+
+A person is told in all three cases (`picture-text`). A placeholder is never written. The author's words stay when a model
+is only unsure.
+
 **Bars without written numbers** (`engine/barExtremes.js`). The file still says how long each bar is. The server measures
 them, tells the model which bar of each series is the highest and which is the lowest, and says it in the description. It says
 nothing of the kind when the drawing does not prove it: piled bars, bars without a name of their own, two bars with one name,
@@ -683,6 +698,13 @@ they came from becomes an artifact.
   are letters: at least six flat strips that reach over 60 % of the width and fill 45 % of the height, and fewer than 300
   letters. A photo in strips over a page with little text is told apart by its very thin strips of one length. None of
   5,526 pages of the development files is stored like this, so only made-up pages test it.
+- **An empty page** (`engine/blankPages.js`), such as the back of a sheet, is not read and not flagged, and its picture is
+  decoration. The page is drawn and compared with its own ground in two sizes, so that a thin stroke and a soft stain
+  both show. Allowed are the grain of the paper, up to 150 specks of 1.2 mm that do not stand close together, a shadow up to 8 mm from the edge, and
+  punch holes, at least two at a usual distance. Everything else goes to a person: faint writing, a light stamp, a page
+  number, a single line, print that shines through, a dark or very rough page, and a page with any text or note in the file.
+  None of the 181 `scanned` pages of the development files is empty, and none is taken for empty. Sheets made from the
+  empty parts of eight real pages are recognised.
 - The page gets the reason `read-from-scan` instead of `scanned`: a person has to compare it.
 - `readScan` may also return `pictures`, the boxes of maps, drawings and photos on the page, and
   `unsureNumbers`, how many numbers nobody could read for sure. The picture of the scan then becomes one

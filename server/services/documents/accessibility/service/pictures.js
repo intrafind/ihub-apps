@@ -41,8 +41,9 @@ function boxOf(node) {
   ];
 }
 
-/** Whether a person has to write or confirm the words of a picture. */
-const isOpenPicture = words => !words.decorative && (!words.alt || (words.confidence ?? 1) < 0.7);
+/** Whether a person has to write or confirm the words of a picture, or that it has none. */
+const isOpenPicture = ({ alt, decorative, confidence = 1 }) =>
+  confidence < 0.7 || (!decorative && !alt);
 
 /** Words that only repeat the caption are none, but better than nothing. */
 const wordsOfFile = ({ alt, isUnsaid }) => ({

@@ -74,7 +74,9 @@ export function dropRepeats(figures, words, pages) {
     if (!entry?.alt || entry.by === 'person') continue;
     const repeat = repeatOf(entry.alt, pages.get(pageOf(figure)));
     const by = entry.by ? { by: entry.by } : {};
-    if (repeat === 'all') words.set(figure.id, { decorative: true, ...by });
+    // What the file says of a picture nobody could describe stays a case for a person.
+    const isQuoted = entry.by === 'file' ? { confidence: entry.confidence } : {};
+    if (repeat === 'all') words.set(figure.id, { decorative: true, ...by, ...isQuoted });
     else if (repeat) words.set(figure.id, { ...entry, confidence: 0 });
   }
 }

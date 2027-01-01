@@ -77,7 +77,7 @@ prices or wide tables. Look at a few of these pages too before you publish a fil
 | The text was read from a scan and may contain errors | Compare the list with the page. Look at names, numbers and stamps first |
 | Some text is drawn as shapes, so a screen reader cannot read it | The letters of a heading, a line or a logo are drawings. Write down what they say in the description of the picture |
 | Numbers in the scan could not be read reliably. Some may be missing or wrong | Compare every number with the page. iHub leaves out a number when it cannot read it for sure |
-| A picture needs a description | Write one, or mark the picture as decoration |
+| A picture needs a description | Write one, or mark the picture as decoration. When the model was not sure that a picture is decoration, a screen reader skips it until you decide |
 | A form field has no clear name | Give the field a name in the program that made the form |
 | A link does not say where it leads | Change the words of the link in the source document |
 | A text may be read out with wrong letters | Compare the list with the page. The font of the file does not say which letters it shows |
@@ -124,6 +124,8 @@ page leaves it.
   the default, and more when the server has free processors. The other pages stay pictures and are on the list. For longer scans, raise **Longest repair of one file**.
 - A large map, drawing or photo on a scanned page becomes a picture that needs a description. Several on one
   page are one picture. Stamps and signatures are not described. Most words on a large map are not read.
+- An empty page, such as the back of a sheet, is skipped and is not on the list. A page with faint writing, a light
+  stamp or only a page number stays on the list.
 - Sheets that were scanned on their side are turned and read. They take about as long as upright ones.
 - Some scans already have text from an older program. When it has errors, iHub reads the page again and keeps
   the better words of both texts.

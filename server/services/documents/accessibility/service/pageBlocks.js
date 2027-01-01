@@ -118,7 +118,12 @@ function answerOf({ blocks }, { order, roles = [], join = [], tables = [] }, wor
   for (const step of roles) {
     const known = isPicture(step.id) && words.get(byNumber.get(step.id).id);
     if (isPicture(step.id) && step.role === 'Artifact') {
-      words.set(byNumber.get(step.id).id, { ...known, decorative: true, by: 'person' });
+      words.set(byNumber.get(step.id).id, {
+        ...known,
+        decorative: true,
+        confidence: 1,
+        by: 'person'
+      });
     } else if (known?.decorative && step.role === 'Figure') {
       const { decorative: _, ...rest } = known;
       words.set(byNumber.get(step.id).id, { ...rest, alt: rest.alt || '' });

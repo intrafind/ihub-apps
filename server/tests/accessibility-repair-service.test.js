@@ -86,7 +86,7 @@ async function engine(read, options, { onProgress, describe: describePictures, r
       });
   const isOpen = id => {
     const { alt, decorative, confidence = 1 } = words.get(id) || {};
-    return !decorative && (!alt || confidence < 0.7);
+    return confidence < 0.7 || (!decorative && !alt);
   };
   return {
     bytes: new Uint8Array(Buffer.from(`%PDF-1.7 repaired ${JSON.stringify([...words])}`)),

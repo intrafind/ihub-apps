@@ -3365,6 +3365,77 @@ describe('text that nobody hears', () => {
       lost,
       [0, 1, 2].map(page => [page, 'Berg'])
     );
+    // Nor is a number that goes up by one from page to page: it stands between other cells.
+    for (const row of all(plan, 'TR')) {
+      if (wordsOf(row).includes('/43'))
+        row.children[2] = { ...row.children[2], content: [], children: [] };
+    }
+    assert.deepEqual(
+      silentLines(plan, pages).flatMap(({ text }) => (/^\d$/.test(text) ? [text] : [])),
+      ['7', '8', '9']
+    );
+  });
+
+  /** Pages of plain text whose own number, drawn by `write`, no one says. */
+  const numbered = async (count, draw) => {
+    const made = await PDFDocument.create();
+    const font = await made.embedFont(StandardFonts.Helvetica);
+    for (let at = 0; at < count; at += 1) {
+      const page = made.addPage([595, 842]);
+      const write = (text, x, y) => page.drawText(text, { x, y, size: 9, font });
+      draw({ at, write });
+    }
+    const { pages } = await planOfBytes(await made.save());
+    return (spoken = () => false) => {
+      const keys = pages.map(({ characters }, page) => ({
+        role: 'TD',
+        content: [
+          {
+            page,
+            keys: characters.filter(({ box }) => spoken(box)).map(({ text }) => text.key)
+          }
+        ]
+      }));
+      return silentLines({ children: keys }, pages).map(({ page, text }) => [page, text]);
+    };
+  };
+
+  it('knows the Roman number of a page when it goes up with the pages', async () => {
+    const roman = ['i', 'ii', 'iv', 'v', 'vi'];
+    const silent = await numbered(5, ({ at, write }) => write(roman[at], 290, 30));
+    // The third page would be `iii`: what follows it counts on from there, what is before does not.
+    assert.deepEqual(silent(), [
+      [0, 'i'],
+      [1, 'ii']
+    ]);
+    const all = await numbered(4, ({ at, write }) =>
+      write(['I', 'II', 'III', 'IV'][at], at % 2 ? 60 : 530, 30)
+    );
+    assert.deepEqual(all(), []);
+  });
+
+  it('still finds single letters at the foot that count nothing', async () => {
+    const silent = await numbered(3, ({ at, write }) => write(['c', 'i', 'v'][at], 290, 30));
+    assert.deepEqual(silent(), [
+      [0, 'c'],
+      [1, 'i'],
+      [2, 'v']
+    ]);
+  });
+
+  it('knows a page number at the side of the page, beside the row of a table', async () => {
+    const draw =
+      step =>
+      ({ at, write }) => {
+        write('Town', 100, 400);
+        write(`${at * 50 + 100}`, 300, 400);
+        write(`${at * step + 12}`, 565, 400);
+      };
+    const isCell = ([left]) => left < 500;
+    assert.deepEqual((await numbered(4, draw(1)))(isCell), []);
+    // Two pages can be chance, and numbers that do not go with the pages are values.
+    assert.equal((await numbered(2, draw(1)))(isCell).length, 2);
+    assert.equal((await numbered(4, draw(3)))(isCell).length, 4);
   });
 });
 

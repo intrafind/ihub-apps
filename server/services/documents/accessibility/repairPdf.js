@@ -10,6 +10,7 @@
  */
 import { describeAnnotations, placeAnnotations } from './engine/annotationNodes.js';
 import { arrangeFields } from './engine/arrangeFields.js';
+import { findBlankPages, leaveBlank } from './engine/blankPages.js';
 import { judgeOldStructure, keepOldStructure, takeOverWords } from './engine/chooseStructure.js';
 import { findEmptyWords } from './engine/emptyWords.js';
 import { takeFinalLetters } from './engine/finalLetters.js';
@@ -66,10 +67,11 @@ async function describe(plan, pages, describeFigures) {
   const decorative = new Set();
   for (const figure of figures) {
     const { alt, decorative: isDecorative, confidence = 1 } = words.get(figure.id) || {};
-    if (isDecorative) decorative.add(figure);
+    const isSure = confidence >= 0.7;
+    // The words of the author are more than a doubtful "decoration".
+    if (isDecorative && (isSure || !figure.alt)) decorative.add(figure);
     else if (alt?.trim()) figure.alt = alt.trim();
-    const isOpen = !alt?.trim() || confidence < 0.7;
-    if (!isDecorative && isOpen) open.push(figure);
+    if (!isSure || (!isDecorative && !alt?.trim())) open.push(figure);
   }
   const without = nodes =>
     nodes
@@ -108,8 +110,8 @@ const pageReader =
 const isNotRead = (plan, { index }) => plan.pages[index]?.reasons?.includes(NOT_READ);
 
 /** The words on pages that are only pictures, from whoever can read them. */
-async function readScans(plan, pages, readPage, atOnce) {
-  const open = pages.filter(page => isNotRead(plan, page));
+async function readScans(plan, pages, readPage, atOnce, blank) {
+  const open = pages.filter(page => isNotRead(plan, page) && !blank.has(page.index));
   const read = await sideBySide(open, atOnce, (page, at) => readPage(page, at, open.length));
   return open.map((page, at) => scanOf(read[at], page)).filter(Boolean);
 }
@@ -212,11 +214,14 @@ export async function repairPdf(bytes, options = {}) {
       pages = await readDocument(withLetters, doc);
     }
     let layers = { scans: [], doubtful: [], checked: [] };
+    let blank = new Set();
     if (!plan) {
       first = planStructure(pages, { doc, ...options });
       known.language = first.language;
+      const notRead = pages.filter(page => isNotRead(first, page));
+      blank = await findBlankPages(opened.bytes, notRead);
       const read = readScan && pageReader(first, opened.bytes, { readScan, onProgress });
-      if (read) scans = await readScans(first, pages, read, scansAtOnce);
+      if (read) scans = await readScans(first, pages, read, scansAtOnce, blank);
       if (first.outlined) {
         withoutSaid(first, readOldStructure(doc));
         if (read) scans.push(...(await readOutlined(first, pages, extra.read, scansAtOnce)));
@@ -262,6 +267,7 @@ export async function repairPdf(bytes, options = {}) {
         gatherCharts(plan, pages);
       }
       noteScans(plan, scans, layers.doubtful);
+      leaveBlank(plan, blank, NOT_READ);
       if (letters) {
         plan.letters = letters;
         for (const page of letters.doubtful) plan.pages[page]?.reasons.push(UNREADABLE);

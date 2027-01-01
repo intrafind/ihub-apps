@@ -17,6 +17,11 @@ const PAGE_NUMBER = /^[^\p{L}\d]*\d{1,4}[^\p{L}\d]*(?:\d{1,4}[^\p{L}\d]*)?$/u;
 const CALLED =
   /(?:^|[^\p{L}])(?:seite|page|blatt|s\.)\s*\d{1,4}(?!\d)|^\d{1,4} (?:von|of) \d{1,4}$/iu;
 
+const ROMAN = /^(?=.)m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$/;
+const DIGITS = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 };
+/** So many pages have to count on before a number is that of the page, wherever it stands. */
+const COUNTED = 3;
+
 const plainKey = key => key.split('#')[0];
 const signsIn = text => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
 const lettersOf = text => text.replace(/[^\p{L}]/gu, '');
@@ -25,6 +30,23 @@ const nameOf = text => {
   const letters = lettersOf(text);
   return letters.length > 2 ? letters : text.replace(/\s/g, '').replace(/\d+/g, '#');
 };
+
+/** A number alone in a line, and how it is written, or null. */
+function numberOf(text) {
+  const own = text.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, '');
+  if (/^\d{1,4}$/.test(own)) return { value: Number(own), style: '1' };
+  const small = own.toLowerCase();
+  if (!ROMAN.test(small) || (own !== small && own !== own.toUpperCase())) return null;
+  const values = [...small].map(letter => DIGITS[letter]);
+  const value = values.reduce((sum, one, at) => sum + (one < values[at + 1] ? -one : one), 0);
+  return { value, style: own === small ? 'i' : 'I' };
+}
+
+/** The same for all pages that are counted on at one height, or null. */
+function countOf({ text, box }, page) {
+  const number = numberOf(text);
+  return number && `${number.style}/${number.value - page}/${Math.round(box[1] / 6)}`;
+}
 
 const isWord = name => /\p{L}{3}/u.test(name);
 
@@ -118,6 +140,7 @@ export function silentLines(plan, pages) {
   // Which pages have a line, by its letters: the numbers in it can be those of the page.
   const pagesWith = new Map();
   const pagesAt = new Map();
+  const countedAt = new Map();
   const stand = ({ box: [l, b] }, what) => `${Math.round(l / 6)}/${Math.round(b / 6)}/${what}`;
   let heard = '';
   const heardAt = new Set();
@@ -131,6 +154,8 @@ export function silentLines(plan, pages) {
       pagesWith.get(name).add(page);
     }
     for (const line of silent) {
+      const count = isAtEdge(line.box, pages[page]) && countOf(line, page);
+      if (count) countedAt.set(count, (countedAt.get(count) || new Set()).add(page));
       for (const place of new Set([stand(line, line.text), stand(line, nameOf(line.text))])) {
         if (!pagesAt.has(place)) pagesAt.set(place, new Set());
         pagesAt.get(place).add(page);
@@ -143,12 +168,18 @@ export function silentLines(plan, pages) {
       ([, low, , high]) =>
         t - b < 2 * (high - low) && Math.abs(low + high - b - t) < 0.5 * Math.min(t - b, high - low)
     );
+  const isBeside = ([l, , r], cells) =>
+    cells.every(([left]) => left >= r) || cells.every(([, , right]) => right <= l);
   return texts.flatMap(({ silent, cells }, page) =>
     silent.flatMap(({ text, box }) => {
       if (!signsIn(text)) return [];
-      if (isInRow(box, cells) && !CALLED.test(text)) return [{ page, text, box }];
-      const name = nameOf(text);
       const isOuter = isAtEdge(box, pages[page]);
+      const isRow = isInRow(box, cells);
+      // The number of the page, also a Roman one, and one that stands beside a whole table.
+      const isCounted = isOuter && countedAt.get(countOf({ text, box }, page))?.size >= COUNTED;
+      if (isCounted && (!isRow || isBeside(box, cells))) return [];
+      if (isRow && !CALLED.test(text)) return [{ page, text, box }];
+      const name = nameOf(text);
       const isNumber = PAGE_NUMBER.test(text) || CALLED.test(text);
       // Numbers alone look alike in many rows: they have to stand at the same place as well.
       const isAgain = isWord(name)

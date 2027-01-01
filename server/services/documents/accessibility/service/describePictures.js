@@ -16,7 +16,7 @@ import { canUserAccessResource } from '../../../../utils/authorization.js';
 import { labelsText } from '../engine/chartFacts.js';
 import { atOnce, createImageAsker } from './askAboutImages.js';
 import { diagramText } from './diagramAnswer.js';
-import { wordsOf } from './pictureAnswer.js';
+import { wordsOf, wordsWithoutDescription } from './pictureAnswer.js';
 
 export { wordsOf };
 
@@ -159,6 +159,16 @@ const messagesFor = (picture, language) => [
   }
 ];
 
+/** Once more, after an answer without words. */
+const askedAgain = messages => {
+  const question = messages.at(-1);
+  const content = [
+    question.content,
+    'An earlier answer to this request had no description that could be used. Say in "description" in one or two sentences what can be seen, also when you are not sure of it. Only a picture that tells the reader nothing is "decoration", with "sure" true.'
+  ].join('\n\n');
+  return [...messages.slice(0, -1), { ...question, content }];
+};
+
 /** What a model reads with the picture. */
 export function requestOf({ near, facts, details = [] }) {
   const labels = saidOf(facts);
@@ -228,9 +238,18 @@ export function createPictureDescriber({ llmClient, model, user, appId, signal }
       .update(picture.png)
       .digest('hex');
     if (known.has(key)) return known.get(key);
-    const answer = await ask(messagesFor(picture, language));
-    if (!answer) return null;
-    const words = wordsOf(answer.content, { ...picture, language });
+    const given = { ...picture, language };
+    const messages = messagesFor(picture, language);
+    const first = await ask(messages);
+    // Nobody answered, or a guardrail stopped the call: nothing is known about the picture.
+    if (!first || first.content === null) return null;
+    let words = wordsOf(first.content, given);
+    if (!words) {
+      const second = await ask(askedAgain(messages));
+      const contents = [first, second].flatMap(answer => answer?.content ?? []);
+      words =
+        (second && wordsOf(second.content, given)) || wordsWithoutDescription(contents, given);
+    }
     known.set(key, words);
     return words;
   }
