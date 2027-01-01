@@ -161,17 +161,21 @@ describe('recognised words', () => {
 
 describe('letters', () => {
   /** A page whose second font has glyphs named by the file, with a map of what they say. */
-  async function withLigature(glyph, saysOf = ['f', 'i', 's', 'h', 'e', 'r', 'n', 'f']) {
+  async function withLigature(
+    glyph,
+    { saysOf = ['f', 'i', 's', 'h', 'e', 'r', 'n', 'f'], more = [], word = '' } = {}
+  ) {
     const doc = await PDFDocument.create();
     const page = doc.addPage([595, 842]);
     const { context } = doc;
-    const names = ['f', 'i', 's', 'h', 'e', 'r', 'n', glyph];
-    const widths = [278, 222, 500, 556, 556, 333, 556, 500];
+    const names = ['f', 'i', 's', 'h', 'e', 'r', 'n', glyph, ...more.map((_, at) => `g${at + 20}`)];
+    const widths = [278, 222, 500, 556, 556, 333, 556, 500, ...more.map(() => 610)];
+    const said = [...saysOf, ...more];
     const hex = text => text.charCodeAt(0).toString(16).padStart(4, '0');
     const map = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap
 1 begincodespacerange <00> <FF> endcodespacerange
-${saysOf.length} beginbfchar
-${saysOf.map((text, at) => `<${(65 + at).toString(16)}> <${hex(text)}>`).join('\n')}
+${said.length} beginbfchar
+${said.map((text, at) => `<${(65 + at).toString(16)}> <${hex(text)}>`).join('\n')}
 endbfchar endcmap end end`;
     const shape = width => `${width} 0 0 0 ${width - 50} 700 d1 0 0 ${width - 50} 700 re f`;
     const font = context.obj({
@@ -193,7 +197,7 @@ endbfchar endcmap end end`;
     // `fish`, `f` + `isher`, and with the ligature `fi` + `sher`.
     const lines = Array.from({ length: 12 }, (_, at) => {
       const y = 760 - at * 20;
-      return `BT /F1 12 Tf 60 ${y} Td (HCDEF) Tj 80 0 Td (ABCD) Tj 80 0 Td (HGEF) Tj ET`;
+      return `BT /F1 12 Tf 60 ${y} Td (HCDEF) Tj 80 0 Td (ABCD) Tj 80 0 Td (HGEF${word}) Tj ET`;
     });
     page.node.set(PDFName.of('Contents'), context.register(context.stream(lines.join('\n'))));
     const { bytes, report } = await repairPdf(await doc.save(), { fontProgram });
@@ -212,7 +216,15 @@ endbfchar endcmap end end`;
   });
 
   it('takes a wide `f` among capitals for a drawn `F`, of which nothing is missing', async () => {
-    const { report } = await withLigature('g17', ['f', 'I', 'S', 'H', 'E', 'R', 'N', 'f']);
+    const { report } = await withLigature('g17', {
+      saysOf: ['f', 'I', 'S', 'H', 'E', 'R', 'N', 'f']
+    });
+    assert.ok(!report.needsPerson.some(({ reasons }) => reasons.includes('unreadable-text')));
+  });
+
+  it('takes a wide `f` for a small capital where other letters have a second drawing, too', async () => {
+    const more = { more: ['i', 's', 'h', 'e'], word: 'HIJKL' };
+    const { report } = await withLigature('g17', more);
     assert.ok(!report.needsPerson.some(({ reasons }) => reasons.includes('unreadable-text')));
   });
 

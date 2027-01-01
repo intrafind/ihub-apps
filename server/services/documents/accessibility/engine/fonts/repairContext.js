@@ -94,6 +94,19 @@ function isAmongCapitals(code, { texts, runs }) {
   return capitals > 2 * small;
 }
 
+/** So many letters with two drawings are a second set of them, such as small capitals. */
+const SECOND_LETTERS = 3;
+
+/** Says whether a font draws other letters than `f` in two widths, too: no ligature does that. */
+function hasSecondLetters(texts, { about, use }) {
+  const widths = new Map();
+  for (const [code, text] of texts) {
+    if (text === 'f' || !/^\p{Ll}$/u.test(text) || !use.visible.has(code)) continue;
+    widths.set(text, (widths.get(text) ?? new Set()).add(about(code).width));
+  }
+  return [...widths.values()].filter(({ size }) => size > 1).length >= SECOND_LETTERS;
+}
+
 export class RepairContext {
   constructor(doc, usage, fontProgram) {
     this.doc = doc;
@@ -309,7 +322,7 @@ export class RepairContext {
         read.push(code);
         isWrong = true;
         named += 1;
-      } else unknown.push(code);
+      } else if (!hasSecondLetters(texts, { about, use })) unknown.push(code);
     }
     const verdict = reading?.verdictOn?.(code => texts.get(code));
     if (verdict) {
