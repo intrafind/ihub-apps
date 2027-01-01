@@ -154,7 +154,8 @@ describe('which tools a turn gets', () => {
       files: true,
       tables: false,
       artifacts: true,
-      handoff: false
+      handoff: false,
+      workflows: false
     });
     const ids = chatContextToolsFor({ inventory, language: 'en' }).map(tool => tool.id);
     assert.deepEqual(ids, [
@@ -176,7 +177,8 @@ describe('which tools a turn gets', () => {
       files: false,
       tables: false,
       artifacts: false,
-      handoff: false
+      handoff: false,
+      workflows: false
     });
     assert.deepEqual(
       chatContextToolsFor({ inventory }).map(tool => tool.id),

@@ -645,6 +645,16 @@ caller's groups grant — the same rule the composer's picker applies
 not run leaves the mention as ordinary text; one the app does not list is
 refused with `WORKFLOW_UNAVAILABLE`.
 
+A message can also carry the **filled-in form** of a workflow, as
+`workflowStart: { workflowId, inputs }` beside its `content`. The workflow then
+starts with exactly these inputs, by input name; the text only repeats them for
+the reader. Who may start which workflow follows the same rule, but a workflow
+the caller may not run is refused instead of being read as text: with the error
+`WORKFLOW_UNAVAILABLE` on the stream when the chat is connected to one, and with
+`400` when it is not. The chat is named after the workflow. The stored question keeps
+`metadata.workflowStart.workflowId`, without the answers: regenerating it takes
+them from the earlier run, as long as that run is kept.
+
 ### What earlier turns give the model
 
 The history the model gets is each earlier message's text, plus the files the
@@ -658,6 +668,7 @@ kinds the chat has:
 | Files uploaded to the chat | `chat_files_list`, `chat_files_read` | The extracted text, in pages of 20,000 characters (`offset` / `nextOffset`). |
 | Tables among the uploaded files (CSV, TSV, Excel) | `chat_files_query` | The result of one SQL query over the original files: at most 200 rows. A CSV or TSV file whose original is gone is read from its stored text, with a note when that text is shortened. Offered from the turn that brings the first table on. See [Calculate with uploaded tables](chat-files.md#calculate-with-uploaded-tables). |
 | Files the turns created (documents, spreadsheets, presentations, code, web artifacts, images) | `chat_artifacts_list`, `chat_artifacts_read` | The text of code and text files, the extracted text of PDF, Word, PowerPoint and Excel files, paged the same way. Images and archives are listed but cannot be read as text. Artifacts are write-once: the model changes a file by creating a new one. |
+| Workflow runs of the chat | `chat_workflows_list`, `chat_workflows_read` | For the three latest runs: the inputs, every step with its status, the search queries with the number of hits, the number of documents opened, why a step was skipped, and errors. Older runs are only named; listing the runs of their turn gives the same details. Reading one step adds how it was set up, the documents, what it read and what it returned. |
 | A conversation handed over to an agent chat | `chat_handoff_read` | The text of the chat a person handed over, copied once when they handed it over, paged the same way. Offered from the first turn of an agent chat of kind `handoff`. Flagged as outside content: the run is tainted after the read. See [Agents → Hand a chat over to an agent](agents.md#hand-a-chat-over-to-an-agent). |
 
 - A pair is offered only when the chat has something of its kind, so a new
@@ -668,13 +679,18 @@ kinds the chat has:
   stored, and a headless `agent:` chat get no tools.
 - An app with `sendChatHistory: false`, and a turn sent without history, get
   no tools either.
+- Through the workflow tools, what a run read and returned is for the person the
+  run belongs to only. In a shared chat, other people get the name and the state
+  of the run. The messages of a shared chat are shared as they are, with the
+  form's answers in the question and the workflow's result in the answer.
 - The tools are read-only: no approval prompt.
 - **The answer's basis counts a recalled source as what it was when it was
   found.** An answer that reads an earlier web page with `chat_sources_read`
   names *Web*, an iFinder document *iFinder*, a project document *Project*,
   anything from a connected system *Integration*
   (`knowledgeSourceSeam`, by the source's stored `provider`). Listing earlier
-  sources, and reading files or created files, adds nothing to it.
+  sources, and reading files or created files, adds nothing to it. An answer that
+  looked up a workflow run names *Workflow run*.
 
 **Files of earlier turns within a budget.** The files of the turn being
 answered always go in full. The files of earlier turns go in full, newest

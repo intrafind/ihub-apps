@@ -254,6 +254,7 @@
                         "file",
                         "audio",
                         "subagents",
+                        "workflowRun",
                         "model"
                       ]
                     },
@@ -6474,6 +6475,7 @@
                         "file",
                         "audio",
                         "subagents",
+                        "workflowRun",
                         "model"
                       ]
                     },

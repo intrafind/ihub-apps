@@ -19,7 +19,8 @@ export const CHAT_CONTEXT_TOOL_IDS_BY_KIND = Object.freeze({
   files: Object.freeze(['chat_files_list', 'chat_files_read']),
   tables: Object.freeze(['chat_files_query']),
   artifacts: Object.freeze(['chat_artifacts_list', 'chat_artifacts_read']),
-  handoff: Object.freeze(['chat_handoff_read'])
+  handoff: Object.freeze(['chat_handoff_read']),
+  workflows: Object.freeze(['chat_workflows_list', 'chat_workflows_read'])
 });
 
 /** Every chat context tool id. */

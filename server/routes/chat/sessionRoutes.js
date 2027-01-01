@@ -313,6 +313,18 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
    *             `fileData`, as `<content>` blocks around `content` (see
    *             docs/apps.md, "What {{content}} contains"); `content` stays what the user
    *             typed.
+   *         workflowStart:
+   *           type: object
+   *           description: >-
+   *             Optional filled-in form of a workflow: the workflow starts with exactly these
+   *             inputs and answers in the chat. The app must list the workflow. `content` is
+   *             the text the chat shows for it.
+   *           required: [workflowId]
+   *           properties:
+   *             workflowId: { type: string, maxLength: 200 }
+   *             inputs:
+   *               type: object
+   *               description: The values of the Start step's inputs, by input name
    *
    *     ChatRequest:
    *       type: object

@@ -94,6 +94,9 @@ const usageGuideSchema = z
 const startFormSchema = z
   .object({
     enabled: z.boolean().optional().prefault(false),
+    // A workflow of the app (`workflows`) whose form opens in place of the
+    // variables. Sending it starts the workflow in the chat.
+    workflow: z.string().max(200).optional(),
     // Text of the form's send button. An empty or missing language falls back
     // to the built-in label, so an emptied field in the admin editor saves.
     submitLabel: z.record(z.string().regex(LANGUAGE_CODE_PATTERN), z.string()).optional()

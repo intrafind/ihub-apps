@@ -53,7 +53,10 @@ export const RESERVED_TOOL_CONTEXT_KEYS = Object.freeze([
   'chatToolSelection',
   // The plan a planned agent's run starts with, built by the server
   // (`agents/planTools.js`): never a caller's argument to a workflow.
-  '_plan'
+  '_plan',
+  // The answers of a workflow's form, sent with a chat message
+  // (`services/workflow/mentionWorkflow.js`).
+  '_formInputs'
 ]);
 
 const RESERVED = new Set(RESERVED_TOOL_CONTEXT_KEYS);

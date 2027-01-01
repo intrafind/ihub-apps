@@ -2427,7 +2427,9 @@ function useAppChat({
           audioData: apiMessage.audioData,
           // The host item (Outlook email/meeting, the extension's page); the
           // server renders it as tagged blocks around `content`.
-          ...(apiMessage.hostContext ? { hostContext: apiMessage.hostContext } : {})
+          ...(apiMessage.hostContext ? { hostContext: apiMessage.hostContext } : {}),
+          // The filled-in form of a workflow: the server starts it with these inputs.
+          ...(apiMessage.workflowStart ? { workflowStart: apiMessage.workflowStart } : {})
         });
 
         // What open MCP App views reported since the last message; the server
