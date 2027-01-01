@@ -11,6 +11,7 @@ import { PNG } from 'pngjs';
 import { factsOf } from '../engine/chartFacts.js';
 import { usePdfium } from '../engine/readDocument.js';
 import { classesAt } from './areaClasses.js';
+import { valuesOn } from './mapValues.js';
 
 /** Longest side of the picture of a figure, in pixels. */
 const LONGEST_SIDE = 1200;
@@ -211,6 +212,12 @@ export function picturesOf(bytes, figures, plan, pages) {
       const { foreign, spots, ...facts } = known.get(figure.id);
       if (spots?.signs.length) {
         facts.classes = classesAt(image, spots, box => pixelsOf(module, page, image, box, 0));
+      }
+      if (spots?.places?.numbers.length) {
+        const pixels = box => pixelsOf(module, page, image, box, 0);
+        const { values, open } = valuesOn(image, spots.places, area, pixels);
+        if (values.length) facts.values = values;
+        if (open.length) facts.openValues = open;
       }
       const near = wordsNear(figure, index, texts, { foreign });
       const longestPage = Math.max(originalWidth, originalHeight, 1);

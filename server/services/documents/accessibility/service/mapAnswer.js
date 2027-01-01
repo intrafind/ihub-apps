@@ -17,6 +17,8 @@ const MOST_ENTRIES = 80;
 const MOST_PLACES = 120;
 /** Open places that are named. */
 const MOST_NAMED = 12;
+/** Letters of the numbers at the places with the class of each. */
+const LONG_VALUES = 1500;
 /** Letters of a name, and of an entry of a legend with its remarks. */
 const LONGEST = 200;
 const LONGEST_ENTRY = 400;
@@ -33,6 +35,8 @@ const REMARKS = /\s[–→]\s|[.;]\s/u;
 const AREA = /fläche|schraff|\barea|hatch/iu;
 /** `1.000`, `500 km`: what a sign of the legend measures. */
 const SIZE = /^\d[\d.,\s]*(?:%|\p{L}{1,3}[²³]?)?$/u;
+/** `(1.164,7)` of `2,2 (1.164,7)`. */
+const PRINTED = /\(?[-−–+±]?\d[\d.,]*\s?[%‰€]?\)?/gu;
 /** Letters of a word that says something. */
 const MEANT = /\p{L}{3,}|\d[\d.,]*/gu;
 
@@ -162,7 +166,8 @@ function placesOf(answer, classes, facts, isOnPage) {
     const isOther = place.isArea && !color.entry && !color.seen.includes(own[0]);
     const found = given?.sure === true && own.length === 1 && !isOther ? own[0] : null;
     if (found) place.classes.add(found);
-    else place.isSure = false;
+    // A place that has only a number, and no sign of the legend.
+    else if (said || !tidy(given?.value)) place.isSure = false;
     byName.set(key, place);
   }
   const places = [...byName.values()];
@@ -181,7 +186,9 @@ function placesOf(answer, classes, facts, isOnPage) {
   return {
     known: places.filter(place => isKnown(place) && !place.isMeasured),
     measured: places.filter(({ isMeasured }) => isMeasured),
-    open: places.filter(place => !isKnown(place)).map(({ name }) => name),
+    open: places
+      .filter(place => !isKnown(place) && !(place.isSure && !place.classes.size))
+      .map(({ name }) => name),
     partly: places.filter(isPartly).map(({ name }) => name),
     unknown
   };
@@ -197,11 +204,86 @@ function spokenLegend(entries, words) {
   return parts.length ? `${words.legend}: ${parts.join('. ')}.` : '';
 }
 
+/**
+ * The numbers printed at the places: those the file proves, and of the others those the model ties to
+ * a name that is close enough. The rest is open.
+ *
+ * @returns {{ values: Array<{ name: string, lines: string[], numbers: string[] }>, open: string[] }}
+ */
+function valuesOf(answer, { values = [], openValues = [] }) {
+  const all = values.map(value => ({ ...value, numbers: [...value.numbers] }));
+  const given = listOf(answer.places)
+    .filter(place => place?.sure === true)
+    .map(({ name, value }) => ({ name: tidy(name), value: tidy(value) }))
+    .filter(({ name, value }) => lettersOf(name) && lettersOf(value));
+  const isOf = (text, { value }) =>
+    (value.match(PRINTED) || []).some(own => lettersOf(own) === lettersOf(text));
+  const open = [];
+  for (const { text, near } of openValues) {
+    const names = near.filter(name =>
+      given.some(place => isSame(place.name, name) && isOf(text, place))
+    );
+    if (names.length !== 1) {
+      open.push(text);
+      continue;
+    }
+    const [name] = names;
+    const own = all.find(other => isSame(other.name, name));
+    if (own) own.numbers.push(text);
+    else all.push({ name, lines: [name], numbers: [text] });
+  }
+  return { values: all, open };
+}
+
+/** `2,2, in Klammern 70,7` */
+const spokenNumbers = (numbers, words) =>
+  numbers
+    .map(text => (/^\(/.test(text) ? words.inBrackets(text.replace(/^\(\s*|\s*\)$/g, '')) : text))
+    .join(', ');
+
+/** `Zahlen an den Orten: Goch: 12,3 (unter 20 %); …` with the class of each place that has a known one. */
+function spokenValuesAt({ values, open }, places, classes, words) {
+  const classed = [...places.known, ...places.measured];
+  const classOf = ({ name, lines }) => {
+    const own = classed.find(
+      place => isSame(place.name, name) || lines.some(line => isSame(line, place.name))
+    );
+    if (own) own.isSaid = true;
+    return own ? [...own.classes].map(entry => calledIn(classes, entry)).join(', ') : '';
+  };
+  const all = values.map(value => ({
+    text: `${value.name}: ${spokenNumbers(value.numbers, words)}`,
+    own: classOf(value)
+  }));
+  const one = all.map(({ text, own }) => (own ? `${text} (${own})` : text)).join('; ');
+  // Of many places each class is said once.
+  const groups = Map.groupBy(all, ({ own }) => own);
+  const said =
+    one.length < LONG_VALUES || groups.size >= all.length
+      ? one
+      : [...groups]
+          .sort(([a], [b]) => Boolean(a) - Boolean(b))
+          .map(([own, of]) => `${own ? `${own}: ` : ''}${of.map(({ text }) => text).join('; ')}`)
+          .join('. ');
+  return [
+    said ? `${words.valuesAt}: ${said}.` : '',
+    open.length ? words.openValues(open.slice(0, MOST_NAMED), open.length) : ''
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 /** `Bestand (Kfz/Tag)` for an entry that goes on with its remarks, when no other one begins so. */
 function shortOf(text, classes) {
   if (text.length <= SHORT_CLASS) return text;
   const [short] = text.split(REMARKS);
   return classes.filter(own => own.text.startsWith(short)).length === 1 ? short : text;
+}
+
+/** The name of a class, with its heading when two headings have the same one. */
+function calledIn(classes, { group, text }) {
+  const isTwice = classes.filter(own => isSame(own.text, text)).length > 1;
+  return group && isTwice ? `${group}, ${text}` : shortOf(text, classes);
 }
 
 /** `Kläranlage: Goch, Weeze. Abnahme: Kevelaer` */
@@ -210,12 +292,8 @@ function byClass(places, classes) {
   for (const { name, classes: own } of places) {
     for (const entry of own) names.set(entry, [...(names.get(entry) || []), name]);
   }
-  const isTwice = text => classes.filter(own => isSame(own.text, text)).length > 1;
   return [...names]
-    .map(([{ group, text }, own]) => {
-      const name = group && isTwice(text) ? `${group}, ${text}` : shortOf(text, classes);
-      return `${name}: ${own.join(', ')}`;
-    })
+    .map(([entry, own]) => `${calledIn(classes, entry)}: ${own.join(', ')}`)
     .join('. ');
 }
 
@@ -232,7 +310,7 @@ function spokenPlaces({ known, measured, open, partly }, classes, words) {
 
 /**
  * @param {Object} answer - Of the model: `legend` as `{ group, text, sign }`, `places` as
- *   `{ name, class, sure }`.
+ *   `{ name, class, value, sure }`.
  * @param {{ facts?: Object, near?: string }} picture
  * @param {Object} words - In the language of the document.
  * @returns {{ text: string, isSure: boolean }|null} Null when the answer has neither.
@@ -252,16 +330,33 @@ export function mapWords(answer, { facts = {}, near = '' }, words) {
     ...(facts.legend || []).filter(text => !isSaid(text)).map(text => ({ group: '', text }))
   ];
   const places = placesOf(answer, classes, facts, isOnPage);
-  if (!entries.length && !places.known.length && !places.measured.length && !places.open.length)
+  const numbers = valuesOf(answer, facts);
+  const spokenNumbersAt = spokenValuesAt(numbers, places, classes, words);
+  for (const kind of ['known', 'measured'])
+    places[kind] = places[kind].filter(({ isSaid: isDone }) => !isDone);
+  if (
+    !spokenNumbersAt &&
+    !entries.length &&
+    !places.known.length &&
+    !places.measured.length &&
+    !places.open.length
+  )
     return null;
   return {
     text: [
       spokenLegend(entries, words),
       gone ? words.entriesGone(gone) : '',
+      spokenNumbersAt,
       spokenPlaces(places, classes, words)
     ]
       .filter(Boolean)
       .join(' '),
-    isSure: !gone && !unproven && !places.open.length && !places.partly.length && !places.unknown
+    isSure:
+      !gone &&
+      !unproven &&
+      !numbers.open.length &&
+      !places.open.length &&
+      !places.partly.length &&
+      !places.unknown
   };
 }

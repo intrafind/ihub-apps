@@ -31,6 +31,7 @@ import { findPlaces, readingView } from './engine/readingView.js';
 import { dropRepeats, wordsByPage } from './engine/repeatedWords.js';
 import { reviewPlan } from './engine/reviewPlan.js';
 import { sideBySide } from './engine/sideBySide.js';
+import { silentLabels } from './engine/silentLabels.js';
 import { silentLines } from './engine/silentText.js';
 import { sayStruckText } from './engine/struckText.js';
 import { writeTags } from './engine/tagWriter.js';
@@ -148,6 +149,21 @@ const withoutOurDoubts = plan => ({
   }))
 });
 
+const figuresWithWords = plan => {
+  const figures = [];
+  everyNode(plan.children, node => {
+    if (node.role === 'Figure' && node.alt) figures.push(node);
+  });
+  return figures;
+};
+
+/** The numbers and names in pictures that neither their words nor their page say. */
+function labelsNotSaid(plan, pages, open, ofAuthor) {
+  const figures = figuresWithWords(plan).filter(figure => !open.includes(figure));
+  if (!figures.length) return [];
+  return silentLabels(figures, plan, pages, wordsByPage(readingView(plan, pages)), ofAuthor);
+}
+
 const pagesOf = node => [
   ...(node.content || []).map(({ page }) => page),
   ...(node.children || []).flatMap(pagesOf)
@@ -256,6 +272,7 @@ export async function repairPdf(bytes, options = {}) {
     onProgress({ step: 'figures' });
     if (old.isKept) findPlaces(plan, pages);
     if (first) findEmptyWords(plan.children);
+    const ofAuthor = new Set(figuresWithWords(plan).filter(({ isUnsaid }) => !isUnsaid));
     const withoutWords = await describe(plan, pages, describeFigures);
     tellFieldsApart(plan, pages);
     const placed = placeAnnotations(plan, pages);
@@ -265,6 +282,8 @@ export async function repairPdf(bytes, options = {}) {
     const reasons = pages.map(({ index }) => new Set(plan.pages[index]?.reasons || []));
     for (const { page, code } of describeAnnotations(doc, pages, placed)) reasons[page].add(code);
     for (const { page } of silentLines(plan, pages)) reasons[page]?.add(SILENT);
+    for (const { page } of labelsNotSaid(plan, pages, withoutWords, ofAuthor))
+      reasons[page]?.add(SILENT);
     if (!old.isKept) for (const page of pagesWithDoubt(plan, pages)) reasons[page].add(UNSEEN);
     for (const page of unsaid) reasons[page]?.add(UNREADABLE);
     for (const figure of withoutWords) reasons[pagesOf(figure)[0]]?.add('picture-text');

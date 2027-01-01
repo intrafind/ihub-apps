@@ -15,8 +15,10 @@ import { isSolid } from './drawnBars.js';
 import { isSign, signOf } from './gatherCharts.js';
 import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
+import { placesIn } from './mapTexts.js';
 import { measuredBars } from './measuredBars.js';
 import { pyramidOf } from './pyramid.js';
+import { namesOfShares } from './rings.js';
 import { thinSlicesOf } from './thinSlices.js';
 
 /** `12,5 %`, `(0,1%)`, `112,4 Mio. Euro`, `670 €/ha`. */
@@ -308,6 +310,14 @@ function outerLegend(drawn, legends) {
   if (!legends.some(names => colors.every(color => names.has(color)))) return [];
   return found.map(({ color, names: [name] }) => ({ color, name }));
 }
+
+/** The legend of the page that has these names, with those that stand in another drawing. */
+const wholeLegend = (names, page) =>
+  (names.size &&
+    legendOfPage(page).find(legend =>
+      [...names].every(([color, name]) => legend.get(color) === name)
+    )) ||
+  [];
 
 /** The points on a curve are small and all alike; bars are not. */
 function withoutPoints(bars) {
@@ -727,8 +737,17 @@ function factsOfOne(figure, page) {
     const category = categories && categoryAt(found.bar.box, categories);
     if (category) label.category = category.text;
   }
+  const ring = figure.isMap
+    ? null
+    : namesOfShares(labels, drawnOn, new Map([...wholeLegend(names, page), ...names]));
+  for (const [label, name] of ring?.names || []) {
+    if (!label.series && !label.category) label.category = name;
+  }
   const hasAxis = labels.some(({ isAxis }) => isAxis);
   const own = shapes.filter(({ key }) => keys.has(key));
+  const openShares = (ring?.open || [])
+    .filter(({ series, category }) => !series && !category)
+    .map(({ text }) => text);
   const isMap = !hasAxis && (Boolean(figure.isMap) || isMapLike(own));
   // `bis unter` in each line of the legend of a map is no name of a bar.
   const rowNames = new Set(categories?.row.map(({ text }) => text));
@@ -790,7 +809,16 @@ function factsOfOne(figure, page) {
     signs: ownLegends.flatMap(({ entries: own, signs = [] }) =>
       signs.map((box, at) => ({ entry: own[at], box }))
     ),
-    names: namesOf(labels, letters)
+    names: namesOf(labels, letters),
+    ...(isMap
+      ? {
+          places: placesIn(
+            letters,
+            drawnOn,
+            ownLegends.map(({ box }) => box)
+          )
+        }
+      : {})
   };
   const scale = hasAxis ? undefined : scaleOf(labels);
   const title = titleInside(labels, figure.box);
@@ -805,6 +833,7 @@ function factsOfOne(figure, page) {
     ...(inside ? { inside } : {}),
     ...(extremes && !isMap ? { bars: extremes } : {}),
     ...(pyramid ? { pyramid } : {}),
+    ...(openShares.length ? { openShares } : {}),
     ...(measured.length && !isMap ? { measured } : {}),
     labels: labels.map(({ text, box, isNumber, series, category, isAxis, isSum }) => ({
       text,
@@ -939,6 +968,7 @@ export function labelsText(facts = {}) {
     bars,
     pyramid,
     measured,
+    values = [],
     labels = []
   } = facts;
   if (!labels.length) return '';
@@ -973,6 +1003,11 @@ export function labelsText(facts = {}) {
     ...(measured
       ? [
           `Bars, measured in the drawing against its axis: ${[...Map.groupBy(measured, ({ series }) => series)].map(([series, own]) => `${series ? `"${series}" ` : ''}${own.map(({ category, value }) => `at "${category}" about ${value}`).join(', ')}`).join('; ')}. Give these values as estimates. A bar that is missing here is in the picture all the same: read it off the axis`
+        ]
+      : []),
+    ...(values.length
+      ? [
+          `Numbers at the places, measured in the drawing: ${values.map(({ name, numbers }) => `${numbers.join(' ')} printed for "${name}"`).join('; ')}`
         ]
       : []),
     ...labels.slice(0, MOST_LABELS).map(lineOf)

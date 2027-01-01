@@ -89,6 +89,10 @@ const WORDS = {
     measuredPlaces: 'Farbe der Fläche am Namen',
     openPlaces: (names, count) =>
       `Nicht sicher zuzuordnen: ${names.join(', ')}${count > names.length ? ` und ${count - names.length} weitere` : ''}.`,
+    valuesAt: 'Zahlen an den Orten',
+    inBrackets: number => `in Klammern ${number}`,
+    openValues: (numbers, count) =>
+      `Zahlen, deren Ort nicht sicher ist: ${numbers.join('; ')}${count > numbers.length ? ` und ${count - numbers.length} weitere` : ''}.`,
     openSigns: names => `Weitere Zeichen nicht sicher bei: ${names.join(', ')}.`,
     scale: 'Maßstab',
     title: 'Titel im Bild',
@@ -127,6 +131,7 @@ const WORDS = {
     estimated: 'alle geschätzt',
     cut: 'Weitere Angaben fehlen hier.',
     gap: names => `Zu ${names} fehlen hier Werte.`,
+    openShares: names => `Nicht sicher ist, wozu diese Anteile gehören: ${names}.`,
     oneMissing: 'Ein weiterer Wert fehlt hier.',
     missing: count => `${count} weitere Werte fehlen hier.`,
     someMissing: 'Einige weitere Werte fehlen hier.',
@@ -143,6 +148,10 @@ const WORDS = {
     measuredPlaces: 'Color of the area at the name',
     openPlaces: (names, count) =>
       `Class not certain: ${names.join(', ')}${count > names.length ? ` and ${count - names.length} more` : ''}.`,
+    valuesAt: 'Numbers at the places',
+    inBrackets: number => `in brackets ${number}`,
+    openValues: (numbers, count) =>
+      `Numbers whose place is not certain: ${numbers.join('; ')}${count > numbers.length ? ` and ${count - numbers.length} more` : ''}.`,
     openSigns: names => `Other signs not certain at: ${names.join(', ')}.`,
     scale: 'Scale',
     title: 'Title in the picture',
@@ -178,6 +187,7 @@ const WORDS = {
     estimated: 'all estimated',
     cut: 'More details are missing here.',
     gap: names => `Values of ${names} are missing here.`,
+    openShares: names => `It is not certain what these shares belong to: ${names}.`,
     oneMissing: 'One more value is missing here.',
     missing: count => `${count} more values are missing here.`,
     someMissing: 'Some more values are missing here.',
@@ -801,6 +811,9 @@ function pyramidWords(answer, { facts, near }, words) {
   };
 }
 
+/** The percent in a label: `692; 77 %`. */
+const shareOf = text => valueOf(text.match(/[\d.,]+(?=\s?%)/)?.[0] ?? text);
+
 /** The unit of the values with what they count, when one label says it and the sentence does not. */
 function countedIn(unit, { labels = [], legend = [], bars, title = '' }, said) {
   const own = [
@@ -874,6 +887,10 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
   const isLong = said.text.length + ways[0](values).length + taken + 1 > USUAL_LENGTH;
   let list = values;
   let alt = '';
+  const openShares = (facts.openShares || []).filter(text =>
+    values.some(({ value, from }) => from === 'label' && value && valueOf(value) === shareOf(text))
+  );
+  const unproven = openShares.length ? words.openShares(openShares.join(', ')) : '';
   // Estimated values say themselves that they are not exact.
   const open = facts.bars && !facts.bars.rows ? words.open(facts.bars.isUpright) : '';
   const packs = isLong ? byWeight(values) : [];
@@ -892,12 +909,12 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
     const without = [...new Set([...gaps, ...silentIn(given, list)])];
     const gap = without.length ? words.gap(listOf(without.map(words.quoted), words)) : '';
     const spoken = list.length ? (isLong ? shortest : ways[0])(list) : '';
-    alt = [said.text, spoken || open, gap, note].filter(Boolean).join(' ');
+    alt = [said.text, spoken || open, unproven, gap, note].filter(Boolean).join(' ');
     if (alt.length <= most || !packs.length) break;
     const left = new Set(packs.pop());
     list = list.filter(value => !left.has(value));
   }
-  const isComplete = isWhole && said.isWhole && list.length === values.length;
+  const isComplete = isWhole && said.isWhole && !unproven && list.length === values.length;
   // What was measured says enough of bars nobody wrote a number at, and so does that it is open.
   return {
     alt,
@@ -955,8 +972,9 @@ function areKeys(sizes) {
  * How many numbers stand at the marks of a map, with the highest and the lowest one. Only where the
  * model names some of them for what they count: numbers of houses and plots have no highest one.
  */
-function marksOf(alt, { labels = [], isMap }, words) {
-  if (!isMap) return '';
+function marksOf(alt, { labels = [], isMap, values = [] }, words) {
+  // Said one by one.
+  if (!isMap || values.length) return '';
   const unitOf = ({ text }) =>
     lettersOf(text.replace(NUMBERS, '')) + (/[%‰€°]/u.exec(text)?.[0] || '');
   const marks = labels.filter(

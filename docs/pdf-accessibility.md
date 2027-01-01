@@ -81,6 +81,7 @@ prices or wide tables. Look at a few of these pages too before you publish a fil
 | A form field has no clear name | Give the field a name in the program that made the form |
 | A link does not say where it leads | Change the words of the link in the source document |
 | A text may be read out with wrong letters | Compare the list with the page. The font of the file does not say which letters it shows |
+| A text on the page may not be read out | Look for words and numbers that the list leaves out. Numbers in a picture belong in its description |
 | A text may be read out that cannot be seen on the page | Compare the list with the page. If a text in the list is not on the page, select **Correct this page** and **Do not read** |
 | The page may look different from the original | Compare the two pictures |
 
@@ -163,6 +164,8 @@ iHub compares each value with the numbers in the file:
 
 - A number that does not stand in the chart, or belongs to another bar, is left out. The page is on your list.
 - When values are left out, the description says how many are missing.
+- In a pie or ring chart, iHub measures the slices to find the name of each share. When a name cannot be proven, the
+  description says that it is not sure. The page is on your list.
 - A long list is said in a short form: the names of the measures come once, then each place with its values.
   When it is still too long, the highest, the lowest, the first and the last value of each series stay.
 - A value the model read off the axis is called "about". One it cannot read is called "not readable".
@@ -185,6 +188,8 @@ the numbers and dates of a text box on the map. Of many numbers on a map, the de
 highest and the lowest.
 
 - The description also says which entry of the legend a place on the map belongs to, for example a district and its color.
+- When a number is printed at each place, the description says it with the name of the place. iHub takes both from the
+  file. Numbers whose place is not sure are listed for themselves, and the page is on your list.
 - iHub compares the names with the words in the file. A name that does not stand there is left out.
 - iHub also measures the color at the name of a place. Where the model was wrong or not sure and the color is clear, the
   description gives the entry of this color, under "Farbe der Fläche am Namen" (color of the area at the name).

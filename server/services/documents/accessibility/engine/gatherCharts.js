@@ -30,10 +30,11 @@ import {
 import { provenCharts } from './chartEvidence.js';
 import { barsOf, isSolid } from './drawnBars.js';
 import { gatherDiagrams } from './gatherDiagrams.js';
-import { gatherMaps } from './gatherMaps.js';
+import { gatherMaps, hasLooseLegend } from './gatherMaps.js';
 import { stripsIn } from './joinStrips.js';
 import { linesOf } from './legends.js';
 import { openTables } from './openTables.js';
+import { ringsIn } from './rings.js';
 import { sortLegends } from './sortLegends.js';
 import { splitPanels } from './splitPanels.js';
 import { gathererOf } from './readingView.js';
@@ -536,7 +537,9 @@ const isAtDrawing = ({ box, size }, { drawn, letters, labels }) =>
  */
 function isInProven({ box, size, node, lines }, { proven, labels }) {
   if (HEADING.test(node.role)) return false;
-  return proven.some(({ box: chart, axis, legend, isOnPhoto }) => {
+  return proven.some(({ box: chart, axis, legend, isOnPhoto, words }) => {
+    if (words?.length && lines.every(line => words.some(word => shareIn(line.box, word) > 0.8)))
+      return true;
     const whole = axis ? join(chart, axis) : chart;
     if (shareIn(box, whole) > 0.9) return true;
     if (!lines.every(({ count }) => count <= LONGEST_LABEL)) return false;
@@ -804,6 +807,16 @@ const isAtNumbers = (label, numbers, page) =>
     })
   );
 
+/** A figure that holds some slices of the ring of another one. */
+const isOfRing = ({ node, core }, { proven }, page) =>
+  !node.isPicture &&
+  proven.some(
+    ({ isRing, box, shapes }) =>
+      isRing &&
+      shareIn(core, [box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2]) > 0.9 &&
+      page.shapesOf(node).some(({ key }) => shapes.some(shape => shape.key === key))
+  );
+
 /** The drawings of a chart that stand side by side, such as two pies with one legend. */
 function drawingsIn({ drawn, pieces }) {
   const large = [...drawn, ...pieces.flatMap(piece => piece.drawn)]
@@ -872,17 +885,20 @@ function completeProven(chart, nodes, taken, page) {
     if (contentOf(node).some(({ annotation }) => annotation !== undefined)) return [];
     const seen = page.look(node);
     if (!seen) return [];
-    const lines = linesOf(seen.letters).map(({ text }) => ({
+    const lines = linesOf(seen.letters).map(({ text, box }) => ({
+      box,
       count: (text.match(LETTERS) || []).length
     }));
-    return [{ ...seen, text: page.textOf(node), kind: 'name', names: 1, reach: seen.box, lines }];
+    const sign = signOf(seen, page.signs);
+    const box = sign ? join(seen.box, sign.box) : seen.box;
+    return [{ ...seen, text: page.textOf(node), kind: 'name', names: 1, reach: box, lines }];
   });
   for (let isMore = true; isMore;) {
     const next = rest.filter(label => !chart.labels.includes(label) && isInProven(label, chart));
     isMore = next.length > 0;
     for (const label of next) {
       chart.labels.push(label);
-      chart.box = join(chart.box, label.box);
+      chart.box = join(chart.box, label.reach);
     }
   }
 }
@@ -1323,7 +1339,7 @@ function chartsOf(nodes, page) {
     if (!isChart && !isFramed && !figure.proven.length) continue;
     for (const other of others) {
       if (page.panels.has(other.node)) continue;
-      if (!isPiece(other, figure)) continue;
+      if (!isPiece(other, figure) && !isOfRing(other, figure, page)) continue;
       // Two charts, each with an axis of its own.
       if (figure.proven.length && other.proven.some(own => !figure.proven.includes(own))) continue;
       figure.pieces.push(other);
@@ -1393,6 +1409,12 @@ function heldBy(plan) {
   return { owned, highest };
 }
 
+/** A person looks at a page whose legend lost its map. */
+function noteLegend(plan, index) {
+  const page = plan.pages?.[index];
+  if (page) page.reasons = [...new Set([...(page.reasons || []), 'picture-text'])];
+}
+
 const holds = (node, wanted) =>
   wanted.has(node) || (node.children || []).some(child => holds(child, wanted));
 
@@ -1421,6 +1443,11 @@ export function gatherCharts(plan, pages) {
     const page = new Page(pages[index], index, gather, owned.get(index) || new Set());
     const lines = linesOf([...page.letters.values()].flat());
     page.proven = provenCharts(lines, page.shapes, page.area);
+    page.proven.push(
+      ...ringsIn(lines, page.shapes).filter(
+        ring => !page.proven.some(({ box }) => common(ring.box, box) > 0)
+      )
+    );
     page.freeFromPhotos(nodes);
     for (const { table, texts } of openTables(nodes, page.proven, page, nextId)) {
       for (const list of [nodes, plan.children]) list.splice(list.indexOf(table), 1, ...texts);
@@ -1444,7 +1471,10 @@ export function gatherCharts(plan, pages) {
       stats.charts += 1;
       stats.labels += parts.length;
     }
-    if (!added.length && !nodes.some(({ role }) => role === 'Figure')) continue;
+    if (!added.length && !nodes.some(({ role }) => role === 'Figure')) {
+      if (hasLooseLegend(nodes, page)) noteLegend(plan, index);
+      continue;
+    }
     for (const node of [...joinStrips(nodes, page), ...joinTwins(nodes, page)]) {
       gone.add(node);
       nodes.splice(nodes.indexOf(node), 1);
@@ -1533,6 +1563,8 @@ export function gatherCharts(plan, pages) {
       if (page.proven.some(({ box: chart }) => shareIn(chart, box) > 0.5)) delete node.isMap;
       stats.maps += 1;
     }
+    const kept = [...nodes, ...added].filter(node => !gone.has(node));
+    if (hasLooseLegend(kept, page)) noteLegend(plan, index);
   }
   if (gone.size) {
     plan.children = plan.children.filter(node => {

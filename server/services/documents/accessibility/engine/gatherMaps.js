@@ -9,7 +9,7 @@
  *
  * @module services/documents/accessibility/engine/gatherMaps
  */
-import { areaOf, gapsOf, join, shareIn } from './boxes.js';
+import { areaOf, gapsOf, heightOf, join, shareIn, widthOf } from './boxes.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
 
 const HEADING = /^H\d?$/;
@@ -24,6 +24,11 @@ const LEGEND_GAP = 45;
 /** The same, when the legend explains the colors of the map. */
 const LEGEND_REACH = 150;
 const FEWEST_COLORS = 2;
+/** Entries of a legend that lies loose on a page, and how many such legends show a plan without a heading. */
+const FEWEST_ENTRIES = 3;
+const MANY_LEGENDS = 3;
+/** Of the page: a picture that is its ground. */
+const MOSTLY = 0.5;
 /** Points between a map and its scale. */
 const SCALE_GAP = 20;
 /** Letters of a text in a legend, and of one that is only names on a map. */
@@ -154,6 +159,20 @@ const isTitleOf = ({ role }, { box, size, count }, legend) =>
   box[1] > legend.box[3] - 1.5 * size &&
   box[1] - legend.box[3] < 0.8 * size;
 
+/** How many signs of legends stand beside a text: so many entries came out as one. */
+const signsBeside = ({ box }, legends) =>
+  legends
+    .flatMap(({ signs = [] }) => signs)
+    .filter(sign => gapsOf(sign, box)[1] === 0 && sign[2] <= box[0] + 2).length;
+
+/** A table or a list that is the legend with one more column, such as how many areas have a color. */
+const holdsLegend = ({ role }, seen, legend) =>
+  (role === 'Table' || role === 'L') &&
+  legend.signs?.length > 2 &&
+  signsBeside(seen, [legend]) > 0.7 * legend.signs.length &&
+  heightOf(seen.box) < heightOf(legend.box) + 3 * seen.size &&
+  widthOf(seen.box) < 2 * widthOf(legend.box);
+
 /** Names of streets that came out as one text stand far from each other. */
 const isScattered = ({ box, count, size }) =>
   count <= LONGEST_NAMES && 0.5 * count * size ** 2 < THIN * areaOf(box);
@@ -215,18 +234,24 @@ export function gatherMaps(nodes, page, kindOf) {
         continue;
       if (node.role === 'Figure') {
         const isEntry = own.some(legend => shareIn(node.box, legend.box) > 0.6);
-        const isPiece =
-          shareIn(node.box, map.core) > 0.9 && areaOf(node.box) < 0.3 * areaOf(map.core);
+        const size = areaOf(node.box) / areaOf(map.core);
+        // A small piece, or a second layer: the picture of the hills under the same map.
+        const isPiece = shareIn(node.box, map.core) > 0.9 && (size < 0.3 || size > 0.9);
         if (!node.children?.length && (isEntry || isPiece)) take(node, node.box);
         continue;
       }
       const seen = look(node);
       if (!seen) continue;
       const isTitle = HEADING.test(node.role) && !isLegendHeading(page.textOf(node));
+      const isWhole = own.some(legend => holdsLegend(node, seen, legend));
       const isEntry =
         !isTitle &&
-        seen.count <= LONGEST_ENTRY * (node.children?.length || 1) &&
-        own.some(legend => shareIn(seen.box, legend.box) > 0.85 || isTitleOf(node, seen, legend));
+        seen.count <=
+          LONGEST_ENTRY * Math.max(node.children?.length || 1, signsBeside(seen, own)) &&
+        (isWhole ||
+          own.some(
+            legend => shareIn(seen.box, legend.box) > 0.85 || isTitleOf(node, seen, legend)
+          ));
       const isOther = others.some(({ box: other }) => shareIn(seen.box, other) > 0.85);
       if (isEntry || (!isOther && isNameOn(node, seen, map, page, kindOf))) take(node, seen.box);
     }
@@ -267,4 +292,48 @@ function isNameOn(node, seen, map, page, kindOf) {
       seen.isTurned ||
       (kind !== null && isScattered(seen)))
   );
+}
+
+const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
+const isGray = color => {
+  const parts = color.split(',').map(Number);
+  return Math.max(...parts) - Math.min(...parts) < 10;
+};
+
+/**
+ * Whether the legend of a map is read as loose text, without its map and without the look of its
+ * signs: `Wohnbauflächen` says nothing when nobody hears that it is the red one.
+ *
+ * @param {Object[]} nodes - Of one page, after the maps are gathered.
+ * @param {Object} page - The `Page` of `gatherCharts`.
+ */
+export function hasLooseLegend(nodes, page) {
+  // The legend of a chart is known by its colors, also outside of its picture.
+  if (page.proven.length) return false;
+  const isMap = nodes.some(node => node.isMap);
+  const isGround = () => groundsOf(page.shapes, MOSTLY * page.area).length > 0;
+  if (!isMap && !isMapLike(page.shapes) && !isGround()) return false;
+  const inFigures = new Set(
+    nodes
+      .filter(({ role }) => role === 'Figure')
+      .flatMap(contentOf)
+      .flatMap(({ keys = [] }) => keys)
+  );
+  const letters = [...page.letters].flatMap(([key, own]) =>
+    own.map(letter => ({ letter, isLoose: !inFigures.has(key) }))
+  );
+  const loose = legendsIn(linesOf([...page.letters.values()].flat()), page.shapes).filter(
+    ({ box, entries }) => {
+      if (entries.length < 2) return false;
+      const own = letters.filter(
+        ({ letter }) => letter.code > 32 && shareIn(letter.box, box) > 0.9
+      );
+      return own.filter(({ isLoose }) => isLoose).length > 0.5 * own.length;
+    }
+  );
+  const colors = new Set(loose.flatMap(({ colors: own = [] }) => own).filter(own => !isGray(own)));
+  if (colors.size < FEWEST_COLORS) return false;
+  const long = loose.filter(({ entries }) => entries.length >= FEWEST_ENTRIES).length;
+  const isNamed = loose.some(({ heading }) => heading);
+  return isMap ? isNamed || long > 0 : isNamed || long >= MANY_LEGENDS;
 }

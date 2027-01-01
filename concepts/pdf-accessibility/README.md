@@ -36,6 +36,11 @@ the page itself shows that there is no doubt.
   may be silent: page numbers, lines that come back on other pages, letters drawn twice, white on white, and what
   lies outside of the page. The writer looks at its finished instructions once more: a drawing without a mark
   becomes decoration, a text a paragraph at the end, and the page gets the same flag.
+- **Numbers and names in a picture** are not read, only its description is. When more than two numbers and a fifth of
+  them are neither in the description nor on the page, they are lost, and the page gets `silent-text`
+  (`engine/silentLabels.js`). The same goes for more than four names and three tenths of them. Numbers of an axis, a scale,
+  years, and keys or sheets that count up from one are no loss. An author who described the picture chose what matters:
+  there the page is only flagged when more than half is lost.
 - **Text that nobody sees** is not read. A program that puts long pages into windows leaves the lines of the
   neighboring pages in the file; others leave old labels under a picture or zeros in the color of their cell.
   `engine/hiddenText.js` looks for texts that are cut away by a window, lie under a picture or an area, or have
@@ -308,6 +313,11 @@ or a table beside several small Figures.
 - **A pie that is a picture in a frame** takes all texts in the frame, when it fills at least half of it, at least three of
   the texts are shares, and all are short. The names around a pie can come out as one text that no other rule takes.
 - **Two drawings with one legend** each keep their name: the text over the second one is a label when the name over the first is.
+- **A pie or a ring** (`engine/rings.js`) is one Figure with the shares and names on it, around it or at the end of a line.
+  Its slices are measured: when they make up the whole, each share goes to the slice of its size, in the order around the
+  ring. The name of a share comes from the color of its slice in the legend, or from the name that stands with it, at the
+  end of its line or alone at its slice. A share without such a proof keeps no name. The description then says "Nicht
+  sicher ist, wozu diese Anteile gehören", and the page goes to a person.
 - **Pieces of one drawing** become one Figure: letters of a logo that are drawn one by one, in a line and of one color, a
   line of drawn letters that stands in a logo, and pieces close to each other that all got the one description of the old structure.
 - **A legend goes to the chart it stands closest to** (`engine/sortLegends.js`). Between two charts under each other, the
@@ -354,6 +364,10 @@ and texts that begin at the edge of a heading stay text.
 - **Entries with the same words** get the word that stands over them: `Abnahme: unter 2%`, `Zunahme: unter 2%`.
 - **Years** are a legend when each has a sign of its own look. Other numbers beside signs are values.
 - **Two entries are enough** for signs that points of the map share, when they stand right under each other.
+- **Classes in columns** (`engine/classRows.js`): `-7,5`, `bis unter` and `-2,5` can be three texts, and the next column counts
+  the areas of each color. The pieces become one entry, and a table or list that is the legend goes with the map.
+- **A legend that stays outside** is loose text without the look of its signs. When its signs have at least two colors, the
+  page gets `picture-text`. Pages with a chart are left out: the legend of a chart is known by its colors also from outside.
 - **Beside a photo**, names with signs only count as a legend under a heading such as "Legende". They can be anything.
 - **A map without a Figure**: when only some of its areas were taken for pictures, the ground, the areas and the legend
   become one Figure.
@@ -434,6 +448,14 @@ at the name at all, the place becomes "not sure". A short name such as `PS` is j
 hardly wider than the letters. When the middle and the area around it say two different things, it stays open. A town with a sign of its own keeps its class. Names that stand twice are
 left alone.
 
+**Numbers at the places** (`service/mapValues.js`). A map can have a number printed at each place, or two: `2,2 (70,7)`. Each is
+said with its place and, where it is known, its class: `Goch: 12,3, in Klammern 70,7 (über 10 %)`. Names and numbers come from
+the letters of the file (`engine/mapTexts.js`), put together by size and place, because the file often mixes them. Two things
+prove a pair. The name and the number stand alone on one area of the map, which is measured in the picture. Or each is clearly
+the closest one to the other, on the same side as most other pairs of the map. When fewer than six of ten numbers of one size
+find a place, they are something else and get no name. For the numbers that stay open, the answer of the model decides, but only
+between the names close by. What is still open is listed as "Zahlen, deren Ort nicht sicher ist", and the page goes to a person.
+
 **Small signs at a name**, such as those of a sports hall and a tennis court, are judged one by one. The clear ones are said, and
 the name is listed again under "Weitere Zeichen nicht sicher bei". Of an area only one class can be right, so there one doubt
 leaves it open.
@@ -475,6 +497,7 @@ leaves it open.
 | An average with one value at a name of its own, such as `1951–2023` | It is no series with a gap |
 | A label such as `Unternehmen in %` that the sentence does not say | It becomes the unit of the list of values |
 | A map with a text box on it, whose numbers and dates the answer leaves out | They are added from the file, each with its word: `Ende 2017; circa 9.500 Wohnungen`. The text box also stays a paragraph of its own |
+| A number at a place of a map that the file ties to another place | The file is right. The number of the answer is not said |
 | A map with at least eight numbers at its marks, of which the answer names a few | How many there are, the highest and the lowest are added. When the answer names none, they can be numbers of houses, and nothing is added |
 | A title, a scale or an entry of the legend in the picture that the answer leaves out | It is added from the file |
 

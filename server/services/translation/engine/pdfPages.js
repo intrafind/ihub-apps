@@ -134,6 +134,8 @@ function fontOf(module, memory, object, known) {
 /** A line of letters has some hundred points; a map drawn in one go has many thousands. */
 const MOST_POINTS = 12000;
 const FEW_POINTS = 16;
+/** Points. Of a smaller round shape nobody asks for its outline. */
+const LARGE_ROUND = 12;
 
 /**
  * The box of a drawn line from its points. pdfium's own box is several times as
@@ -208,10 +210,10 @@ function hasCurves(module, object, points) {
 }
 
 /**
- * The box of a round shape. The one of pdfium goes around the points that pull the curves, which lie
+ * The box of a round shape and points on its outline. The box of pdfium goes around the points that pull the curves, which lie
  * outside of them: the slices of two charts then seem to overlap.
  */
-function roundBox(module, memory, object, points, matrix) {
+function roundOf(module, memory, object, points, matrix) {
   const all = [];
   for (let index = 0; index < points; index += 1) {
     const segment = module._FPDFPath_GetPathSegment(object, index);
@@ -242,7 +244,11 @@ function roundBox(module, memory, object, points, matrix) {
     index += 2;
   }
   const [xs, ys] = [0, 1].map(axis => seen.map(point => point[axis]));
-  return boxIn(matrix, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+  const [a, b, c, d, e, f] = matrix;
+  return {
+    box: boxIn(matrix, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]),
+    outline: seen.map(([x, y]) => [a * x + c * y + e, b * x + d * y + f])
+  };
 }
 
 /**
@@ -376,14 +382,18 @@ function objectsOf(module, memory, page, fonts) {
         }
         if (shape.hasCurves && shape.points <= 4 * FEW_POINTS) {
           const own = memory.floats(6, at => module._FPDFPageObj_GetMatrix(object, at));
-          const round = roundBox(
+          const round = roundOf(
             module,
             memory,
             object,
             shape.points,
             own ? multiply(own, matrix) : matrix
           );
-          if (round) shape.roundBox = round;
+          if (round) {
+            shape.roundBox = round.box;
+            const sides = [0, 1].map(axis => round.box[axis + 2] - round.box[axis]);
+            if (shape.isFilled && Math.max(...sides) > LARGE_ROUND) shape.outline = round.outline;
+          }
         }
         if (shape.isFilled && shape.hasCurves && box && isWide(box, shape.points)) {
           const own = memory.floats(6, at => module._FPDFPageObj_GetMatrix(object, at));

@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/legends
  */
 import { gapsOf, heightOf, isBeside, join, middleOf, widthOf } from './boxes.js';
+import { joinClasses } from './classRows.js';
 import { byPlace } from './touching.js';
 
 /** What stands above a legend. */
@@ -449,7 +450,7 @@ export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN }
   const areas = shapes.filter(
     ({ points = 0, hasCurves, isPicture }) => !isPicture && (points > 8 || hasCurves)
   );
-  const lines = all
+  const lines = joinClasses(all)
     .filter(({ isTurned }) => !isTurned)
     .map(line => ({ ...line, isOnMap: isOnMap(line, areas) }));
   // The ground of a cell or a button is none.
