@@ -74,7 +74,13 @@ const records = async () => {
   await flushQueue();
   return (await Promise.all((await listEventDays()).map(readDayEvents))).flat();
 };
-const settle = () => new Promise(resolve => setTimeout(resolve, 50));
+/** Until `count` ends of runs are recorded, then a moment more for one too many. */
+const settle = async count => {
+  for (let tries = 0; tries < 200 && (await records()).length < count; tries++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  await new Promise(resolve => setTimeout(resolve, 50));
+};
 
 before(async () => {
   fsSync.mkdirSync(path.join(baseDir, 'contents', 'config'), { recursive: true });
@@ -148,7 +154,7 @@ describe('how a run ended', () => {
     log.endRun('run-c', {});
     await start('run-d', { refs: {} });
     log.endRun('run-d', {});
-    await settle();
+    await settle(2);
     stop();
     const written = await records();
     assert.deepEqual(written.map(record => record.end).sort(), ['failed', 'nothing']);
@@ -303,7 +309,7 @@ describe('what people think of it', () => {
     answer('reject');
     answer('approve');
     answer('reject', 'question');
-    await settle();
+    await settle(1);
     await run(agents.shared, 'aborted');
     for (const [messageId, rating] of [
       ['m1', 1],
