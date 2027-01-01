@@ -1,0 +1,78 @@
+{
+  "id": "chat_workflows",
+  "name": {
+    "en": "Workflow runs of this chat",
+    "de": "Workflow-Läufe dieses Chats"
+  },
+  "description": {
+    "en": "Look up what the workflows that ran in this chat did: their steps, searches, documents and decisions. Added automatically when a workflow ran in the chat.",
+    "de": "Nachsehen, was die Workflows getan haben, die in diesem Chat liefen: ihre Schritte, Suchen, Dokumente und Entscheidungen. Wird automatisch hinzugefügt, wenn im Chat ein Workflow lief."
+  },
+  "script": "chatWorkflows.js",
+  "sideEffect": "read",
+  "untrustedInput": true,
+  "enabled": true,
+  "functions": {
+    "list": {
+      "name": {
+        "en": "Look up workflow runs",
+        "de": "Workflow-Läufe nachsehen"
+      },
+      "description": {
+        "en": "Show the workflow runs of this chat, newest first: the inputs each was started with, its steps with their status, the queries each step searched with, why a step was skipped and what failed. Use this when the user asks what a workflow did, which documents it looked for, which query it used or why something happened. Answer from what this returns, never from a guess. For one step in full, use chat_workflows_read.",
+        "de": "Die Workflow-Läufe dieses Chats zeigen, die neuesten zuerst: womit jeder gestartet wurde, seine Schritte mit Status, die Suchanfragen jedes Schritts, warum ein Schritt übersprungen wurde und was fehlgeschlagen ist. Verwenden, wenn der Nutzer fragt, was ein Workflow getan hat, nach welchen Dokumenten er gesucht hat, welche Suchanfrage er verwendet hat oder warum etwas passiert ist. Anhand der Rückgabe antworten, nie raten. Für einen Schritt im Detail chat_workflows_read verwenden."
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "turn": {
+            "type": "integer",
+            "description": {
+              "en": "Only the runs of this turn (1 is the first question of the chat). Omit for every turn.",
+              "de": "Nur die Läufe dieser Runde (1 ist die erste Frage des Chats). Weglassen für alle Runden."
+            },
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "read": {
+      "name": {
+        "en": "Read a workflow step",
+        "de": "Workflow-Schritt lesen"
+      },
+      "description": {
+        "en": "Read one step of a workflow run of this chat in full: how it was set up (its instructions, criteria or condition), what it read, every search with its query and the documents found, every page or document opened, the systems it called, and what it returned or why it failed. Get the step from chat_workflows_list.",
+        "de": "Einen Schritt eines Workflow-Laufs dieses Chats vollständig lesen: wie er eingerichtet war (Anweisungen, Kriterien oder Bedingung), was er gelesen hat, jede Suche mit ihrer Suchanfrage und den gefundenen Dokumenten, jede geöffnete Seite und jedes geöffnete Dokument, die aufgerufenen Systeme und was er zurückgegeben hat oder warum er fehlgeschlagen ist. Den Schritt aus chat_workflows_list nehmen."
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "string",
+            "description": {
+              "en": "The step from chat_workflows_list",
+              "de": "Der Schritt aus chat_workflows_list"
+            }
+          },
+          "run": {
+            "type": "string",
+            "description": {
+              "en": "The run from chat_workflows_list; omit for the latest one",
+              "de": "Der Lauf aus chat_workflows_list; weglassen für den letzten"
+            }
+          },
+          "item": {
+            "type": "integer",
+            "description": {
+              "en": "For a step inside a loop: the number of the item, from 1. Omit for the first one that failed, else the first.",
+              "de": "Für einen Schritt in einer Schleife: die Nummer des Eintrags, ab 1. Weglassen für den ersten fehlgeschlagenen, sonst den ersten."
+            },
+            "minimum": 1
+          }
+        },
+        "required": ["step"]
+      }
+    }
+  }
+}

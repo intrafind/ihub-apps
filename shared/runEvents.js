@@ -64,6 +64,8 @@ export const ANSWER_BASIS_KINDS = Object.freeze([
   'audio',
   // Sub-agents reported to the answer: named beside what they used.
   'subagents',
+  // What a workflow run of the chat did, looked up (`chat_workflows_*`).
+  'workflowRun',
   'model'
 ]);
 

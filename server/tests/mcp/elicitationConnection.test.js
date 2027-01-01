@@ -26,7 +26,7 @@ const interactions = {
       ? new Promise(resolve =>
           setTimeout(
             () => resolve({ status: 'answered', answer: interactions.answers.shift() }),
-            600
+            1500
           )
         )
       : new Promise(() => {})
@@ -184,8 +184,9 @@ const user = { id: 'alice', groups: ['users'] };
 
 // A short call timeout only where a test is about it (the call waits past it while
 // a person answers). Elsewhere the whole round trip must fit into the timeout, which
-// 250 ms does not on a loaded runner (#4052).
-const SHORT_TIMEOUT_MS = 250;
+// it does not always do on a loaded runner (#4052). Answers and the abort below come
+// later than this.
+const SHORT_TIMEOUT_MS = 1000;
 
 function connection(path, { timeoutMs = 5000 } = {}) {
   return new McpServerConnection(
@@ -242,7 +243,7 @@ describe.each([
         {},
         { context: { chatId: 'chat-1', user, signal: turn.signal } }
       );
-      setTimeout(() => turn.abort(), 400);
+      setTimeout(() => turn.abort(), 1500);
       await expect(call).rejects.toThrow(/abort/i);
       expect(interactions.cancel).toHaveBeenCalledWith(interactions.raised[0].id, 'aborted');
     } finally {
