@@ -889,6 +889,7 @@
         "waiting_other": "{{count}} waiting for you",
         "stopped": "{{count}} stopped",
         "failed": "{{count}} failed",
+        "background": "{{count}} in the background",
         "refused": "{{count}} not started"
       },
       "working": "Sub-agent working: {{title}}",

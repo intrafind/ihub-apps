@@ -536,6 +536,7 @@
         "waiting_other": "{{count}} warten auf Sie",
         "stopped": "{{count}} gestoppt",
         "failed": "{{count}} fehlgeschlagen",
+        "background": "{{count}} im Hintergrund",
         "refused": "{{count}} nicht gestartet"
       },
       "working": "Sub-Agent arbeitet: {{title}}",

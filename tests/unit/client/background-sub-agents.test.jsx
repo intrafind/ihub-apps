@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 /**
@@ -12,6 +12,11 @@ import userEvent from '@testing-library/user-event';
  * started one.
  */
 
+jest.mock('../../../client/src/api', () => ({
+  __esModule: true,
+  fetchChatBackgroundSubAgents: jest.fn(),
+  stopChatSubAgent: jest.fn()
+}));
 jest.mock('react-i18next', () => {
   const english = require('../../../shared/i18n/en.json');
   const lookup = key => key.split('.').reduce((node, part) => node?.[part], english);
@@ -45,6 +50,9 @@ import BackgroundSubAgentStrip, {
 import WakeLine from '../../../client/src/features/chat/components/WakeLine';
 import ArtifactViewerContext from '../../../client/src/features/chat/contexts/ArtifactViewerContext';
 import { subAgentStateOf } from '../../../client/src/features/chat/subAgentState';
+import { subAgentSegment } from '../../../client/src/features/chat/activityHeadline';
+import useChatBackgroundSubAgents from '../../../client/src/features/chat/hooks/useChatBackgroundSubAgents';
+import { fetchChatBackgroundSubAgents } from '../../../client/src/api';
 
 const minutesAgo = minutes => new Date(Date.now() - minutes * 60_000 - 5_000).toISOString();
 
@@ -158,5 +166,32 @@ describe('the wake line names the sub-agents that reported', () => {
 describe('the row of a sub-agent that went to the background', () => {
   test('is not running in the answer', () => {
     expect(subAgentStateOf({ state: 'background' })).toBe('scheduled');
+  });
+
+  test('is counted in the headline', () => {
+    const t = (key, values) => `${key}|${values?.count}`;
+    const segment = subAgentSegment(t, [
+      { child: { state: 'background' } },
+      { child: { state: 'background' } },
+      { child: { state: 'done' } }
+    ]);
+    expect(segment.facts.map(fact => fact.text)).toEqual([
+      'chat.subAgent.count.done|1',
+      'chat.subAgent.count.background|2'
+    ]);
+  });
+});
+
+describe('the list of background sub-agents', () => {
+  test('is read while the answer that started them is still written', async () => {
+    fetchChatBackgroundSubAgents.mockReset();
+    fetchChatBackgroundSubAgents.mockResolvedValue([{ runId: 'r1', title: 'Task' }]);
+    const { result, rerender } = renderHook(props => useChatBackgroundSubAgents(props), {
+      initialProps: { chatId: 'c1', enabled: true, processing: true, started: 0 }
+    });
+    expect(fetchChatBackgroundSubAgents).not.toHaveBeenCalled();
+    rerender({ chatId: 'c1', enabled: true, processing: true, started: 2 });
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    expect(fetchChatBackgroundSubAgents).toHaveBeenCalledTimes(1);
   });
 });
