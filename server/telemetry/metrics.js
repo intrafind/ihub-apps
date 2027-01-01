@@ -3333,7 +3333,8 @@ export const RETENTION_KINDS = Object.freeze([
   'notification',
   'announcement',
   'agent',
-  'agent_change'
+  'agent_change',
+  'user_workflow'
 ]);
 
 /** Why it was deleted (`ihub.retention.rule`): too old, over the count, a temporary chat. */

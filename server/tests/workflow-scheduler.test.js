@@ -152,6 +152,35 @@ describe('skipped steps', () => {
     assert.deepEqual(skippedSteps(BRANCHING, steps), ['quick']);
   });
 
+  it('a step that reads both arms runs with the arm taken; one that reads a single arm does not', () => {
+    const joining = {
+      ...BRANCHING,
+      steps: [
+        ...BRANCHING.steps,
+        {
+          id: 'merge',
+          kind: 'write-result',
+          name: 'm.md',
+          template: '{{a}}{{b}}',
+          variables: { a: 'steps.deep.output.text', b: 'steps.quick.output.text' }
+        }
+      ]
+    };
+    const steps = {
+      start: done({ mode: 'x' }),
+      route: done({ arm: 'ifFalse' }),
+      deep: { status: 'skipped' },
+      reader: { status: 'skipped' }
+    };
+    assert.deepEqual(skippedSteps(joining, steps), []);
+    assert.deepEqual(readySteps(joining, steps), ['quick']);
+    steps.quick = done({ text: 'q' });
+    assert.ok(readySteps(joining, steps).includes('merge'));
+    // Neither arm ran: nothing to read.
+    const none = { start: done({}), route: { status: 'skipped' } };
+    assert.ok(skippedSteps(joining, none).includes('merge'));
+  });
+
   it('a Branch that was skipped skips both of its arms', () => {
     const steps = { start: done({}), route: { status: 'skipped' } };
     assert.deepEqual(skippedSteps(BRANCHING, steps), ['deep', 'quick', 'reader']);

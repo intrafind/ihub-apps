@@ -25,8 +25,10 @@ const WORDS = 'words';
  * @param {Object} props.workflow
  * @param {(step: Object) => void} props.onChange - Receives the whole step.
  * @param {Object[]|null} [props.projects] - The projects this person may use.
+ * @param {{ifinder: boolean, project: boolean}|null} [props.places] - Where documents can be
+ *   searched here; null while it is not known.
  */
-function SimpleFind({ step, workflow, onChange, projects: usable }) {
+function SimpleFind({ step, workflow, onChange, projects: usable, places = null }) {
   const { t, i18n } = useTranslation();
   const picked = typeof step.search?.ref === 'string' ? step.search.ref : '';
   const inProject = step.source === 'project' ? projectChoiceOf(step.project) : '';
@@ -39,6 +41,9 @@ function SimpleFind({ step, workflow, onChange, projects: usable }) {
   ]);
   const options = [...searches, ...projects.unlisted, ...projects.inputs];
   const query = step.queries?.[0];
+  // A search over all documents needs iFinder: without it the step would only fail.
+  const noSearch = places !== null && !places.ifinder;
+  const fails = noSearch && !inProject;
 
   const chooseWhere = choice => {
     const { search: _search, project: _project, ...rest } = step;
@@ -78,13 +83,26 @@ function SimpleFind({ step, workflow, onChange, projects: usable }) {
 
   return (
     <>
+      {fails && (
+        <p
+          data-testid="find-no-search"
+          className="rounded-control bg-warning-subtle px-2 py-1 text-sm text-warning"
+        >
+          {t(
+            'workflows.simpleSteps.hints.noSearch',
+            'This step cannot run here: the search over all documents (iFinder) is not set up. Choose a project, or add an input of the type “Project” to Start.'
+          )}
+        </p>
+      )}
       {(options.length > 0 || projects.groups.length > 0 || picked) && (
         <SelectField
           label={t('workflows.simpleSteps.fields.lookIn', 'Where should it look?')}
           hint={whereHint()}
           value={picked || inProject || WORDS}
           options={[
-            [WORDS, t('workflows.simpleSteps.values.lookForWords', 'Search for words')],
+            ...(noSearch && !fails
+              ? []
+              : [[WORDS, t('workflows.simpleSteps.values.lookForWords', 'Search for words')]]),
             ...options
           ]}
           groups={projects.groups}

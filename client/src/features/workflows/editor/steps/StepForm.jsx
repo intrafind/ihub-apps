@@ -649,6 +649,7 @@ function StepForm({
               workflow={workflow}
               onChange={onChange}
               projects={catalog.projects}
+              places={catalog.places}
             />
             <Options>
               {profile}

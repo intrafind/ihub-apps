@@ -4134,7 +4134,7 @@
       "groupMembership": "Gruppenzugehörigkeit",
       "groupMembershipDescription": "Weisen Sie diesen Benutzer Gruppen zu, um seine Berechtigungen und Zugriffsebenen zu steuern",
       "statusToggle": "Konto aktiv: {{name}}",
-      "deleteConfirm": "Diesen Benutzer löschen? Der Zugriff endet sofort, und seine API-Schlüssel, Verbindungen, gespeicherten Zugangsdaten, geplanten Aufgaben, Chats, Prompts, Skills, privaten Agenten und Kurzlinks werden entfernt. Ein geteilter Agent wird pausiert und nach 30 Tagen gelöscht, wenn er keinen neuen Besitzer bekommt. Das lässt sich nicht rückgängig machen. Um jemandem die Anmeldung zu sperren und das Erstellte zu behalten, deaktiviere stattdessen das Konto.",
+      "deleteConfirm": "Diesen Benutzer löschen? Der Zugriff endet sofort, und seine API-Schlüssel, Verbindungen, gespeicherten Zugangsdaten, geplanten Aufgaben, Chats, Prompts, Skills, privaten Agenten, persönlichen Workflows und Kurzlinks werden entfernt. Ein geteilter Agent wird pausiert und nach 30 Tagen gelöscht, wenn er keinen neuen Besitzer bekommt. Ein geteilter Workflow läuft nicht mehr und bleibt 30 Tage erhalten, damit andere ihn kopieren können. Das lässt sich nicht rückgängig machen. Um jemandem die Anmeldung zu sperren und das Erstellte zu behalten, deaktiviere stattdessen das Konto.",
       "aiAcknowledgement": {
         "menu": "KI-Bestätigungen",
         "export": "CSV exportieren",
@@ -9500,7 +9500,7 @@
       },
       "idReadOnly": "Die Workflow-ID kann nach dem Anlegen nicht mehr geändert werden",
       "maxExecutionTime": "Längste Dauer eines Laufs (Sekunden)",
-      "maxExecutionTimeHelp": "Der Workflow wird abgebrochen, wenn er länger läuft. Standard 300 s (5 min), maximal 3600 s (1 h).",
+      "maxExecutionTimeHelp": "Ein Lauf, der länger arbeitet, wird beendet. Die Zeit, in der er auf eine Person wartet, zählt nicht. Ohne Wert gibt es keine Grenze. Ein Chat wartet dann 5 Minuten. Höchstens 3600 s (1 h).",
       "enabled": "Aktiviert",
       "disabled": "Deaktiviert",
       "jsonEditor": "Workflow als JSON",
@@ -9635,7 +9635,8 @@
         "inputType": "Die Eingabe „{{name}}“ vom Typ „{{type}}“ wurde zu Text.",
         "selectWithoutOptions": "Die Auswahl-Eingabe „{{name}}“ hat keine Optionen: Sie wurde zu Text.",
         "optionLabels": "Die Beschriftungen der Optionen von „{{name}}“ werden weggelassen: Der Startdialog zeigt die Werte."
-      }
+      },
+      "maxExecutionTimeNone": "Keine Grenze"
     },
     "projects": {
       "knowledgeModes": {
@@ -14634,7 +14635,9 @@
         "moved": "„{{step}}“ an Position {{position}} verschoben",
         "duplicated": "„{{step}}“ kopiert",
         "removed": "„{{step}}“ entfernt",
-        "connectionRemoved": "Damit ist die im Ablauf gezeichnete Verbindung „{{from}}“ → „{{to}}“ entfernt."
+        "connectionRemoved": "Damit ist die im Ablauf gezeichnete Verbindung „{{from}}“ → „{{to}}“ entfernt.",
+        "onlyYes": "„{{step}}“ läuft jetzt nur, wenn „{{branch}}“ Ja ergibt",
+        "onlyNo": "„{{step}}“ läuft jetzt nur, wenn „{{branch}}“ Nein ergibt"
       },
       "refusals": {
         "kindNotHere": "Ein Schritt „{{kind}}“ kann hier nicht hinzugefügt werden",
@@ -14924,7 +14927,14 @@
       "collectLast": "Alles, was der letzte Schritt darin zurückgibt",
       "askedProject": "Beim Start gefragt: „{{name}}“",
       "defaultProfile": "Standard-Suchprofil",
-      "refineJudge": "Nenne Suchen für die Themen, die noch kein gefundenes Dokument behandelt."
+      "refineJudge": "Nenne Suchen für die Themen, die noch kein gefundenes Dokument behandelt.",
+      "branch": {
+        "onlyYes": "Nur wenn „{{branch}}“ Ja ergibt",
+        "onlyNo": "Nur wenn „{{branch}}“ Nein ergibt",
+        "either": "Läuft in jedem Fall, ob „{{branch}}“ Ja oder Nein ergibt.",
+        "makeYes": "Nur bei Ja ausführen",
+        "makeNo": "Nur bei Nein ausführen"
+      }
     },
     "flowEditor": {
       "viewSwitch": "Schritte anzeigen als",
@@ -14954,7 +14964,8 @@
         "cannotDisconnect": "Diese Verbindung lässt sich nicht entfernen",
         "readStays": "„{{step}}“ verwendet das Ergebnis von „{{other}}“. Ändern Sie das in seinem Formular.",
         "armStays": "Ändern Sie die Zweige von „{{other}}“ in seinem Formular."
-      }
+      },
+      "armEither": "Ja oder Nein"
     },
     "personal": {
       "new": "Neuer Workflow",
@@ -14976,7 +14987,9 @@
         "sharedWith_one": "Geteilt mit {{count}}",
         "sharedWith_other": "Geteilt mit {{count}}",
         "private": "Nur Sie",
-        "suspended": "Pausiert: Der Eigentümer kann ihn nicht mehr teilen"
+        "suspended": "Pausiert: Der Eigentümer kann ihn nicht mehr teilen",
+        "noOwner": "Kein Besitzer",
+        "ownerGone": "Das Konto des Besitzers wurde gelöscht, deshalb läuft der Workflow nicht mehr. Erstellen Sie eine Kopie, um ihn weiter zu nutzen. Er wird am {{date}} gelöscht."
       },
       "actions": {
         "more": "Weitere Aktionen für {{name}}",
@@ -15038,7 +15051,8 @@
         "lookInSearch": "Er geht jedes Dokument der Suche durch, die beim Start gewählt wird, bis zu 1.000.",
         "lookInProject": "Er durchsucht die Dokumente des Projekts, das beim Start gewählt wird. Ohne Suchwörter geht er alle durch, bis zu 1.000.",
         "lookForInProject": "Suchwörter. Lassen Sie das Feld leer, um jedes Dokument des Projekts durchzugehen.",
-        "lookInFixedProject": "Er durchsucht die Dokumente dieses Projekts. Ohne Suchwörter geht er alle durch, bis zu 1.000. Wer den Workflow ausführt, braucht Zugriff auf das Projekt."
+        "lookInFixedProject": "Er durchsucht die Dokumente dieses Projekts. Ohne Suchwörter geht er alle durch, bis zu 1.000. Wer den Workflow ausführt, braucht Zugriff auf das Projekt.",
+        "noSearch": "Dieser Schritt kann hier nicht laufen: Die Suche über alle Dokumente (iFinder) ist nicht eingerichtet. Wählen Sie ein Projekt, oder fügen Sie dem Start eine Eingabe vom Typ „Projekt“ hinzu."
       },
       "reads": {
         "input": "die Eingabe für „{{name}}“",
@@ -15260,7 +15274,8 @@
       "code": "Fehlercode",
       "resume": "Ab diesem Schritt fortsetzen",
       "runAgain": "Mit denselben Eingaben neu starten",
-      "modelRequest": "Das KI-Modell hat die Anfrage dieses Schritts nicht angenommen. Versuchen Sie im Workflow ein anderes Modell oder informieren Sie Ihre Administration."
+      "modelRequest": "Das KI-Modell hat die Anfrage dieses Schritts nicht angenommen. Versuchen Sie im Workflow ein anderes Modell oder informieren Sie Ihre Administration.",
+      "runTooLong": "Der Lauf hat länger gedauert, als dieser Workflow erlaubt, und wurde beendet. Setzen Sie den Lauf fort, damit er dort weitermacht, oder bitten Sie um eine längere Grenze im Workflow."
     },
     "startFailure": {
       "forbidden": "Sie dürfen diesen Workflow nicht ausführen. Bitten Sie Ihre Administration um Zugriff.",
