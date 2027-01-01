@@ -837,15 +837,18 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
-    // Owned personal workflows go with the user, with their saved versions;
-    // workflows other people shared with the user lose that share.
+    // Owned personal workflows go with the user, with their saved versions. One
+    // that is shared with others stays for them for a time, without the user
+    // (`userWorkflows/userWorkflowOwnership.js`). Workflows other people shared
+    // with the user lose that share.
     name: 'userWorkflows',
     kind: 'content',
     run: async userId => {
       const { getUserWorkflowRepository } =
         await import('./userWorkflows/UserWorkflowRepository.js');
+      const { leaveUserWorkflows } = await import('./userWorkflows/userWorkflowOwnership.js');
       const repository = getUserWorkflowRepository();
-      const removed = await deleteOwned(repository, userId);
+      const { removed, leftWithoutOwner } = await leaveUserWorkflows(userId, { repository });
       const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
       // The triggers they owned: of their personal workflows, and of admin
       // workflows they set. Those keep no snapshot of the user and start
@@ -859,7 +862,13 @@ export const USER_CLEANUP_STEPS = [
       const adminTriggersForgotten = await forgetAdminTriggerOwner(String(userId));
       if (adminTriggersForgotten > 0) configCache.refreshWorkflowsCache?.();
       const triggersRemoved = await getWorkflowTriggerStore().forgetOwner(String(userId));
-      return { removed, sharesDropped, triggersRemoved, adminTriggersForgotten };
+      return {
+        removed,
+        leftWithoutOwner,
+        sharesDropped,
+        triggersRemoved,
+        adminTriggersForgotten
+      };
     }
   },
   {

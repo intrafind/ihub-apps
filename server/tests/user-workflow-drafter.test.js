@@ -52,6 +52,48 @@ function client(content) {
   };
 }
 
+describe('where documents can be searched', () => {
+  const IFINDER = { ifinder: true, project: true };
+  const PROJECTS = { ifinder: false, project: true };
+  const NOWHERE = { ifinder: false, project: false };
+  const find = where => ({ steps: [{ kind: 'find', title: 'F', lookFor: 'x', where }] });
+
+  it('searches in iFinder, in a project on request, and in a project only without iFinder', () => {
+    for (const draft of [
+      (answer, places) => sanitizeDraft(answer, { places }),
+      (answer, places) => sanitizeWorkflowDraft(answer, { steps: [] }, places)
+    ]) {
+      assert.equal(draft(find(), IFINDER).steps[0].where, undefined);
+      assert.equal(draft(find('elsewhere'), IFINDER).steps[0].where, undefined);
+      assert.equal(draft(find('project'), IFINDER).steps[0].where, 'project');
+      assert.equal(draft(find(), PROJECTS).steps[0].where, 'project');
+      assert.equal(
+        draft(find('project'), { ifinder: true, project: false }).steps[0].where,
+        undefined
+      );
+      assert.ok(!draft(find(), NOWHERE).steps?.length);
+    }
+  });
+
+  it('tells the model what can be searched here', async () => {
+    const promptWith = async places => {
+      const llmClient = client('{"reply":"ok","steps":[{"kind":"assistant","task":"x"}]}');
+      const params = { workflow: WORKFLOW, language: 'en', user: {}, llmClient, places };
+      const pickModel = () => MODEL;
+      await draftWorkflow({ ...params, pickModel, messages: [{ role: 'user', text: 'x' }] });
+      await draftSteps({ ...params, pickModel, text: 'x' });
+      return llmClient.calls.map(call => call.messages[0].content);
+    };
+    for (const prompt of await promptWith(IFINDER)) assert.match(prompt, /"where": "project"/);
+    for (const prompt of await promptWith(PROJECTS))
+      assert.match(prompt, /searches in one project/);
+    for (const prompt of await promptWith(NOWHERE)) {
+      assert.match(prompt, /No search for documents is set up here/);
+      assert.doesNotMatch(prompt, /- "find"/);
+    }
+  });
+});
+
 describe('parseStepDraftRequest', () => {
   it('takes the text, the steps, a parent and a language', () => {
     const request = parseStepDraftRequest({
@@ -91,23 +133,26 @@ describe('describeWorkflow', () => {
 
 describe('sanitizeDraft', () => {
   it('keeps the simple kinds with their fields and drops the rest', () => {
-    const { steps, dropped } = sanitizeDraft({
-      steps: [
-        { kind: 'find', title: 'Find', lookFor: 'contracts', extra: 'dropped' },
-        {
-          kind: 'forEach',
-          title: 'Each',
-          inside: [
-            { kind: 'assistant', title: 'Sum', task: 'Summarise it.' },
-            { kind: 'report', task: 'no report inside' },
-            { kind: 'forEach', inside: [] }
-          ]
-        },
-        { kind: 'write-result', template: '{{x}}' },
-        { kind: 'assistant', title: 'Empty' },
-        { kind: 'report', title: 'Report', task: 'List the risks.' }
-      ]
-    });
+    const { steps, dropped } = sanitizeDraft(
+      {
+        steps: [
+          { kind: 'find', title: 'Find', lookFor: 'contracts', extra: 'dropped' },
+          {
+            kind: 'forEach',
+            title: 'Each',
+            inside: [
+              { kind: 'assistant', title: 'Sum', task: 'Summarise it.' },
+              { kind: 'report', task: 'no report inside' },
+              { kind: 'forEach', inside: [] }
+            ]
+          },
+          { kind: 'write-result', template: '{{x}}' },
+          { kind: 'assistant', title: 'Empty' },
+          { kind: 'report', title: 'Report', task: 'List the risks.' }
+        ]
+      },
+      { places: { ifinder: true, project: true } }
+    );
     assert.deepEqual(steps, [
       { kind: 'find', title: 'Find', lookFor: 'contracts' },
       {

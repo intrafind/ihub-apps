@@ -507,6 +507,10 @@ Workflows:
   daily job that deletes agents without an owner after 30 days has the root span
   `agent_ownerless.sweep` with `ihub.agent_ownerless.count`, `.deleted` and `.failed`. It counts each
   deleted agent in `ihub.retention.deleted` as the kind `agent`. No agent or person is a label.
+- The daily job that deletes personal workflows without an owner after 30 days has the root span
+  `user_workflow_ownerless.sweep` with `ihub.user_workflow_ownerless.count`, `.deleted` and
+  `.failed`. It counts each deleted workflow in `ihub.retention.deleted` as the kind
+  `user_workflow`. No workflow or person is a label.
 - `ihub.agent.runs.waiting` - runs of agents that wait for a person, by `ihub.agent_wait.state`
   (`within`, `overdue` = longer than `agents.attention.waitingHours`). Reported every 10 minutes by
   the one process that holds the scheduler lock: use the maximum across workers. The check that
@@ -712,7 +716,8 @@ iHub product counters & gauges:
   one project), refreshed about every 10 seconds
 - `ihub.retention.deleted` - counter of what the retention sweeps deleted, by
   `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`, `agent`: an agent
-  without an owner, `agent_change`: a day of an agent's change record) and `ihub.retention.rule`
+  without an owner, `user_workflow`: a personal workflow without an owner, `agent_change`: a day of
+  an agent's change record) and `ihub.retention.rule`
   (`age`, `count`, `temporary`). A chat counts once with everything it takes along; an original file counts
   when its original is discarded and its text kept. Per process: sum across workers
 - `ihub.agents.end_questions` - counter of the questions how the task of an agent ended, asked when

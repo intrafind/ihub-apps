@@ -861,7 +861,7 @@ one, write a report", and run it whenever you need it.
 
 - **Agents & workflows** lists your workflows and the ones shared with you.
 - **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps; ask for changes, or change the steps yourself. A saved workflow opens with the same conversation, so you can change it later in a sentence. Each step is written in your own words; the steps pass their results down by themselves.
-- **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
+- **Share** gives people or groups **Can use** (run and copy) or **Can edit**. A workflow you shared stays for 30 days when your account is deleted, so that others can copy it.
 - A workflow runs with the rights of the person who starts it.
 - Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.
 - A workflow can work through one of your projects: pick it in **Find documents**, or let **Start** ask for it.

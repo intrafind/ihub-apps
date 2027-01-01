@@ -16,6 +16,8 @@
  *  - **Shares count only while the owner may hold and share personal
  *    workflows** and the account is active. Otherwise members still see the
  *    workflow and can do nothing else (`suspended`).
+ *  - A shared workflow whose owner's account was deleted has no owner
+ *    (`ownerLeft`). It runs for nobody; who it is shared with may still copy it.
  *  - A **full admin** who is no member may see, delete and hand over a
  *    workflow, and never run or change it.
  *  - **Anonymous** callers, OAuth clients, agents and third-party apps holding
@@ -30,6 +32,21 @@
 import { isAnonymousUser } from '../loop/runIdentity.js';
 import { sharePermissionFor } from '../prompts/userPromptAccess.js';
 import { resolveOwnerPrincipal } from '../scheduler/tasks/ownerPrincipal.js';
+
+/** How long a shared workflow stays after its owner's account was deleted, as with agents. */
+export const OWNERLESS_DAYS = 30;
+
+/**
+ * When a workflow without an owner is deleted; null for every other workflow.
+ *
+ * @param {Object} record
+ * @returns {string|null} ISO time
+ */
+export function userWorkflowDeletionTime(record) {
+  const left = Date.parse(record?.ownerLeft?.at);
+  if (Number.isNaN(left)) return null;
+  return new Date(left + OWNERLESS_DAYS * 24 * 60 * 60 * 1000).toISOString();
+}
 
 /** What a caller without access gets. */
 export const NO_ACCESS = Object.freeze({
@@ -193,7 +210,7 @@ export function ownerLookupFromRequest(user) {
  * @returns {{canView: boolean, canRun: boolean, canEdit: boolean, canShare: boolean,
  *   canDelete: boolean, canTransfer: boolean, canDuplicate: boolean, isOwner: boolean,
  *   access: 'owner'|'edit'|'use'|'admin'|null, readOnly: boolean,
- *   suspended: null|'ownerMayNotShare'|'ownerInactive'}}
+ *   suspended: null|'ownerMayNotShare'|'ownerInactive'|'ownerGone'}}
  *
  * @example
  * const owner = lookupUserWorkflowOwner(record, { settings });
@@ -242,7 +259,8 @@ export function userWorkflowPermissions(
 
   const ownerInfo = owner || UNKNOWN_OWNER;
   let suspended = null;
-  if (ownerInfo.active !== true) suspended = 'ownerInactive';
+  if (record.ownerLeft) suspended = 'ownerGone';
+  else if (ownerInfo.active !== true) suspended = 'ownerInactive';
   else if (ownerInfo.mayHold !== true || ownerInfo.mayShare !== true) {
     suspended = 'ownerMayNotShare';
   }
@@ -255,7 +273,8 @@ export function userWorkflowPermissions(
     canShare: canEdit && mayShareUserWorkflows(user),
     canDelete: admin,
     canTransfer: admin,
-    canDuplicate: works && mayCreateUserWorkflows(user),
+    // A copy runs with the copier's own rights, so it needs no owner.
+    canDuplicate: (works || suspended === 'ownerGone') && mayCreateUserWorkflows(user),
     isOwner: false,
     access: shared,
     readOnly: !canEdit,

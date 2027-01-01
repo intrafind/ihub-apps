@@ -293,7 +293,7 @@ Branch picks one of two lists of steps.
 - **`when`** is a [condition](#conditions).
 - **`ifTrue`** names the steps that run when it holds, **`ifFalse`** the steps that run when it does not.
 
-The output is `arm`: `ifTrue` or `ifFalse`. The steps of the other arm are skipped, and so is every step that reads a skipped step. A step that only waits for a skipped step (`after`) still runs: that is how the two arms join again.
+The output is `arm`: `ifTrue` or `ifFalse`. The steps of the other arm are skipped, and so is every step that reads a skipped step. Two kinds of steps join the arms again and run either way: a step that reads a result of **both** arms, which gets the result of the arm that ran, and a step that only waits for a skipped step (`after`).
 
 ### Action
 

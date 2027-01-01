@@ -46,7 +46,7 @@ defineWalkthrough({
     expect(
       (
         await request.put('/api/admin/features', {
-          data: { workflows: true, userWorkflows: true }
+          data: { workflows: true, userWorkflows: true, projects: true }
         })
       ).ok(),
       'switch on workflows and personal workflows'
@@ -94,6 +94,20 @@ defineWalkthrough({
       { fullPage: true }
     );
 
+    // iFinder is not set up here, so the search looks in a project picked at the start.
+    await d.click(list.getByRole('button', { name: /Find the documents$/ }));
+    const find = page.locator('#step-form-find_documents');
+    await expect(find).toContainText(/[“„]Proje[ck]t[”“]/);
+    await find.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await d.pause();
+    await d.shot({
+      slug: '03-search-in-project',
+      title: 'The search uses what is set up',
+      description:
+        'iFinder is not set up on this server, so the assistant built a search in a project. Whoever starts the workflow picks the project.'
+    });
+    await d.click(list.getByRole('button', { name: /Find the documents$/ }));
+
     // 3 · A change by hand, then a follow-up that keeps it.
     await d.step(3, 'Change a step and ask for more');
     await d.click(list.getByRole('button', { name: /Summarise it$/ }));
@@ -112,7 +126,7 @@ defineWalkthrough({
     await d.point(added);
     await d.pause();
     await d.shot({
-      slug: '03-follow-up',
+      slug: '04-follow-up',
       title: 'A follow-up keeps your own changes',
       description:
         'The summary step was renamed by hand. The follow-up added one step inside For each and kept the new name.'
@@ -131,7 +145,7 @@ defineWalkthrough({
     await d.pause();
     await d.shot(
       {
-        slug: '04-created',
+        slug: '05-created',
         title: 'The workflow is saved',
         description:
           'Create workflow saves the steps. The workflow opens with the conversation again, which now asks what should change.'
@@ -149,7 +163,7 @@ defineWalkthrough({
     await d.point(added);
     await d.pause();
     await d.shot({
-      slug: '05-changed-later',
+      slug: '06-changed-later',
       title: 'A saved workflow, changed by a sentence',
       description:
         'The new step is marked and not saved yet. Undo last change takes it back; Save Changes keeps it.'

@@ -452,12 +452,11 @@ const workflowGlobalConfigSchema = z
     humanInLoop: z.enum(['none', 'approval_gates', 'real_time']).optional().prefault('none'),
 
     /**
-     * Maximum total execution time for the workflow in milliseconds.
-     * Default: 300000 (5 minutes). Maximum: 3600000 (1 hour) — long-running
-     * agentic workflows (multi-step research, large doc analysis) routinely
-     * exceed the old 10-minute cap.
+     * How long a run may work in all, in milliseconds; the time it waits for a
+     * person does not count. Without it a run has no limit of its own, except
+     * in a chat, which waits 5 minutes. Maximum: 3600000 (1 hour).
      */
-    maxExecutionTime: z.number().int().min(1000).max(3600000).optional().prefault(300000),
+    maxExecutionTime: z.number().int().min(1000).max(3600000).optional(),
 
     /**
      * Maximum number of nodes allowed in this workflow

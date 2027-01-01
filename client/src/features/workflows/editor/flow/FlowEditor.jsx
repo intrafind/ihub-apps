@@ -18,6 +18,8 @@ import '@xyflow/react/dist/style.css';
 
 import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import { stepKindLabel, stepTitle } from '../../steps/stepLabels';
+import BranchNote from '../steps/BranchNote';
+import { putInArm } from '../steps/branchNotes';
 import StepForm from '../steps/StepForm';
 import { AddStepMenu } from '../steps/StepListEditor';
 import { SMALL_BUTTON_CLASS } from '../steps/stepFields';
@@ -114,6 +116,10 @@ function edgeLook(t, edge) {
         ? t('workflows.flowEditor.armTrue', 'Yes')
         : t('workflows.flowEditor.armFalse', 'No');
   }
+  if (kind === 'either') {
+    look.label = t('workflows.flowEditor.armEither', 'Yes or No');
+    look.style = { strokeDasharray: '2 4' };
+  }
   if (kind === 'reads') look.style = { strokeDasharray: '6 4' };
   if (kind === 'start') look.style = { opacity: 0.5 };
   return look;
@@ -177,6 +183,16 @@ function StepPanel({
             </label>
           ))}
         </fieldset>
+      )}
+      {!isStart && (
+        <BranchNote
+          steps={workflow.steps}
+          step={step}
+          nameOf={nameOf}
+          onPick={(branch, arm) =>
+            apply({ workflow: putInArm(workflow, step.id, branch, arm, AS_DRAWN) })
+          }
+        />
       )}
       <StepForm
         key={step.id}

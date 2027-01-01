@@ -107,6 +107,11 @@ function messageOfCode(t, code) {
         'workflows.failure.tooMany',
         'There were more items than this workflow may work through in one run.'
       );
+    case 'WORKFLOW_TIME_LIMIT':
+      return t(
+        'workflows.failure.runTooLong',
+        'The run took longer than this workflow allows and was stopped. Resume the run to go on from where it was, or ask for a longer limit in the workflow.'
+      );
     case 'WORKFLOW_DEFINITION_MISSING':
       return t(
         'workflows.failure.definitionMissing',
