@@ -103,6 +103,7 @@ import {
   rerunLoopEntry
 } from './forEach.js';
 import { STEP_STATUS, itemLabelOf, leftOutOf, stepTitleOf } from './plan.js';
+import { TIME_LIMIT_CODE, startWorkClock } from './workClock.js';
 import { BUILT_IN_ACTIONS } from './steps/ActionStep.js';
 import { isUnloaded, loadDocumentText } from './steps/FindDocumentsStep.js';
 import { failedStepOf } from './failure.js';
@@ -781,6 +782,8 @@ export class WorkflowEngineV2 {
     this.endRetryDelaysMs = options.endRetryDelaysMs || END_RETRY_DELAYS_MS;
     /** Tries of an end that could not be stored, by execution id. @type {Map<string, number>} */
     this.endRetries = new Map();
+    /** How long an execution that runs here has worked, by execution id (`workClock.js`). */
+    this.clocks = new Map();
   }
 
   /**
@@ -794,10 +797,14 @@ export class WorkflowEngineV2 {
     return withWorkUsage(usage[stepId], work);
   }
 
-  /** The part of a state write that keeps what the steps used so far. @private */
+  /** The part of a state write that keeps what the steps used and how long the run worked so far. @private */
   _usageUpdate(executionId) {
     const usage = this.usage.get(executionId);
-    return usage ? { usage: structuredClone(usage) } : {};
+    const clock = this.clocks.get(executionId);
+    return {
+      ...(usage ? { usage: structuredClone(usage) } : {}),
+      ...(clock ? { activeMs: clock.spent() } : {})
+    };
   }
 
   /** What an execution used in all, for the run list, as its state says. @private */
@@ -1503,6 +1510,8 @@ export class WorkflowEngineV2 {
       failedNodes: [],
       currentNodes: [],
       errors: [],
+      // The person who starts it again gives it its whole time again.
+      activeMs: 0,
       // A restart runs here; the job of the execution ended.
       job: false
     });
@@ -1875,7 +1884,9 @@ export class WorkflowEngineV2 {
     const usage = structuredClone(state.usage || {});
     this.usage.set(executionId, usage);
     let paused = false;
+    let clock = null;
     try {
+      clock = await this._startClock(ctx, state);
       const outcome = await span.run(run);
       paused = Boolean(outcome?.wait);
       return outcome;
@@ -1885,11 +1896,33 @@ export class WorkflowEngineV2 {
     } finally {
       if (this.segments.get(executionId) === segment) this.segments.delete(executionId);
       if (this.usage.get(executionId) === usage) this.usage.delete(executionId);
+      clock?.stop();
+      if (clock && this.clocks.get(executionId) === clock) this.clocks.delete(executionId);
       const end = segment.end ?? (paused ? WorkflowStatus.PAUSED : 'interrupted');
       if (end === WorkflowStatus.FAILED) span.fail({ code: segment.code || 'WORKFLOW_FAILED' });
       endWorkflowRunSpan(span, end, executionId);
       span.end();
     }
+  }
+
+  /**
+   * Start the clock of a segment: the run stops with {@link TIME_LIMIT_CODE}
+   * once it worked as long as its workflow allows. The time it waited for a
+   * person is in no segment, so it does not count.
+   * @private
+   */
+  async _startClock(ctx, state) {
+    // A definition that is missing ends the run in the loop, which says so.
+    const record = await this.definitions.get(ctx.executionId).catch(() => null);
+    const clock = startWorkClock({
+      limitMs: record?.definition?.config?.maxExecutionTime,
+      spentMs: state.activeMs || 0
+    });
+    this.clocks.set(ctx.executionId, clock);
+    if (clock.signal) {
+      ctx.signal = ctx.signal ? AbortSignal.any([ctx.signal, clock.signal]) : clock.signal;
+    }
+    return clock;
   }
 
   /**
@@ -2231,11 +2264,25 @@ export class WorkflowEngineV2 {
 
   /**
    * The run's signal aborted between two steps: a shutdown puts the job back
-   * (the next process continues it), a stop cancels the execution.
+   * (the next process continues it), a run that took too long fails, a stop
+   * cancels the execution.
    * @private
    */
   async _aborted(ctx) {
     const reason = ctx.signal?.reason;
+    if (reason?.code === TIME_LIMIT_CODE) {
+      const late = await this.stateManager.get(ctx.executionId);
+      if (late && !TERMINAL.has(late.status)) {
+        // It fails at the step it cut off, so a resume goes on there.
+        const steps = ctx.steps || late.steps || {};
+        const record = await this.definitions.get(ctx.executionId).catch(() => null);
+        const cutOff = record?.definition?.steps?.find(
+          step => steps[step.id]?.status === STEP_STATUS.RUNNING
+        );
+        await this._fail(ctx, late, cutOff ?? null, reason);
+      }
+      return outcomeOfState(await this.stateManager.get(ctx.executionId));
+    }
     if (releasesRun(reason)) return { release: true };
     if (reason?.code === 'LEASE_LOST' || reason?.code === 'JOB_GONE') {
       return { state: 'cancelled', code: reason.code };
