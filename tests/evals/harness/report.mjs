@@ -39,7 +39,11 @@ export function recordsOf(folder, list) {
   return records;
 }
 
-const mean = list => (list.length > 0 ? list.reduce((a, b) => a + b, 0) / list.length : null);
+/** The mean of the numbers in a list; null when there is none (a task without checks). */
+const mean = all => {
+  const list = all.filter(value => value !== null);
+  return list.length > 0 ? list.reduce((a, b) => a + b, 0) / list.length : null;
+};
 const percent = value => (value === null ? '–' : `${Math.round(value * 100)}`);
 
 const results = new Map(lanes.map(lane => [lane, recordsOf(path.join(out, lane), tasks)]));
@@ -66,7 +70,11 @@ const summary = (title, pick, show) => {
   console.log(`| **${title}** | ${cells.join(' | ')} |`);
 };
 summary('score', r => r.checks.score, percent);
-summary('everything right', r => (r.checks.score > 0.999 ? 1 : 0), percent);
+summary(
+  'everything right',
+  r => (r.checks.score === null ? null : r.checks.score > 0.999 ? 1 : 0),
+  percent
+);
 summary(
   'seconds',
   r => r.seconds,

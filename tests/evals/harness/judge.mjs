@@ -30,16 +30,19 @@ const cut = (text, most) =>
 
 /** What one lane made of a task, without a word about who made it. */
 function resultText(task, record) {
-  const missed = checkOutput(task, record)
-    .results.filter(check => !check.passed)
-    .map(check => check.name);
+  const { results } = checkOutput(task, record);
+  const missed = results.filter(check => !check.passed).map(check => check.name);
   return [
     `Answer in the chat:\n${cut(record.answer || '(empty)', MAX_OUTPUT_CHARS)}`,
     ...(record.files || []).map(
       file =>
         `File "${path.basename(file.name)}" (${file.bytes} bytes):\n${cut(file.text || '(content not shown)', MAX_OUTPUT_CHARS)}`
     ),
-    `Checked by a program, wrong or missing: ${missed.length > 0 ? missed.join('; ') : 'nothing'}`
+    ...(results.length > 0
+      ? [
+          `Checked by a program, wrong or missing: ${missed.length > 0 ? missed.join('; ') : 'nothing'}`
+        ]
+      : [])
   ].join('\n\n');
 }
 

@@ -92,7 +92,7 @@ async function work() {
     );
     const missed = checks.results.filter(check => !check.passed).map(check => check.name);
     console.log(
-      `${lane} ${name}: ${Math.round(checks.score * 100)} % in ${Math.round(result.seconds)} s` +
+      `${lane} ${name}: ${checks.score === null ? 'no checks' : `${Math.round(checks.score * 100)} %`} in ${Math.round(result.seconds)} s` +
         `${result.error ? `, ERROR ${result.error.slice(0, 200)}` : ''}${missed.length > 0 ? `, missed: ${missed.join('; ')}` : ''}`
     );
   }

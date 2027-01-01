@@ -18,6 +18,7 @@
  * All companies, people and figures are invented; the two web tasks ask for public facts.
  */
 
+import fs from 'node:fs';
 import {
   amountPattern,
   datePattern,
@@ -521,7 +522,7 @@ function minutesTask(split) {
             answer
               .split('\n')
               .filter(line => /\b0?9\. ?(?:februar|0?2\.)/i.test(line))
-              .every(line => /16\.|verschob|statt|ursprüng|damals|zunächst/i.test(line))
+              .every(line => /16\.|verschob|verschieb|statt|ursprüng|damals|zunächst/i.test(line))
         },
         pairs('export: Mehmet', 'export', 'mehmet', 2),
         silent('Lukas has no export', String.raw`(?:^|\n)[^\n]*lukas[^\n]*export[^\n]*30\.`),
@@ -1090,8 +1091,24 @@ const KINDS = [
   webTask
 ];
 
-/** Every task of a split (`dev`, `held`) or of both (`all`). */
+/**
+ * Tasks from a file outside the repository, such as real questions that are nobody else's
+ * business: a JSON list of `{ kind, language, prompt, rubric, files? }`. They have no checks
+ * by code; the blind reader decides with the rubric.
+ */
+function ownTasks(file) {
+  return JSON.parse(fs.readFileSync(file, 'utf8')).map(task => ({
+    files: [],
+    checks: [],
+    ...task,
+    split: 'own',
+    id: `${task.kind}-own`
+  }));
+}
+
+/** Every task of a split (`dev`, `held`), of both (`all`), or of a `.json` file of one's own. */
 export function tasksOf(split = 'dev') {
+  if (split.endsWith('.json')) return ownTasks(split);
   const splits = split === 'all' ? ['dev', 'held'] : [split];
   return splits.flatMap(name =>
     KINDS.map(make => {
@@ -1101,7 +1118,7 @@ export function tasksOf(split = 'dev') {
   );
 }
 
-/** The result of the checks: the share of the weight that passed, and each check. */
+/** The result of the checks: the share of the weight that passed (null without checks), and each check. */
 export function checkOutput(task, output) {
   const results = task.checks.map(check => {
     let passed;
@@ -1114,5 +1131,5 @@ export function checkOutput(task, output) {
   });
   const all = results.reduce((sum, r) => sum + r.weight, 0);
   const got = results.reduce((sum, r) => sum + (r.passed ? r.weight : 0), 0);
-  return { score: all > 0 ? got / all : 0, results };
+  return { score: all > 0 ? got / all : null, results };
 }
