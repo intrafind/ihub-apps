@@ -307,6 +307,9 @@ export function projectRunToMessage(run, options = {}) {
   const interactions = getInteractions(run);
   // The run behind the message: feedback and human events are recorded on it.
   if (run.runId) extras.runId = run.runId;
+  // Nobody's message started it (`run/started.wake`): the line above the answer
+  // says so from its first word on.
+  if (run.wake && typeof run.wake === 'object') extras.wake = run.wake;
 
   const content = contentOf(run, extras, fallbackErrorMessage, options.errorMessageFor);
 

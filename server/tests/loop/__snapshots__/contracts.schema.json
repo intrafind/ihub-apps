@@ -6209,6 +6209,60 @@
                 "required": ["router", "level", "because", "kinds", "sticky"],
                 "additionalProperties": false
               },
+              "wake": {
+                "type": "object",
+                "properties": {
+                  "eventId": {
+                    "type": "string"
+                  },
+                  "origin": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "scheduledAt": {
+                    "type": "string"
+                  },
+                  "dueAt": {
+                    "type": "string"
+                  },
+                  "reports": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "subAgents": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "runId": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "reportId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["runId"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "continuation": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["eventId", "origin", "type"],
+                "additionalProperties": false
+              },
               "refs": {
                 "type": "object",
                 "propertyNames": {

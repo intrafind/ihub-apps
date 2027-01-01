@@ -1134,6 +1134,7 @@ export class ChatHost {
       restartResume = null,
       runAgain = null,
       wake = null,
+      wakeMarker = null,
       afterAttention = null,
       releaseOnAbort = null
     } = params;
@@ -1216,6 +1217,7 @@ export class ChatHost {
       restartResume,
       runAgain,
       wake: wake && typeof wake === 'object' ? wake : null,
+      wakeMarker: wakeMarker && typeof wakeMarker === 'object' ? wakeMarker : null,
       afterAttention,
       releaseOnAbort: typeof releaseOnAbort === 'function' ? releaseOnAbort : null,
       resumePlan: null,
@@ -1483,6 +1485,9 @@ export class ChatHost {
       kind: 'chat',
       ...(turn.model?.id ? { model: turn.model.id } : {}),
       ...(turn.routing ? { routing: turn.routing } : {}),
+      // Nobody's message started it: an open chat says so while the answer is
+      // written (the stored answer carries the same marker).
+      ...(turn.wakeMarker ? { wake: turn.wakeMarker } : {}),
       refs: turn.refs
     });
     // Continued after a restart: the client replaces the text the run had

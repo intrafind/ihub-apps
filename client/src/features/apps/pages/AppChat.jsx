@@ -112,6 +112,7 @@ import { useToasts } from '../../../shared/components/ToastHost';
 import FloatingComposer from '../../chat/components/FloatingComposer';
 import ChatMessageList from '../../chat/components/ChatMessageList';
 import useFollowStartedRun from '../../chat/hooks/useFollowStartedRun';
+import useFollowBackgroundReport from '../../chat/hooks/useFollowBackgroundReport';
 import CompareModeView from '../../chat/components/CompareModeView';
 import StarterPromptsView from '../../chat/components/StarterPromptsView';
 import GreetingView from '../../chat/components/GreetingView';
@@ -1522,6 +1523,15 @@ function AppChat({
     enabled: featureFlags.isEnabled('subAgents', false) && chatPersistence && !chatTemporary,
     processing,
     started: backgroundStarted
+  });
+  // The report of one starts an answer nobody asked for: it is followed here.
+  useFollowBackgroundReport({
+    chatId,
+    working: backgroundSubAgents.items.length,
+    processing,
+    messages,
+    rereadStoredChat,
+    reattachToRun
   });
   const adoptSteering = steering.adopt;
   const steeringRevision = steering.revision;

@@ -2739,6 +2739,8 @@ async function runModelTurn(run) {
       ...(turn.runAgain ? { runAgain: turn.runAgain } : {}),
       // A woken turn: the event that woke it enters the transcript as data.
       ...(turn.wake ? { wake: turn.wake } : {}),
+      // What the run's start says of it: ids, origin and times, never its text.
+      ...(turn.wake ? { wakeMarker: wakeMarkerOf(turn.wake) } : {}),
       // A message instead of that choice: the model is told the outcome is unknown.
       ...(turn.afterAttention ? { afterAttention: turn.afterAttention } : {}),
       // The job is put back at a shutdown: an abort for it stores no answer.

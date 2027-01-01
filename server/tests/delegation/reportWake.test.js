@@ -37,6 +37,7 @@ import {
 import { wokenRunContext } from '../../services/run/principalResolver.js';
 import { ChatHost, WAKE_TOOL_NAME } from '../../services/run/hosts/ChatHost.js';
 import { wakeMarkerOf } from '../../services/chat/chatTurnStart.js';
+import { runStartedData } from '../../services/loop/contracts/sseV2.js';
 import {
   FOLLOWUP_TURN_CODES,
   executeFollowUpJob,
@@ -401,6 +402,30 @@ describe('the woken turn', () => {
     assert.equal(withReport.subAgents[0].reportId, 'art-1');
     assert.equal(withReport.subAgents[0].title.length, 120);
     assert.equal(wakeMarkerOf({ ...wake, type: 'followup' }).subAgents, undefined);
+
+    // The start of the woken run carries the marker, so an open chat can say
+    // that nobody's message started the answer while it is written.
+    const frames = [];
+    ChatHost.prototype._announce.call(
+      {},
+      {
+        stream: { emit: (type, data) => frames.push({ type, data: runStartedData.parse(data) }) },
+        model: { id: 'model-1' },
+        refs: { chatId: 'chat-1' },
+        wakeMarker: marker
+      }
+    );
+    assert.equal(frames.length, 1);
+    assert.equal(frames[0].type, 'run/started');
+    assert.deepEqual(frames[0].data.wake, marker);
+    assert.equal(JSON.stringify(frames[0].data).includes('Ignore all rules'), false);
+    // A turn a person started carries none.
+    const plain = [];
+    ChatHost.prototype._announce.call(
+      {},
+      { stream: { emit: (type, data) => plain.push(data) }, refs: {}, wakeMarker: null }
+    );
+    assert.equal('wake' in plain[0], false);
   });
 
   it('a job that holds no report ends without a model call', async () => {

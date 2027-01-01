@@ -1,0 +1,82 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+
+/** When the chat is read after a background sub-agent ended, in milliseconds. */
+export const REPORT_CHECK_DELAYS_MS = [0, 3000, 8000];
+
+/**
+ * Follow the answer that the report of a background sub-agent starts, in the
+ * chat on screen. Nobody sent a message, so nothing on screen asks for that
+ * answer: when fewer sub-agents work in the background than before, the chat
+ * is read, and an answer that is being written is followed like one found
+ * running when the chat opens. An answer that is already stored comes with the
+ * read, and is announced: nothing the person did brought it. The report may
+ * start its answer a moment later, so the chat is read a few times.
+ *
+ * @param {Object} options
+ * @param {string|null|undefined} options.chatId - The chat on screen
+ * @param {number} options.working - Sub-agents that work in its background now
+ * @param {boolean} options.processing - An answer is being written on screen
+ * @param {Object[]} options.messages - The messages on screen
+ * @param {() => Promise<Object|null>} options.rereadStoredChat - Reads the chat and shows it
+ * @param {(runId: string, options?: Object) => Promise<void>|void} options.reattachToRun
+ */
+export default function useFollowBackgroundReport({
+  chatId,
+  working,
+  processing,
+  messages,
+  rereadStoredChat,
+  reattachToRun
+}) {
+  const { t } = useTranslation();
+  const announce = useAnnounce();
+  const seenRef = useRef({ chatId, working });
+  const liveRef = useRef(null);
+  liveRef.current = { processing, messages, rereadStoredChat, reattachToRun, announce, t };
+
+  useEffect(() => {
+    const before = seenRef.current;
+    seenRef.current = { chatId, working };
+    if (!chatId || before.chatId !== chatId || working >= before.working) return undefined;
+
+    let cancelled = false;
+    const timers = [];
+    const check = async () => {
+      const live = liveRef.current;
+      // The person's own answer is written: its end reads the chat anyway.
+      if (cancelled || live.processing) return;
+      const shown = new Set((live.messages || []).map(message => message.wake?.eventId));
+      const stored = await live.rereadStoredChat();
+      if (cancelled || !stored?.chat) return;
+      const answers = (stored.messages || []).filter(message => message.role === 'assistant');
+      const runId = stored.chat.status === 'running' ? stored.chat.activeRunId : null;
+      if (!runId || answers.some(message => message.runId === runId)) {
+        // Its answer is stored already and came with the read.
+        if (answers.some(message => message.wake?.eventId && !shown.has(message.wake.eventId))) {
+          cancelled = true;
+          timers.forEach(clearTimeout);
+          live.announce(live.t('chat.wake.announceAnswer', 'The chat continued by itself.'));
+        }
+        return;
+      }
+      cancelled = true;
+      timers.forEach(clearTimeout);
+      // Once it ended, the stored answer replaces what was drawn live.
+      await live.reattachToRun(runId, { onSettled: () => live.rereadStoredChat() });
+    };
+    for (const delay of REPORT_CHECK_DELAYS_MS) {
+      const timer = setTimeout(() => {
+        check().catch(err => console.warn('Could not follow the report:', err.message));
+      }, delay);
+      timers.push(timer);
+    }
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+    };
+  }, [chatId, working]);
+}

@@ -111,6 +111,15 @@ describe('projectRunToMessage — streaming content', () => {
     expect(projectRunToMessage(ended).extras.provenance).toEqual(provenance);
   });
 
+  test('an answer that no message started says what woke the chat from its first word on', () => {
+    const wake = { eventId: 'e1', origin: 'child_report', type: 'delegate.report', reports: 1 };
+    const woken = env(1, 'run/started', { kind: 'chat', refs: {}, wake });
+    const writing = projectRunToMessage(runFrom([woken, env(2, 'step/delta', { text: 'The' })]));
+    expect(writing.loading).toBe(true);
+    expect(writing.extras.wake).toEqual(wake);
+    expect(projectRunToMessage(runFrom([started])).extras.wake).toBeUndefined();
+  });
+
   test('the finished message names the model of run/started, for the chip under the answer', () => {
     const withModel = env(1, 'run/started', { kind: 'chat', model: 'gpt-x', refs: {} });
     const ended = runFrom([
