@@ -43,7 +43,7 @@ export function promptOf(task) {
  * other key of this machine goes along.
  */
 const PASSED_ON =
-  /^(?:PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_.*|TERM|TMPDIR|XDG_.*|(?:https?|no)_proxy|.*_CA_CERTS|SSL_CERT_.*|CLAUDE_.*|ANTHROPIC_.*)$/i;
+  /^(?:PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_.*|TERM|TMPDIR|XDG_.*|(?:https?|no)_proxy|.*_CA_CERTS|SSL_CERT_.*|CLAUDE_CONFIG_DIR|CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_(?:API_KEY|AUTH_TOKEN|BASE_URL))$/i;
 const environment = () =>
   Object.fromEntries(Object.entries(process.env).filter(([name]) => PASSED_ON.test(name)));
 
