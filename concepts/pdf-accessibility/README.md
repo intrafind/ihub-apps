@@ -31,6 +31,12 @@ the page itself shows that there is no doubt.
   and when rows differ in their cells. So are tables of three columns and more without names of the columns, a
   row with nothing but one value, a head that looks like the values below it, names of columns that stayed
   outside, and bold headings between the rows. Heads in plain letters and years as names of rows are no doubt.
+- **Rows without a name** (`engine/namelessRows.js`). A table can go on in a later part that leaves out the names of its rows. Two or
+  more rows of numbers without a name, below rows that have one, get `unsure-table` after the second look, so the flag stays.
+  No name is made up. One such row is a sum.
+- **Names of columns in a strip of shapes** (`engine/structure/stripHeads.js`). Arrows or steps above a price table are no picture and no
+  table of their own. At least three filled shapes side by side on one line, with a name in each and rows of numbers below, are
+  the head of these rows, with lines around the cells or without.
 - **Silent text** is a line that is drawn and that nobody hears. `engine/silentText.js` compares the finished plan
   with the letters on the pages, whatever step left them out, and flags the page (`silent-text`). Only known kinds
   may be silent: page numbers, lines that come back on other pages, letters drawn twice, white on white, and what
@@ -360,6 +366,15 @@ or a table beside several small Figures.
   numbers with others in the same row and with the names of the bars below them are no axis. Such a chart becomes a Figure, and a table
   that only holds its words is opened (`engine/openTables.js`), because a reader would hear the axis but no value. The names under the bars, in two lines
   or more, are no table either, and a source below them stays text. Level lines that start where the lines of the chart have ended belong to a table beside it.
+- **Level bars and piled bars prove themselves** (`engine/levelCharts.js`): bars to the right that start at the zero of an axis
+  below them, and pieces of a pile that are as long as their numbers. In the same way a field of at least five pieces in four
+  colors with one number each is a chart, when the largest piece is more than twice as large as the smallest.
+- **A chart whose numbers are still loose text** keeps its flag (`engine/looseCharts.js`). The finished plan is compared with the
+  drawing once more. When more than half of the numbers of a proven chart are read as text, the page gets `picture-text` after
+  the second look, so that no model can take the doubt away.
+- **A picture holds only letters of its own page** (`engine/onePage.js`). A paragraph over two pages was once taken into the
+  picture at the end of the first one. The letters of the other page go back to the text. `engine/silentText.js` checks it
+  once more: letters inside a picture of another page count as not heard.
 - **A diagram of boxes** that stands alone beside a name such as "Abbildung 2" becomes one Figure too
   (`engine/gatherDiagrams.js`).
 - **A diagram that its drawing proves**, such as an organisation chart, needs no name (`engine/joinedBoxes.js`). Two kinds count:
@@ -370,6 +385,10 @@ or a table beside several small Figures.
   open files the rule finds nine, and all nine are diagrams.
 - **Who belongs to whom** is measured too: which box stands above at a line, which boxes stand in one column below it, and
   which share a frame. Where lines of one drawing step cross, nothing is claimed.
+- **Arrows** (`engine/arrows.js`). The corners of a small shape say where it points: a triangle at the end of a line, two short
+  strokes, or a wide arrow in one piece. The description says "Von „A“ führt ein Pfeil zu: B" in the order of the arrows.
+  Short words close to one line only, such as `ja` and `nein`, are said with this arrow. Words at a line to several boxes stay at the end.
+  Slanted arrows and lines without a tip are only "joined".
 - **Lines of a dense network** are measured one by one. A line with a round end at two boxes, or drawn in one go from box to
   box, joins these two, whatever crosses it. A straight line joins the boxes it runs through, unless it meets another line
   outside of them. Boxes side by side at one line are only "joined". They are said under the box above when the model puts
@@ -495,6 +514,15 @@ of it away. A text that is too long is only cut. The model is then asked once mo
 
 A person is told in all three cases (`picture-text`). A placeholder is never written. The author's words stay when a model
 is only unsure.
+
+**When an answer leaves out what the picture shows** (`service/thinAnswer.js`). The model first says what it sees: a legend, numbers
+that count something, marked areas (`has`). An answer that has only the title of such a map, a chart without values, and a
+chart without its highest bar or the highest point of a curve are asked for once more, and the second question names what is
+missing. The better answer is kept. When something is still missing, the page goes to a person.
+
+**Two charts on one page** (`ownersOf` in `engine/chartFacts.js`). A title between two charts belongs to the lower one when the upper one
+has a title above it, also when it stands closer to the upper one. A short line with a year right above a chart is a title too.
+When the description does not say the title with its year, it is said first: `„Gäste 2024“.` One heading over both is not repeated.
 
 **Bars without written numbers** (`engine/barExtremes.js`). The file still says how long each bar is. The server measures
 them, tells the model which bar of each series is the highest and which is the lowest, and says it in the description. It says

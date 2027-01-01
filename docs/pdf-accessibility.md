@@ -189,6 +189,10 @@ iHub compares each value with the numbers in the file:
 - iHub adds the source, the date and the unit from the picture when the model leaves them out.
 - When a chart compares two groups and values of one group are missing, the description says so. The page is on your list.
 - When a page shows the same small chart several times, each one has its own description, with its heading as its name.
+- When a page shows two charts, the description of each one begins with its title and year, unless it says them already.
+- When the model leaves out the values, the highest value or the legend, iHub asks it once more. When they are still missing, the page is on your
+  list.
+- When numbers of a chart are still read as loose text, the page is always on your list.
 - When the chart is a photo or a scan, there is nothing to compare with. Its page is always on your list.
 
 **Curves.** The description names the first, the last, the highest and the lowest value, and clear peaks and slumps.
@@ -222,6 +226,8 @@ highest and the lowest.
 **Organisation charts and other diagrams of boxes.** A diagram is one picture together with the words in its boxes. iHub takes
 the words from the file, and follows the lines in the drawing to say which box belongs under which.
 
+- The description also says where an arrow leads to, with the words at the arrow: "Von „Antrag prüfen“ führt ein Pfeil zu:
+  Bescheid (am Pfeil steht „ja“)". It says so only for arrows that iHub can measure in the file.
 - What only the model saw in the picture starts with "Nicht sicher" (not certain). Boxes without a clear line are listed
   for themselves. In both cases the page is on your list.
 - A very large chart can be too long for one description, which holds 12,000 characters. Phone and room numbers are left out
