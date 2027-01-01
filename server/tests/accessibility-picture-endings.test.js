@@ -212,6 +212,16 @@ describe('an answer that leaves out what the picture shows', () => {
     assert.equal((await wordsAfter([plain])).asked.length, 1);
   });
 
+  it('is taken as it is when it does not say at all what the picture has', async () => {
+    for (const nothing of [null, undefined, 'x', []]) {
+      const { words, asked } = await wordsAfter([
+        answer({ description: 'Ein Foto.', has: nothing, sure: true })
+      ]);
+      assert.equal(asked.length, 1);
+      assert.match(words.alt, /^Ein Foto/);
+    }
+  });
+
   it('is a chart without its values, or without the highest one', async () => {
     const value = (category, size) => ({ series: '', category, value: size, from: 'estimate' });
     const chart = values =>

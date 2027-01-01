@@ -43,7 +43,9 @@ function isOnlyTitle(description, { title = '', inside = '' }, near) {
  *   that is asked again. `isOpen`: without it a person has to look at the picture.
  */
 export function lacksOf(answer, { near = '', facts = {} }) {
-  const { has = {}, description: said, kind } = answer;
+  const { description: said, kind } = answer;
+  // Not every model keeps to the form of the answer: it can be null.
+  const has = answer.has ?? {};
   const description = tidy(said);
   if (!description || kind === 'decoration' || facts.diagram || facts.pyramid) return [];
   const lacks = [];
