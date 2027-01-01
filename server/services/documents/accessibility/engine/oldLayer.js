@@ -63,6 +63,11 @@ const LEAST_SENSE = 0.35;
 const A_WORD = /^\p{L}[\p{L}\-/.'’]+\p{L}$/u;
 const A_NUMBER = /^[\d.,:/-]*\d[\d.,:/-]*$/;
 
+/** Strips of a page that are read once more, to settle numbers that the two texts read differently. */
+const MOST_STRIPS = 12;
+/** An old text that lacks no more than this share of the letters has all words of its page. */
+const FEW_UNSEEN = 0.03;
+
 /** An error of a recognition is no longer than this. */
 const LONGEST_ERROR = 3;
 
@@ -83,7 +88,7 @@ export function oldLayerOf(page) {
   if (!pictures.length) return null;
   const area = sizeOf(page.pageBox);
   const walls = pictures.filter(({ box }) => sizeOf(box) >= WHOLE_PAGE * area);
-  const isLetter = ({ code }) => code > 32 && code !== 160;
+  const isLetter = ({ code }) => (code > 32 && code !== 160) || isHyphen(code);
   const letters = page.characters.filter(isLetter);
   if (letters.length < LEAST_LETTERS) return null;
   const starts = new Set(
@@ -107,6 +112,10 @@ export function oldLayerOf(page) {
   const isLayer = both >= LEAST_WHITE && both >= NEARLY_ALL * letters.length;
   return isLayer ? { characters: letters, starts, isUnseen: false } : null;
 }
+
+/** A hyphen at the end of a line has codes of its own. */
+const isHyphen = code => [2, 0xad, 0x2010, 0x2011].includes(code);
+const signOf = ({ code }) => (isHyphen(code) ? '-' : String.fromCodePoint(code));
 
 const middle = values => [...values].sort((a, b) => a - b)[values.length >> 1];
 
@@ -185,7 +194,7 @@ function oldWordsOf({ characters, starts }, turn) {
   const words = [];
   let last = null;
   for (const character of characters) {
-    const { code, box: placed, isAfterGap, text } = character;
+    const { box: placed, isAfterGap, text } = character;
     const box = alongText(placed, turn);
     const size = box[3] - box[1];
     const isNext =
@@ -198,7 +207,7 @@ function oldWordsOf({ characters, starts }, turn) {
       (last.text === text || box[0] - last.box[2] < 0.1 * size);
     if (!isNext) words.push({ text: '', box });
     const word = words.at(-1);
-    word.text += String.fromCodePoint(code);
+    word.text += signOf(character);
     word.box = [0, 1, 2, 3].map(at => (at < 2 ? Math.min : Math.max)(word.box[at], box[at]));
     last = { box, text };
   }
@@ -293,6 +302,152 @@ export function compareReadings(read, characters, starts = new Set()) {
   }
   const compared = letters - missing;
   return { letters, missing, share: compared > 0 ? wrong / compared : 0, numbers, wrongNumbers };
+}
+
+/** A number as it is compared: its digits, the marks between them and signs of paragraphs. */
+const numberOf = text =>
+  (
+    text
+      .normalize('NFKC')
+      .replace(/(\p{Nd})\s*([.,])\s*(?=\p{Nd})/gu, '$1$2')
+      .match(/§+|\p{Nd}+(?:[.,]\p{Nd}+)*/gu) || []
+  )
+    .map(part => (part.startsWith('§') ? '§' : part.replaceAll(',', '.')))
+    .join('');
+const digitsIn = text => text.replace(/\P{Nd}/gu, '');
+/** Letters that recognitions take for digits and the other way round. */
+const LIKE_DIGITS = { o: '0', l: '1', i: '1', t: '1', '|': '1', g: '9', s: '5', b: '8', z: '2' };
+const asDigits = text =>
+  text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[olit|gsbz]/g, letter => LIKE_DIGITS[letter])
+    .replace(/[^\p{L}\p{Nd}§]/gu, '');
+/** What is read where a sign of a paragraph stands, by data that do not know it. */
+const AS_LAW = /^[^\p{L}\p{N}]*(?:[85$S]{1,2}|§+)[^\p{L}\p{N}]*$/u;
+const isLaw = text => /§/.test(text) && AS_LAW.test(text);
+
+/** Whether both are the same number, one of them with letters in it or with a badly read `§`. */
+function isSameNumber(old, now) {
+  if (numberOf(old) === numberOf(now)) return true;
+  if ((isLaw(old) && AS_LAW.test(now)) || (isLaw(now) && AS_LAW.test(old))) return true;
+  const isMixed = text => /\p{L}/u.test(text);
+  const [was, is] = [asDigits(old), asDigits(now)];
+  return was === is && isMixed(old) !== isMixed(now);
+}
+
+/**
+ * What lies over each other in two texts, which part their words each in its own way.
+ *
+ * @returns {Array<{ olds: Object[], news: Object[] }>} From left to right. One of them can be empty.
+ */
+function groupsOf(olds, news) {
+  const oldAt = finderOf(olds);
+  const groupOf = new Map();
+  for (const word of news) {
+    const own = { olds: new Set(oldAt(word.box)), news: [word] };
+    for (const group of new Set([...own.olds].map(old => groupOf.get(old)).filter(Boolean))) {
+      group.olds.forEach(old => own.olds.add(old));
+      own.news.push(...group.news);
+    }
+    own.olds.forEach(old => groupOf.set(old, own));
+    if (!own.olds.size) groupOf.set(word, own);
+  }
+  for (const old of olds)
+    if (!groupOf.has(old)) groupOf.set(old, { olds: new Set([old]), news: [] });
+  const inOrder = words => [...words].sort((a, b) => a.box[0] - b.box[0]);
+  return [...new Set(groupOf.values())].map(group => ({
+    olds: inOrder(group.olds),
+    news: inOrder(group.news)
+  }));
+}
+
+/**
+ * Compares the numbers of both texts one by one. A wrong digit sounds as right as a right one, so each
+ * number counts that the new reading does not confirm, also when it has seen nothing there: a date
+ * written by hand.
+ *
+ * @param {Object} read - As in `compareReadings`.
+ * @param {{ characters: Object[], starts: Set<Object> }} layer - From `oldLayerOf`.
+ * @param {number} turn
+ * @returns {Array<{ old: string, now: string, box: number[], boxes: number[][] }>} The numbers that
+ *   differ, seen along the text. `boxes`: of all words of both texts there.
+ */
+export function unprovenNumbers(read, layer, turn) {
+  const olds = oldWordsOf(layer, turn);
+  const news = read.lines.flatMap(({ words }) =>
+    words.map(word => ({ ...word, box: alongText(word.box, turn) }))
+  );
+  const textOf = words => words.map(({ text }) => text).join(' ');
+  return groupsOf(olds, news).flatMap(({ olds: before, news: after }) => {
+    const now = textOf(after);
+    const old = textOf(before);
+    // Two readings that do not know of each other and agree are right, however unsure one of them is.
+    if (isSameNumber(old, now)) return [];
+    const [was, is] = [old, now].map(numberOf);
+    // A single digit that only one of them has is mostly a raised number or a stroke.
+    const isLost = !was || !is;
+    if (isLost && digitsIn(was + is).length < 2) return [];
+    // Only the new reading has it, and is not sure: it is not said.
+    if (!was && !after.every(isSureWord)) return [];
+    const boxes = [...before, ...after].map(({ box }) => box);
+    return [{ old, now, box: (before[0] || after[0]).box, boxes }];
+  });
+}
+
+/**
+ * Looks at such numbers once more, each in a strip of its own. Two of three readings that agree
+ * settle it.
+ *
+ * @returns {Promise<{ settled: Map<string, 'old'|'new'>, open: number }>} `settled`: by the boxes of
+ *   the words. `open`: how many numbers nobody can be sure of.
+ */
+async function settleNumbers(items, { page }, turn, readStrip) {
+  const settled = new Map();
+  const strips = [];
+  for (const item of [...items].sort((a, b) => a.box[1] - b.box[1])) {
+    const [, low, , high] = item.box;
+    const room = 0.8 * Math.min(20, Math.max(6, high - low));
+    const last = strips.at(-1);
+    if (last && low - room < last.top) {
+      last.top = Math.max(last.top, high + room);
+      last.items.push(item);
+    } else strips.push({ bottom: low - room, top: high + room, items: [item] });
+  }
+  let open = 0;
+  for (const [at, { bottom, top, items: own }] of strips.entries()) {
+    const found =
+      turn || page.rotation || at >= MOST_STRIPS ? null : await readStrip({ bottom, top });
+    const wordsAt = finderOf((found?.lines ?? []).flatMap(({ words }) => words));
+    for (const { old, now, boxes } of own) {
+      const all = (side, pick) => pick(...boxes.map(box => box[side]));
+      const place = [all(0, Math.min), all(1, Math.min), all(2, Math.max), all(3, Math.max)];
+      const third = wordsAt(place)
+        .map(({ text }) => text)
+        .join(' ');
+      const hasNumber = /\p{Nd}|§/u.test(third);
+      const said = hasNumber && isSameNumber(third, now) ? 'new' : 'old';
+      // The same program loses the same comma twice.
+      const isProven = said === 'new' ? betterNumber(old, now) !== 'old' : isSameNumber(third, old);
+      if (!hasNumber || !isProven) open += 1;
+      else for (const each of boxes) settled.set(each.join(), said);
+    }
+  }
+  return { settled, open };
+}
+
+/** Which of two readings of one number is right by their signs alone, or null. */
+function betterNumber(old, now) {
+  if (isLaw(old) !== isLaw(now) && AS_LAW.test(old) && AS_LAW.test(now)) {
+    return isLaw(old) ? 'old' : 'new';
+  }
+  const isMixed = text => /\p{L}/u.test(text) && /\p{Nd}/u.test(text);
+  if (asDigits(old) !== asDigits(now)) return null;
+  if (isMixed(old) !== isMixed(now)) return isMixed(old) ? 'new' : 'old';
+  // A comma is lost much more often than seen where there is none.
+  const marksIn = text => (numberOf(text).match(/\./g) || []).length;
+  if (marksIn(old) !== marksIn(now)) return marksIn(old) > marksIn(now) ? 'old' : 'new';
+  return null;
 }
 
 /**
@@ -416,11 +571,11 @@ const oldTextOf = (page, characters) => {
   return page.characters
     .map(character => {
       const { code, box, isAfterGap, text } = character;
-      if (code <= 32) return ' ';
+      if (code <= 32 && !isHyphen(code)) return ' ';
       if (!own.has(character)) return '';
       const isApart = isAfterGap || (last && last.text !== text && box[0] < last.box[0]);
       last = character;
-      return (isApart ? ' ' : '') + String.fromCodePoint(code);
+      return (isApart ? ' ' : '') + signOf(character);
     })
     .join('');
 };
@@ -436,37 +591,88 @@ const canGo = ({ texts }) =>
  * @param {Object} read - As in `compareReadings`.
  * @param {{ characters: Object[], starts: Set<Object> }} layer - From `oldLayerOf`.
  * @param {number} turn
- * @returns {{ lines: Object[], mended: number }} `mended`: how many words are better now.
+ * @param {Map<string, 'old'|'new'>} [settled] - Numbers a third reading was asked about.
+ * @returns {{ lines: Object[], mended: number, changed: number }} `mended`: how many words are better
+ *   now for sure. `changed`: how many are others.
  */
-export function bestOfBoth(read, layer, turn) {
+export function bestOfBoth(read, layer, turn, settled = new Map()) {
   const olds = oldWordsOf(layer, turn);
   const oldAt = finderOf(olds);
+  const news = read.lines.flatMap(({ words }) =>
+    words.map(word => ({ word, text: word.text, box: alongText(word.box, turn) }))
+  );
+  const lettersOf = words => words.flatMap(({ text }) => plain(text)).join('');
+  // The same letters with other gaps: the gaps of an old text are often wrong.
+  const parted = new Set(
+    groupsOf(olds, news)
+      .filter(({ olds: own, news: all }) => own.length + all.length > 2)
+      .filter(({ olds: own, news: all }) => lettersOf(own) === lettersOf(all))
+      .filter(({ news: all }) => all.every(({ word }) => isSureWord(word) || !/\d/.test(word.text)))
+      .flatMap(({ news: all }) => all.map(({ word }) => word))
+  );
+  const sure = news.filter(({ word }) => isSureWord(word));
+  const unseen = sure.filter(({ box }) => !oldAt(box).length);
+  const isComplete = lettersOf(unseen).length <= FEW_UNSEEN * lettersOf(sure).length;
   const used = new Set();
   const said = new Set();
-  let mended = 0;
+  let [mended, changed] = [0, 0];
+  const isGood = oddWordsOf(olds.map(({ text }) => text).join(' ')).share < FEW_ODD;
+  /** A narrow sign often stands beside its place in an old text. */
+  const besideOf = ({ text }, [from, low, to, high]) =>
+    olds.find(other => {
+      const [left, bottom, right, top] = other.box;
+      const isNear = Math.abs(left + right - from - to) < 2 * (high - low);
+      const isLevel = bottom < (low + high) / 2 && top > (low + high) / 2;
+      if (used.has(other) || !isNear || !isLevel) return false;
+      return other.text === text || (isLaw(text) && AS_LAW.test(other.text));
+    });
   const placed = ({ text, box }) => ({ text, box: alongText(box, (4 - turn) % 4) });
-  const chosen = word => {
+  const chosen = (word, at, line) => {
     const place = alongText(word.box, turn);
     const own = oldAt(place);
     own.forEach(each => used.add(each));
     const old = own.map(({ text }) => text).join('');
     const isSure = isSureWord(word);
     if (!old) {
-      if (isSure && plain(word.text).length > 1) mended += 1;
+      const beside = besideOf(word, place);
+      if (beside) {
+        used.add(beside);
+        return [word];
+      }
+      // What a good text does not have is often a stroke, a hole or a logo, if it has all the rest.
+      const isWord = plain(word.text).length > 1 || /^(?:§+|\d[.)])$/.test(word.text);
+      if (isGood && isComplete && !(isSure && isWord && !isOdd(word.text))) return [];
+      if (isSure && plain(word.text).length > 1) [mended, changed] = [mended + 1, changed + 1];
       return [word];
     }
+    if (parted.has(word)) return [word];
     const isSame = plain(old).join('') === plain(word.text).join('');
     const isOldFine = plain(old).length > 0 && !own.some(({ text }) => isOdd(text));
     const isWhole = !isSame && isSamePiece(place, own);
     // Where only the signs around a word differ, those of the old text are mostly the right ones.
-    const isNewFine = isSure && !(isOldFine && (isOdd(word.text) || !isWhole));
-    if (isNewFine || !isOldFine) {
+    const better = settled.get(place.join()) ?? (own.length === 1 && betterNumber(old, word.text));
+    const isNewFine =
+      better !== 'old' &&
+      (better === 'new' || (isSure && !(isOldFine && (isOdd(word.text) || !isWhole))));
+    const isUnreadable = isSame && isSure && own.some(({ text }) => text.includes('\ufffd'));
+    if (isNewFine || isUnreadable || (!isOldFine && better !== 'old')) {
+      if (!isSame || isUnreadable) changed += 1;
       if (isNewFine && (!isOldFine || numbersIn(old) !== numbersIn(word.text))) mended += 1;
       return [word];
     }
     const open = own.filter(each => !said.has(each));
     open.forEach(each => said.add(each));
-    return open.map(placed);
+    // The boxes of an old text are as high as its font, those of a reading as its letters.
+    const kept = open.map(({ text, box }) => {
+      if (own.length === 1 && isSame) return placed({ text, box: place });
+      // Something written by hand is higher than its line.
+      const isLevel = place[3] - place[1] < 1.3 * (box[3] - box[1]);
+      return placed({ text, box: isLevel ? [box[0], place[1], box[2], place[3]] : box });
+    });
+    // Old programs leave out the hyphen at the end of a line.
+    const isParted = isSame && at === line.length - 1 && /\p{L}-$/u.test(word.text);
+    if (isParted && /\p{L}$/u.test(kept.at(-1)?.text)) kept.at(-1).text += '-';
+    return kept;
   };
   const lines = read.lines
     .map(({ words }) => ({ words: words.flatMap(chosen) }))
@@ -475,7 +681,6 @@ export function bestOfBoth(read, layer, turn) {
   const taken = lines.flatMap(({ words }) => words.map(({ box }) => alongText(box, turn)));
   const isFree = ([from, low, to, high]) =>
     !taken.some(box => isInside(box, (from + to) / 2, (low + high) / 2));
-  const isGood = oddWordsOf(olds.map(({ text }) => text).join(' ')).share < FEW_ODD;
   let last = null;
   for (const word of olds) {
     const isWord = isGood || plain(word.text).length > 2 || /^\d+[.,]?\d*$/.test(word.text);
@@ -488,14 +693,20 @@ export function bestOfBoth(read, layer, turn) {
       last = null;
       continue;
     }
-    const own = placed(word);
+    const [from, low, , high] = word.box;
+    const nexts = taken.filter(
+      box => box[0] > from && box[1] < (low + high) / 2 && box[3] > (low + high) / 2
+    );
+    // Its box may reach into the next word, and both would be one.
+    const to = Math.min(word.box[2], ...nexts.map(box => box[0] - 0.2 * (high - low)));
+    const own = placed({ text: word.text, box: [from, low, Math.max(to, from + 1), high] });
     const isNext = last && Math.abs(last.box[1] - word.box[1]) < 3 && word.box[0] > last.box[0];
     if (isNext) lines.at(-1).words.push(own);
     else lines.push({ words: [own] });
     taken.push(word.box);
     last = word;
   }
-  return { lines, mended };
+  return { lines, mended, changed };
 }
 
 /** Whether the old text is mostly signs that are no words. Nobody should have to hear them. */
@@ -527,17 +738,15 @@ function newTextOf(read, { page, characters }) {
 }
 
 /** The text that takes the place of the old one, or null when it would be no better. */
-function mendedText(read, { page, characters, starts }) {
+function mendedText(read, { page, characters, starts }, { settled, isGood }) {
   if (!((read.confidence ?? 0) >= SURE_PAGE)) return null;
-  const { lines, mended } = bestOfBoth(
-    read,
-    { characters, starts },
-    (read.turn ?? page.rotation / 90) % 4
-  );
-  if (mended < FEWEST_MENDED) return null;
-  const isWorse =
-    oddWordsOf(textIn(lines)).share > oddWordsOf(oldTextOf(page, characters)).share + 0.01;
-  return isWorse ? null : { ...read, lines };
+  const layer = { characters, starts };
+  const turn = (read.turn ?? page.rotation / 90) % 4;
+  const { lines, mended, changed } = bestOfBoth(read, layer, turn, settled);
+  if (isGood ? !changed : mended < FEWEST_MENDED) return null;
+  // Parted in the same way, or words that stick together count as one.
+  const before = oddWordsOf(textIn([{ words: oldWordsOf(layer, turn) }])).share;
+  return oddWordsOf(textIn(lines)).share > before + 0.01 ? null : { ...read, lines };
 }
 
 /**
@@ -550,9 +759,12 @@ function mendedText(read, { page, characters, starts }) {
  * @param {Set<number>} [skipped] - Pages that `read` left out because the file took too long.
  * @param {Function} [readScan] - The same as `read` without its limits, for pages whose old text says
  *   nothing: they are only pictures.
- * @returns {Promise<{ scans: Object[], doubtful: number[], checked: number[] }>} `scans`: new readings
- *   that take the place of the old text, without `lines` where there is only a picture. `doubtful`: pages for a person. `checked`: pages whose old
- *   text is right. Pages that were not read because all others are good are in none of them.
+ * @returns {Promise<{ scans: Object[], doubtful: number[], checked: number[],
+ *   unsureNumbers: number[] }>} `scans`: new readings that take the place of the old text, without
+ *   `lines` where there is only a picture, and `isProven` where only single words of a good text are
+ *   better now. `doubtful`: pages for a person. `checked`: pages whose old text is right. Pages that
+ *   were not read because all others are good are in none of them. `unsureNumbers`: pages with
+ *   numbers that the old and the new reading see differently.
  */
 export async function checkOldLayers(
   pages,
@@ -561,7 +773,7 @@ export async function checkOldLayers(
   skipped = new Set(),
   readScan = read
 ) {
-  const result = { scans: [], doubtful: [], checked: [] };
+  const result = { scans: [], doubtful: [], checked: [], unsureNumbers: [] };
   const layers = pages.flatMap(page => {
     const layer = oldLayerOf(page);
     return layer ? [{ page, ...layer }] : [];
@@ -570,20 +782,47 @@ export async function checkOldLayers(
   const senseless = layers.filter(layer => layer.isUnseen && isNonsense(layer));
   const others = layers.filter(layer => !senseless.includes(layer));
   // First all the strips and then the whole pages, so that every run asks in the same order.
-  const judged = await judgeParts(others, read, atOnce);
-  const verdicts = layers.map(layer => judged[others.indexOf(layer)] ?? null);
-  const readings = await sideBySide(layers, atOnce, async (layer, at) =>
-    verdicts[at]
-      ? null
-      : (senseless.includes(layer) ? readScan : read)(layer.page, at, layers.length)
-  );
+  // A few pages from an old recognition are read as a whole at once: each may have wrong numbers.
+  const areFew = others.filter(({ isUnseen }) => isUnseen).length <= SAMPLE;
+  const inParts = others.filter(({ isUnseen }) => !(isUnseen && areFew));
+  const judged = await judgeParts(inParts, read, atOnce);
+  const verdicts = layers.map(layer => judged[inParts.indexOf(layer)] ?? null);
+  const readings = [];
+  const numbers = [];
+  const readAll = wanted =>
+    sideBySide(wanted, atOnce, async at => {
+      const layer = layers[at];
+      const isSenseless = senseless.includes(layer);
+      const look = part =>
+        (isSenseless ? readScan : read)(layer.page, at, layers.length, ...(part ? [part] : []));
+      const found = (readings[at] = await look());
+      if (!layer.isUnseen || isSenseless || !found?.lines?.length) return;
+      const turn = (found.turn ?? layer.page.rotation / 90) % 4;
+      const items = unprovenNumbers(found, layer, turn);
+      numbers[at] = await settleNumbers(items, layer, turn, look);
+    });
+  const hasWrongNumbers = () =>
+    numbers.some(own => own?.open || [...(own?.settled.values() ?? [])].includes('new'));
+  const places = layers.map((_, at) => at);
+  await readAll(places.filter(at => !verdicts[at]));
+  // A good text can have a wrong number too. Where a sample has one, all the others are read, as
+  // long as there is time.
+  const good = places.filter(at => verdicts[at] && layers[at].isUnseen);
+  const sample = good.filter(at => verdicts[at] === 'good').slice(0, SAMPLE);
+  await readAll(sample);
+  if (hasWrongNumbers()) await readAll(good.filter(at => !sample.includes(at)));
   for (const [at, layer] of layers.entries()) {
     const { page, isUnseen } = layer;
-    if (verdicts[at]) {
+    const found = readings[at];
+    const { settled, open = 0 } = numbers[at] ?? {};
+    const isUnsure = settled
+      ? open > 0
+      : isUnseen && hasWrongNumbers() && /\d\d/.test(oldTextOf(page, layer.characters));
+    if (isUnsure && !senseless.includes(layer)) result.unsureNumbers.push(page.index);
+    if (verdicts[at] && !(isUnseen && found)) {
       if (verdicts[at] === 'good') result.checked.push(page.index);
       continue;
     }
-    const found = readings[at];
     if (senseless.includes(layer)) {
       const empty = { page: page.index, turn: page.rotation / 90, lines: [] };
       result.scans.push({ ...(newTextOf(found, layer) ?? empty), ...without(layer) });
@@ -595,15 +834,17 @@ export async function checkOldLayers(
       if (isUnseen || (!found && skipped.has(page.index))) result.doubtful.push(page.index);
       continue;
     }
-    if (isRight(agreement, layer)) {
-      result.checked.push(page.index);
-      continue;
-    }
-    result.doubtful.push(page.index);
-    const best = mendedText(found, layer);
-    if (!best) continue;
-    const scan = newTextOf(best, layer);
-    if (scan) result.scans.push({ ...scan, ...without(layer) });
+    const isGood = verdicts[at] === 'good' || isRight(agreement, layer);
+    result[isGood ? 'checked' : 'doubtful'].push(page.index);
+    const best = isUnseen || !isGood ? mendedText(found, layer, { settled, isGood }) : null;
+    const scan = best && newTextOf(best, layer);
+    const isKnownWrong = [...(settled?.values() ?? [])].includes('new');
+    if (!scan && isKnownWrong && !isUnsure) result.unsureNumbers.push(page.index);
+    if (!scan) continue;
+    // The numbers were compared here, and most words of a good page were read twice.
+    if (isUnseen) delete scan.unsureNumbers;
+    if (isGood) delete scan.isTextUnsure;
+    result.scans.push({ ...scan, ...without(layer), ...(isGood ? { isProven: true } : {}) });
   }
   return result;
 }

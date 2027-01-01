@@ -96,6 +96,9 @@ const ADVICE = {
 const CHANGED_BEFORE = 'table 0 was corrected on the page before: look at its rows in this list';
 const noteOf = (step, { code, detail }) => `${step}: ${detail || ADVICE[code] || 'not possible'}`;
 
+/** An amount or another number that fills a cell. */
+const A_NUMBER = /^[-–+±(]?\s?\d[\d.,\s]*\d\)?\s?[%€]?$/;
+
 const listOf = value => (Array.isArray(value) ? value : []);
 /** Letters to compare: without spaces and hyphens, `fi` as two. */
 const lettersIn = text =>
@@ -1050,6 +1053,16 @@ class Correction {
     }
     for (const piece of pieces) (piece.source.lines ||= []).push(...(piece.dividedInto || [piece]));
     const { above, below } = grid;
+    const torn = [...above, ...below].find(
+      ({ text, source }) => /^T[DH]$/.test(source.node.role) && A_NUMBER.test(text.trim())
+    );
+    if (torn) {
+      // Behind a table nothing says what such a number belongs to.
+      refuse(
+        'numbers-outside',
+        `${torn.number ?? torn.id} is a number of a table and would stand outside of it: a row of sums belongs to its table, also when it stands apart`
+      );
+    }
     if (earlier.length + later.length && grid.rows.length < 1) refuse('wrong-count');
     if (!earlier.length && !later.length && grid.rows.length < 2) refuse('wrong-count');
     if (headRows > grid.rows.length) refuse('wrong-count');
