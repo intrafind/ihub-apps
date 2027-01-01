@@ -27,7 +27,8 @@ function invalid(message) {
 }
 
 /** A slide object from an operation. */
-function slideOf(value, where) {
+function slideOf(given, where) {
+  const value = parseStructured(given, where, 'a slide object');
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw invalid(`${where} must be a slide object, written as when the deck was created.`);
   }
@@ -65,7 +66,7 @@ const SLIDE_OPS = {
       allowZero: true
     });
     if (deck.length >= MAX_SLIDES) throw invalid(`A deck has at most ${MAX_SLIDES} slides.`);
-    deck.splice(after, 0, slideOf(change.slide, `${where}.slide`));
+    deck.splice(after, 0, slideOf(change.with ?? change.slide, `${where}.with`));
   },
   delete(deck, change, where) {
     const at = positionOf(change.slide, deck, `${where}.slide`);

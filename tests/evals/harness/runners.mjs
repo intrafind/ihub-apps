@@ -208,9 +208,17 @@ export async function runAgy(task, { model, timeoutMs, keepIn }) {
       answers.set(step.step_index, (answers.get(step.step_index) || '') + (step.text_delta || ''));
       if (step.state === 'DONE') {
         calls += 1;
-        steps.push({ kind: 'text', text: answers.get(step.step_index) });
+        // The stream has no words of its thoughts, only how many tokens they took.
+        const thinking = step.usage?.thinking_tokens || 0;
+        if (thinking > 0) steps.push({ kind: 'thought', text: `[${thinking} tokens, not shown]` });
+        const said = answers.get(step.step_index);
+        if (said.trim()) steps.push({ kind: 'text', text: said });
       }
-    } else if (step.step_type !== 'user_input' && step.state !== 'RUNNING' && step.tool_name) {
+    } else if (
+      step.step_type !== 'user_input' &&
+      !['RUNNING', 'ACTIVE'].includes(step.state) &&
+      step.tool_name
+    ) {
       steps.push({ kind: 'call', tool: step.tool_name, args: step.tool_info?.parameters });
       steps.push({
         kind: 'result',
@@ -231,7 +239,8 @@ export async function runAgy(task, { model, timeoutMs, keepIn }) {
     files,
     steps,
     usage: {
-      input: (result?.usage?.input_tokens || 0) - (result?.usage?.cache_read_tokens || 0),
+      // `input_tokens` leaves the cached ones out already.
+      input: result?.usage?.input_tokens || 0,
       cached: result?.usage?.cache_read_tokens || 0,
       output: result?.usage?.output_tokens || 0,
       calls
@@ -368,6 +377,15 @@ export async function runIhub(task, { base, app, fileApp, model, timeoutMs, keep
         text: cut(data.error || data.resultPreview || data.result || data.summary)
       });
     }
+    // A search the provider ran itself has no tool event, only its queries and sources.
+    if (type === 'sources/added' && !data.callId) {
+      steps.push({ kind: 'call', tool: 'provider_search', args: { queries: data.queries } });
+      steps.push({
+        kind: 'result',
+        error: false,
+        text: cut((data.items || []).map(item => `${item.title}: ${item.url}`).join('\n'))
+      });
+    }
     if (type === 'stream/error') error = error || cut(data.message || data);
     if (type === 'run/ended' && data.status && !['completed', 'done'].includes(data.status)) {
       error = error || `run ${data.status}: ${cut(data.error || data.reason || '')}`;
@@ -390,6 +408,8 @@ export async function runIhub(task, { base, app, fileApp, model, timeoutMs, keep
     .filter(message => message.role === 'assistant')
     .at(-1)?.content;
   const spent = await get(`/api/chats/${chatId}/usage`);
+  const cached =
+    frames.filter(frame => frame.type === 'run/ended').at(-1)?.data.usage?.cacheReadTokens || 0;
   const files = [];
   for (const item of (await get(`/api/chats/${chatId}/artifacts`))?.items || []) {
     const name = item.name || item.fileName || item.title || item.id;
@@ -409,8 +429,8 @@ export async function runIhub(task, { base, app, fileApp, model, timeoutMs, keep
     files,
     steps,
     usage: {
-      input: spent?.inputTokens || 0,
-      cached: 0,
+      input: Math.max(0, (spent?.inputTokens || 0) - cached),
+      cached,
       output: spent?.outputTokens || 0,
       calls: frames.filter(frame => frame.type === 'step/completed').length
     },
@@ -447,7 +467,11 @@ export async function runBare(task, { base, model, timeoutMs }) {
     error = failure.name === 'TimeoutError' ? 'timeout' : failure.message;
   }
   const message = body?.choices?.[0]?.message || {};
-  const thought = message.reasoning_content || message.reasoning;
+  const thinking = body?.usage?.completion_tokens_details?.reasoning_tokens || 0;
+  const thought =
+    message.reasoning_content ||
+    message.reasoning ||
+    (thinking > 0 ? `[${thinking} tokens, not shown]` : '');
   const answer = typeof message.content === 'string' ? message.content : '';
   return {
     harness: 'none',

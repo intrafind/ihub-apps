@@ -104,6 +104,7 @@ import {
   ALL_TOOLS_DEAD_NUDGE,
   tokenBudgetNudge,
   ROUND_CAP_NUDGE,
+  ROUND_CAP_SEARCH_NUDGE,
   EMPTY_ANSWER_NUDGE,
   TIME_WRAP_UP_NUDGE,
   CONTEXT_WRAP_UP_NUDGE,
@@ -550,6 +551,10 @@ export class AgentLoop {
 
     let forceFinish = false;
     let forceReason = null;
+    // Google searches inside the model call itself: at the round limit that
+    // costs no further round, so the last answer may still search and cite.
+    const searchesAtRoundCap = () =>
+      nativeWebSearch?.provider === 'google' && !ctx.compaction?.wrapUp;
     // Whether the loop forces the final answer (a limit was reached): a seam's
     // `preStep` adds no instruction to go on then (`agents/todoList.js`).
     Object.defineProperty(ctx, 'forceFinish', { get: () => forceFinish });
@@ -915,7 +920,10 @@ export class AgentLoop {
               ...options,
               ...(choicePlan.force ? { toolChoice: 'required' } : {}),
               tools: offeredTools,
-              nativeWebSearch: forceFinish || ctx.compaction?.wrapUp ? null : nativeWebSearch,
+              nativeWebSearch:
+                (!forceFinish && !wrapUp) || (forceReason === 'rounds' && searchesAtRoundCap())
+                  ? nativeWebSearch
+                  : null,
               responseSchema,
               responseFormat: options.responseFormat
             },
@@ -1527,7 +1535,9 @@ export class AgentLoop {
         } else if (iteration >= maxRounds - 1) {
           forceFinish = true;
           forceReason = 'rounds';
-          ctx.messages.push(nudgeMessage(ROUND_CAP_NUDGE));
+          ctx.messages.push(
+            nudgeMessage(searchesAtRoundCap() ? ROUND_CAP_SEARCH_NUDGE : ROUND_CAP_NUDGE)
+          );
           this._ledger(ledgerId, RUN_LOG_EVENTS.BUDGET_EXHAUSTED, {
             step: iteration,
             reason: 'rounds',

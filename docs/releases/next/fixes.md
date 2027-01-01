@@ -455,3 +455,10 @@ Gemini models still search only. If your Google endpoint rejects the combination
 `nativeWebSearch.withTools` to `false` in the model configuration.
 
 **Learn more:** [Native web search](../../models.md#native-web-search)
+
+## Gemini: changing an Excel or PowerPoint file works
+
+**For:** users
+
+When you asked Gemini to change a workbook or a presentation it had made, the change could fail several
+times. Gemini then built the whole file again. Now it makes only the change you asked for.

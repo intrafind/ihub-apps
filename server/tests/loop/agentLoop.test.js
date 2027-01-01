@@ -441,6 +441,43 @@ test('round cap: last round is spent on a tool-less final answer; budget_exhaust
   assert.equal(r2.iterations, 2);
 });
 
+test("round cap: Google's own search stays on for the final answer, another provider's does not", async () => {
+  const lastCall = async provider => {
+    const { loop, requests } = makeLoop([
+      toolTurn([{ name: 'webSearch', args: {} }]),
+      textTurn('Answer.')
+    ]);
+    const options = [];
+    const execute = loop.llmClient.execute.bind(loop.llmClient);
+    loop.llmClient.execute = request => {
+      options.push(request.options);
+      return execute(request);
+    };
+    const result = await loop.run({
+      model,
+      messages: baseMessages,
+      tools: [searchTool],
+      options: { nativeWebSearch: { provider } },
+      policies: { budgets: { maxToolRounds: 2 } },
+      executeTool: okTool
+    });
+    assert.equal(requests.length, 2);
+    assert.equal(options[1].tools, undefined, 'the functions are withdrawn');
+    return {
+      search: options[1].nativeWebSearch,
+      nudge: result.messages.filter(m => m._nudge).pop().content
+    };
+  };
+
+  const google = await lastCall('google');
+  assert.deepEqual(google.search, { provider: 'google' });
+  assert.match(google.nudge, /built-in web search still works/);
+
+  const other = await lastCall('anthropic');
+  assert.equal(other.search, null);
+  assert.doesNotMatch(other.nudge, /built-in web search/);
+});
+
 test('round cap of 1: the single tool round is followed by one extra tool-less call for the final answer', async () => {
   const { loop, requests } = makeLoop([
     toolTurn([{ name: 'webSearch', args: {} }]),

@@ -27,6 +27,10 @@ import {
 } from '../services/documents/docx/docxTools.js';
 import { runCreatePptx, runEditPptx } from '../services/documents/pptx/pptxTools.js';
 import { runCreateXlsx, runEditXlsx } from '../services/documents/xlsx/xlsxTools.js';
+import { EDIT_DOCX_TOOL } from '../services/documents/docx/docxToolDefinitions.js';
+import { EDIT_PPTX_TOOL } from '../services/documents/pptx/pptxToolDefinitions.js';
+import { EDIT_XLSX_TOOL } from '../services/documents/xlsx/xlsxToolDefinitions.js';
+import { EDIT_WEB_SLIDES_TOOL } from '../services/documents/webSlides/webSlidesToolDefinitions.js';
 import { applySlideChanges } from '../services/documents/pptx/pptxEdit.js';
 import { applySheetChanges, columnIndexOf } from '../services/documents/xlsx/xlsxEdit.js';
 import {
@@ -385,5 +389,85 @@ describe('edit_xlsx', () => {
     });
     assert.equal(res.success, false);
     assert.match(res.error, /no sheet "Summary"\. The workbook has: "Data"/);
+  });
+});
+
+describe('what a model can send to the edit tools', () => {
+  it('declares every object down to its fields, so no model drops them', () => {
+    const undeclared = (node, path) => {
+      if (!node || typeof node !== 'object') return [];
+      const own = node.type === 'object' && !node.properties ? [path] : [];
+      const inner = [
+        ...Object.entries(node.properties || {}).map(([key, value]) => [value, `${path}.${key}`]),
+        ...(node.items ? [[node.items, `${path}[]`]] : [])
+      ];
+      return [...own, ...inner.flatMap(([value, at]) => undeclared(value, at))];
+    };
+    for (const tool of [EDIT_DOCX_TOOL, EDIT_PPTX_TOOL, EDIT_XLSX_TOOL, EDIT_WEB_SLIDES_TOOL]) {
+      assert.deepEqual(undeclared(tool.parameters, tool.id), []);
+    }
+  });
+
+  it('reads rows, sheets and settings passed as JSON text, and a sheet number as text', async () => {
+    await runCreateXlsx({
+      filename: 'text',
+      title: 'Text',
+      sheets: JSON.stringify([{ name: 'Data', columns: [{ header: 'A' }], rows: [[1]] }]),
+      ...ctx
+    });
+    const edited = await runEditXlsx({
+      filename: 'text.xlsx',
+      changes: [
+        { op: 'setCells', sheet: '1', cell: 'A2', values: '[[5]]' },
+        { op: 'appendRows', sheet: 'Data', rows: '[["=SUM(A2:A2)"]]' },
+        { op: 'addSheet', with: '{"name":"More","columns":[{"header":"B"}],"rows":[[2]]}' }
+      ],
+      set: '{"title":"New title"}',
+      ...ctx
+    });
+    assert.equal(edited.success, true, edited.error);
+    const { args } = await sourceOf(edited);
+    assert.deepEqual(args.sheets[0].rows, [[5], ['=SUM(A2:A2)']]);
+    assert.equal(args.sheets[1].name, 'More');
+    assert.equal(args.title, 'New title');
+  });
+
+  it('reads a slide and its fields passed as JSON text', async () => {
+    await runCreatePptx({
+      filename: 'text',
+      title: 'Text',
+      slides: JSON.stringify([{ layout: 'title', title: 'Start' }]),
+      ...ctx
+    });
+    const edited = await runEditPptx({
+      filename: 'text.pptx',
+      changes: [
+        { op: 'update', slide: 1, set: '{"title":"Begin"}' },
+        { op: 'insert', after: 1, with: '{"layout":"content","title":"Next","text":"- One"}' }
+      ],
+      ...ctx
+    });
+    assert.equal(edited.success, true, edited.error);
+    const { args } = await sourceOf(edited);
+    assert.deepEqual(
+      args.slides.map(slide => slide.title),
+      ['Begin', 'Next']
+    );
+  });
+
+  it('says that the sheet is missing when an operation names none', async () => {
+    await runCreateXlsx({
+      filename: 'nosheet',
+      title: 'No sheet',
+      sheets: JSON.stringify([{ name: 'Data', columns: [{ header: 'A' }], rows: [[1]] }]),
+      ...ctx
+    });
+    const res = await runEditXlsx({
+      filename: 'nosheet.xlsx',
+      changes: [{ op: 'deleteSheet' }],
+      ...ctx
+    });
+    assert.equal(res.success, false);
+    assert.match(res.error, /changes\[0\]\.sheet is missing: .*The workbook has: "Data"/);
   });
 });
