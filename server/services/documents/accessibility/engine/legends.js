@@ -70,7 +70,10 @@ export function linesOf(letters, widest = 0.8) {
   for (const letter of letters) {
     const char = charOf(letter);
     if (!char.trim()) {
-      if (last) last.isSpaced = true;
+      // The space some programs write inside of `ft` and other joined letters parts no words.
+      const [end, right] = [letter.box?.[2], last?.box[2]];
+      const isWithin = end < right - 0.05 * last?.size && end > right - last?.size;
+      if (last && !isWithin) last.isSpaced = true;
       continue;
     }
     const { fontSize, matrix } = letter.text;
@@ -92,7 +95,11 @@ export function linesOf(letters, widest = 0.8) {
         /\d$/.test(last.text);
       const isOnLine = across < 0.4 * size && !isOther;
       const along = dx * cos + dy * sin;
-      if (isOnLine && along > -0.2 * size) gap = along - width;
+      if (isOnLine && along > -0.2 * size) {
+        gap = along - width;
+        // Joined letters such as `fl` begin at one place, and each has its own part of the box.
+        if (gap > 0 && cos > 0.99) gap = Math.min(gap, letter.box[0] - last.box[2]);
+      }
     }
     if (gap < widest * size) {
       last.text += (last.isSpaced || gap > 0.2 * size ? ' ' : '') + char;

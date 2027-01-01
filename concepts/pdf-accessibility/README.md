@@ -44,7 +44,8 @@ the page itself shows that there is no doubt.
   them are neither in the description nor on the page, they are lost, and the page gets `silent-text`
   (`engine/silentLabels.js`). The same goes for more than four names and three tenths of them. Numbers of an axis, a scale,
   years, and keys or sheets that count up from one are no loss. An author who described the picture chose what matters:
-  there the page is only flagged when more than half is lost.
+  there the page is flagged when more than two numbers and three tenths of them are lost, or more than five names and half
+  of them. On a photo with up to five names each name counts, because it says who is shown.
 - **Text that nobody sees** is not read. A program that puts long pages into windows leaves the lines of the
   neighboring pages in the file; others leave old labels under a picture or zeros in the color of their cell.
   `engine/hiddenText.js` looks for texts that are cut away by a window, lie under a picture or an area, or have
@@ -324,6 +325,16 @@ or a table beside several small Figures.
   that only holds its words is opened (`engine/openTables.js`), because a reader would hear the axis but no value.
 - **A diagram of boxes** that stands alone beside a name such as "Abbildung 2" becomes one Figure too
   (`engine/gatherDiagrams.js`).
+- **A diagram that its drawing proves**, such as an organisation chart, needs no name (`engine/joinedBoxes.js`). Two kinds count:
+  at least three boxes with words that lines or arrows join, and at least three frames with a title each and twelve boxes
+  in them. Without this it was read as a false table or as loose words.
+  A line counts when it ends at the side of a box. The rules of a table run along its cells or end at their corners, so a
+  table stays a table. So does a page with fields to fill in, and boxes of a layout have no lines. Of 1,263 pages with boxes in the 240
+  open files the rule finds nine, and all nine are diagrams.
+- **Who belongs to whom** is measured too: which box stands above at a line, which boxes stand in one column below it, and
+  which share a frame. Where lines cross, or cannot be told apart as in a dense network, nothing is claimed.
+- **Names at the lines of a drawing** belong to it, when at least two of them stand where a bent line ends. In a legend the
+  lines are straight, so it stays as it is.
 - **Said once.** The name of an axis, its unit, an average and the legend are part of the Figure and no text beside it.
 - **Rows and columns are completed.** When a chart has three names or numbers in one line, the text at the next step of
   that line is its label too, however long. A title over the names is wider and stays text.
@@ -530,9 +541,11 @@ leaves it open.
 | A map with a text box on it, whose numbers and dates the answer leaves out | They are added from the file, each with its word: `Ende 2017; circa 9.500 Wohnungen`. The text box also stays a paragraph of its own |
 | A number at a place of a map that the file ties to another place | The file is right. The number of the answer is not said |
 | A map with at least eight numbers at its marks, of which the answer names a few | How many there are, the highest and the lowest are added. When the answer names none, they can be numbers of houses, and nothing is added |
+| A diagram of boxes | The words of the boxes come from the file, and what belongs together from the lines (`service/diagramAnswer.js`). What only the model saw is said as "Nicht sicher, aber wohl unter …", and boxes without a link are listed as not certain. In both cases the page goes to a person |
 | A title, a scale or an entry of the legend in the picture that the answer leaves out | It is added from the file |
 
 A description has room for 2,000 characters, and for 4,000 (`MAX_ALT_LENGTH`) when the numbers of the chart stand in the file, or when it quotes the words of a picture.
+An organisation chart with more than about 40 boxes does not fit. Its text ends with "Weitere Angaben fehlen hier.", and the page goes to a person.
 Of 64 real answers, four had lost 85 of their 222 values to the limit, among them the clear outliers. Now all 700 values of
 the 64 are said, and the longest text has about 1,850 characters.
 

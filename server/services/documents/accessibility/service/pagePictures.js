@@ -160,11 +160,15 @@ function isLight({ image, x, y, right, bottom }) {
   return light > MOSTLY_LIGHT * (right - x) * (bottom - y);
 }
 
-/** The quarters of a large map, larger than in the picture of the whole: its legend is small print. */
+/** The quarters of a large map or diagram, larger than in the picture of the whole: its legend is small print. */
 async function detailsOf(module, page, figure, { scale, longestPage, near, facts, whole }) {
   const { box } = figure;
   const longest = Math.max(box[2] - box[0], box[3] - box[1]);
-  const isMap = facts.isMap || figure.isMap || (!facts.labels.length && MAP.test(near));
+  const isMap =
+    Boolean(facts.diagram) ||
+    facts.isMap ||
+    figure.isMap ||
+    (!facts.labels.length && MAP.test(near));
   const isPrint = !facts.labels.length && isLight(whole);
   if (longest < (isPrint ? LARGE_DRAWING : LARGE_MAP) || (!isMap && !isPrint)) return [];
   const larger = Math.min(

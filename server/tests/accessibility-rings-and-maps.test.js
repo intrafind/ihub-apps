@@ -467,7 +467,7 @@ describe('numbers in a picture that nobody hears', () => {
     assert.ok(!reasonsOf(await repairWith(bytes, `Karte: ${all}.`)).includes('silent-text'));
   });
 
-  it('count for the words of an author only when most of them are lost', async () => {
+  it('count for the words of an author only when a good part of them is lost', async () => {
     const { plan, pages } = await repairWith(await pageOf(mapOf()), 'Karte.');
     const figures = figuresOf({ plan });
     const lostWith = (count, ofAuthor) => {
@@ -478,8 +478,26 @@ describe('numbers in a picture that nobody hears', () => {
       return found.length > 0;
     };
     assert.equal(lostWith(5), true);
-    assert.equal(lostWith(5, new Set(figures)), false);
+    assert.equal(lostWith(6, new Set(figures)), false);
+    // A third of them, though these are only three.
+    assert.equal(lostWith(5, new Set(figures)), true);
     assert.equal(lostWith(1, new Set(figures)), true);
+  });
+
+  it('count one by one on a photo: a name says who is shown', async () => {
+    const { plan, pages } = await repairWith(await pageOf(mapOf([['Ada Moss', '']])), 'Foto.');
+    const [figure] = figuresOf({ plan });
+    const [letter] = pages[0].characters.filter(({ text }) =>
+      figure.content.some(({ keys }) => keys.includes(text.key))
+    );
+    const lost = (alt, more) => {
+      const node = { ...figure, alt, content: [{ page: 0, keys: [letter.text.key, ...more] }] };
+      const shown = [{ ...pages[0], shapes: [{ key: 'photo', isPicture: true, box: figure.box }] }];
+      return silentLabels([node], plan, shown, new Map(), new Set([node])).length > 0;
+    };
+    assert.equal(lost('Foto einer Frau.', ['photo']), true);
+    assert.equal(lost('Foto von Ada Moss.', ['photo']), false);
+    assert.equal(lost('Zeichnung.', []), false);
   });
 
   it('do not when the page says them elsewhere', async () => {

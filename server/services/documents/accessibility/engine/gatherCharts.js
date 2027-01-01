@@ -29,7 +29,7 @@ import {
 } from './boxes.js';
 import { provenCharts } from './chartEvidence.js';
 import { barsOf, isSolid } from './drawnBars.js';
-import { gatherDiagrams } from './gatherDiagrams.js';
+import { drawnDiagrams, namedDiagrams } from './gatherDiagrams.js';
 import { gatherMaps, hasLooseLegend } from './gatherMaps.js';
 import { stripsIn } from './joinStrips.js';
 import { linesOf } from './legends.js';
@@ -56,6 +56,17 @@ const LETTERS = /[\p{L}\p{N}]/gu;
 const LONGEST_LABEL = 40;
 /** A text beside a sign of the legend can be longer. */
 const LONGEST_LEGEND = 90;
+/** Of a small sign: what is so much larger than it is the ground it stands on, and no bar of it. */
+const LARGE_GROUND = 10;
+const SMALL_SIGN = 400;
+/** Points: how thick a line is, and how far apart two parts of one drawing stand. */
+const THIN_LINE = 1.5;
+const NEXT_PART = 10;
+/** Shapes of a drawing that lines with names point to. */
+const FEWEST_DRAWN = 5;
+/** In heights of a letter: what is smaller is a sign of a legend with its name. */
+const LOWEST_DRAWING = 2.5;
+const NARROWEST_DRAWING = 5;
 const MOST_WORDS = 6;
 /** Letters: `Mio. €` on each of some bars. */
 const MOST_WORDS_ON_BARS = 60;
@@ -114,6 +125,9 @@ const TIED = 30;
 /** Points for the names under a row of signs. */
 const NAMES_ROOM = 32;
 
+const isAnnotation = ({ annotation }) => annotation !== undefined;
+const sideOf = box => Math.max(widthOf(box), heightOf(box));
+const grownBy = ([left, low, right, top], by) => [left - by, low - by, right + by, top + by];
 const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
 const cellsOf = node =>
   node.role === 'TD' || node.role === 'TH' ? [node] : (node.children || []).flatMap(cellsOf);
@@ -141,10 +155,13 @@ function drawnParts(shapes, core) {
 
 /** The letters and the place of every node of a page. */
 class Page {
-  constructor({ characters, shapes, pageBox }, index, gather, owned) {
+  constructor({ characters, shapes, pageBox, annotations = [] }, index, gather, owned) {
     this.gather = gather;
     this.index = index;
     this.area = areaOf(pageBox);
+    this.pageBox = pageBox;
+    /** Places to fill in. */
+    this.fields = annotations.filter(({ subtype }) => subtype === 'Widget').map(({ box }) => box);
     this.letters = new Map();
     for (const letter of characters) {
       if (!this.letters.has(letter.text.key)) this.letters.set(letter.text.key, []);
@@ -294,7 +311,10 @@ class Page {
     const keys = new Set(contentOf(node).flatMap(({ keys: own = [] }) => own));
     const own = this.shapes.filter(shape => keys.has(shape.key) && isSolid(shape, this.area));
     if (own.length < FEWEST_LABELS) return;
+    const size = areaOf(own.map(({ box }) => box).reduce(join));
+    const most = size < SMALL_SIGN ? LARGE_GROUND * size : Infinity;
     const isAlike = ({ box, color }) =>
+      areaOf(box) < most &&
       own.some(
         other =>
           Math.max(...gapsOf(other.box, box)) < LIKE_GAP &&
@@ -627,6 +647,20 @@ function belongs(label, chart, labels, page) {
   // Lines of a text go on with small letters.
   const flowing = [label, ...inColumn].filter(({ text }) => /^\p{Ll}/u.test(text)).length;
   return up === 0 && inColumn.length >= 3 && flowing < Math.max(2, 0.3 * inColumn.length);
+}
+
+/** The entries of a legend that no rule took, such as `röm.-/alt-kath.` between three others. */
+function completeLists(chart, nodes, taken, page) {
+  const held = new Set(chart.labels.map(({ node }) => node));
+  for (const list of nodes.filter(({ role }) => role === 'L')) {
+    const entries = partsOf(list, page);
+    if (!entries.some(entry => held.has(entry))) continue;
+    for (const entry of entries) {
+      const seen = held.has(entry) || taken.has(entry) ? null : page.look(entry);
+      if (!seen || seen.count > LONGEST_LEGEND || shareIn(seen.box, chart.box) < 0.9) continue;
+      chart.labels.push({ ...seen, node: entry, kind: 'name', names: 1, reach: seen.box });
+    }
+  }
 }
 
 const isDifferent = (a, b) =>
@@ -1369,10 +1403,89 @@ function chartsOf(nodes, page) {
         new Set([...taken, ...figure.labels.map(({ node }) => node)]),
         page
       );
+    completeLists(figure, nodes, taken, page);
     for (const { node } of figure.labels) taken.add(node);
     if (figure.labels.length || figure.pieces.length) charts.push(figure);
   }
   return charts;
+}
+
+/** Where a line ends: of one with corners its two ends, of a straight one both ends. */
+function endsOf({ box: [left, low, right, top], ends, points, isLine }) {
+  if (ends) return ends;
+  if (!isLine || points !== 2) return [];
+  // Only of a line that lies flat it is known where it ends.
+  return top - low < THIN_LINE
+    ? [
+        [left, low],
+        [right, low]
+      ]
+    : [];
+}
+
+/**
+ * Names at the ends of lines that point into a drawing. Two drawings above each other that both have
+ * such names are one, as the parts of a thing that are shown apart.
+ *
+ * @returns {Array<{ node: Object, labels: Object[], pieces: Object[], box: number[] }>}
+ */
+function pointedNames(nodes, page) {
+  const texts = nodes
+    .filter(({ role, content = [] }) => role === 'P' && !content.some(isAnnotation))
+    .map(node => page.look(node))
+    .filter(seen => seen && !seen.isTurned && seen.count <= LONGEST_LEGEND);
+  const found = nodes
+    .filter(
+      node => node.role === 'Figure' && !node.isPicture && !node.isMap && node.box && !node.children
+    )
+    .flatMap(node => {
+      const own = page.shapesOf(node);
+      // Lines of the page end at many texts, and a sign has no names.
+      if (own.length < FEWEST_DRAWN || areaOf(node.box) > 0.4 * page.area) return [];
+      const ends = page.shapes
+        .filter(({ isLine, box }) => isLine && shareIn(box, grownBy(node.box, 8)) > 0.5)
+        .filter(({ box }) => sideOf(box) < sideOf(node.box))
+        .flatMap(shape => endsOf(shape).map(end => ({ end, isBent: Boolean(shape.ends) })));
+      const low = Math.min(widthOf(node.box), heightOf(node.box));
+      const labels = texts.flatMap(label => {
+        const { box, size } = label;
+        const own = ends.filter(
+          ({ end: [x, y] }) =>
+            y > box[1] &&
+            y < box[3] &&
+            [box[0] - x, x - box[2]].some(gap => gap > 0.5 && gap < 0.6 * size)
+        );
+        if (low < LOWEST_DRAWING * size || !own.length) return [];
+        return [{ ...label, isBent: own.some(({ isBent }) => isBent) }];
+      });
+      return labels.length ? [{ node, labels, pieces: [], box: node.box }] : [];
+    });
+  for (const chart of found) {
+    for (const other of found) {
+      if (other === chart || chart.isTaken || other.isTaken) continue;
+      const [across, up] = gapsOf(chart.box, other.box);
+      const shared = Math.min(chart.box[2], other.box[2]) - Math.max(chart.box[0], other.box[0]);
+      const isOver = shared > 0.8 * Math.max(widthOf(chart.box), widthOf(other.box));
+      if (across > 0 || up > NEXT_PART || !isOver) continue;
+      other.isTaken = true;
+      chart.pieces.push(other);
+      chart.labels.push(...other.labels);
+      chart.box = join(chart.box, other.box);
+    }
+  }
+  return found
+    .filter(({ isTaken, labels, box }) => {
+      // The signs of a legend are straight lines, each beside its name.
+      const led = new Set(labels.filter(({ isBent }) => isBent).map(({ node }) => node));
+      const size = Math.max(...labels.map(label => label.size), 0);
+      const isWide = Math.min(widthOf(box), heightOf(box)) > NARROWEST_DRAWING * size;
+      return !isTaken && led.size > 1 && isWide;
+    })
+    .map(chart => ({
+      ...chart,
+      labels: [...new Map(chart.labels.map(label => [label.node, label])).values()],
+      box: [chart.box, ...chart.labels.map(({ box }) => box)].reduce(join)
+    }));
 }
 
 /** Behind the picture of a scan the letters are not drawn, and their places are not exact. */
@@ -1460,17 +1573,28 @@ export function gatherCharts(plan, pages) {
         list.splice(list.indexOf(before) + 1, 0, node);
       }
     };
-    for (const { node, before, parts } of gatherDiagrams(nodes, page, nextId)) {
-      node.text = gather({ content: node.content }).text;
-      node.box = node.box.map(round);
-      place(node, before);
-      for (const part of parts) {
-        gone.add(part);
-        nodes.splice(nodes.indexOf(part), 1);
+    const hasTable = () => nodes.some(({ role }) => role === 'Table');
+    const hadTable = hasTable();
+    for (const findDiagrams of [namedDiagrams, drawnDiagrams]) {
+      for (const { node, before, parts } of findDiagrams(nodes, page, nextId)) {
+        node.text = gather({ content: node.content }).text;
+        node.box = node.box.map(round);
+        place(node, before);
+        for (const part of parts) {
+          gone.add(part);
+          nodes.splice(nodes.indexOf(part), 1);
+        }
+        stats.charts += 1;
+        stats.labels += parts.length;
       }
-      stats.charts += 1;
-      stats.labels += parts.length;
     }
+    // The doubt was about the boxes of a diagram.
+    const ownPage = plan.pages?.[index];
+    if (hadTable && !hasTable() && ownPage?.reasons)
+      ownPage.reasons = ownPage.reasons.filter(reason => reason !== 'unsure-table');
+    // What was measured as a diagram is no chart and no map, and takes no labels of others.
+    for (const node of nodes.filter(({ isDiagram }) => isDiagram))
+      nodes.splice(nodes.indexOf(node), 1);
     if (!added.length && !nodes.some(({ role }) => role === 'Figure')) {
       if (hasLooseLegend(nodes, page)) noteLegend(plan, index);
       continue;
@@ -1545,6 +1669,13 @@ export function gatherCharts(plan, pages) {
       stats.charts += 1;
       stats.labels += chart.labels.length;
       stats.pieces += chart.pieces.length;
+    }
+    for (const drawing of pointedNames(
+      nodes.filter(node => !gone.has(node)),
+      page
+    )) {
+      merge(drawing, page).forEach(node => gone.add(node));
+      stats.labels += drawing.labels.length;
     }
     joinLogos(
       nodes.filter(node => !gone.has(node)),

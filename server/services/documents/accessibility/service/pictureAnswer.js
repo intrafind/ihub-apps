@@ -12,6 +12,7 @@
 import { MAX_ALT_LENGTH } from '../../../../../shared/pdfAccessibility/repair.js';
 import { extractJson } from '../../../loop/extractJson.js';
 import { valueOf } from '../engine/chartFacts.js';
+import { measuredDiagram, seenDiagram } from './diagramAnswer.js';
 import { mapWords } from './mapAnswer.js';
 
 /** `repairPdf` asks a person below 0.7. */
@@ -144,7 +145,17 @@ const WORDS = {
       count === 1
         ? 'Ein weiterer Eintrag der Legende fehlt hier.'
         : `${count} weitere Einträge der Legende fehlen hier.`,
-    chart: title => `Diagramm „${title}“.`
+    chart: title => `Diagramm „${title}“.`,
+    inFrame: (title, list) => `Im Feld „${title}“: ${list}.`,
+    underLines: (name, list) => `Unter „${name}“, mit Linien verbunden: ${list}.`,
+    inColumn: (name, list) => `Unter „${name}“, in einer Spalte: ${list}.`,
+    rightBelow: (name, list) => `Direkt unter „${name}“: ${list}.`,
+    joinedBoxes: names => `Mit einer Linie verbunden: ${names.join(', ')}.`,
+    crossedLines: names =>
+      `Linien kreuzen sich, nicht sicher ist, was sie verbinden: ${names.join(', ')}.`,
+    maybeUnder: (name, list) => `Nicht sicher, aber wohl unter „${name}“: ${list}.`,
+    openBoxes: list => `Felder, deren Verbindung nicht sicher ist: ${list}.`,
+    otherTexts: list => `Weitere Texte im Bild: ${list}.`
   },
   en: {
     legend: 'Legend',
@@ -205,7 +216,16 @@ const WORDS = {
       count === 1
         ? 'One more entry of the legend is missing here.'
         : `${count} more entries of the legend are missing here.`,
-    chart: title => `Chart “${title}”.`
+    chart: title => `Chart “${title}”.`,
+    inFrame: (title, list) => `In the field “${title}”: ${list}.`,
+    underLines: (name, list) => `Below “${name}”, joined by lines: ${list}.`,
+    inColumn: (name, list) => `Below “${name}”, in one column: ${list}.`,
+    rightBelow: (name, list) => `Right below “${name}”: ${list}.`,
+    joinedBoxes: names => `Joined by a line: ${names.join(', ')}.`,
+    crossedLines: names => `Lines cross, and what they join is not certain: ${names.join(', ')}.`,
+    maybeUnder: (name, list) => `Not certain, but probably below “${name}”: ${list}.`,
+    openBoxes: list => `Boxes whose connection is not certain: ${list}.`,
+    otherTexts: list => `More text in the picture: ${list}.`
   }
 };
 const wordsIn = language => WORDS[String(language).slice(0, 2).toLowerCase()] || WORDS.en;
@@ -1131,8 +1151,22 @@ function contentWords(given, { near = '', facts = {} }, words) {
 }
 
 function placedWords(answer, { near, facts }, words) {
+  if (facts.diagram) {
+    const { text, isSure } = measuredDiagram(answer, facts.diagram, words);
+    const alt = [tidy(answer.description), text].filter(Boolean).join(' ');
+    return { alt, isSure, room: MAX_ALT_LENGTH };
+  }
   const map = mapWords(answer, { facts, near }, words);
-  if (!map) return quotedWords(answer, facts, words);
+  if (!map) {
+    const seen = facts.isMap ? null : seenDiagram(answer, facts, words);
+    if (!seen) return quotedWords(answer, facts, words);
+    const description = [tidy(answer.description), seen.text].filter(Boolean).join(' ');
+    return {
+      ...quotedWords({ ...answer, description }, facts, words),
+      isSure: false,
+      room: MAX_ALT_LENGTH
+    };
+  }
   const description = tidy(answer.description);
   const quoted = sentencesOn(facts, lettersOf(`${description} ${map.text}`));
   return {
@@ -1232,7 +1266,7 @@ export function wordsOf(content, picture = {}) {
   const description = tidy(answer.description);
   const whole = spelledOut(withoutBrokenEnd(description, words), words);
   const isUnbroken = withoutBrokenEnd(description, words) === description;
-  const say = answer.kind === 'chart' ? chartWords : contentWords;
+  const say = answer.kind === 'chart' && !facts.diagram ? chartWords : contentWords;
   const spoken = taken => {
     const {
       alt: said,

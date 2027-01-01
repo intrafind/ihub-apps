@@ -138,7 +138,7 @@ const FEW_POINTS = 16;
 const LARGE_ROUND = 12;
 
 /**
- * The box of a drawn line from its points. pdfium's own box is several times as
+ * The box of a drawn line from its points, and its ends. pdfium's own box is several times as
  * high as the line, because it leaves room for sharp corners.
  */
 function lineBox(module, memory, object, matrix) {
@@ -159,10 +159,15 @@ function lineBox(module, memory, object, matrix) {
   }
   const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   const isUpright = box[3] - box[1] > box[2] - box[0];
-  // Only across the line: its ends are where they are.
-  return isUpright
-    ? [box[0] - half, box[1], box[2] + half, box[3]]
-    : [box[0], box[1] - half, box[2], box[3] + half];
+  const isClosed = xs[0] === xs.at(-1) && ys[0] === ys.at(-1);
+  return {
+    // Only across the line: its ends are where they are.
+    box: isUpright
+      ? [box[0] - half, box[1], box[2] + half, box[3]]
+      : [box[0], box[1] - half, box[2], box[3] + half],
+    // Where a line with corners begins and ends, as between two boxes of a diagram.
+    ...(count > 2 && !isClosed ? { ends: [0, count - 1].map(at => [xs[at], ys[at]]) } : {})
+  };
 }
 
 /** What two boxes share; without one of them it is the other. */
@@ -407,10 +412,11 @@ function objectsOf(module, memory, page, fonts) {
           if (contours.length > 3) shape.contours = contours;
         }
       }
-      const drawnBox = shape.isLine ? lineBox(module, memory, object, matrix) : null;
+      const drawn = shape.isLine ? lineBox(module, memory, object, matrix) : null;
       if (!box) continue;
+      if (drawn?.ends && !shape.isFilled) shape.ends = drawn.ends;
       const clip = clipOf(module, memory, object, matrix);
-      shapes.push({ ...shape, box: drawnBox || boxIn(matrix, box), ...(clip ? { clip } : {}) });
+      shapes.push({ ...shape, box: drawn?.box || boxIn(matrix, box), ...(clip ? { clip } : {}) });
     }
     counts.set(key, {
       texts: textAt,

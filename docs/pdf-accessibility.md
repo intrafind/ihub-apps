@@ -202,6 +202,14 @@ highest and the lowest.
 - The description says "at the top" or "on the left". It names north or south only when the map has a north arrow that
   points up, or when the document says so. When a sentence was left out for this reason, the page is on your list.
 
+**Organisation charts and other diagrams of boxes.** A diagram is one picture together with the words in its boxes. iHub takes
+the words from the file, and follows the lines in the drawing to say which box belongs under which.
+
+- What only the model saw in the picture starts with "Nicht sicher" (not certain). Boxes without a clear line are listed
+  for themselves. In both cases the page is on your list.
+- A chart with more than about 40 boxes can be too long for one description. Then the page is on your list. Consider a
+  list with the same content in the document.
+
 **Long descriptions** always end with a whole sentence. When something had to be left out, the page is on your list.
 
 **Text in a picture**, such as a date or an address, is part of the description word for word.

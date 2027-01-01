@@ -15,8 +15,10 @@ import { linesOf } from './legends.js';
 
 /** What a description may leave out: so many different numbers or names, and this share of them. */
 const LEFT_OUT = { numbers: 2, ofNumbers: 0.2, names: 4, ofNames: 0.3 };
-/** An author who describes a picture chooses what matters. Only when most of it is lost, it counts. */
-const LEFT_OUT_BY_AUTHOR = { numbers: 5, ofNumbers: 0.5, names: 5, ofNames: 0.5 };
+/** An author who describes a picture chooses what matters. Only when much of it is lost, it counts. */
+const LEFT_OUT_BY_AUTHOR = { numbers: 2, ofNumbers: 0.3, names: 5, ofNames: 0.5 };
+/** With so few names on a photo each of them counts: it says who or what is shown. */
+const FEW_ON_PHOTO = 5;
 const NUMBER =
   /^[^\p{L}\d]{0,3}\d[\d\s.,’']*[^\p{L}\d]{0,3}(?:\s?(?:Tsd|Mio|Mrd|Kfz|Pkw|EUR|Euro|ha|km|t|kg|GWh|MWh|kWh|TWh)\b.{0,12})?$/u;
 const YEAR = /^(?:19|20)\d\d$/;
@@ -45,7 +47,7 @@ function areKeys(numbers) {
 }
 
 /** The labels of each kind that are not heard, when they are more than a description may leave out. */
-function lostIn(labels, hears, most) {
+function lostIn(labels, hears, most, isPhoto) {
   const distinct = own => new Set(own.map(({ text }) => text));
   const numbers = distinct(
     labels.filter(({ text, isAxis }) => !isAxis && NUMBER.test(text) && !YEAR.test(text.trim()))
@@ -60,10 +62,15 @@ function lostIn(labels, hears, most) {
     quiet(numbers, 'number').filter(text => !isList(text) && !SCALE_BAR.test(text)),
     quiet(names, 'name').filter(text => !NUMBER.test(text))
   ];
+  // A chart has numbers, and the picture in it is only the pattern of its bars.
+  const count = labels.filter(({ text }) => NUMBER.test(text)).length;
+  const isFew = isPhoto && names.size <= FEW_ON_PHOTO && count <= most.numbers;
   const areLost = some.length > most.numbers && some.length > most.ofNumbers * numbers.size;
   return [
     ...(areLost && !areKeys(numbers) ? some : []),
-    ...(others.length > most.names && others.length > most.ofNames * names.size ? others : [])
+    ...(isFew || (others.length > most.names && others.length > most.ofNames * names.size)
+      ? others
+      : [])
   ];
 }
 
@@ -89,12 +96,16 @@ export function silentLabels(figures, plan, pages, read, ofAuthor = new Set()) {
       ({ text }) => text.key
     );
     const hears = hearerOf([read.get(page) || '', ...own.map(({ alt }) => alt)].join(' '));
+    const photos = new Set(
+      pages[page].shapes.filter(({ isPicture }) => isPicture).map(({ key }) => key)
+    );
     return own.flatMap(figure => {
+      const isPhoto = contentOf(figure).some(({ keys = [] }) => keys.some(key => photos.has(key)));
       const most = ofAuthor.has(figure) ? LEFT_OUT_BY_AUTHOR : LEFT_OUT;
       const inside = contentOf(figure).flatMap(({ keys = [], from = 0, to = Infinity }) =>
         keys.flatMap(key => (letters.get(key) || []).slice(from, to))
       );
-      if (!inside.length || !lostIn(linesOf(inside), hears, most).length) return [];
+      if (!inside.length || !lostIn(linesOf(inside), hears, most, isPhoto).length) return [];
       // Only now it is worth knowing which of the numbers stand at an axis.
       const axis = new Set(
         (factsOf([figure], plan, pages).get(figure.id)?.labels || [])
@@ -104,7 +115,8 @@ export function silentLabels(figures, plan, pages, read, ofAuthor = new Set()) {
       const texts = lostIn(
         linesOf(inside).map(line => ({ ...line, isAxis: axis.has(line.text) })),
         hears,
-        most
+        most,
+        isPhoto
       );
       return texts.length ? [{ page, id: figure.id, texts }] : [];
     });

@@ -10,10 +10,20 @@
  * @module services/documents/accessibility/engine/chartFacts
  */
 import { extremesOf, isCopy } from './barExtremes.js';
-import { areaOf, heightOf, join, middleOf, padded, shareIn as insideOf, widthOf } from './boxes.js';
+import {
+  areaOf,
+  heightOf,
+  join,
+  middleOf,
+  padded,
+  shareIn as insideOf,
+  widthOf,
+  within
+} from './boxes.js';
 import { isSolid } from './drawnBars.js';
 import { isSign, signOf } from './gatherCharts.js';
 import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
+import { diagramsIn, looseBoxesIn } from './joinedBoxes.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
 import { placesIn } from './mapTexts.js';
 import { measuredBars } from './measuredBars.js';
@@ -645,6 +655,30 @@ const placeIn = (box, [left, bottom, right, top]) => [
   Math.round((100 * (top - middleOf(box, 1))) / Math.max(1, top - bottom))
 ];
 
+const withPlaces = (labels, { box }) => ({
+  labels: labels.map(({ text, box: own, isNumber }) => ({
+    text,
+    place: placeIn(own, box),
+    isNumber
+  })),
+  legend: []
+});
+
+const letterSigns = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** The boxes of a diagram and what was measured between them, from `diagramsIn`. */
+function diagramOf({ box }, { characters, shapes, pageBox }) {
+  const lines = linesOf(characters.filter(({ text }) => !text.isHidden && !text.isInvisible));
+  const placed = shapes.map(shape => ({
+    ...shape,
+    box: shape.clip ? within(shape.box, shape.clip) : shape.box
+  }));
+  return (
+    diagramsIn(lines, placed, pageBox).find(({ box: own }) => insideOf(own, box) > 0.9) ||
+    looseBoxesIn(lines, placed, pageBox, box)
+  );
+}
+
 function factsOfOne(figure, page) {
   const { characters, shapes } = page;
   const keys = new Set(contentOf(figure).flatMap(({ keys: own = [] }) => own));
@@ -661,6 +695,22 @@ function factsOfOne(figure, page) {
   );
   const labels = withoutShadows(labelsOf(letters));
   if (!labels.length) return { labels };
+  if (figure.isDiagram) {
+    const diagram = diagramOf(figure, page);
+    if (diagram) {
+      const titles = letterSigns(diagram.groups.map(({ title }) => title).join(' '));
+      const others = labelsOf(
+        letters.filter(letter => !diagram.boxes.some(({ box }) => insideOf(letter.box, box) > 0.5))
+      )
+        .map(({ text }) => text)
+        .filter(text => letterSigns(text) && !titles.includes(letterSigns(text)));
+      return {
+        ...withPlaces(labels, figure),
+        diagram: { ...diagram, others },
+        onPage: textOfPage(page)
+      };
+    }
+  }
   const near = shapes.filter(({ box }) => gapOf(box, figure.box) < 1);
   const drawnOn = shapes.filter(shape => keys.has(shape.key));
   const inner = legendOf(labels, near, yearsIn(labels, legendsOf(labels, near, false)));
@@ -876,6 +926,7 @@ function figuresOf(nodes, found = []) {
  *   scale?: string, inside?: string, boxes?: string[],
  *   labels: Array<{ text: string, place: number[], isNumber: boolean, isAxis?: boolean,
  *   isSum?: boolean, series?: string, category?: string }> }>}
+ *   `diagram`: of boxes, from `diagramsIn`, with the texts outside of its boxes as `others`.
  *   `measured`: from `measuredBars`. `signColors`: of a map, the colors of the signs by their entries. `spots`: of a map, the places of its
  *   signs and names. `onPage`: of a map or a picture, all letters of its page. `bars`: which bars are the highest and the lowest, from `extremesOf`. `pyramid`: from `pyramidOf`. `colors`: the legend, when it stands outside of the drawing. `inside`: the title that stands in the drawing. `boxes`: the texts of the page that
  *   lie on the picture. `foreign`: nodes with a short text that belongs to another picture of the page.

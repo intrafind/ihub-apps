@@ -191,7 +191,9 @@ const isScattered = ({ box, count, size }) =>
 export function gatherMaps(nodes, page, kindOf) {
   const figures = nodes.filter(
     node =>
-      node.role === 'Figure' && (node.content || []).every(({ page: at }) => at === page.index)
+      node.role === 'Figure' &&
+      !node.isDiagram &&
+      (node.content || []).every(({ page: at }) => at === page.index)
   );
   if (!figures.length) return [];
   const isWorthIt =

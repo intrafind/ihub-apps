@@ -84,6 +84,68 @@ function withBars(page, left = 100) {
 
 const rolesOf = ({ children }) => children.map(({ role, text }) => `${role} ${text ?? ''}`.trim());
 
+describe('names at the lines of a drawing', () => {
+  /** A thing of five parts, and a line from it to a name. */
+  const part = (page, low, name, isBent = true) => {
+    const keys = [0, 1, 2, 3, 4].map(at =>
+      page.draw([100 + 12 * at, low, 110 + 12 * at, low + 24 + at], { points: 9 })
+    );
+    const ends = [
+      [130, low + 20],
+      [178, low + 10]
+    ];
+    const line = isBent ? { points: 3, ends } : { points: 2 };
+    keys.push(
+      page.draw([130, low + 10, 178, low + (isBent ? 20 : 10.5)], { isLine: true, ...line })
+    );
+    return [page.figure([100, low, 178, low + 28], keys), page.write(name, 180, low + 6)];
+  };
+
+  it('belong to it, and two parts with names above each other are one', () => {
+    const page = sheet();
+    const [figure] = part(page, 500, 'Spiegel, lichtdicht');
+    part(page, 465, 'Zarge (im Raum)');
+    const below = page.write('Ein Buchstabe mit Licht.', 100, 440);
+    assert.deepEqual(rolesOf(page.gather().plan), [
+      'Figure Spiegel, lichtdicht Zarge (im Raum)',
+      `P ${below.text}`
+    ]);
+    assert.equal(figure.content.flatMap(({ keys }) => keys).length, 14);
+  });
+
+  it('do not when they stand at straight lines, as in a legend', () => {
+    const page = sheet();
+    const texts = ['Radweg', 'Fußweg'].map((name, at) => part(page, 500 - 35 * at, name, false)[1]);
+    const { plan } = page.gather();
+    for (const text of texts) assert.ok(plan.children.includes(text));
+  });
+
+  it('do not when no line ends at them', () => {
+    const page = sheet();
+    part(page, 500, 'Spiegel');
+    const beside = page.write('Ein Satz daneben', 260, 506);
+    assert.ok(page.gather().plan.children.includes(beside));
+  });
+});
+
+describe('a small sign on the coloured ground of a row', () => {
+  it('takes neither the ground nor the texts of the row', () => {
+    const page = sheet();
+    page.draw([80, 480, 400, 530], { color: [20, 20, 20] });
+    const texts = [
+      page.write('bis So', 84, 515),
+      page.write('11. Apr', 84, 500),
+      page.write('8', 390, 484)
+    ];
+    const keys = [0, 1, 2, 3].map(at =>
+      page.draw([340 + 5 * at, 515, 344 + 5 * at, 521], { points: 9, color: [20, 20, 20] })
+    );
+    page.figure([340, 515, 359, 521], keys);
+    const { plan } = page.gather();
+    for (const text of texts) assert.ok(plan.children.includes(text));
+  });
+});
+
 describe('pieces of one drawing', () => {
   it('are one figure when they are the letters of a logo', () => {
     const page = sheet();
@@ -1181,11 +1243,11 @@ describe('a chart nobody took for a picture', () => {
   });
 
   describe('drawn from boxes and arrows', () => {
-    const boxes = (page, { gap = 30 } = {}) =>
+    const boxes = (page, { gap = 30, arrows = true } = {}) =>
       ['Antrag stellen', 'Antrag prüfen', 'Bescheid geben'].map((text, at) => {
         const left = 80 + (120 + gap) * at;
         page.draw([left, 500, left + 120, 560], { color: [180, 210, 240] });
-        if (at && gap) page.draw([left - gap, 526, left, 534], { points: 7 });
+        if (at && gap && arrows) page.draw([left - gap, 526, left, 534], { points: 7 });
         return page.write(text, left + 20, 526);
       });
 
@@ -1201,12 +1263,20 @@ describe('a chart nobody took for a picture', () => {
       assert.equal(plan.children[0].content.flatMap(({ keys }) => keys).length, 8);
     });
 
-    it('stays text without a name, and when its boxes touch like cells', () => {
+    it('is one without a name too when its lines join the boxes', () => {
+      const page = sheet();
+      boxes(page);
+      assert.deepEqual(rolesOf(page.gather().plan), [
+        'Figure Antrag stellen Antrag prüfen Bescheid geben'
+      ]);
+    });
+
+    it('stays text without lines and a name, and when its boxes touch like cells', () => {
       const named = sheet();
       boxes(named, { gap: 0 });
       named.write('Abbildung 2: Der Weg eines Antrags', 80, 480);
       const page = sheet();
-      boxes(page);
+      boxes(page, { arrows: false });
       for (const { plan } of [named.gather(), page.gather()])
         assert.ok(plan.children.every(({ role }) => role === 'P'));
     });
