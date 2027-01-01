@@ -106,10 +106,11 @@ describe('names of columns in a strip of shapes', () => {
 });
 
 describe('rows of numbers without a name', () => {
+  // One row less than above: nobody can say for sure which name is whose.
   const second = ({ rows, write }) => {
     write('With sauna', 60, 522);
     rows(
-      ROWS.map(([, ...values]) => ['', ...values]),
+      ROWS.slice(1).map(([, ...values]) => ['', ...values]),
       514
     );
   };

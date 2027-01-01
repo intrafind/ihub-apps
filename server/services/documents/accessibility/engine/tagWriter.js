@@ -593,6 +593,13 @@ export class TagWriter {
     const refs = new Map();
     const root = context.nextRef();
     const document = context.nextRef();
+    const named = namedIn(plan);
+    const ids = [];
+    const setId = (element, text, ref) => {
+      const id = PDFHexString.fromText(text);
+      element.set(name('ID'), id);
+      ids.push({ id, ref });
+    };
     const isUsed = node =>
       this.contents.has(node) ||
       ['TD', 'TH'].includes(node.role) ||
@@ -634,8 +641,9 @@ export class TagWriter {
         element.set(name('ActualText'), PDFHexString.fromText(node.actualText));
       }
       if (node.lang) element.set(name('Lang'), PDFHexString.fromText(node.lang));
-      if (node.role === 'Note') element.set(name('ID'), PDFHexString.fromText(`note-${node.id}`));
-      const attributes = attributesOf(node);
+      if (node.role === 'Note') setId(element, `note-${node.id}`, ref);
+      if (named.has(node.id)) setId(element, `cell-${node.id}`, ref);
+      const attributes = attributesOf(node, named);
       if (attributes) element.set(name('A'), context.obj(attributes));
       context.assign(ref, element);
       return ref;
@@ -657,7 +665,8 @@ export class TagWriter {
         Type: 'StructTreeRoot',
         K: document,
         ParentTree: context.register(context.obj({ Nums: numbers })),
-        ParentTreeNextKey: this.parents.length
+        ParentTreeNextKey: this.parents.length,
+        ...(ids.length ? { IDTree: context.register(context.obj(treeOf(ids))) } : {})
       })
     );
     doc.catalog.set(name('StructTreeRoot'), root);
@@ -665,12 +674,34 @@ export class TagWriter {
   }
 }
 
-function attributesOf({ role, scope, colSpan, rowSpan, numbering, box }) {
+/** The cells that others name as theirs. A reading may have made something else of some. */
+function namedIn({ children }) {
+  const [wanted, heads] = [new Set(), new Set()];
+  const visit = node => {
+    for (const id of node.headers || []) wanted.add(id);
+    if (node.role === 'TH') heads.add(node.id);
+    node.children?.forEach(visit);
+  };
+  children.forEach(visit);
+  return new Set([...wanted].filter(id => heads.has(id)));
+}
+
+/** The names of elements and the elements, in the order of the names. */
+function treeOf(ids) {
+  const sorted = ids
+    .map(({ id, ref }) => ({ id, ref, text: id.asString() }))
+    .sort((a, b) => (a.text < b.text ? -1 : 1));
+  return { Names: sorted.flatMap(({ id, ref }) => [id, ref]) };
+}
+
+function attributesOf({ role, scope, colSpan, rowSpan, numbering, box, headers = [] }, named) {
   if (role === 'TH' || role === 'TD') {
     const table = { O: 'Table' };
     if (role === 'TH') table.Scope = scope || 'Column';
     if (colSpan > 1) table.ColSpan = colSpan;
     if (rowSpan > 1) table.RowSpan = rowSpan;
+    const own = headers.filter(id => named.has(id));
+    if (own.length) table.Headers = own.map(id => PDFHexString.fromText(`cell-${id}`));
     return Object.keys(table).length > 1 ? table : null;
   }
   if (role === 'L') return { O: 'List', ListNumbering: numbering || 'None' };

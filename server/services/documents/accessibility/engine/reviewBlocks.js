@@ -142,7 +142,8 @@ function headsOf(rows) {
     !isGroupName({ children });
   while (headRows < rows.length && isHeadRow(rows[headRows])) headRows += 1;
   const rest = rows.slice(headRows).filter(row => !isGroupName(row));
-  const isNamed = ({ children = [] }) => children[0]?.role === 'TH';
+  const isNamed = ({ children = [] }) =>
+    children[0]?.role === 'TH' || children.some(({ headers }) => headers?.length);
   return {
     headRows,
     headColumns: rest.length && rest.filter(isNamed).length > rest.length / 2 ? 1 : 0
@@ -153,13 +154,24 @@ function headsOf(rows) {
 function heardRow(grid, at, textOf) {
   const isName = cell => cell.role === 'TH' && cell.scope !== 'Column';
   const line = grid[at].filter(place => place?.isFirst);
-  const names = line.filter(({ cell }) => isName(cell)).map(({ cell }) => textOf(cell));
+  // A later part of a table names the cells of the first part that count for it.
+  const wanted = new Set(line.flatMap(({ cell }) => cell.headers || []));
+  const named = wanted.size
+    ? grid
+        .flat()
+        .flatMap(place => (place?.isFirst && wanted.has(place.cell.id) ? [place.cell] : []))
+    : [];
+  const names = [...line.map(({ cell }) => cell), ...named].filter(isName).map(textOf);
   const values = line
     .filter(({ cell }) => !isName(cell) && textOf(cell))
     .map(({ cell }) => {
       const column = grid[at].findIndex(place => place?.cell === cell);
-      const heads = new Set();
-      for (let above = 0; above < at; above += 1) {
+      const heads = new Set(
+        named
+          .filter(({ id, scope }) => scope === 'Column' && cell.headers?.includes(id))
+          .map(head => clip(textOf(head), HEARD))
+      );
+      for (let above = 0; above < at && !cell.headers; above += 1) {
         const head = grid[above][column]?.cell;
         if (head && head !== cell && head.role === 'TH' && head.scope === 'Column') {
           heads.add(clip(textOf(head), HEARD));
