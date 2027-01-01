@@ -233,6 +233,164 @@ function middleOver([left, , right], [first, last], bands, isFree) {
   return best;
 }
 
+/** Share of a head that another one has to cover to stand over it, with others beside it. */
+const REACHES = 0.3;
+
+/** The heads that `head` stands over: wide above them, or in the middle between two of them. */
+function headsUnder({ at: [left, , right], text = '' }, lower) {
+  // The next line goes on with this word.
+  if (/\p{L}[-\u00ad]$/u.test(text)) return [];
+  const middleIn = ({ at: [from, , to] }) => (from + to) / 2;
+  const own = lower.filter(
+    ({ at: [from, , to] }) => Math.min(right, to) - Math.max(left, from) > REACHES * (to - from)
+  );
+  if (own.length > 1) return own;
+  const middle = (left + right) / 2;
+  const next = lower.findIndex(piece => middleIn(piece) > middle);
+  if (next < 1) return [];
+  const [before, after] = [lower[next - 1], lower[next]];
+  const [from, to] = [before.at[0], after.at[2]];
+  const isBetween = before.at[2] < middle && after.at[0] > middle;
+  return isBetween && Math.abs((from + to) / 2 - middle) < OFF_MIDDLE * (to - from)
+    ? [before, after]
+    : [];
+}
+
+/** The highest of some pieces. */
+const topOf = pieces => pieces.reduce((best, piece) => (piece.at[3] > best.at[3] ? piece : best));
+
+/** The heads of each column as one, from left to right. */
+function headsByColumn(pieces, columnOf) {
+  const heads = [];
+  for (const piece of pieces) {
+    const column = columnOf(piece);
+    const [left, bottom, right, top] = piece.at;
+    const own = heads[column]?.at || piece.at;
+    heads[column] = {
+      column,
+      at: [
+        Math.min(own[0], left),
+        Math.min(own[1], bottom),
+        Math.max(own[2], right),
+        Math.max(own[3], top)
+      ]
+    };
+  }
+  return heads.filter(Boolean);
+}
+
+/**
+ * The heads of one line that each stand over, or under, several heads of the other lines. Only when
+ * no other head stands on their side of these: otherwise all are names of two lines.
+ *
+ * @param {Object[]} own - Of the one side; `others` of the other one, from `headsByColumn`.
+ * @returns {{ spans: Object[], rest: Object[] } | null} `rest`: what else there is in `own`.
+ */
+function spansIn(own, others, bands, columnOf) {
+  const isIn = ({ first, last }, column) => first <= column && last >= column;
+  const isTwo = (a, b) => isIn(a, b.first) || isIn(b, a.first);
+  const spans = own.flatMap(head => {
+    const columns = headsUnder(head, others).map(({ column }) => column);
+    return columns.length > 1 ? [{ head, first: columns[0], last: columns.at(-1) }] : [];
+  });
+  // Lines of one head in two columns: nothing is sure there.
+  const isMixed = span =>
+    others.some(({ at, column }, place) => {
+      const next = others[place + 1];
+      if (!next || !(isIn(span, column) || isIn(span, next.column))) return false;
+      const [width, beside] = [at[2] - at[0], next.at[2] - next.at[0]];
+      return at[2] - next.at[0] > COVERS * Math.min(width, beside);
+    });
+  const rest = own.filter(piece => !spans.some(({ head }) => head === piece));
+  if (!spans.length || spans.some(isMixed) || rest.some(piece => columnOf(piece) < 0)) return null;
+  if (spans.some((span, at) => spans.slice(at + 1).some(other => isTwo(span, other)))) return null;
+  if (rest.some(piece => spans.some(span => isIn(span, columnOf(piece))))) return null;
+  // Now it is known that there are two rows: a narrow head can stand over the middle of three others.
+  const areas = [
+    ...spans,
+    ...rest.map(head => ({ head, first: columnOf(head), last: columnOf(head) }))
+  ];
+  const awayFrom = ({ head }, { at }) => {
+    const middle = (at[0] + at[2]) / 2;
+    return Math.max(head.at[0] - middle, middle - head.at[2], 0);
+  };
+  const found = areas.map(area => {
+    const beside = areas.filter(other => other !== area);
+    const isFree = at => {
+      const other = others.find(({ column }) => column === at);
+      const isNext = own => awayFrom(own, other) <= awayFrom(area, other);
+      return Boolean(other) && !beside.some(own => isIn(own, at) || isNext(own));
+    };
+    const [first, last] = isFree(area.first)
+      ? middleOver(area.head.at, [area.first, area.last], bands, isFree)
+      : [area.first, area.last];
+    return { head: area.head, first, last };
+  });
+  return {
+    spans: found.filter(({ first, last }) => last > first),
+    rest: found.filter(({ first, last }) => last === first).map(({ head }) => head)
+  };
+}
+
+/**
+ * Two rows of heads that were named as one: `Costs` stands over `Plan` and `Real`, and all three
+ * would be one cell, or `Costs` the name of `Plan` alone. So can a unit stand under them.
+ *
+ * @param {number} names - How many columns at the left only hold names.
+ * @returns {{ lower: Object, cells: Array<{ pieces: Object[], rows: [number, number],
+ *   columns: [number, number] }> } | null} `lower`: the highest head of the second row. `cells`:
+ *   what stands over several columns, and the heads that take both rows; the rows count from 0.
+ */
+function twoHeadRows(pieces, bands, step, names) {
+  if (pieces.some(({ isHeading }) => isHeading)) return null;
+  const lines = printLines(pieces.filter(({ kind }) => !kind));
+  /** The one column a head stands in, or -1. */
+  const columnOf = piece => {
+    const [first, last] = columnsOf(piece.at, bands);
+    return first === last ? first : -1;
+  };
+  const isValue = piece => columnOf(piece) >= names;
+  for (let cut = 1; cut < lines.length; cut += 1) {
+    if (middleOf(lines[cut - 1][0].at) - middleOf(lines[cut][0].at) < step) continue;
+    const [upper, lower] = [lines.slice(0, cut).flat(), lines.slice(cut).flat()];
+    const isLast = cut === lines.length - 1;
+    const above = spansIn(upper, headsByColumn(lower.filter(isValue), columnOf), bands, columnOf);
+    const below =
+      !above &&
+      isLast &&
+      spansIn(lower, headsByColumn(upper.filter(isValue), columnOf), bands, columnOf);
+    const { spans, rest } = above || below || {};
+    if (!spans) continue;
+    const row = above ? 0 : 1;
+    const isOpen = piece =>
+      columnOf(piece) >= 0 &&
+      !spans.some(({ first, last }) => first <= columnOf(piece) && last >= columnOf(piece));
+    const both = new Map();
+    for (const piece of [...rest, ...(above ? lower : upper).filter(isOpen)]) {
+      const column = columnOf(piece);
+      both.set(column, [...(both.get(column) || []), piece]);
+    }
+    return {
+      lower: above
+        ? topOf(lower.filter(piece => isValue(piece) && !isOpen(piece)))
+        : topOf(spans.map(({ head }) => head)),
+      cells: [
+        ...spans.map(span => ({
+          pieces: [span.head],
+          rows: [row, row],
+          columns: [span.first, span.last]
+        })),
+        ...[...both].map(([column, own]) => ({
+          pieces: own,
+          rows: [0, 1],
+          columns: [column, column]
+        }))
+      ]
+    };
+  }
+  return null;
+}
+
 /**
  * @param {Object[]} pieces - From `reviewLines.js`, of everything that goes into the table;
  *   `isHeading`: from a heading of the page.
@@ -244,8 +402,9 @@ function middleOver([left, , right], [first, last], bands, isFree) {
  * @param {(code: string, detail?: string) => never} refuse - `detail`: what has to change, in words
  *   for whoever wanted it.
  * @returns {{ above: Object[], below: Object[], width: number, rows: Array<Array<{ column: number,
- *   colSpan: number, rowSpan: number, pieces: Object[] }>> }} `above`, `below`: what stays outside.
+ *   colSpan: number, rowSpan: number, pieces: Object[] }>>, wanted: Object }} `above`, `below`: what stays outside.
  *   A piece that became several has them in `dividedInto`; the cells have those instead.
+ *   `wanted`: as it was laid, when one row of heads turned out to be two.
  */
 export function layTable(pieces, wanted, refuse) {
   const turn = mainTurn(pieces);
@@ -262,6 +421,12 @@ export function layTable(pieces, wanted, refuse) {
   const step = leastStep(own);
   const named = [...wanted.rows].sort((a, b) => b.at[3] - a.at[3]);
   const tops = named.length ? named.map(({ at }) => at[3]) : linesOfPrint(own, step);
+  if (wanted.headRows > tops.length) {
+    refuse(
+      'wrong-count',
+      `"headRows" is ${wanted.headRows}, but the table has ${tops.length} rows`
+    );
+  }
   const same = named.findIndex((_, at) => at && tops[at - 1] - tops[at] < step);
   if (same > 0) {
     refuse(
@@ -293,6 +458,41 @@ export function layTable(pieces, wanted, refuse) {
   const columns = [...wanted.columns].sort((a, b) => a.at[0] + a.at[2] - b.at[0] - b.at[2]);
   const bands = bandsOf(columns, values, refuse);
   const width = bands.length;
+  for (let row = 0; row < wanted.headRows && named.length; row += 1) {
+    const isGiven = [...placed.values()].some(({ rows: [from, to] }) => from <= row && to >= row);
+    const found =
+      !isGiven &&
+      !groups.has(row) &&
+      twoHeadRows(
+        free.filter(piece => rowOf(piece) === row),
+        bands,
+        step,
+        Math.max(1, wanted.headColumns)
+      );
+    const top = found && found.lower.at[3];
+    if (!found || tops[row] - top < step || top - (tops[row + 1] ?? -Infinity) < step) continue;
+    const later = at => (at > row + 1 ? at + 1 : at);
+    const cells = wanted.cells.map(cell => ({ ...cell, rows: cell.rows.map(later) }));
+    for (const {
+      pieces: own,
+      rows: [from, to],
+      columns: area
+    } of found.cells) {
+      cells.push({
+        pieces: own,
+        rows: [row + 1 + from, row + 1 + to],
+        columns: area.map(at => at + 1)
+      });
+    }
+    const divided = {
+      ...wanted,
+      rows: [...wanted.rows, found.lower],
+      headRows: wanted.headRows + 1,
+      groupRows: wanted.groupRows.map(later),
+      cells
+    };
+    return layTable(pieces, divided, refuse);
+  }
   free = free.flatMap(piece => {
     const row = rowOf(piece);
     const place = { isHead: row < wanted.headRows, isLowest: row === wanted.headRows - 1 };
@@ -537,6 +737,7 @@ export function layTable(pieces, wanted, refuse) {
     above: outside.filter(isAbove),
     below: outside.filter(piece => !isAbove(piece)),
     width,
-    rows
+    rows,
+    wanted
   };
 }

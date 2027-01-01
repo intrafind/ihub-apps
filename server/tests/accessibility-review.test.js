@@ -486,7 +486,11 @@ describe('tables that are laid again', () => {
         objects.set(text.key, (objects.get(text.key) || '') + String.fromCodePoint(code));
       }
       const content = starts.map(start => {
-        const [key] = [...objects].find(([, words]) => words.startsWith(start)) || [];
+        const own = [...objects];
+        const [key] =
+          own.find(([, words]) => words === start) ||
+          own.find(([, words]) => words.startsWith(start)) ||
+          [];
         assert.ok(key, `${start} is not in ${[...objects.values()].join('|')}`);
         return { page, keys: [key] };
       });
@@ -1021,6 +1025,191 @@ describe('tables that are laid again', () => {
     assert.ok(loose[0].box[1] < 580);
   });
 
+  it('does not say a head or a value twice when its copy goes into the table as well', async () => {
+    const copies = [
+      ['Plan', 220.3, 706],
+      ['700', 230.3, 670]
+    ];
+    const pages = await drawn([...COSTS.slice(1), ...copies]);
+    const leaf = leafOf(pages);
+    const blocks = [...new Set(COSTS.slice(1, -1).map(([text]) => text))].map(at => leaf(0, at));
+    const plan = planOf(pages, blocks);
+    const used = new Set(blocks.flatMap(({ content }) => content.flatMap(({ keys }) => keys)));
+    const words = new Map();
+    for (const { text, code } of pages[0].characters)
+      words.set(text.key, (words.get(text.key) || '') + String.fromCodePoint(code));
+    const loose = [...words].filter(([key, text]) => !used.has(key) && /^(?:Plan|700)$/.test(text));
+    assert.equal(loose.length, 2);
+    loose.forEach(([key], at) =>
+      plan.children.push({ id: 900 + at, role: 'P', content: [{ page: 0, keys: [key] }] })
+    );
+    normalizePlan(plan, pages);
+    const view = blocksOf(plan, pages)[0];
+    const all = view.blocks.filter(({ text }) => !/note/i.test(text));
+    const at = start => view.blocks.find(({ text }) => text.startsWith(start)).number;
+    const { isChanged, refused } = applyReview(plan, pages, view, {
+      ...NOTHING,
+      // The copies are named for a column and in the blocks.
+      ...lay({
+        blocks: all.map(({ number }) => number),
+        columns: [at('Rent'), all.at(-1).number, at('690')],
+        rows: ['Plan', 'Staff', 'Rent'].map(at)
+      })
+    });
+    assert.deepEqual([isChanged, refused], [true, []]);
+    normalizePlan(plan, pages);
+    const [rows] = tablesIn(plan, pages);
+    const said = rows.flat().join(' ');
+    assert.equal(said.split('Plan').length, 2, said);
+    assert.equal(said.split('700').length, 2, said);
+    assert.ok(!readingView(plan, pages).some(({ rows: own, text }) => !own && /^700/.test(text)));
+  });
+
+  describe('with heads in two rows that the answer takes for one', () => {
+    /** Lays everything on a page with one row of heads; `rows` are found by their first words. */
+    const layHeads = async (texts, rows, columns, more = {}) => {
+      const pages = await drawn(texts);
+      const leaf = leafOf(pages);
+      const plan = planOf(
+        pages,
+        [...new Set(texts.map(([text]) => text))].map(text => leaf(0, text))
+      );
+      const made = change(plan, pages, 0, (_, { blocks }) => {
+        const at = start => blocks.find(({ text }) => text.startsWith(start)).number;
+        return lay({
+          blocks: blocks.map(({ number }) => number),
+          columns: columns.map(at),
+          rows: rows.map(at),
+          ...more
+        });
+      });
+      return { ...made, tables: tablesIn(plan, pages) };
+    };
+    const VALUES = [
+      ['Roads', 60, 660],
+      ['11', 210, 660],
+      ['12', 290, 660],
+      ['13', 370, 660],
+      ['14', 450, 660],
+      ['Parks', 60, 640],
+      ['21', 210, 640],
+      ['22', 290, 640],
+      ['23', 370, 640],
+      ['24', 450, 640]
+    ];
+    const COLUMNS = ['Parks', '21', '22', '23', '24'];
+    const BODY = [
+      ['H:Roads', 'D:11', 'D:12', 'D:13', 'D:14'],
+      ['H:Parks', 'D:21', 'D:22', 'D:23', 'D:24']
+    ];
+
+    it('says a head for all columns below it', async () => {
+      const { tables } = await layHeads(
+        [
+          ['Costs', 242, 704],
+          ['Staff', 402, 704],
+          ['Area', 60, 690],
+          ['Plan', 205, 690],
+          ['Real', 285, 690],
+          ['Men', 367, 690],
+          ['Women', 438, 690],
+          ...VALUES
+        ],
+        ['Costs', 'Roads', 'Parks'],
+        COLUMNS
+      );
+      assert.deepEqual(tables, [
+        [['H:Area', 'H:Costs', 'H:Staff'], ['H:Plan', 'H:Real', 'H:Men', 'H:Women'], ...BODY]
+      ]);
+    });
+
+    it('says a unit for all columns above it', async () => {
+      const { tables } = await layHeads(
+        [
+          ['Area', 60, 704],
+          ['2021', 204, 704],
+          ['2022', 284, 704],
+          ['Growth', 360, 704],
+          ['People', 438, 704],
+          ['in tons', 240, 690],
+          ['in percent', 354, 690],
+          ['at work', 437, 690],
+          ...VALUES
+        ],
+        ['Area', 'Roads', 'Parks'],
+        COLUMNS
+      );
+      assert.deepEqual(tables, [
+        [
+          ['H:Area', 'H:2021', 'H:2022', 'H:Growth in percent', 'H:People at work'],
+          ['H:in tons'],
+          ...BODY
+        ]
+      ]);
+    });
+
+    it('leaves names of two lines in one cell', async () => {
+      const { tables } = await layHeads(
+        [
+          ['Area', 60, 697],
+          ['Costs of', 198, 704],
+          ['the plan', 199, 690],
+          ['Costs until', 272, 704],
+          ['summer', 278, 690],
+          ['Visitors', 360, 697],
+          ['People', 438, 704],
+          ['at work', 437, 690],
+          ...VALUES
+        ],
+        ['Costs of', 'Roads', 'Parks'],
+        COLUMNS
+      );
+      assert.deepEqual(tables, [
+        [
+          [
+            'H:Area',
+            'H:Costs of the plan',
+            'H:Costs until summer',
+            'H:Visitors',
+            'H:People at work'
+          ],
+          ...BODY
+        ]
+      ]);
+    });
+
+    it('has heads again where they come back further down', async () => {
+      const { tables } = await layHeads(
+        [
+          ['Doors', 60, 720],
+          ['Fee for each', 200, 720],
+          ['Inside', 60, 700],
+          ['4,50', 205, 700],
+          ['Tyres', 60, 680],
+          ['Fee for', 200, 680],
+          ['each', 237, 680],
+          ['Cars', 60, 660],
+          ['1,00', 205, 660]
+        ],
+        [],
+        ['Cars', '1,00']
+      );
+      assert.deepEqual(tables, [
+        [
+          ['H:Doors', 'H:Fee for each'],
+          ['H:Inside', 'D:4,50'],
+          ['H:Tyres', 'H:Fee for each'],
+          ['H:Cars', 'D:1,00']
+        ]
+      ]);
+    });
+
+    it('refuses more rows of heads than the table has', async () => {
+      const { refused } = await layHeads(VALUES, [], COLUMNS, { headRows: 3 });
+      assert.deepEqual(refused, ['wrong-count']);
+    });
+  });
+
   it('says when the lines of a short text stand far apart', async () => {
     const pages = await drawn([
       ['8 to 12 years', 60, 700],
@@ -1217,6 +1406,45 @@ describe('tables that are laid again', () => {
       lay({ blocks: [0], columns: ['Travel', '12'].map(at), headRows: 0 })
     );
     assert.equal(wide.isChanged, false);
+  });
+
+  it('keeps the heads as heads that come back on the next page', async () => {
+    const pages = await drawn(
+      [
+        ['Kind', 60, 700],
+        ['Plan', 220, 700],
+        ['Real', 320, 700],
+        ['Rent', 60, 680],
+        ['90', 220, 680],
+        ['95', 320, 680]
+      ],
+      [
+        ['Kind', 60, 760],
+        ['Plan', 220, 760],
+        ['Real', 320, 760],
+        ['Travel', 60, 740],
+        ['12', 220, 740],
+        ['14', 320, 740]
+      ]
+    );
+    const leaf = leafOf(pages);
+    const row = (page, role, ...starts) => starts.map(start => cell(role, leaf(page, start)));
+    const plan = planOf(pages, [
+      table(
+        row(0, 'TH', 'Kind', 'Plan', 'Real'),
+        row(0, 'TD', 'Rent', '90', '95'),
+        row(1, 'TD', 'Kind', 'Plan', 'Real'),
+        row(1, 'TD', 'Travel', '12', '14')
+      )
+    ]);
+    const made = change(plan, pages, 1, at =>
+      lay({ blocks: [0], columns: ['Travel', '12', '14'].map(at), headRows: 0 })
+    );
+    assert.deepEqual(made, { isChanged: true, refused: [] });
+    assert.deepEqual(tablesIn(plan, pages)[0].slice(2), [
+      ['H:Kind', 'H:Plan', 'H:Real'],
+      ['H:Travel', 'D:12', 'D:14']
+    ]);
   });
 
   it('puts the parts together after a look at each page', async () => {

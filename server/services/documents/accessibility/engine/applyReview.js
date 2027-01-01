@@ -139,6 +139,11 @@ function isSectionRow(rows, headRows) {
   });
 }
 
+/** Where a letter stands, and which one it is. Two at one place are one for the eye. */
+const placeOf = ({ x, y, code }, dx = 0, dy = 0) =>
+  `${Math.round(x) + dx}/${Math.round(y) + dy}/${code}`;
+const around = letter => [0, -1, 1].flatMap(dx => [0, -1, 1].map(dy => placeOf(letter, dx, dy)));
+
 /** How many letters each object of a page draws. */
 function letterCounts(pages) {
   const counts = new Map();
@@ -659,6 +664,24 @@ class Correction {
     });
   }
 
+  /**
+   * `Tyres`, `Fee` further down in a table with the heads `Doors`, `Fee`, or the heads of the page
+   * before: heads again, for the rows below. As a value, `Fee` would be said twice.
+   */
+  headsAgain(rows, heads) {
+    const wordsIn = own =>
+      gridOf(cellsIn(own)).map(line =>
+        Array.from(line, entry => (entry ? heardIn([entry.cell], this.pages).join('') : ''))
+      );
+    const known = wordsIn(heads);
+    wordsIn(rows).forEach(([, ...words], at) => {
+      const isAgain = known.some(([, ...own]) => words.every((word, place) => word === own[place]));
+      if (!isAgain || !words.some(word => word.length > 2)) return;
+      for (const cell of rows[at].children.filter(isFilled))
+        Object.assign(cell, { role: 'TH', scope: 'Column' });
+    });
+  }
+
   /** The cells of rows as paragraphs. */
   asText(rows, isByColumn) {
     const cells = gridOf(cellsIn(rows)).flatMap((line, at) =>
@@ -877,11 +900,13 @@ class Correction {
         word.source = piece.source;
       }
     }
-    /** A number is a piece, or a block with all of its pieces. */
+    const originals = this.copiesIn(pieces);
+    const single = pieces.filter(piece => !originals.has(piece));
+    /** A number is a piece, or a block with all of its pieces. For a copy it is what it repeats. */
     const named = number => {
       const own = pieces.filter(piece => piece.number === number);
       const found = own.length ? own : pieces.filter(({ id }) => id === number);
-      if (found.length) return found;
+      if (found.length) return [...new Set(found.map(piece => originals.get(piece) || piece))];
       return refuse('unknown-block', `${number} is no line or block of the ones in "blocks"`);
     };
     const highest = number => named(number)[0];
@@ -901,11 +926,12 @@ class Correction {
         .map(({ id, ...place }) => ({ ...place, pieces: named(id) })),
       out: new Set(listOf(out).flatMap(named))
     };
-    let grid = layTable(pieces, wanted, refuse);
+    let grid = layTable(single, wanted, refuse);
+    ({ headRows, groupRows } = grid.wanted);
     if (isSectionRow(grid.rows, headRows)) {
       headRows -= 1;
       for (const piece of pieces) delete piece.dividedInto;
-      grid = layTable(pieces, { ...wanted, headRows }, refuse);
+      grid = layTable(single, { ...grid.wanted, headRows }, refuse);
     }
     for (const piece of pieces) (piece.source.lines ||= []).push(...(piece.dividedInto || [piece]));
     const { above, below } = grid;
@@ -949,10 +975,13 @@ class Correction {
             : this.node('P', { children: this.looseParts(node) })
       }));
     const [before, after] = [outside(above), outside(below)];
+    this.silenced.push(...this.nodesFor(originals.keys(), left).map(({ node }) => node));
     // What has no place on the page goes with the first cell.
     for (const { node } of left) made[0].children[0].children.push(...this.looseParts(node));
     const groupsAt = listOf(groupRows).map(row => made[row - 1]);
     this.nameHeads(made, headRows, headColumns, groupsAt);
+    const heads = earlier.length ? earlier.slice(0, headRowsOf(earlier)) : made.slice(0, headRows);
+    this.headsAgain(made.slice(headRows), heads);
     const all = [...earlier, ...made, ...later];
     const { text: _, box: __, content: ___, ...frame } = base || this.node('Table', {});
     const own = captions.find(({ node }) => node === base)?.own || [];
@@ -973,34 +1002,58 @@ class Correction {
     this.hasLaid = true;
   }
 
+  /** The letters of some content on this page, without spaces. */
+  drawnIn(content) {
+    const { index } = this.view;
+    const drawn = new Map();
+    for (const { page, keys = [], from = 0, to } of content) {
+      if (page !== index) continue;
+      for (const key of keys) {
+        const own = this.pages[page].characters.filter(({ text }) => text.key === key);
+        own.slice(from, to).forEach((letter, at) => drawn.set(`${key}:${from + at}`, letter));
+      }
+    }
+    return [...drawn.values()].filter(({ code }) => code > 32);
+  }
+
+  /**
+   * Pieces that are drawn once more at the place of another one, as a shadow or a second layer: in
+   * one cell they would be said twice. The longest is kept.
+   *
+   * @returns {Map<Object, Object>} Each copy with the piece that it repeats.
+   */
+  copiesIn(pieces) {
+    const copies = new Map();
+    const places = new Map();
+    // A link or a field goes with its words.
+    const isPlain = ({ node }) => !this.placesOf([node]).some(place => place.includes('@'));
+    const drawn = pieces
+      .filter(({ kind }) => !kind)
+      .map(piece => ({ piece, letters: this.drawnIn(piece.content) }))
+      .sort((a, b) => b.letters.length - a.letters.length);
+    for (const { piece, letters } of drawn) {
+      const found = letters.map(letter => around(letter).map(at => places.get(at)));
+      const owners = found.map(own => own.find(Boolean));
+      if (letters.length && owners.every(Boolean) && isPlain(piece.source))
+        copies.set(piece, owners[0]);
+      else for (const letter of letters) places.set(placeOf(letter), piece);
+    }
+    return copies;
+  }
+
   /**
    * Texts that are drawn twice at one place: what stands in the table is not read once more beside it.
    */
   dropCopies(ids) {
-    const { index } = this.view;
-    const placeOf = ({ x, y, code }, dx = 0, dy = 0) =>
-      `${Math.round(x) + dx}/${Math.round(y) + dy}/${code}`;
-    const drawnIn = number => {
-      const drawn = new Map();
-      for (const { content } of this.entry(number)?.lines || []) {
-        for (const { page, keys = [], from = 0, to } of content) {
-          if (page !== index) continue;
-          for (const key of keys) {
-            const own = this.pages[page].characters.filter(({ text }) => text.key === key);
-            own.slice(from, to).forEach((letter, at) => drawn.set(`${key}:${from + at}`, letter));
-          }
-        }
-      }
-      return [...drawn.values()].filter(({ code }) => code > 32);
-    };
-    const places = new Set(ids.flatMap(drawnIn).map(letter => placeOf(letter)));
-    const isCopy = letter =>
-      [-1, 0, 1].some(dx => [-1, 0, 1].some(dy => places.has(placeOf(letter, dx, dy))));
+    const lettersOf = number =>
+      (this.entry(number)?.lines || []).flatMap(({ content }) => this.drawnIn(content));
+    const places = new Set(ids.flatMap(lettersOf).map(letter => placeOf(letter)));
+    const isCopy = letter => around(letter).some(at => places.has(at));
     for (const number of this.blocks.keys()) {
       if (ids.includes(number) || this.gone.has(number)) continue;
       const units = this.units.get(number);
       if (units.length !== 1 || !TEXTS.has(units[0].node.role) || isMixed(units[0].node)) continue;
-      const letters = drawnIn(number);
+      const letters = lettersOf(number);
       if (!letters.length || !letters.every(isCopy)) continue;
       this.silenced.push(units[0].node);
       this.units.set(number, []);
@@ -1099,7 +1152,7 @@ class Correction {
 }
 
 /** Where the texts of a page go that has nothing to read so far: after the pages before it. */
-function placeOf(plan, page) {
+function placeOnPage(plan, page) {
   const isBefore = node =>
     node.content?.some(item => item.page < page) || node.children?.some(isBefore);
   return plan.children.findLastIndex(isBefore) + 1;
@@ -1171,7 +1224,7 @@ export function applyReview(plan, pages, view, answer, { isPerson = false, isLay
     if (isOngoing && ongoing) ids.delete(ongoing.id);
     if (first < 0) {
       if (!isPerson || ids.size) refuse('unknown-block');
-      first = placeOf(plan, view.index);
+      first = placeOnPage(plan, view.index);
       last = first - 1;
     }
     const slice = structuredClone(plan.children.slice(first, last + 1));

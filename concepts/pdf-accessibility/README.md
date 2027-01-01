@@ -141,9 +141,16 @@ A table that is only laid after the second question is seen by nobody. It stays 
 better, and goes back otherwise (`unproven`). A third question would cost one more request for such a page. In the
 last three blind rounds this happened on none of 120 pages, so there is none.
 
-Two rules of code for laid tables. The lowest row of heads becomes a row of its section when a later row has the same
-values beside another name, such as "90 minutes" in a list of fares. A value that is drawn twice at one place is not
-read once more beside the table.
+Rules of code for laid tables:
+
+- The lowest row of heads becomes a row of its section when a later row has the same values beside another name, such
+  as "90 minutes" in a list of fares.
+- A head or value that is drawn twice at one place is read once, in the table and beside it.
+- A row that says the heads once more is a row of heads, not of values. This happens when two tables become one, and
+  on the next page of a table.
+- When the model names two rows of heads as one, the places on the page part them: a head that stands over several
+  others, and a unit that stands under several. Names of two lines stay whole, and where two heads share a place
+  nothing is parted.
 
 A table that only the second look corrected keeps its flag: in two blind rounds most of these pages still misled, and
 6 of 45 pages that the model called right in the end did, too.
