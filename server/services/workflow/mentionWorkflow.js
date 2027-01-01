@@ -27,7 +27,7 @@ import { materializeAssistantTurn, settleUserTurn } from '../chat/chatMaterializ
 import { discardRunActivity, recordRunActivity } from '../chat/runActivity.js';
 import { emitFailedRun } from '../chat/failedRun.js';
 import { mentionAccess } from './workflowAccess.js';
-import { withoutReadSource } from './v2/inputSources.js';
+import { withoutReadSources } from './v2/inputSources.js';
 import { startInputsOf } from './v2/runInputs.js';
 import { getArtifactRepository } from '../artifacts/ArtifactRepository.js';
 import { authorizeRun } from '../loop/runAccess.js';
@@ -596,12 +596,16 @@ async function formInputsOfRun(runId, user) {
   const access = await authorizeRun(runId, user, { intent: 'values' });
   if (access?.ok !== true) return null;
   const { getWorkflowEngineV2 } = await import('./v2/engine.js');
+  const { getDefinitionStore } = await import('./v2/DefinitionStore.js');
   const state = await getWorkflowEngineV2().getState(runId);
   if (!state) return null;
-  const inputs = await startInputsOf(state, getArtifactRepository());
-  return Object.fromEntries(
-    Object.entries(inputs || {}).map(([name, value]) => [name, withoutReadSource(value)])
-  );
+  try {
+    const { definition } = await getDefinitionStore().get(runId, { cache: false });
+    return withoutReadSources(definition, await startInputsOf(state, getArtifactRepository()));
+  } catch (error) {
+    if (error.code === 'WORKFLOW_DEFINITION_MISSING') return null;
+    throw error;
+  }
 }
 
 /**

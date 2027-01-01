@@ -3927,7 +3927,12 @@ function AppChat({
             text={waitingWorkflowText}
             needsChatModel={Boolean(transcriptionModel)}
             onStart={() => setPendingWorkflow({ ...waitingWorkflow, status: 'ready' })}
-            onEdit={() => void editWorkflowStart(waitingWorkflow.start)}
+            // A workflow without inputs has no form to edit.
+            onEdit={
+              waitingWorkflow.start.workflowStart
+                ? () => void editWorkflowStart(waitingWorkflow.start)
+                : undefined
+            }
             onDiscard={() => setPendingWorkflow(null)}
           />
         )}

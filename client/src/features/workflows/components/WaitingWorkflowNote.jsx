@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
  * @param {boolean} props.needsChatModel - The selected model only transcribes audio; the
  *   workflow starts by itself once another model is selected.
  * @param {() => void} props.onStart
- * @param {() => void} props.onEdit - Opens the form with the answers
+ * @param {() => void} [props.onEdit] - Opens the form with the answers
  * @param {() => void} props.onDiscard
  */
 export default function WaitingWorkflowNote({ text, needsChatModel, onStart, onEdit, onDiscard }) {
@@ -33,13 +33,15 @@ export default function WaitingWorkflowNote({ text, needsChatModel, onStart, onE
           {t('pages.appChat.startForm.submit', 'Start')}
         </button>
       )}
-      <button
-        type="button"
-        onClick={onEdit}
-        className="rounded-md px-3 py-1.5 text-fg-muted underline hover:text-fg"
-      >
-        {t('pages.appChat.startForm.editAnswers')}
-      </button>
+      {onEdit && (
+        <button
+          type="button"
+          onClick={onEdit}
+          className="rounded-md px-3 py-1.5 text-fg-muted underline hover:text-fg"
+        >
+          {t('pages.appChat.startForm.editAnswers')}
+        </button>
+      )}
       <button
         type="button"
         onClick={onDiscard}

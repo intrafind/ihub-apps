@@ -62,13 +62,14 @@ export async function list(params) {
       : runs;
     const language = params.language || 'en';
     const listed = [];
+    const toldRuns = Math.min(wanted.length, MAX_LISTED_RUNS);
     for (const [index, { runId, turn, result }] of wanted.entries()) {
       const name = getLocalizedString(result?.workflowName, language) || undefined;
       if (index >= MAX_LISTED_RUNS) {
         listed.push({ run: runId, turn, workflow: name, status: result?.status });
         continue;
       }
-      const told = await explainRun({ runId, user: params.user, language });
+      const told = await explainRun({ runId, user: params.user, language, runs: toldRuns });
       listed.push(
         told.error
           ? { run: runId, turn, workflow: name, status: result?.status, ...unavailable(told.error) }

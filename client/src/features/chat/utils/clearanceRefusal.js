@@ -38,8 +38,25 @@ export function reviewRequestOf(error) {
   return details && typeof details === 'object' ? details : null;
 }
 
+/** A file or a reference to one: an attachment has a name and a type, a reference a source. */
+const isFileEntry = value =>
+  Boolean(value.fileName || value.fileType || typeof value.source?.kind === 'string');
+
 /**
- * The refused send with its text masked: what the detectors find of the
+ * Every text in the answers of a workflow's form, masked. Files stay as they are,
+ * as the files of a message do: the steps of the workflow check them.
+ */
+function maskedAnswers(value, mask) {
+  if (typeof value === 'string') return mask(value);
+  if (Array.isArray(value)) return value.map(entry => maskedAnswers(entry, mask));
+  if (!value || typeof value !== 'object' || isFileEntry(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, maskedAnswers(entry, mask)])
+  );
+}
+
+/**
+ * The refused send with its text, and the answers of a workflow's form, masked: what the detectors find of the
  * given kinds becomes placeholders (`<pii type='iban' id='1'/>`), as the browser check masks.
  *
  * @param {Object} args - The arguments of the refused send
@@ -51,16 +68,21 @@ export function maskedSendArgs(args, kinds) {
   if (typeof text !== 'string' || !text || !Array.isArray(kinds) || kinds.length === 0) {
     return args;
   }
-  const { findings } = detectPatterns(text, [{ type: 'builtin', patterns: kinds }]);
-  const masked = maskText(text, findings);
+  const mask = value =>
+    maskText(value, detectPatterns(value, [{ type: 'builtin', patterns: kinds }]).findings);
+  const masked = mask(text);
+  const form = args.displayMessage?.meta?.workflowStart ?? args.apiMessage?.workflowStart;
+  const workflowStart = form?.inputs
+    ? { workflowStart: { ...form, inputs: maskedAnswers(form.inputs, mask) } }
+    : {};
   return {
     ...args,
-    apiMessage: { ...args.apiMessage, content: masked },
+    apiMessage: { ...args.apiMessage, content: masked, ...workflowStart },
     ...(args.displayMessage && typeof args.displayMessage === 'object'
       ? {
           displayMessage: {
             ...args.displayMessage,
-            meta: { ...args.displayMessage.meta, rawContent: masked }
+            meta: { ...args.displayMessage.meta, rawContent: masked, ...workflowStart }
           }
         }
       : {})

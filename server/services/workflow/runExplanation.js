@@ -35,6 +35,9 @@ const OVERVIEW_FAILED_ITEMS = 10;
 /** The documents one call lists. */
 const CALL_DOCUMENTS = 20;
 
+/** Bytes of an overview of a run, without the names and states of its steps. */
+const OVERVIEW_BYTES = 48_000;
+
 /** Bytes of one part of an answer, so that a whole answer stays below the loop's spill size. */
 const PART_BYTES = Object.freeze({ inputs: 12_000, output: 16_000, setup: 8_000, calls: 16_000 });
 
@@ -104,6 +107,30 @@ function fitting(entries, maxBytes) {
     kept.push(entry);
   }
   return { kept, more: entries.length - kept.length };
+}
+
+/**
+ * The steps of an overview within a size. All of them stay, with their name and status; what
+ * else is told of them is cut where it is longest.
+ */
+function fittingSteps(steps, maxBytes) {
+  const parts = steps.map(({ step, title, kind, status, ...rest }) => ({
+    base: { step, title, kind, status },
+    rest,
+    size: bytesOf(rest)
+  }));
+  let left = maxBytes;
+  let share = 0;
+  for (const [index, { size }] of [...parts].sort((a, b) => a.size - b.size).entries()) {
+    share = Math.floor(left / (parts.length - index));
+    if (size > share) break;
+    left -= size;
+    share = size;
+  }
+  return parts.map(({ base, rest, size }) => ({
+    ...base,
+    ...(size <= share ? rest : fittingEntry(rest, share))
+  }));
 }
 
 /** A value cut to a size: as it is when it fits, else the start of its text. */
@@ -232,10 +259,11 @@ const isSkipped = step => step.status === STEP_STATUS.SKIPPED;
  * @param {string} params.runId
  * @param {Object} params.user
  * @param {string} [params.language]
+ * @param {number} [params.runs=1] - How many runs the answer tells: they share its size.
  * @param {Object} [deps] - `authorize`, `engine`, `definitions`, `runLog` (tests).
  * @returns {Promise<Object>} the run, or `{ error: 'FORBIDDEN'|'GONE' }`
  */
-export async function explainRun({ runId, user, language = 'en' }, deps = {}) {
+export async function explainRun({ runId, user, language = 'en', runs = 1 }, deps = {}) {
   const loaded = await loadRun(runId, user, deps);
   if (loaded.error) return loaded;
   const { state, steps, record } = loaded;
@@ -245,50 +273,58 @@ export async function explainRun({ runId, user, language = 'en' }, deps = {}) {
   const activities = await activitiesOf(runId, plan.steps, deps);
   const start = definition.steps.find(step => step.kind === 'start');
   const inputs = start ? runStepValuesOf(definition, state, steps, start.id, { language }) : null;
+  const maxBytes = Math.floor(OVERVIEW_BYTES / runs);
+  const told = fitting(
+    (inputs?.inputs || []).map(({ name, value, shortened }) => ({
+      name,
+      ...fittingValue({ value, shortened }, 1_000)
+    })),
+    Math.floor(maxBytes / 4)
+  );
   return {
     workflow: getLocalizedString(definition.name, language) || state.workflowId || definition.id,
     status: state.status,
     ...(state.createdAt ? { startedAt: state.createdAt } : {}),
     ...(state.completedAt ? { completedAt: state.completedAt } : {}),
     ...(plan.leftOut ? { leftOut: plan.leftOut } : {}),
-    inputs: fitting(
-      (inputs?.inputs || []).map(({ name, value, shortened }) => ({
-        name,
-        ...fittingValue({ value, shortened }, 1_000)
-      })),
-      PART_BYTES.inputs
-    ).kept,
-    steps: plan.steps
-      .filter(step => step.kind !== 'start')
-      .map(step => {
-        const entry = steps[step.id];
-        const skippedBy = isSkipped(step) ? skippedByOf(definition, steps, step.id, titles) : null;
-        return {
-          step: step.id,
-          title: step.title,
-          kind: step.kind,
-          status: step.status,
-          ...(step.parent ? { inLoop: step.parent } : {}),
-          ...(entry?.error && !step.parent
-            ? { error: { code: entry.error.code, message: entry.error.message } }
-            : {}),
-          ...(step.progress ? { items: step.progress } : {}),
-          ...(step.failedItems?.length
-            ? {
-                failedItems: step.failedItems
-                  .slice(0, OVERVIEW_FAILED_ITEMS)
-                  .map(({ number, label, step: at, message }) => ({
-                    number,
-                    label,
-                    step: at,
-                    message
-                  }))
-              }
-            : {}),
-          ...(skippedBy ? { skippedBy } : {}),
-          ...activitySummaryOf(activities.get(step.id))
-        };
-      })
+    inputs: told.kept,
+    ...(told.more ? { moreInputs: told.more } : {}),
+    steps: fittingSteps(
+      plan.steps
+        .filter(step => step.kind !== 'start')
+        .map(step => {
+          const entry = steps[step.id];
+          const skippedBy = isSkipped(step)
+            ? skippedByOf(definition, steps, step.id, titles)
+            : null;
+          return {
+            step: step.id,
+            title: step.title,
+            kind: step.kind,
+            status: step.status,
+            ...(step.parent ? { inLoop: step.parent } : {}),
+            ...(entry?.error && !step.parent
+              ? { error: { code: entry.error.code, message: entry.error.message } }
+              : {}),
+            ...(step.progress ? { items: step.progress } : {}),
+            ...(step.failedItems?.length
+              ? {
+                  failedItems: step.failedItems
+                    .slice(0, OVERVIEW_FAILED_ITEMS)
+                    .map(({ number, label, step: at, message }) => ({
+                      number,
+                      label,
+                      step: at,
+                      message
+                    }))
+                }
+              : {}),
+            ...(skippedBy ? { skippedBy } : {}),
+            ...activitySummaryOf(activities.get(step.id))
+          };
+        }),
+      Math.floor((maxBytes * 3) / 4)
+    )
   };
 }
 

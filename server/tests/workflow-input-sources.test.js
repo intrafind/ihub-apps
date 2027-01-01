@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import {
   INPUT_SOURCE_KINDS,
   resolveInputSources,
-  withoutReadSource
+  withoutReadSources
 } from '../services/workflow/v2/inputSources.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { offerItemInfo, setItemInfoRecorder } from '../services/knowledge/ItemTextService.js';
@@ -143,14 +143,14 @@ describe('the file sources of a workflow input', () => {
   it('starts again from the kept text of a file it has read', async () => {
     const kept = [{ name: 'Plan.pdf', text: 'The plan', source: { kind: 'nextcloud' } }];
     const calls = [];
-    const again = { statements: withoutReadSource(kept) };
+    const again = withoutReadSources(WORKFLOW, { statements: kept });
     const options = { readers: fakeReaders(calls) };
     const resolved = await resolveInputSources(WORKFLOW, again, ADA, options);
     assert.deepEqual(resolved.statements, [{ name: 'Plan.pdf', text: 'The plan' }]);
     assert.equal(calls.length, 0);
-    // Data that only looks similar stays as it is.
-    const data = { source: { city: 'Rome' } };
-    assert.equal(withoutReadSource(data), data);
+    // An input that is no file stays as it is, also when it looks like one.
+    const data = { focus: { text: 'The plan', source: { city: 'Rome' } } };
+    assert.deepEqual(withoutReadSources(WORKFLOW, data), data);
   });
 
   it('refuses a reference without a signed-in person, and a kind it does not read', async () => {

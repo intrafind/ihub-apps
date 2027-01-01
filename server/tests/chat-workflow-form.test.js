@@ -361,6 +361,47 @@ describe('what a step searched', () => {
     assert.ok(Buffer.byteLength(JSON.stringify(step)) < 60_000);
   });
 
+  it('keeps three runs with many long searches together below the spill size', async () => {
+    const ids = ['find', 'find-more'];
+    const runId = newRunId('workflow');
+    await runLog.startRun({ kind: 'workflow', runId, user: ADA });
+    for (const stepId of ids) {
+      for (let n = 0; n < 10; n++) {
+        recordStepCall(runId, {
+          stepId,
+          toolId: 'iFinder_search',
+          display: { integration: 'iFinder', activityKind: 'search' },
+          args: { query: `${n} ${'x'.repeat(1_200)}` }
+        })({ resultCount: n });
+      }
+    }
+    await runLog.flush();
+    const [start, find] = definition.steps;
+    const steps = [start, ...ids.map(id => ({ ...find, id })), { ...find, id: 'quiet' }];
+    const done = { status: 'completed', output: {} };
+    const run = await explainRun(
+      { runId, user: ADA, runs: 3 },
+      {
+        ...deps,
+        engine: {
+          getState: async () => ({
+            ...state,
+            steps: { start: done, find: done, 'find-more': done, quiet: done }
+          })
+        },
+        definitions: { get: async () => ({ definition: { ...definition, steps }, revision: 1 }) }
+      }
+    );
+    assert.deepEqual(
+      run.steps.map(({ step, status }) => [step, status]),
+      [...ids, 'quiet'].map(id => [id, 'completed'])
+    );
+    assert.equal(run.steps[0].shortened, true);
+    assert.ok(run.steps[0].searches.length > 0);
+    assert.equal(run.steps[2].shortened, undefined);
+    assert.ok(Buffer.byteLength(JSON.stringify(run)) < 20_000);
+  });
+
   const wide = (n, chars) => `${n}${'ࠀ'.repeat(chars)}`;
   for (const [what, args] of [
     [

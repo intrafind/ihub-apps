@@ -67,14 +67,25 @@ export function isSourceEntry(entry) {
 }
 
 /**
- * An input of an earlier run as a new run takes it. Of a file read from a
+ * The inputs of an earlier run as a new run takes them. Of a file read from a
  * source, a run keeps the text and only the kind of the source. With that
  * `source` the engine would try, and fail, to read the file again.
  *
- * @param {any} value
- * @returns {any}
+ * @param {Object} workflow - The definition the earlier run executed.
+ * @param {Object} inputs
+ * @returns {Object}
  */
-export function withoutReadSource(value) {
+export function withoutReadSources(workflow, inputs) {
+  const start = (workflow?.steps || []).find(step => step?.kind === 'start');
+  return Object.fromEntries(
+    Object.entries(inputs || {}).map(([name, value]) => [
+      name,
+      start?.inputs?.[name]?.type === 'files' ? withoutReadSource(value) : value
+    ])
+  );
+}
+
+function withoutReadSource(value) {
   if (Array.isArray(value)) return value.map(withoutReadSource);
   if (!isSourceEntry(value) || value.source.ref || typeof value.text !== 'string') return value;
   const { source: _read, ...file } = value;

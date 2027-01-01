@@ -174,6 +174,32 @@ describe('masking a refused message', () => {
     expect(masked.displayMessage.meta.rawContent).toBe("Pay <pii type='iban' id='1'/> today");
     expect(maskedSendArgs(args, [])).toBe(args);
   });
+
+  it('masks the answers of a workflow form as well, and leaves its files', () => {
+    const { maskedSendArgs } = require('../../../client/src/features/chat/utils/clearanceRefusal');
+    const iban = 'DE02 1203 0000 0000 2020 51';
+    const file = { fileName: 'bill.txt', fileType: 'text/plain', content: iban };
+    const workflowStart = {
+      workflowId: 'pay',
+      inputs: { to: iban, lines: ['a', iban], data: { source: { account: iban } }, files: [file] }
+    };
+    const masked = maskedSendArgs(
+      {
+        apiMessage: { content: `Pay\nTo: ${iban}`, workflowStart },
+        displayMessage: { content: 'x', meta: { rawContent: `Pay\nTo: ${iban}`, workflowStart } }
+      },
+      ['iban']
+    );
+    const hidden = "<pii type='iban' id='1'/>";
+    const inputs = {
+      to: hidden,
+      lines: ['a', hidden],
+      data: { source: { account: hidden } },
+      files: [file]
+    };
+    expect(masked.apiMessage.workflowStart.inputs).toEqual(inputs);
+    expect(masked.displayMessage.meta.workflowStart).toEqual({ workflowId: 'pay', inputs });
+  });
 });
 
 describe('ModelClearanceDialog: approval requests', () => {
