@@ -30,7 +30,7 @@ const option = (name, fallback) => {
 const lane = option('lane');
 const runner = RUNNERS[option('harness')];
 if (!lane || !runner) {
-  console.error('Needs --lane <name> and --harness claude|agy|ihub');
+  console.error('Needs --lane <name> and --harness claude|agy|ihub|bare');
   process.exit(1);
 }
 const out = path.resolve(option('out', 'harness-report'), lane);

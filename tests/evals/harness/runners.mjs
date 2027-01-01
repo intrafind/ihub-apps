@@ -8,6 +8,9 @@
  *
  * - `claude` - Claude Code without a terminal (`claude -p`)
  * - `agy` - Google's command line (Antigravity) without a terminal (`agy -p`)
+ * - `bare` - the model alone: one call, no instructions, no tools, files as text. It goes
+ *   through the plain model endpoint of a started iHub, which adds nothing to the messages
+ *   and keeps the provider's key where it is stored. What a harness adds is measured against it.
  * - `ihub` - a chat in an iHub that `start-ihub.mjs` started, over its public API
  */
 
@@ -390,4 +393,51 @@ export async function runIhub(task, { base, app, fileApp, model, timeoutMs, keep
   };
 }
 
-export const RUNNERS = { claude: runClaude, agy: runAgy, ihub: runIhub };
+/* ------------------------------------------------------- the model alone */
+
+export async function runBare(task, { base, model, timeoutMs }) {
+  const cookie = await signIn(base);
+  const files = task.files.map(file => `--- ${file.name} ---\n${file.content}`);
+  const started = Date.now();
+  let body = null;
+  let error = null;
+  try {
+    const response = await fetch(`${base}/api/inference/v1/chat/completions`, {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'user', content: [promptOf(task), ...files].join('\n\n') }]
+      }),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status} ${await response.text()}`);
+    body = await response.json();
+  } catch (failure) {
+    error = failure.name === 'TimeoutError' ? 'timeout' : failure.message;
+  }
+  const message = body?.choices?.[0]?.message || {};
+  const thought = message.reasoning_content || message.reasoning;
+  const answer = typeof message.content === 'string' ? message.content : '';
+  return {
+    harness: 'none',
+    model,
+    tools: [],
+    answer,
+    files: [],
+    steps: [
+      ...(thought ? [{ kind: 'thought', text: thought }] : []),
+      ...(answer ? [{ kind: 'text', text: answer }] : [])
+    ],
+    usage: {
+      input: body?.usage?.prompt_tokens || 0,
+      cached: 0,
+      output: body?.usage?.completion_tokens || 0,
+      calls: 1
+    },
+    seconds: (Date.now() - started) / 1000,
+    ...(error ? { error } : {})
+  };
+}
+
+export const RUNNERS = { claude: runClaude, agy: runAgy, ihub: runIhub, bare: runBare };
