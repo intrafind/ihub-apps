@@ -30,6 +30,7 @@ jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
   usePlatformConfig: () => ({ platformConfig: {}, isLoading: false })
 }));
 const mockApi = {
+  fetchApps: jest.fn(),
   fetchAgents: jest.fn(),
   fetchAgentTemplates: jest.fn(),
   fetchUserWorkflowSettings: jest.fn(),
@@ -41,6 +42,7 @@ const mockApi = {
 jest.mock('../../../client/src/api', () => {
   const api = {};
   for (const name of [
+    'fetchApps',
     'fetchAgents',
     'fetchAgentTemplates',
     'fetchUserWorkflowSettings',
@@ -159,6 +161,7 @@ beforeEach(() => {
   ];
   personals = [personal('uwf_1', 'My digest')];
   workflows = [provided('brief', 'Team brief')];
+  mockApi.fetchApps.mockResolvedValue([]);
   mockApi.fetchAgents.mockImplementation(async () => ({
     items: agents,
     limits: { maxAgentsPerUser: 0 }

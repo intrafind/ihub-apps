@@ -97,6 +97,10 @@ chat continues as usual: type follow-up messages such as "shorter" or "more form
 in the form again. The values stay with the chat, so they are still there when you reopen it.
 **New chat** (or clearing the chat) brings the form back.
 
+Some forms start a [workflow](workflows.md#start-a-workflow-in-a-chat). The result appears as the
+answer. You can then ask about it, for example why a step was skipped or which documents were
+searched.
+
 ![The drafted email](assets/screenshots/start-form-answer.png)
 
 ## Chatting

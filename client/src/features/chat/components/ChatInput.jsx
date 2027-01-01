@@ -150,6 +150,9 @@ function ChatInput({
   onEnabledToolsChange = null,
   // `@agent`: (agentId, task) => void; hands the chat over to the agent (a stored chat with a message).
   onHandOffToAgent = null,
+  // `@workflow` with more than one input: (workflow) => Promise<boolean>; true when the chat
+  // shows its form, so no mention is written.
+  onOpenWorkflowForm = null,
   websearchEnabled = false,
   onWebsearchEnabledChange = null,
   // Sub-agents (#4668): off means the person wants none in this chat.
@@ -1325,12 +1328,14 @@ function ChatInput({
             query={mentionQuery}
             app={app}
             onClose={() => setShowWorkflowSearch(false)}
-            onSelect={workflowId => {
-              // Replace the @partial at the end of value with @workflowId
-              const newValue = value.replace(/@[\w.-]*$/, `@${workflowId} `);
-              onChange({ target: { value: newValue } });
+            onSelect={async (workflowId, workflow) => {
               setShowWorkflowSearch(false);
-              setTimeout(() => focusInputAtEnd(), 0);
+              const formOpened = (await onOpenWorkflowForm?.(workflow)) === true;
+              // Replace the @partial at the end of value with @workflowId, or
+              // take it out where the workflow asks for its inputs in a form.
+              const newValue = value.replace(/@[\w.-]*$/, formOpened ? '' : `@${workflowId} `);
+              onChange({ target: { value: newValue } });
+              if (!formOpened) setTimeout(() => focusInputAtEnd(), 0);
             }}
             integrations={mentionIntegrations}
             onSelectIntegration={rowId => {

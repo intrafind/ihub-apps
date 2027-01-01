@@ -16,6 +16,7 @@ import { activityOriginOfSource } from '../../chat/answerBasis.js';
 import { categoryOf } from '../../tools/toolCategory.js';
 import { AGENT_CHAT_PROVIDER } from '../../agents/agentToolIds.js';
 import { DELEGATE_TOOL_ID } from '../../delegation/delegateToolIds.js';
+import { CHAT_CONTEXT_TOOL_IDS_BY_KIND } from '../../chat/chatContextToolIds.js';
 import { childRunIdOf } from '../../delegation/childRunIds.js';
 import { childOutcomeOf } from '../../delegation/childOutcomes.js';
 
@@ -108,6 +109,13 @@ export const knowledgeSourceSeam = {
         )
       ].filter(Boolean);
       if (origins.length === 1) outcome.activityOrigin = origins[0];
+      return;
+    }
+    if (CHAT_CONTEXT_TOOL_IDS_BY_KIND.workflows.includes(info.toolId)) {
+      // An answer about a workflow run rests on what the run recorded.
+      if (!outcome.error && !classifyToolResult(outcome.message).failed) {
+        ctx.addKnowledgeSource('workflowRun');
+      }
       return;
     }
     if (info.toolId === DELEGATE_TOOL_ID) {

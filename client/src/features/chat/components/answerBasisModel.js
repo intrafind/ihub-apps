@@ -31,7 +31,8 @@ export const KIND_ICON = Object.freeze({
   audio: 'microphone',
   subagents: 'user-group',
   model: 'cpu-chip',
-  workflow: 'cog'
+  workflow: 'cog',
+  workflowRun: 'cog'
 });
 
 /** English fallbacks of the nouns on the chip; the strings live in `chatMessage.answerBasis.kind`. */
@@ -48,7 +49,8 @@ const KIND_LABEL = {
   audio: 'Recording',
   subagents: 'Sub-agents',
   model: 'Model knowledge',
-  workflow: 'Workflow'
+  workflow: 'Workflow',
+  workflowRun: 'Workflow run'
 };
 
 /** English fallbacks of the nouns inside the sentence ("based on project and web"). */
@@ -65,7 +67,8 @@ const KIND_PHRASE = {
   audio: 'the recording',
   subagents: 'reports of sub-agents',
   model: "the model's knowledge",
-  workflow: 'a workflow'
+  workflow: 'a workflow',
+  workflowRun: 'a workflow run'
 };
 
 /** The most kinds the chip names; the rest is "+N". */

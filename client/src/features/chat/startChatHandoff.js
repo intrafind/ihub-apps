@@ -23,6 +23,9 @@
 // `attachment`: the server-side source the new chat copies into its own file
 // store (`POST /api/chats/:chatId/files` with `{ source }`) and then shows in
 // the composer — see `features/apps/hooks/useSourceFileAttachment.js`.
+//
+// The Workflows page hands over a workflow's filled-in form (`workflow`): the
+// new chat sends it as its first message. Its answers can hold whole files.
 
 let pending = null;
 
@@ -39,7 +42,8 @@ let pending = null;
  *   pinnedEmails?: Array<object>,
  *   hostContextOverride?: object|null,
  *   starterPrompt?: object|null,
- *   attachment?: import('./utils/useInApp').SourceAttachment
+ *   attachment?: import('./utils/useInApp').SourceAttachment,
+ *   workflow?: { text: string, workflowStart?: { workflowId: string, inputs: Object } }
  * }} data - `text` to `starterPrompt` are the Outlook start page's fields: the
  *   message, whether to send it or only prefill it, the collected emails, the
  *   edited snapshot of the open email and the starter prompt it came from, if

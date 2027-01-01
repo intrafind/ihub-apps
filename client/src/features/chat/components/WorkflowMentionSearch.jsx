@@ -35,7 +35,7 @@ const NO_INTEGRATIONS = [];
  * @param {boolean} props.isOpen - Whether the dropdown is visible
  * @param {string} props.query - Current search query (text after '@')
  * @param {Function} props.onClose - Close the dropdown
- * @param {Function} props.onSelect - Called with workflow id when selected
+ * @param {Function} props.onSelect - Called with the workflow's id and its list item when selected
  * @param {Object} props.app - Current app configuration (to filter by its workflows)
  * @param {Array<{id: string, name: string, description?: string, on: boolean}>} [props.integrations]
  *   The integrations of the picker; picking one switches it on in this chat
@@ -142,7 +142,7 @@ const WorkflowMentionSearch = forwardRef((props, ref) => {
   const pick = item => {
     if (item.kind === 'integration') onSelectIntegration?.(item.id);
     else if (item.kind === 'agent') onSelectAgent?.(item.id);
-    else onSelect(item.id);
+    else onSelect(item.id, item);
   };
 
   // The agents the chat can be handed over to, once per opening.

@@ -875,6 +875,23 @@ By default the variables sit in a panel next to the chat, and the `prompt` templ
 - **Without a `prompt`**: the first message lists the answers as `Label: value` lines, followed by the message.
 - `submitLabel` is optional and localized like any other text; without it the button reads **Start**.
 
+##### Start with the form of a workflow
+
+The form can also be the one of a workflow. A new chat then asks for what the workflow needs, and sending the form starts the workflow in that chat. The result is the answer, and the user can go on and [ask about the run](workflows.md#ask-about-a-run).
+
+1. Attach the workflow to the app under **Admin → Apps → (app) → Knowledge and tools → Workflows**. Its **Chat integration** has to be on.
+2. Under **Instructions and inputs → Input fields**, switch on **Start chats with a form**.
+3. Under **Form**, choose the workflow.
+
+```json
+"workflows": ["supplier-check"],
+"startForm": { "enabled": true, "workflow": "supplier-check" }
+```
+
+- A user who may not run the workflow gets the message box instead, with a note.
+- A workflow that the app does not list counts as not set: the app's own input fields show.
+- In compare mode, in the Outlook add-in and in the browser extension, the app opens with the message box.
+
 A new chat, or clearing the chat, shows the form again. Starter prompts and `autoStart` do not apply while an app starts with a form.
 
 - **Compare mode**: one form below the panels' model pickers, so the form has no model selector of its own; sending it sends the message to every panel.

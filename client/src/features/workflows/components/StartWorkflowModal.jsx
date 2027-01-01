@@ -1,18 +1,15 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import Icon from '../../../shared/components/Icon';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
-import { apiClient } from '../../../api/client';
-import { fetchModels } from '../../../api/endpoints/models';
 import UnifiedUploader from '../../upload/components/UnifiedUploader';
 import ProjectInputField from './ProjectInputField';
 import { PROJECT_INPUT_TYPE } from '../utils/projectOptions';
 import { useTechnicalDetailsToggle } from '../hooks/useTechnicalDetailsToggle';
-import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
 import Modal from '../../../shared/components/Modal';
 import WorkflowOutline from './WorkflowOutline';
 import {
@@ -23,17 +20,8 @@ import {
   entryName,
   sameEntry
 } from './WorkflowFileSources';
-import {
-  invalidFieldsOf,
-  isStepWorkflow,
-  missingFieldsOf,
-  offersModelChoice,
-  startDataOf,
-  startFieldsOf,
-  startValuesOf
-} from '../utils/workflowStart';
-import { startFailureMessage } from '../utils/runFailure';
-import { withOriginals } from '../utils/workflowOriginals';
+import { isStepWorkflow } from '../utils/workflowStart';
+import { useWorkflowStartForm } from '../hooks/useWorkflowStartForm';
 
 /** The files of a file field's value: one file or a list. */
 const filesOf = value => (Array.isArray(value) ? value : value ? [value] : []);
@@ -183,6 +171,7 @@ export function FormField({
   workflowId,
   references = true
 }) {
+  const { t } = useTranslation();
   const label = getLocalizedContent(variable.label, language) || variable.name;
   const description = getLocalizedContent(variable.description, language);
   const placeholder = getLocalizedContent(variable.placeholder, language) || '';
@@ -248,7 +237,9 @@ export function FormField({
           disabled={disabled}
           className={baseInputClasses}
         >
-          <option value="">{placeholder || 'Select...'}</option>
+          <option value="">
+            {placeholder || t('workflows.startModal.selectPlaceholder', 'Select...')}
+          </option>
           {variable.options.map(opt => (
             <option key={opt.value} value={opt.value}>
               {getLocalizedContent(opt.label, language) || opt.value}
@@ -336,6 +327,194 @@ export function FormField({
 }
 
 /**
+ * The fields of a workflow's start form, with what the workflow does and why a
+ * start failed.
+ *
+ * @param {Object} props
+ * @param {Object} props.workflow - Workflow definition to start
+ * @param {Object} props.form - From `useWorkflowStartForm`
+ */
+export function WorkflowStartFields({ workflow, form }) {
+  const { t, i18n } = useTranslation();
+  const currentLanguage = i18n.language;
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showTechnical] = useTechnicalDetailsToggle();
+  const {
+    values,
+    setValues,
+    fields,
+    fieldErrors,
+    fieldElementsRef,
+    error,
+    setError,
+    submitting,
+    setFieldValue,
+    hasAgentNodes,
+    allowedModels,
+    loadingModels,
+    selectedModel,
+    setSelectedModel
+  } = form;
+  const description = getLocalizedContent(workflow.description, currentLanguage) || '';
+
+  return (
+    <>
+      {/* Dynamic form fields */}
+      {fields.length > 0 ? (
+        <div className="mb-4">
+          <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+            {t('workflows.startModal.inputFields', 'Input')}
+          </h3>
+          {fields.map(variable => (
+            <FormField
+              key={variable.name}
+              variable={variable}
+              value={values[variable.name]}
+              onChange={setFieldValue}
+              disabled={submitting}
+              language={currentLanguage}
+              workflowId={workflow.id}
+              references={isStepWorkflow(workflow)}
+              error={fieldErrors[variable.name]}
+              fieldRef={node => {
+                fieldElementsRef.current[variable.name] = node;
+              }}
+            />
+          ))}
+        </div>
+      ) : (
+        // No input variables - show simple message input or just info
+        <div className="mb-4">
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            {t('workflows.startModal.message', 'Message (optional)')}
+          </label>
+          {/* Sent as `input`, the name a chat message has too, so a step
+                    reads it as {{input}} however the run was started (AX-B12). */}
+          <textarea
+            value={values.input || ''}
+            onChange={e => setFieldValue('input', e.target.value)}
+            disabled={submitting}
+            rows={3}
+            placeholder={t(
+              'workflows.startModal.messagePlaceholder',
+              'Enter your message or leave empty to start with defaults...'
+            )}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+          />
+        </div>
+      )}
+
+      {/* Model selector - show only if workflow has agent nodes */}
+      {hasAgentNodes && (
+        <div className="mb-4">
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            <Icon name="cpu-chip" className="w-4 h-4 inline mr-1" />
+            {t('workflows.startModal.model', 'Model')}
+          </label>
+          {loadingModels ? (
+            <div className="flex items-center gap-2 text-sm text-gray-500">
+              <LoadingSpinner size="sm" />
+              {t('workflows.startModal.loadingModels', 'Loading models...')}
+            </div>
+          ) : (
+            <select
+              value={selectedModel}
+              onChange={e => setSelectedModel(e.target.value)}
+              disabled={submitting}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+            >
+              <option value="">
+                {t('workflows.startModal.defaultModel', 'Use workflow default')}
+              </option>
+              {allowedModels.map(model => (
+                <option key={model.id} value={model.id}>
+                  {getLocalizedContent(model.name, currentLanguage) || model.id}
+                  {model.default ? ` (${t('common.default', 'Default')})` : ''}
+                </option>
+              ))}
+            </select>
+          )}
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            {t('workflows.startModal.modelHelp', 'Select which AI model to use for this workflow')}
+          </p>
+        </div>
+      )}
+
+      {/* About: what it does and, for a version 2 workflow, its steps */}
+      {(description || (workflow.schemaVersion === 2 && Array.isArray(workflow.steps))) && (
+        <div className="mb-4 rounded-lg border border-line p-3">
+          {description && <p className="text-sm text-fg-muted">{description}</p>}
+          {workflow.schemaVersion === 2 && Array.isArray(workflow.steps) && (
+            <details className={description ? 'mt-2' : ''} data-testid="start-dialog-outline">
+              <summary className="cursor-pointer text-xs font-medium text-link">
+                {t('workflows.outline.show', 'Show the steps')}
+              </summary>
+              <div className="mt-2">
+                <WorkflowOutline workflow={workflow} hideTechnical={!showTechnical} />
+              </div>
+            </details>
+          )}
+        </div>
+      )}
+
+      {/* Advanced: Raw JSON (only when technical details are on) */}
+      {showTechnical && (
+        <div className="mb-4">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced(!showAdvanced)}
+            className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
+          >
+            <Icon
+              name={showAdvanced ? 'chevron-down' : 'chevron-right'}
+              className="w-4 h-4"
+              aria-hidden="true"
+            />
+            {t('workflows.startModal.advanced', 'Advanced: Raw JSON')}
+          </button>
+
+          {showAdvanced && (
+            <div className="mt-2">
+              <textarea
+                value={JSON.stringify(values, null, 2)}
+                onChange={e => {
+                  try {
+                    setValues(JSON.parse(e.target.value));
+                    setError(null);
+                  } catch {
+                    // Allow typing even if JSON is invalid temporarily
+                  }
+                }}
+                disabled={submitting}
+                rows={6}
+                placeholder='{"key": "value"}'
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white font-mono text-sm"
+              />
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                {t(
+                  'workflows.startModal.advancedHelp',
+                  'Edit raw JSON data directly. Changes here override form fields.'
+                )}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Error message (validation-level / general) */}
+      {error && (
+        <div
+          role="alert"
+          className="p-3 bg-red-100 border border-red-300 rounded-lg text-red-700 text-sm mb-4"
+        >
+          {error}
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
  * Modal for configuring and starting a workflow execution.
  *
  * @param {Object} props - Component props
@@ -346,174 +525,30 @@ export function FormField({
  * @param {(initialData: Object) => Promise<{data: Object}>} [props.startRequest] - Starts the
  *   run; without it the admin workflow route `/workflows/{id}/execute` is called. A personal
  *   workflow starts through `/user-workflows/{id}/executions`.
+ * @param {boolean} [props.modelChoice=true] - Whether a legacy workflow offers the choice of a
+ *   model; a chat has its own
+ * @param {React.ReactNode} [props.footerNote] - Shown above the buttons, such as where to start it
  */
-function StartWorkflowModal({ workflow, isOpen, onClose, onStarted, startRequest }) {
+function StartWorkflowModal({
+  workflow,
+  isOpen,
+  onClose,
+  onStarted,
+  startRequest,
+  modelChoice = true,
+  footerNote = null
+}) {
   const { t, i18n } = useTranslation();
-  const acknowledgement = useAiAcknowledgement();
-  const currentLanguage = i18n.language;
-
-  const [initialData, setInitialData] = useState({});
-  const [selectedModel, setSelectedModel] = useState('');
-  const [availableModels, setAvailableModels] = useState([]);
-  const [loadingModels, setLoadingModels] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState(null);
-  const [fieldErrors, setFieldErrors] = useState({});
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const fieldElementsRef = useRef({});
-  const [showTechnical] = useTechnicalDetailsToggle();
-
-  // A checkbox starts as the run would take it, the default of its input: the
-  // values are seeded each time the dialog opens for a workflow
-  const openFor = isOpen ? workflow : null;
-  const [seededFor, setSeededFor] = useState(null);
-  if (openFor !== seededFor) {
-    setSeededFor(openFor);
-    if (openFor) setInitialData(startValuesOf(openFor));
-  }
-
-  // The fields of the start node (legacy) or of the Start step (version 2)
-  const inputVariables = useMemo(() => startFieldsOf(workflow), [workflow]);
-
-  // Only a legacy workflow with prompt nodes reads a chosen model
-  const hasAgentNodes = useMemo(() => offersModelChoice(workflow), [workflow]);
-
-  // Get allowed models from workflow config or use all available
-  const allowedModels = useMemo(() => {
-    if (!workflow?.allowedModels || workflow.allowedModels.length === 0) {
-      return availableModels;
-    }
-    return availableModels.filter(m => workflow.allowedModels.includes(m.id));
-  }, [workflow?.allowedModels, availableModels]);
-
-  // Fetch available models when modal opens
-  useEffect(() => {
-    if (isOpen && hasAgentNodes && availableModels.length === 0) {
-      setLoadingModels(true);
-      fetchModels()
-        .then(models => {
-          // Filter to only enabled models
-          const enabledModels = (models || []).filter(m => m.enabled !== false);
-          setAvailableModels(enabledModels);
-
-          // Set default model if workflow has a preferred model
-          if (workflow?.preferredModel) {
-            setSelectedModel(workflow.preferredModel);
-          } else {
-            // Or use the first default model
-            const defaultModel = enabledModels.find(m => m.default);
-            if (defaultModel) {
-              setSelectedModel(defaultModel.id);
-            }
-          }
-        })
-        .catch(err => {
-          console.error('Failed to fetch models:', err);
-        })
-        .finally(() => {
-          setLoadingModels(false);
-        });
-    }
-  }, [isOpen, hasAgentNodes, availableModels.length, workflow?.preferredModel]);
-
-  // Check if any required fields are missing
-  // judged on the data as it is sent: a blank text or blank lines count as missing
-  const missingRequired = useMemo(
-    () => missingFieldsOf(inputVariables, startDataOf(workflow, initialData)),
-    [inputVariables, workflow, initialData]
-  );
+  const form = useWorkflowStartForm({ workflow, isOpen, onStarted, startRequest, modelChoice });
 
   if (!isOpen || !workflow) return null;
 
-  const name = getLocalizedContent(workflow.name, currentLanguage) || workflow.id;
-  const description = getLocalizedContent(workflow.description, currentLanguage) || '';
-
-  const handleFieldChange = (fieldName, value) => {
-    setInitialData(prev => ({
-      ...prev,
-      [fieldName]: value
-    }));
-    setError(null);
-    if (fieldErrors[fieldName]) {
-      setFieldErrors(prev => {
-        const next = { ...prev };
-        delete next[fieldName];
-        return next;
-      });
-    }
-  };
-
-  const handleStart = async () => {
-    // Validate required fields with inline per-field errors
-    const invalid = invalidFieldsOf(inputVariables, startDataOf(workflow, initialData));
-    if (missingRequired.length > 0 || invalid.length > 0) {
-      const requiredMessage = t('workflows.startModal.fieldRequired', 'This field is required');
-      const errors = {};
-      missingRequired.forEach(v => {
-        errors[v.name] = requiredMessage;
-      });
-      invalid.forEach(v => {
-        errors[v.name] = t(
-          'workflows.startModal.invalidJson',
-          'Enter valid JSON: an object or a list.'
-        );
-      });
-      setFieldErrors(errors);
-      setError(null);
-
-      // Scroll the first invalid field into view and focus it
-      const first = inputVariables.find(v => errors[v.name]);
-      const node = fieldElementsRef.current[first.name];
-      if (node) {
-        node.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        const input = node.querySelector('input, select, textarea');
-        input?.focus();
-      }
-      return;
-    }
-
-    setSubmitting(true);
-    setError(null);
-    setFieldErrors({});
-
-    try {
-      // Include model selection in initial data if selected
-      const values = await withOriginals(workflow, startDataOf(workflow, initialData));
-      const dataToSend = selectedModel ? { ...values, _modelOverride: selectedModel } : values;
-
-      const start = () =>
-        startRequest
-          ? startRequest(dataToSend)
-          : apiClient.post(`/workflows/${workflow.id}/execute`, {
-              initialData: dataToSend,
-              options: {
-                checkpointOnNode: true,
-                // The run asks its questions in the language it was started in.
-                language: currentLanguage
-              }
-            });
-      // The AI-use notice has to be confirmed before an LLM run starts (#3326).
-      const response = acknowledgement
-        ? await acknowledgement.runWithAcknowledgement(start)
-        : await start();
-      if (!response) return;
-
-      onStarted(response.data);
-    } catch (err) {
-      console.error('Failed to start workflow:', err);
-      setError(startFailureMessage(err, t));
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const { submitting } = form;
+  const name = getLocalizedContent(workflow.name, i18n.language) || workflow.id;
 
   const handleClose = () => {
     if (!submitting) {
-      setInitialData({});
-      setSelectedModel('');
-      setError(null);
-      setFieldErrors({});
-      setShowAdvanced(false);
+      form.reset();
       onClose();
     }
   };
@@ -558,161 +593,10 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted, startRequest
 
       {/* Body - scrollable */}
       <div className="p-4 overflow-y-auto flex-1">
-        {/* Dynamic form fields */}
-        {inputVariables.length > 0 ? (
-          <div className="mb-4">
-            <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-              {t('workflows.startModal.inputFields', 'Input')}
-            </h3>
-            {inputVariables.map(variable => (
-              <FormField
-                key={variable.name}
-                variable={variable}
-                value={initialData[variable.name]}
-                onChange={handleFieldChange}
-                disabled={submitting}
-                language={currentLanguage}
-                workflowId={workflow.id}
-                references={isStepWorkflow(workflow)}
-                error={fieldErrors[variable.name]}
-                fieldRef={node => {
-                  fieldElementsRef.current[variable.name] = node;
-                }}
-              />
-            ))}
-          </div>
-        ) : (
-          // No input variables - show simple message input or just info
-          <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              {t('workflows.startModal.message', 'Message (optional)')}
-            </label>
-            {/* Sent as `input`, the name a chat message has too, so a step
-                    reads it as {{input}} however the run was started (AX-B12). */}
-            <textarea
-              value={initialData.input || ''}
-              onChange={e => handleFieldChange('input', e.target.value)}
-              disabled={submitting}
-              rows={3}
-              placeholder={t(
-                'workflows.startModal.messagePlaceholder',
-                'Enter your message or leave empty to start with defaults...'
-              )}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-            />
-          </div>
-        )}
-
-        {/* Model selector - show only if workflow has agent nodes */}
-        {hasAgentNodes && (
-          <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              <Icon name="cpu-chip" className="w-4 h-4 inline mr-1" />
-              {t('workflows.startModal.model', 'Model')}
-            </label>
-            {loadingModels ? (
-              <div className="flex items-center gap-2 text-sm text-gray-500">
-                <LoadingSpinner size="sm" />
-                {t('workflows.startModal.loadingModels', 'Loading models...')}
-              </div>
-            ) : (
-              <select
-                value={selectedModel}
-                onChange={e => setSelectedModel(e.target.value)}
-                disabled={submitting}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-              >
-                <option value="">
-                  {t('workflows.startModal.defaultModel', 'Use workflow default')}
-                </option>
-                {allowedModels.map(model => (
-                  <option key={model.id} value={model.id}>
-                    {getLocalizedContent(model.name, currentLanguage) || model.id}
-                    {model.default ? ` (${t('common.default', 'Default')})` : ''}
-                  </option>
-                ))}
-              </select>
-            )}
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              {t(
-                'workflows.startModal.modelHelp',
-                'Select which AI model to use for this workflow'
-              )}
-            </p>
-          </div>
-        )}
-
-        {/* About: what it does and, for a version 2 workflow, its steps */}
-        {(description || (workflow.schemaVersion === 2 && Array.isArray(workflow.steps))) && (
-          <div className="mb-4 rounded-lg border border-line p-3">
-            {description && <p className="text-sm text-fg-muted">{description}</p>}
-            {workflow.schemaVersion === 2 && Array.isArray(workflow.steps) && (
-              <details className={description ? 'mt-2' : ''} data-testid="start-dialog-outline">
-                <summary className="cursor-pointer text-xs font-medium text-link">
-                  {t('workflows.outline.show', 'Show the steps')}
-                </summary>
-                <div className="mt-2">
-                  <WorkflowOutline workflow={workflow} hideTechnical={!showTechnical} />
-                </div>
-              </details>
-            )}
-          </div>
-        )}
-
-        {/* Advanced: Raw JSON (only when technical details are on) */}
-        {showTechnical && (
-          <div className="mb-4">
-            <button
-              type="button"
-              onClick={() => setShowAdvanced(!showAdvanced)}
-              className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
-            >
-              <Icon
-                name={showAdvanced ? 'chevron-down' : 'chevron-right'}
-                className="w-4 h-4"
-                aria-hidden="true"
-              />
-              {t('workflows.startModal.advanced', 'Advanced: Raw JSON')}
-            </button>
-
-            {showAdvanced && (
-              <div className="mt-2">
-                <textarea
-                  value={JSON.stringify(initialData, null, 2)}
-                  onChange={e => {
-                    try {
-                      setInitialData(JSON.parse(e.target.value));
-                      setError(null);
-                    } catch {
-                      // Allow typing even if JSON is invalid temporarily
-                    }
-                  }}
-                  disabled={submitting}
-                  rows={6}
-                  placeholder='{"key": "value"}'
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white font-mono text-sm"
-                />
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  {t(
-                    'workflows.startModal.advancedHelp',
-                    'Edit raw JSON data directly. Changes here override form fields.'
-                  )}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Error message (validation-level / general) */}
-        {error && (
-          <div
-            role="alert"
-            className="p-3 bg-red-100 border border-red-300 rounded-lg text-red-700 text-sm mb-4"
-          >
-            {error}
-          </div>
-        )}
+        <WorkflowStartFields workflow={workflow} form={form} />
       </div>
+
+      {footerNote}
 
       {/* Footer */}
       <div className="flex items-center justify-end gap-3 p-4 border-t border-gray-200 dark:border-gray-700">
@@ -724,7 +608,7 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted, startRequest
           {t('common.cancel', 'Cancel')}
         </button>
         <button
-          onClick={handleStart}
+          onClick={form.start}
           disabled={submitting}
           className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors flex items-center gap-2"
         >

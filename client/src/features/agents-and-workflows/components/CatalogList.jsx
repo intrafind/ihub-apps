@@ -15,11 +15,15 @@ import { getLocalizedContent } from '../../../utils/localizeContent';
 import useAgentTemplates from '../../agents/hooks/useAgentTemplates';
 import { AGENTS_PATH } from '../../agents/utils/agentRoutes';
 import { newAgentFromTemplatePath, templateText } from '../../agents/utils/agentTemplates';
+import { setPendingChatStart } from '../../chat/startChatHandoff';
+import StartPlaceField from '../../workflows/components/StartPlaceField';
 import StartWorkflowModal from '../../workflows/components/StartWorkflowModal';
 import UserWorkflowCard from '../../workflows/components/UserWorkflowCard';
 import UserWorkflowShareDialog from '../../workflows/components/UserWorkflowShareDialog';
 import WorkflowCard from '../../workflows/components/WorkflowCard';
 import { useUserWorkflowList, useWorkflowList } from '../../workflows/hooks';
+import { useStartPlace } from '../../workflows/hooks/useStartPlace';
+import { chatStartOf } from '../../workflows/utils/workflowChatStart';
 import { userWorkflowErrorMessage } from '../../workflows/utils/userWorkflowErrors';
 import {
   FAVORITE_WORKFLOWS_KEY,
@@ -68,6 +72,7 @@ export default function CatalogList({
 
   const [query, setQuery] = useState('');
   const [starting, setStarting] = useState(null);
+  const startPlace = useStartPlace(starting);
   const [sharing, setSharing] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -374,18 +379,40 @@ export default function CatalogList({
         workflow={starting?.workflow || null}
         isOpen={Boolean(starting)}
         onClose={() => setStarting(null)}
+        modelChoice={startPlace.place === 'run'}
+        footerNote={
+          startPlace.apps.length > 0 && (
+            <StartPlaceField
+              apps={startPlace.apps}
+              place={startPlace.place}
+              appId={startPlace.appId}
+              onChange={startPlace.choose}
+            />
+          )
+        }
         startRequest={
-          starting?.personal
-            ? initialData =>
-                apiClient.post(
-                  `/user-workflows/${encodeURIComponent(starting.workflow.id)}/executions`,
-                  { initialData }
-                )
-            : undefined
+          startPlace.place === 'chat'
+            ? async inputs => ({ data: { inputs } })
+            : starting?.personal
+              ? initialData =>
+                  apiClient.post(
+                    `/user-workflows/${encodeURIComponent(starting.workflow.id)}/executions`,
+                    { initialData }
+                  )
+              : undefined
         }
         onStarted={data => {
           recordWorkflowUsage(starting.workflow.id);
           setStarting(null);
+          if (data.inputs) {
+            const { appId } = startPlace;
+            setPendingChatStart({
+              appId,
+              workflow: chatStartOf(starting.workflow, data.inputs, language, t)
+            });
+            navigate(`/apps/${encodeURIComponent(appId)}`);
+            return;
+          }
           navigate(`/workflows/runs/${data.executionId}`, { state: { from: here } });
         }}
       />
