@@ -149,7 +149,13 @@ describe('which tools a turn gets', () => {
   it('offers the pair of every kind the chat has', async () => {
     const { chatId } = await seedChat();
     const inventory = await chatContextInventory({ chatId, user: ADA });
-    assert.deepEqual(inventory, { sources: true, files: true, artifacts: true, handoff: false });
+    assert.deepEqual(inventory, {
+      sources: true,
+      files: true,
+      tables: false,
+      artifacts: true,
+      handoff: false
+    });
     const ids = chatContextToolsFor({ inventory, language: 'en' }).map(tool => tool.id);
     assert.deepEqual(ids, [
       'chat_sources_list',
@@ -165,7 +171,13 @@ describe('which tools a turn gets', () => {
   it('offers nothing for a kind the chat does not have', async () => {
     const { chatId } = await seedChat({ files: false, artifacts: false });
     const inventory = await chatContextInventory({ chatId, user: ADA });
-    assert.deepEqual(inventory, { sources: true, files: false, artifacts: false, handoff: false });
+    assert.deepEqual(inventory, {
+      sources: true,
+      files: false,
+      tables: false,
+      artifacts: false,
+      handoff: false
+    });
     assert.deepEqual(
       chatContextToolsFor({ inventory }).map(tool => tool.id),
       ['chat_sources_list', 'chat_sources_read']
@@ -423,6 +435,32 @@ describe('a turn of a stored chat', () => {
     for (const id of ['chat_sources_read', 'chat_files_read', 'chat_artifacts_read']) {
       assert.ok(ids.includes(id), `${id} is offered`);
     }
+  });
+
+  it('offers to calculate with a table from the turn that brings it on', async () => {
+    const { chatId, report } = await seedChat();
+    await prepare(chatId, report);
+    const builder = new RequestBuilder();
+    builder.apiKeyVerifier = { verifyApiKey: async () => ({ success: true, apiKey: 'k' }) };
+    const result = await builder.prepareChatRequest({
+      appId: 'chat',
+      modelId: 'm',
+      messages: [
+        {
+          role: 'user',
+          content: 'Total?',
+          fileData: [{ fileId: 'file_1', fileName: 'sales.csv', content: 'a\n1\n' }]
+        }
+      ],
+      language: 'en',
+      processMessageTemplates: async list => list,
+      user: ADA,
+      chatId: 'chat-not-stored-yet'
+    });
+    assert.deepEqual(
+      result.data.tools.map(tool => tool.id).filter(id => id.startsWith('chat_')),
+      ['chat_files_query']
+    );
   });
 
   it('keeps an earlier file inline while it fits', async () => {

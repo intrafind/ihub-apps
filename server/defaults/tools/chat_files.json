@@ -5,8 +5,8 @@
     "de": "Chat-Dateien"
   },
   "description": {
-    "en": "List and read the files uploaded to this chat. Added automatically when the chat has files.",
-    "de": "Die in diesen Chat hochgeladenen Dateien auflisten und lesen. Wird automatisch hinzugefügt, wenn der Chat Dateien hat."
+    "en": "List and read the files uploaded to this chat, and calculate with its tables. Added automatically when the chat has files.",
+    "de": "Die in diesen Chat hochgeladenen Dateien auflisten und lesen und mit Tabellen rechnen. Wird automatisch hinzugefügt, wenn der Chat Dateien hat."
   },
   "script": "chatFiles.js",
   "sideEffect": "read",
@@ -65,6 +65,38 @@
           }
         },
         "required": ["fileId"]
+      }
+    },
+    "query": {
+      "name": {
+        "en": "Calculate with tables",
+        "de": "Mit Tabellen rechnen"
+      },
+      "description": {
+        "en": "Calculate with the tables uploaded to this chat (CSV, TSV, Excel) by one SQL query. Use it for every sum, count, average, share, ranking or comparison over rows: it is exact and fast, adding up rows yourself or through sub-agents is not. First call it without sql to get the tables, their columns, types and sample rows; then query. Leave out total rows that are part of the data. Query results are final, no need to check them by hand.",
+        "de": "Mit den in diesen Chat hochgeladenen Tabellen (CSV, TSV, Excel) über eine SQL-Abfrage rechnen. Für jede Summe, Anzahl, jeden Durchschnitt, Anteil, jede Rangfolge oder jeden Vergleich über Zeilen verwenden: Das ist genau und schnell, Zeilen selbst oder über Sub-Agenten zusammenzuzählen nicht. Zuerst ohne sql aufrufen, um die Tabellen mit Spalten, Typen und Beispielzeilen zu erhalten, dann abfragen. Summenzeilen, die in den Daten stehen, auslassen. Abfrageergebnisse sind endgültig und müssen nicht von Hand geprüft werden."
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "sql": {
+            "type": "string",
+            "description": {
+              "en": "One SQLite SELECT (WITH, joins, window functions, median() and strftime() work). Put column names in double quotes. Dates are text as YYYY-MM-DD. Dividing two counts needs * 1.0. Leave it out to see the tables.",
+              "de": "Ein SQLite-SELECT (WITH, Joins, Fensterfunktionen, median() und strftime() funktionieren). Spaltennamen in doppelte Anführungszeichen setzen. Datumswerte sind Text im Format JJJJ-MM-TT. Die Division zweier Anzahlen braucht * 1.0. Weglassen, um die Tabellen zu sehen."
+            }
+          },
+          "fileIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": {
+              "en": "Only these files (file_…); default: all tables of the chat",
+              "de": "Nur diese Dateien (file_…); Standard: alle Tabellen des Chats"
+            }
+          }
+        }
       }
     }
   }

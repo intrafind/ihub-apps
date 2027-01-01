@@ -21,6 +21,7 @@ import { matchesModelFilter, modelSupportsTools } from '../../../shared/modelCap
 import { applyHistoryFileBudget } from '../../../shared/historyFileBudget.js';
 import { copyKnownTokenParts } from '../../../shared/tokenEstimator.js';
 import { chatContextInventory } from './chatContextTools.js';
+import { hasTableFiles } from '../tables/tableFiles.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { isClearedFor, isRouterId } from '../../../shared/routing/levels.js';
 import { applyProjectTestScope } from '../knowledge/projectTestScope.js';
@@ -806,8 +807,17 @@ class RequestBuilder {
       // on: the handoff tells the agent to list them.
       if (inventory && !historyContext) {
         chatContext = inventory.handoff
-          ? { handoff: true, ...(inventory.files ? { files: true } : {}) }
+          ? {
+              handoff: true,
+              ...(inventory.files ? { files: true } : {}),
+              ...(inventory.tables ? { tables: true } : {})
+            }
           : null;
+      }
+      // A table is calculated with from the turn that brings it on: its text
+      // is in the prompt, but a model that adds up rows itself is slow and wrong.
+      if (modelSupportsTools(model) && hasTableFiles(messages)) {
+        chatContext = { ...chatContext, tables: true };
       }
       // The files of earlier turns stay inline within a share of the context
       // window; an older one is a stub the model reads with `chat_files_read`,

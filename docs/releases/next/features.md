@@ -1870,3 +1870,15 @@ Gemini can now search the web and use the app's other tools in the same answer. 
 - Google calls this combination a preview. If your Google endpoint rejects it, set `nativeWebSearch.withTools` to `false` in the model configuration.
 
 **Learn more:** [Native web search](../../models.md#native-web-search)
+
+## Exact Results from Uploaded Tables
+
+**For:** users · **Available:** on by default
+
+Upload a CSV or Excel file and ask for totals, averages, rankings or comparisons. iHub now calculates the result from all rows of your file. Before, the model added up the rows itself, which was slow and could be wrong.
+
+- German and English number formats both work.
+- Your file is only read, never changed.
+- The model must support tools.
+
+**Learn more:** [Calculate with uploaded tables](../../chat-files.md#calculate-with-uploaded-tables)

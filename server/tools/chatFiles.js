@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * `chat_files_list` and `chat_files_read`: the files uploaded to the chat,
+ * `chat_files_list`, `chat_files_read` and `chat_files_query`: the files uploaded to the chat,
  * from the chat-file store (`services/chatFiles/ChatFileRepository.js`).
  * The files of earlier turns are inline only within a budget
  * (`shared/historyFileBudget.js`); a file left out is read here. See
@@ -18,6 +18,15 @@ import {
   turnsOf
 } from '../services/chat/chatContextTools.js';
 import { uploadedFileScopes } from '../services/documents/templateFiles.js';
+import { queryTables } from '../services/tables/queryTables.js';
+import { isTableFile } from '../services/tables/tableFiles.js';
+
+/** What one query returns at most. */
+const MAX_ROWS = 200;
+const MAX_RESULT_CHARS = 20_000;
+/** What one query reads at most. */
+const MAX_FILES = 10;
+const MAX_BYTES = 30 * 1024 * 1024;
 
 /** The chat's file store and the scopes a call may read, or null. */
 async function filesOf(params) {
@@ -140,5 +149,97 @@ export async function read(params) {
     };
   } catch (error) {
     return chatContextError(error.message || 'The file could not be read.', 'READ_FAILED');
+  }
+}
+
+/**
+ * The bytes of a stored table. A text table whose original is gone is read from
+ * its extracted text; a workbook is not, because that text is no workbook.
+ */
+async function tableBytes(store, scope, file) {
+  const original = await store.getOriginal(scope, file.id);
+  if (original?.data) return { bytes: Buffer.from(original.data) };
+  if (!/\.(csv|tsv)$/i.test(file.name)) return { missing: true };
+  const stored = await store.getText(scope, file.id);
+  return stored?.text
+    ? { bytes: Buffer.from(stored.text, 'utf8'), truncated: stored.truncated === true }
+    : { missing: true };
+}
+
+/** The table files a query reads: the named ones, or the newest of the chat. */
+async function tableFilesOf({ store, scopes }, fileIds) {
+  const files = [];
+  const notes = [];
+  let bytes = 0;
+  for (const scope of scopes) {
+    for (const file of await store.list(scope)) {
+      if (!isTableFile(file.name) || (fileIds.length > 0 && !fileIds.includes(file.id))) continue;
+      const read = files.length < MAX_FILES ? await tableBytes(store, scope, file) : null;
+      if (read?.missing) {
+        notes.push(`"${file.name}" is no longer stored in full. Ask the user to upload it again.`);
+      } else if (!read || bytes + read.bytes.length > MAX_BYTES) {
+        notes.push(
+          `"${file.name}" was not read: too much data for one query. Name files by fileIds.`
+        );
+      } else {
+        bytes += read.bytes.length;
+        files.push({ name: file.name, bytes: read.bytes });
+        if (read.truncated) {
+          notes.push(
+            `Only the beginning of "${file.name}" is stored, so totals over it are too low.`
+          );
+        }
+      }
+    }
+  }
+  return { files, notes };
+}
+
+/** The rows that fit into one result. */
+function fittingRows(rows) {
+  let chars = 0;
+  const end = rows.findIndex(row => (chars += JSON.stringify(row).length) > MAX_RESULT_CHARS);
+  return end === -1 ? rows : rows.slice(0, end);
+}
+
+/**
+ * `chat_files_query`
+ *
+ * @param {{sql?: string, fileIds?: string[], user: Object, chatId: string, abortSignal?: AbortSignal}} params
+ */
+export async function query(params) {
+  try {
+    const chat = await filesOf(params);
+    if (!chat) return NO_STORED_CHAT;
+    const fileIds = (Array.isArray(params.fileIds) ? params.fileIds : []).map(String);
+    const { files, notes } = await tableFilesOf(chat, fileIds);
+    const note = notes.length > 0 ? { note: notes.join(' ') } : {};
+    if (files.length === 0) {
+      return {
+        ...chatContextError(
+          'No table file (CSV, TSV or Excel) of this chat can be read.',
+          'FILE_NOT_FOUND'
+        ),
+        ...note
+      };
+    }
+    const sql = typeof params.sql === 'string' ? params.sql.trim() : '';
+    const answer = await queryTables({ files, sql, maxRows: MAX_ROWS, signal: params.abortSignal });
+    if (answer.error) {
+      const tables = (answer.tables || []).map(({ table, columns }) => ({ table, columns }));
+      return { ...chatContextError(answer.error, 'QUERY_FAILED'), tables, ...note };
+    }
+    if (answer.tables) return { tables: answer.tables, ...note };
+    const rows = fittingRows(answer.rows);
+    return {
+      columns: answer.columns,
+      rows,
+      ...(answer.more || rows.length < answer.rows.length
+        ? { truncated: `Only the first ${rows.length} rows. Aggregate or add LIMIT and OFFSET.` }
+        : {}),
+      ...note
+    };
+  } catch (error) {
+    return chatContextError(error.message || 'The tables could not be queried.', 'QUERY_FAILED');
   }
 }

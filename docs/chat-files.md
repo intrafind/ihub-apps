@@ -15,6 +15,25 @@ context window. An older file is named in the prompt but not repeated, and the m
 with the `chat_files_read` tool when it needs it (see
 [What earlier turns give the model](chat-persistence.md#what-earlier-turns-give-the-model)).
 
+## Calculate with uploaded tables
+
+Ask for totals, averages, rankings or comparisons over a CSV, TSV or Excel file, and the answer is
+calculated, not estimated. The model writes one database query (SQL) and iHub runs it with the
+`chat_files_query` tool. Nothing has to be switched on. The model must support tools, and the chat
+must be stored.
+
+- Each text file is one table, and so is each sheet of a workbook.
+- German and English numbers are both read, such as `1.234,56` and `1,234.56`. If a column can be
+  read both ways, it stays text, and the model is told so.
+- Numbers with a leading zero, such as postcodes, stay text.
+- A query only reads. It runs in a process of its own, without network access, without the server's
+  secrets and with limits: 20 seconds, 30 MB of files and 200 result rows.
+- iHub reads the original file. If it is no longer kept, a CSV file is read from its stored text, and
+  an Excel file has to be uploaded again.
+
+Each call counts in the tool metrics under the tool name `chat_files_query`, with its duration and
+its outcome.
+
 ## What is stored
 
 Every file has a metadata document, the extracted text, optional page images (scanned PDFs) and
