@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { combine, judgePrompt } from '../../tests/evals/harness/judge.mjs';
 import { checkOutput, tasksOf } from '../../tests/evals/harness/tasks.mjs';
 import { amountPattern, datePattern, resultIds } from '../../tests/evals/harness/lib.mjs';
 
@@ -50,5 +51,15 @@ describe('the tasks of the harness comparison', () => {
   it('reads the ids of the last result line', () => {
     expect([...resultIds('RESULT: 1\n\n**RESULT:** INV-1, `INV-2`.')]).toEqual(['INV-1', 'INV-2']);
     expect(resultIds('no such line')).toBeNull();
+  });
+
+  it('the blind reader: no lane name in the prompt, a winner only when named in both orders', () => {
+    const [task] = tasksOf('dev');
+    const record = { lane: 'ihub-full', harness: 'ihub', model: 'm-1', answer: 'x', files: [] };
+    const prompt = judgePrompt(task, record, { ...record, lane: 'claude', harness: 'claude-code' });
+    expect(prompt).not.toMatch(/ihub-full|claude-code|m-1/);
+    expect(combine({ winner: 'A' }, { winner: 'B' })).toBe('a');
+    expect(combine({ winner: 'B' }, { winner: 'A' })).toBe('b');
+    expect(combine({ winner: 'A' }, { winner: 'A' })).toBe('tie');
   });
 });
