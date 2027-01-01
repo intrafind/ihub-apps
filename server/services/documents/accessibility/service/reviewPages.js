@@ -22,6 +22,8 @@ const MAX_TOKENS = 3000;
 const VERDICTS = ['right', 'wrong', 'unsure'];
 /** What a fault does to somebody who only hears the page. */
 const HARMS = ['none', 'small', 'misleads'];
+/** What the list can ask about a page that is not sure. */
+const ABOUT = ['order', 'tables', 'pictures', 'letters', 'fields'];
 const AS_TEXT = ['no', 'rows', 'columns'];
 
 const number = { type: 'integer' };
@@ -38,6 +40,12 @@ const ANSWER = Object.freeze(
   objectOf({
     verdict: { type: 'string', enum: VERDICTS },
     harm: { type: 'string', enum: HARMS },
+    doubts: listOf(
+      objectOf({
+        about: { type: 'string', enum: ABOUT },
+        found: { type: 'string', enum: VERDICTS }
+      })
+    ),
     problems: listOf({ type: 'string', enum: [...REVIEW_PROBLEMS] }),
     order: numbers,
     roles: listOf(
@@ -65,7 +73,8 @@ const ANSWER = Object.freeze(
         headRows: number,
         headColumns: number,
         groupRows: numbers,
-        asText: { type: 'string', enum: AS_TEXT }
+        asText: { type: 'string', enum: AS_TEXT },
+        apart: numbers
       })
     ),
     layTables: listOf(
@@ -96,12 +105,12 @@ const SYSTEM_PROMPT = [
   '4. Tables. The text list shows them row by row, the columns apart by "|". "H:" is a head. "<" is covered by the cell to the left, "^" by the cell above. "#103" is the number of a line of print, and " / " stands between the lines of one cell. Check each table in this way: count its columns and rows on the picture and compare; take a value in the first, the middle and the last row, find its row and its column on the picture, and see whether the list has it in the same ones; look at the heads. Below a table some of its rows stand as they are heard, each value after its heads ("row 5 is heard as"): compare them with the picture word by word. A value after a wrong head, "no head" where the picture has one, or two values where one belongs, is a mistake. Each value stands in the row and the column where the eye finds it. Every column that has a name on the picture has it as a head, also when the names take several rows, and so has every row. A title above the table is no head. A line that names the rows below it is a row of its own ("groupRows"), no head of the columns. A table is one table, not several; no line of it stands loose before, after or beside it; and text that only stands in columns is no table. When it goes on from the page before, its heads can stand there only: the list then names them.',
   '5. Paragraphs. One paragraph is one block: not cut in the middle of a sentence, not two texts in one.',
   '6. Letters. The words in the list are those on the picture. Wrong ones come from a text recognition, mostly on scanned pages. There, compare every digit, year, date, amount, paragraph number, Roman numeral and name with the picture, letter by letter. A text the list shortens with … is not wrong.',
-  '7. Pictures and texts that are not read (orange frames). A photo, a chart, a drawing, a logo or a text that tells the reader something must be read. Numbers and labels of a chart, a map or a diagram that are read as loose words, so that nobody knows what they belong to, are a mistake of the order. Ornaments, page numbers and heads or feet that repeat on other pages must not. But a title that the list marks as read on no page, or as a title right above a block, is no such head: give it the role of a heading and its place in "order", or nobody ever hears what this part is about. Pictures get their description later: one without a description is no mistake. But when the list shows a description ("described as") of a chart that only repeats its caption or gives no values, it counts as not described: name "pictures".',
+  '7. Pictures and texts that are not read (orange frames). A photo, a chart, a drawing, a logo or a text that tells the reader something must be read. Numbers and labels of a chart, a map or a diagram that are read as loose words, so that nobody knows what they belong to, are a mistake of the order. Ornaments, page numbers and heads or feet that repeat on other pages must not. But a title that the list marks as read on no page, or as a title right above a block, is no such head: give it the role of a heading and its place in "order", or nobody ever hears what this part is about. Only the description of a picture is heard, not the words in it: when the list shows that a picture has taken lines of the text, a title or a table, the page misleads; name "pictures", and give these lines a role when they have a number. The same goes for the year, the title or the values of a chart that stand under "On the page, but not read" while the rest of the chart is read. Pictures get their description later: one without a description is no mistake. But when the list shows a description ("described as") of a chart that only repeats its caption or gives no values, it counts as not described: name "pictures".',
   '',
   'Small matters of taste are no mistakes: a page is right when nobody would misunderstand it or lose their way in it. The order of blocks that do not depend on each other, a missing caption role, or H3 where H2 would do as well, is right.',
   '',
   'Answer with JSON only. For a right page:',
-  '{"verdict":"right","harm":"none","problems":[],"order":[],"roles":[],"join":[],"split":[],"tables":[],"layTables":[],"isTableContinued":false,"misread":[],"isPictureMissing":false}',
+  '{"verdict":"right","harm":"none","doubts":[],"problems":[],"order":[],"roles":[],"join":[],"split":[],"tables":[],"layTables":[],"isTableContinued":false,"misread":[],"isPictureMissing":false}',
   '',
   '"harm" says what the page does to somebody who only hears it, as it is read now and before your corrections. Ask yourself what they would believe after hearing it.',
   '- "misleads": they would get something wrong, miss something that matters, or not know what belongs together. You can say what it is. Example: the table says 120 under "Benches", and on the picture the 120 stands under "Trees". The same goes for a wrong digit or word, a text or a title of a section that is never said, a sentence with another text in the middle of it, a label apart from its field, or loose numbers of a chart.',
@@ -110,11 +119,13 @@ const SYSTEM_PROMPT = [
   'What only sounds clumsy does not mislead. When you cannot name what they would get wrong or miss, it is "small". A value in the wrong place of a table or without its head always misleads.',
   '"verdict" is "wrong" when something has to change, and "unsure" when you cannot make out the page or cannot say what is right. Say "unsure" rather than guess. "problems" names what is wrong, only with these words and never with a sentence: "order", "headings", "lists", "tables", "paragraphs", "letters", "pictures".',
   '',
+  'When the list ends with things that are not sure yet, look at each of them by itself on the picture, and answer each one in "doubts", also on a right page: [{"about":"tables","found":"right"}]. "found" is "right" only when you checked exactly this on the whole page, as it is read now; "wrong" when something of it has to change, and "unsure" when you cannot tell. That another mistake is mended says nothing about it. Leave "doubts" empty when the list asks nothing.',
+  '',
   'Correct what you can with these. Leave a list empty when there is nothing to do. Use only numbers that are on the page.',
   '- "roles": [{"id":7,"role":"H2","level":0}]. Roles: H1 to H6, P (paragraph), LI (list item, "level" 1 for the outer list, 2 for a list in it), TOCI (entry of a table of contents), Caption, Figure (only for a picture that is not read yet), Artifact (not read; only for blocks the list marks as page number or as on other pages, any other head or foot stays and is no mistake). A block that only gets another place keeps its role: change a heading into something else only when it is none for the eye, and name "headings" then. Give a picture or text with an orange frame a role when it must be read.',
   '- "join": [[11,12]]: these blocks are one, in this order: a paragraph or a heading cut in pieces, or two parts of one table with the same columns. The joined block has the number and the role of the first. A block that is also split joins with its start, and the rest follows after the joined block.',
   '- "split": [{"id":5,"parts":[{"before":"first words","role":"P"}]}]: block 5 ends before these words, which start a new block with this role. Copy the words exactly, and enough of them that they stand in the block only once. The new blocks stay right after block 5.',
-  '- "tables": [{"id":4,"titleRows":1,"headRows":2,"headColumns":1,"groupRows":[6],"asText":"no"}]: when every cell is right and only the heads are not. "titleRows" at the top are a title and leave the table, then "headRows" rows and "headColumns" columns at the left are heads. "groupRows": the rows, by their number in the list, that only hold a name for the rows below. "asText": "rows" or "columns" when it is no table: its cells become paragraphs, read row by row or column by column. For table 0, which goes on from the page before, "titleRows" and "headRows" are 0.',
+  '- "tables": [{"id":4,"titleRows":1,"headRows":2,"headColumns":1,"groupRows":[6],"asText":"no","apart":[]}]: when every cell is right and only the heads are not. "titleRows" at the top are a title and leave the table, then "headRows" rows and "headColumns" columns at the left are heads. "groupRows": the rows, by their number in the list, that only hold a name for the rows below. "asText": "rows" or "columns" when it is no table: its cells become paragraphs, read row by row or column by column. "apart": [4] when two tables that stand side by side were read as one, and the second begins with column 4; then "headRows" and "headColumns" are those of each of them. Tell them by a gap from top to bottom, and by heads or names of rows that begin again behind it. For table 0, which goes on from the page before, "titleRows" and "headRows" are 0.',
   '- "layTables": [{"blocks":[4,5],"columns":[103,104,105],"rows":[103,110,114],"headRows":1,"headColumns":1,"groupRows":[],"cells":[],"out":[]}]: lays a table again, when values stand in a wrong row or column, a cell holds several rows, a row came out as two, columns are missing, or lines that belong to a table are loose. You only say where its columns and rows are, and each line of print goes where it stands on the page:',
   '   "blocks": every table and text that belongs in it, also loose heads, rows, other parts of the same table, texts with an orange frame, and 0 when its rows go on below table 0. The new table takes the place and the number of the first. Do not name them in "tables", "join" or "split" as well.',
   '   "columns": for each column of the picture one number of a line (#) that stands in this column alone, best a value in the middle of the table, from left to right. Never leave a column out.',
@@ -155,6 +166,9 @@ export function answerOf(content) {
       : answer.verdict === 'right'
         ? 'none'
         : 'misleads',
+    doubts: list('doubts').filter(
+      entry => ABOUT.includes(entry?.about) && VERDICTS.includes(entry.found)
+    ),
     problems: list('problems').filter(problem => REVIEW_PROBLEMS.includes(problem)),
     ...Object.fromEntries(
       ['order', 'roles', 'join', 'split', 'tables', 'layTables', 'misread'].map(name => [

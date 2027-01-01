@@ -25,6 +25,18 @@ const REASONS = {
   letters: 'unreadable-text',
   pictures: 'picture-text'
 };
+/** What can be asked about a page, and the reason that stays when nobody answers it. */
+const ASKED = {
+  order: 'unsure-order',
+  tables: 'unsure-table',
+  pictures: 'picture-text',
+  fields: 'form-label'
+};
+/** A single field can hardly be apart from its question without somebody noticing. */
+const FEW_FIELDS = 2;
+/** Its words were recognised. Only asked when the recognition itself was sure of them. */
+const SCAN = 'read-from-scan';
+const UNSURE_SCAN = new Set(['unsure-numbers', 'unreadable-text', 'silent-text']);
 const CORRECTIONS = ['order', 'roles', 'join', 'split', 'tables', 'newTables', 'layTables'];
 /** What nobody has to see again once it is corrected. */
 const SMALL = new Set(['headings', 'lists', 'paragraphs']);
@@ -152,6 +164,28 @@ function concernsOf({ blocks }, answer) {
   return concerns;
 }
 
+/** Letters of a page that a picture of the page before has taken are more than a label. */
+const SWALLOWED = 20;
+const isSwallowed = before =>
+  before.some(
+    ({ role, text }) => role === 'Figure' && (text.match(/\p{L}/gu)?.length || 0) >= SWALLOWED
+  );
+
+/** So many very short texts one after the other are mostly the labels of a chart, a map or a plan. */
+const LOOSE = 5;
+const MOST_LABEL = 12;
+const hasLooseLabels = blocks => {
+  let run = 0;
+  return blocks.some(({ role, text, rows }) => {
+    const isLabel = role === 'P' && !rows && text && text.length <= MOST_LABEL;
+    run = isLabel ? run + 1 : 0;
+    return run >= LOOSE;
+  });
+};
+
+const fieldsIn = blocks =>
+  blocks.flatMap(({ lines = [] }) => lines).filter(({ kind }) => kind === 'field').length;
+
 const isOnly = (concerns, allowed) => [...concerns].every(concern => allowed.has(concern));
 
 const hasChart = ({ before, blocks }) =>
@@ -192,6 +226,12 @@ const isLaidWrong = (view, answer) =>
   answer.verdict === 'unsure' ||
   (!isRight(answer) &&
     (concernsOf(view, answer).has('tables') || (isMisleading(answer) && !answer.problems.length)));
+
+/** Whether an answer says that one thing is right, and nothing else about it. */
+const isFoundRight = (answer, about) => {
+  const own = listOf(answer.doubts).filter(entry => entry?.about === about);
+  return own.length > 0 && own.every(({ found }) => found === 'right');
+};
 
 /** What a corrected structure does not settle. */
 const lasting = answer => [
@@ -269,12 +309,54 @@ export async function reviewPlan(plan, pages, reviewPages) {
     own.reasons = [...new Set(change(own.reasons || []))];
   };
   /**
-   * What we doubted ourselves about the order and the tables is settled. Every other reason stays, such
-   * as a field without a sure name.
+   * What has to be answered about a page: what we doubt ourselves, and what the look before found wrong.
+   * Otherwise the flag for one mistake is gone because another one was mended.
    */
-  const settle = (page, more = []) => {
-    plan.pages[page].isConfirmed = true;
-    setReasons(page, own => [...own.filter(reason => !DOUBTS.has(reason)), ...more]);
+  const doubtsAbout = ({ index, before, blocks }, first) => {
+    const own = plan.pages[index].reasons || [];
+    const isSureScan = own.includes(SCAN) && !own.some(reason => UNSURE_SCAN.has(reason));
+    // Nobody compares all values of a table with the picture.
+    const hasTable = [...before, ...blocks].some(({ rows }) => rows);
+    return [
+      ...Object.keys(ASKED).filter(
+        about =>
+          (DOUBTS.has(ASKED[about]) && own.includes(ASKED[about])) ||
+          (about === 'order' && hasLooseLabels(blocks)) ||
+          (about === 'pictures' && isSwallowed(before)) ||
+          (about === 'fields' && fieldsIn(blocks) >= FEW_FIELDS) ||
+          (first && concernsOf(viewOf.get(index), first).has(about))
+      ),
+      ...(isSureScan && !hasTable ? ['letters'] : [])
+    ];
+  };
+  /** Reasons for what was asked, or found doubtful, and not answered with `right`. */
+  const openAfter = (view, answer, first) =>
+    Object.keys(ASKED)
+      .filter(
+        about =>
+          !isFoundRight(answer, about) &&
+          (doubtsAbout(view, first).includes(about) ||
+            listOf(answer.doubts).some(entry => entry?.about === about))
+      )
+      .map(about => ASKED[about]);
+  /**
+   * What we doubted ourselves is settled, each doubt only by an answer about it. Every other reason
+   * stays, such as a field without a sure name.
+   */
+  const settle = (view, answer, first) => {
+    const page = view.index;
+    const open = openAfter(view, answer, first);
+    if (isFoundRight(answer, 'pictures')) drawnRight.add(page);
+    const isRead =
+      doubtsAbout(view, first).includes('letters') &&
+      isFoundRight(answer, 'letters') &&
+      !first?.problems.includes('letters');
+    plan.pages[page].isConfirmed = !open.includes(ASKED.tables);
+    setReasons(page, own => [
+      ...own.filter(reason => !DOUBTS.has(reason) && !(isRead && reason === SCAN)),
+      ...open,
+      ...(first ? lasting(first) : [])
+    ]);
   };
   /** Nothing new to look at, but only a page that was found right loses what we doubted. */
   const leave = (page, more) => setReasons(page, own => [...own, ...more]);
@@ -282,19 +364,22 @@ export async function reviewPlan(plan, pages, reviewPages) {
     stats.doubted += 1;
     setReasons(page, reasons => [...reasons, ...(more.length ? more : ['unsure-order'])]);
   };
-  const ask = (views, notesOf = () => []) =>
+  const ask = (views, notesOf = () => [], firstOf = () => undefined) =>
     reviewPages(
       views.map(view => ({
         page: view.index,
-        text: describeBlocks(view, notesOf(view.index)),
+        text: describeBlocks(view, notesOf(view.index), doubtsAbout(view, firstOf(view.index))),
         marks: marksOf(view)
       })),
       plan
     );
 
+  /** Pages whose pictures are right, also one that goes on from the page before. */
+  const drawnRight = new Set();
   /** Whatever the looks say: a title that nobody reads is not lost without a word. */
   const finish = (last = blocksOf(plan, pages)) => {
-    for (const { index, hidden } of last) {
+    for (const { index, hidden, before } of last) {
+      if (isSwallowed(before) && !drawnRight.has(index)) leave(index, ['silent-text']);
       if (hidden.some(({ isUnread, titleOf }) => isUnread || titleOf))
         leave(index, ['silent-text']);
     }
@@ -329,7 +414,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
     }
     if (isRight(answer)) {
       stats.confirmed += 1;
-      settle(index);
+      settle(view, answer);
       continue;
     }
     const isUnsure = answer.verdict === 'unsure';
@@ -350,16 +435,22 @@ export async function reviewPlan(plan, pages, reviewPages) {
       (made.isSilenceOnly && made.isDone ? isOnly(concerns, OF_SILENCE) : !concerns.size);
     // Called wrong, but nothing that is wrong was named and nobody is misled: what we doubted stays
     // in doubt.
-    if (isUnfounded) stats.unfounded += 1;
-    else if (isSmall(view, answer)) stats.small += 1;
-    else doubt(index, reasonsOf(view, answer));
+    if (isUnfounded || isSmall(view, answer)) {
+      stats[isUnfounded ? 'unfounded' : 'small'] += 1;
+      leave(index, openAfter(view, answer));
+    } else doubt(index, reasonsOf(view, answer));
   }
   if (!changed.size) return finish(all);
 
   continueTables();
   normalizePlan(plan, pages);
   let again = blocksOf(plan, pages).filter(({ index }) => changed.has(index));
-  const second = (await ask(again, page => notes.get(page))) || new Map();
+  const second =
+    (await ask(
+      again,
+      page => notes.get(page),
+      page => changed.get(page)
+    )) || new Map();
   const answerTo = view =>
     second.has(view.index) ? checked(view, second.get(view.index)) : undefined;
   const wrong = new Set(
@@ -402,7 +493,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
     // Twice the same page, once wrong and once right: a person decides.
     if (answer && isRight(answer) && !unchanged.has(index)) {
       stats.corrected += 1;
-      settle(index, lasting(first));
+      settle(view, answer, first);
       continue;
     }
     if (!answer || answer.verdict === 'unsure' || isRight(answer)) {
@@ -422,10 +513,10 @@ export async function reviewPlan(plan, pages, reviewPages) {
         : !concerns.size);
     if (isSettled) {
       stats.corrected += 1;
-      leave(index, lasting(first));
+      leave(index, [...openAfter(view, answer, first), ...lasting(first)]);
     } else if (isSmall(view, answer) && (!made.isChanged || isOnly(concerns, SMALL))) {
       stats.small += 1;
-      leave(index, lasting(first));
+      leave(index, [...openAfter(view, answer, first), ...lasting(first)]);
     }
     // Better, but nobody has seen it.
     else doubt(index, [...reasonsOf(view, answer), ...lasting(first)]);

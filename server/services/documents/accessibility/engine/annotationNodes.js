@@ -9,6 +9,7 @@
  */
 import { PDFDict, PDFHexString } from 'pdf-lib';
 import { placeInCells } from './fieldsInCells.js';
+import { nameOfLink } from './linkNames.js';
 import { dictAt, listAt, name } from './pdfObjects.js';
 
 const ROLES = { Link: 'Link', Widget: 'Form' };
@@ -176,9 +177,11 @@ export function describeAnnotations(doc, pages, placed) {
       }
       if (entry.contents.trim() || SILENT.has(entry.subtype)) continue;
       const own = node ? textOf(node) : '';
+      const link =
+        entry.subtype === 'Link' && !own ? nameOfLink(entry, pages[index], pages, sources) : {};
       const words =
         entry.subtype === 'Link'
-          ? own || targetOf(entry.uri || '') || 'Link'
+          ? own || link.own || targetOf(entry.uri || '') || link.other || 'Link'
           : own || entry.subtype;
       annotation.set(name('Contents'), PDFHexString.fromText(words.slice(0, 500)));
       if (words === 'Link') unsure.push({ page: index, code: 'link-text' });

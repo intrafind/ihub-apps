@@ -53,6 +53,7 @@ import { silentLines } from './engine/silentText.js';
 import { sayStruckText } from './engine/struckText.js';
 import { writeTags } from './engine/tagWriter.js';
 import { tellFieldsApart } from './engine/tellFieldsApart.js';
+import { partTables } from './engine/twoTables.js';
 import { addTextLayer, pageOfWords, scanOf, withPicturePlace } from './engine/textLayer.js';
 import { readWrongLetters, writeLetters } from './engine/wrongLetters.js';
 import { RepairRefusal } from './errors.js';
@@ -300,6 +301,7 @@ export async function repairPdf(bytes, options = {}) {
       }
     }
     const pictures = first ? picturesIn(plan) : [];
+    if (first && !old.isKept) partTables(plan, pages);
     if (first) freeDataRows(plan, pages);
     normalizePlan(plan, pages);
     // Also what an author tagged: a tree that looks careful can have a wrong head on every page.

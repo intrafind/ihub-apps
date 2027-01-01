@@ -253,13 +253,17 @@ The model gets a picture of the whole page and a list of its texts. Use a model 
 - **It never writes or changes text.** It can only move, name and group what is on the page. iHub checks each
   correction, and refuses one that would lose or repeat a text.
 - **It can repair tables.** It says where the rows, columns and heads are, and iHub puts each text where it stands on
-  the page. A table that goes on from the page before gets the heads from there.
+  the page. A table that goes on from the page before gets the heads from there. Two
+  tables side by side that were read as one become two tables.
 - **A corrected page is looked at again.** When the model then finds it right, the page is not on your list.
 - **Small last wishes are applied.** When only headings, lists or paragraphs are left to correct after the
   second look, iHub corrects them, and does not put the page on your list for it. Order, tables, pictures and letters put it there, and so does a mistake that misleads a listener.
 - **It can take a page off your list.** This happens when the page was there only because iHub doubted the order
-  or a table, and the model finds it right. Pages with another reason stay on your list, such as a form field without
-  a clear name.
+  or a table, and the model finds exactly that right. iHub asks about each doubt by itself: a corrected table does not
+  settle a doubt about a chart beside it. A clean scan without tables leaves the list when the model has compared its
+  words. Pages with another reason stay on your list, such as a form field without a clear name.
+- **It is asked about fields.** On a form with two or more fields, the page is on your list unless the model finds each
+  field beside its own question.
 - **Small mistakes need nobody.** When the model says that a mistake does not mislead a listener, the page is not
   put on your list for it. A page that iHub doubted itself stays there. Mistakes in tables, wrong letters, missing
   pictures and mistakes on pages with a chart always put it there.

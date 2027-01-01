@@ -124,8 +124,14 @@ headings.
    model is only compared, never kept. An answer without anything to check is `unfounded` and adds no flag.
    A word that only has one or two spaces too much or missing is no wrong word, unless they part a number.
    Nor does a refused wish to silence a text (`would-be-silent`) add one. Both only when the model does not say `misleads`.
-6. **Flags.** A page found right loses `unsure-order` and `unsure-table`, also when it has other reasons. These stay:
-   letters, scans, unsure numbers, pictures without a description. On a page with form
+6. **Flags.** Each doubt goes only by an answer about it. The list ends with what is not sure yet, and the model answers
+   each of these in `doubts` with right, wrong or unsure: `order`, `tables`, `pictures`, `fields`, `letters`. Asked is what
+   the rules doubt, what the look before found wrong, the order when five very short texts follow each other (labels of a
+   chart or plan), the pictures when one of the page before has taken words of this page, and the fields when there are two
+   or more. What is asked and not found right leaves its reason (`unsure-order`, `unsure-table`, `picture-text`,
+   `form-label`), also when the page is called right: in a test a mended table took away the flag for a chart beside it.
+   `read-from-scan` goes only when the letters were compared, the page has no table, and the recognition had no doubt.
+   These stay: unreadable letters, unsure numbers, pictures without a description. On a page with form
    fields, a field without a sure name (`form-label`) stays, too, whatever the look says of the page.
    The model says what a mistake does to a listener. `misleads` in its last answer always leaves a flag, also when the
    mistake cannot be checked (rule 5) or could be corrected in the end (rule 4). `small` adds no flag, but takes none
@@ -136,6 +142,15 @@ headings.
    `form-label`: no reader says them, and a look takes that for small.
 7. **Picture.** 1,400 pixels on the longest side. Numbers stand where they cover no letters. Letters smaller than
    about 7 points on A4 are hard to read in it.
+
+**What is not read.** The list shows texts and pictures that nothing reads, also a single year or value away from the
+edges, and counts those beyond the twelfth. Words in a picture are shown as what nobody hears. A picture of the page
+before that holds 20 letters or more of this page leaves `silent-text`, unless the pictures were found right.
+
+**Two tables beside each other.** When the heads begin again in the same row (`Place, Phone, Place, Phone`), the rules
+part the table (`engine/twoTables.js`): 6 tables in the build set, all of them right. Not when a title stands over the
+columns, such as a year, or the table stands on two pages. For heads that differ, the model names the first column of the
+second table (`apart`). It is refused when a cell lies across.
 
 **Tables.** The list shows a table as a grid: rows with numbers, `H:` for a head, `<` and `^` for places that a cell
 beside or above covers, and a number (`#103`) for each line of print, cut where a wide gap is (`reviewLines.js`).

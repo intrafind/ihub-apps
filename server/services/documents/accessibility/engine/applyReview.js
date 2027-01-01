@@ -14,6 +14,7 @@
  */
 import { gridOf, isGroupName, rowsOf, unitsOf, widthOf } from './reviewBlocks.js';
 import { layTable } from './tableGrid.js';
+import { partedAt } from './twoTables.js';
 
 export const REVIEW_PROBLEMS = Object.freeze([
   'order',
@@ -569,8 +570,46 @@ class Correction {
       : id;
   }
 
-  table({ id: named, titleRows, headRows, headColumns, groupRows, asText }) {
+  /**
+   * Tables beside each other that were read as one: `apart` has the first columns of the others. The
+   * heads are wanted for each of them.
+   */
+  apart(id, { apart: columns, headRows, headColumns }) {
+    const unit = this.one(id);
+    if (unit.node.role !== 'Table') refuse('wrong-kind', `${id} is no table`);
+    if (id === 0) refuse('goes-on');
+    if (!columns.every(column => Number.isInteger(column) && column > 1)) refuse('wrong-count');
+    const nodes = partedAt(
+      unit.node,
+      columns.map(column => column - 1),
+      (role, rest) => this.node(role, rest)
+    );
+    if (!nodes)
+      refuse(
+        'wrong-count',
+        'a cell of the table lies across the place where it is parted, or it has no such column'
+      );
+    for (const node of nodes) {
+      if (!headRows && !headColumns) break;
+      const rows = rowsOf(node);
+      if (!isCount(headRows, rows.length - 1) || !isCount(headColumns, 3)) refuse('wrong-count');
+      this.nameHeads(rows, headRows, headColumns);
+      const captions = node.children.filter(({ role }) => role === 'Caption');
+      node.children = [...captions, ...this.groups(rows, headRows)];
+    }
+    this.units.set(
+      id,
+      nodes.map(node => ({ ...unit, node }))
+    );
+  }
+
+  table(entry) {
+    const { id: named, titleRows, headRows, headColumns, groupRows, asText } = entry;
     const id = this.tableAt(named);
+    if (listOf(entry.apart).length) {
+      this.apart(id, entry);
+      return;
+    }
     const unit = this.one(id);
     const { node } = unit;
     if (node.role !== 'Table') refuse('wrong-kind', `${id} is no table`);

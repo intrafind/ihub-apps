@@ -103,7 +103,12 @@ const NOTHING = {
   misread: [],
   isPictureMissing: false
 };
-const RIGHT = { ...NOTHING, verdict: 'right' };
+/** Everything that the list asks about is right. */
+const SURE = ['order', 'tables', 'pictures', 'fields', 'letters'].map(about => ({
+  about,
+  found: 'right'
+}));
+const RIGHT = { ...NOTHING, verdict: 'right', doubts: SURE };
 const lettersOf = (plan, pages) =>
   [
     ...readingView(plan, pages)

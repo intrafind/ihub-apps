@@ -285,14 +285,21 @@ function hiddenOn({ index, characters, shapes, pageBox }, used) {
         [-1, 0, 1].some(dy => places.has(`${Math.round(x) + dx}/${Math.round(y) + dy}/${code}`))
       );
     const words = letters.filter(({ letter }) => /\p{L}/u.test(String.fromCodePoint(letter.code)));
-    if (words.length < 3 || letters.filter(isShadow).length > 0.5 * letters.length) continue;
+    const said = letters.map(({ letter }) => String.fromCodePoint(letter.code)).join('');
+    const box = around(letters.map(({ letter }) => letter.box));
+    // The year of a chart or a value, but not the number of a page at its edge.
+    const margin = EDGE * (pageBox[3] - pageBox[1]);
+    const isAtEdge = box[1] > pageBox[3] - margin || box[3] < pageBox[1] + margin;
+    const isNumber = !isAtEdge && (said.match(/\d/g)?.length || 0) > 1;
+    if (words.length < 3 && !isNumber) continue;
+    if (letters.filter(isShadow).length > 0.5 * letters.length) continue;
     const content = [];
     for (const { key, at } of letters) {
       const item = content.at(-1);
       if (item?.keys[0] === key) item.to = at + 1;
       else content.push({ page: index, keys: [key], from: at, to: at + 1 });
     }
-    found.push({ role: 'P', box: around(letters.map(({ letter }) => letter.box)), content });
+    found.push({ role: 'P', box, content });
   }
   return found;
 }
@@ -516,7 +523,8 @@ function numberLines({ before, blocks, hidden }, textOf) {
 export function needsLook({ blocks, before, hidden }) {
   const silent = hidden.filter(({ isRunning }) => !isRunning);
   // A table that only goes on here cannot be corrected, but a person can be told.
-  const goesOn = before.some(({ rows }) => rows);
+  // A picture of the page before can have taken all words of this one.
+  const goesOn = before.some(({ rows, role, text }) => rows || (role === 'Figure' && text));
   if (!blocks.length && !goesOn && !silent.length) return false;
   const letters = [...before, ...blocks, ...silent].reduce(
     (sum, { text }) => sum + (text || '').replace(/\s/g, '').length,
@@ -568,6 +576,20 @@ function tableLines({ rows, headRows, headColumns, groupRows, number, heard = []
   };
 }
 
+/** Letters of a picture that are shown: a text that it took by mistake has to be noticed. */
+const IN_PICTURE = 160;
+const SWALLOWED = 300;
+const QUESTIONS = {
+  order:
+    'does each text follow the one it belongs to, and are no numbers or labels of a chart or plan among the texts?',
+  tables: 'is each table one table, with every value under its own heads and beside its own name?',
+  pictures:
+    'is each chart, plan and diagram one picture, and nothing of it read as loose words or missing?',
+  fields:
+    'does each field to fill in or to tick come right after or before its own question, with no other question, field or sentence between them?',
+  letters: 'are all words, names, dates and numbers those on the picture, letter by letter?'
+};
+
 const REPEATED = ' (page number, or also on other pages)';
 const UNREAD = ' (also on the next pages, but read on none)';
 const titleOver = number => ` (a title right above ${number})`;
@@ -603,8 +625,14 @@ const namesOf = ({ heads }) =>
  *
  * @param {Object} view - From `blocksOf`.
  * @param {string[]} [notes] - What was not possible of the corrections made before.
+ * @param {string[]} [doubts] - What the answer has to say something about: `order`, `tables`,
+ *   `pictures`, `fields` or `letters`.
  */
-export function describeBlocks({ blocks, before, hidden, under, isScan, tableBefore }, notes = []) {
+export function describeBlocks(
+  { blocks, before, hidden, under, isScan, tableBefore },
+  notes = [],
+  doubts = []
+) {
   const lines = [];
   if (isScan) lines.push('This page is a scan. Its words come from a text recognition.');
   if (under.length) {
@@ -620,6 +648,10 @@ export function describeBlocks({ blocks, before, hidden, under, isScan, tableBef
         lines.push(
           `${number ?? '-'}  table, here ${table.title}, ${namesOf(block)}`,
           ...table.lines
+        );
+      } else if (role === 'Figure' && text) {
+        lines.push(
+          `-  picture of the page before. These words on this page are only a part of it, and nobody hears them: ${quoted(text, SWALLOWED, END)}`
         );
       } else lines.push(`-  ${NAMES[role] || role} ${quoted(text, 40, 30)}`);
     }
@@ -643,7 +675,16 @@ export function describeBlocks({ blocks, before, hidden, under, isScan, tableBef
       );
       continue;
     }
-    const words = text || role !== 'Figure' ? ` ${quoted(text, START, END)}` : '';
+    const isPicture = role === 'Figure';
+    const isField = !text && block.lines?.some(({ kind: own }) => own === 'field');
+    if (isField) {
+      lines.push(`${number}  ${kind} (field to fill in, without a word of its own)`);
+      continue;
+    }
+    const words = isPicture
+      ? text &&
+        `${alt ? '' : ', only its description will be heard, not its words'} ${quoted(text, IN_PICTURE, END)}`
+      : ` ${quoted(text, START, END)}`;
     lines.push(
       `${number}  ${kind}${words}${alt ? `, described as ${quoted(alt, 300)}` : ''}${maySilence ? REPEATED : ''}${isApart(block) ? APART : ''}`
     );
@@ -657,6 +698,13 @@ export function describeBlocks({ blocks, before, hidden, under, isScan, tableBef
       const note = isTitle ? (isUnread ? UNREAD : titleOver(titleOf)) : isRunning ? REPEATED : '';
       lines.push(`${number}  ${what}${note}`);
     }
+  }
+  if (hidden.length > shown.length) {
+    lines.push(`-  and ${hidden.length - shown.length} more texts or pictures that are not read`);
+  }
+  if (doubts.length) {
+    lines.push('Not sure yet. Check each of these on the picture and answer it in "doubts":');
+    for (const about of doubts) lines.push(`-  ${about}: ${QUESTIONS[about]}`);
   }
   if (notes.length) {
     lines.push('Of your corrections before, these were not possible. Do them in another way:');
