@@ -249,6 +249,10 @@ iHub takes the model named in the app's configuration (`preferredModel`). Withou
 
 ## A Second Look at Each Page
 
+**Timetables and price tables in parts.** A later part of a table can leave out the names of its rows, such as the stops. When its
+rows match the first part for sure, iHub links each value to the names in the first part. Screen readers that
+support these links say the names. When iHub is not sure, the page is on your list.
+
 iHub finds the reading order, headings, lists and tables by rules. A model that reads images can then
 compare each page with what a screen reader says, and correct it. This happens only when both are true:
 

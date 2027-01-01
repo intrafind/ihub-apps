@@ -33,7 +33,22 @@ the page itself shows that there is no doubt.
   outside, and bold headings between the rows. Heads in plain letters and years as names of rows are no doubt.
 - **Rows without a name** (`engine/namelessRows.js`). A table can go on in a later part that leaves out the names of its rows. Two or
   more rows of numbers without a name, below rows that have one, get `unsure-table` after the second look, so the flag stays.
-  No name is made up. One such row is a sum.
+  No name is made up. One such row is a sum. Rows that say their names in `headers` are not meant, see the next point.
+- **A later part without the names of its rows** (`engine/structure/laterParts.js`). When the rows match for sure, the parts become one
+  table, and each value of the later part names its cells: the title of the part, the name of the row in the first part, and the
+  head of its column. The writer makes `/ID` and `/Headers` of them, and an `/IDTree`. No text is added to the file. "For sure" means:
+  at least three rows with different names, the same number of rows with the same steps, and a title or a head of its own. Without
+  both it is only done when the first part has no head either. Everything else keeps the flag.
+- **Two rows in one cell** (`engine/structure/meltedRows.js`): `1994` and `%` in one cell, `642` above `65.3` in the next ones. They are
+  parted when a column of names has a line on the level of every value. Rows that nobody can part that way get `unsure-table`.
+  A name that only goes on in a second line parts nothing.
+- **Names that stand loose.** Names of columns with several lines each, as paragraphs above the table, become its head when every
+  column of numbers has one, also above a row that counts the columns `1`, `2`, `3` (`namesAbove` in `engine/structure/tableNames.js`).
+  Names of rows left of a table that has only numbers become its first column when each row has exactly one
+  (`engine/structure/namesBeside.js`).
+- **Short texts beside each other are no table** (`engine/structure/cards.js`). Columns that each hold an address, or a way to reach
+  somebody, are read one after the other. So are columns where a large title begins in the middle of one. A list of
+  addresses with a number in front of each row stays a table, and the number of a note stays with the note.
 - **Names of columns in a strip of shapes** (`engine/structure/stripHeads.js`). Arrows or steps above a price table are no picture and no
   table of their own. At least three filled shapes side by side on one line, with a name in each and rows of numbers below, are
   the head of these rows, with lines around the cells or without.
@@ -783,6 +798,7 @@ Node = {
   text?,                     // what a screen reader says, for the report only
   alt?, lang?, actualText?,
   scope?: 'Column'|'Row', colSpan?, rowSpan?,   // cells
+  headers?: [id],                               // cells of a later part: the TH that count for them
   numbering?: 'Disc'|'Decimal'|…,               // L
   box?: [l, b, r, t], confidence?: 0..1
 }
