@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { importChat } from '../../tests/evals/harness/import-claude.mjs';
 import { combine, judgePrompt } from '../../tests/evals/harness/judge.mjs';
 import { checkOutput, tasksOf } from '../../tests/evals/harness/tasks.mjs';
 import { amountPattern, datePattern, resultIds } from '../../tests/evals/harness/lib.mjs';
@@ -75,5 +76,41 @@ describe('the tasks of the harness comparison', () => {
     expect(combine({ winner: 'A' }, { winner: 'B' })).toBe('a');
     expect(combine({ winner: 'B' }, { winner: 'A' })).toBe('b');
     expect(combine({ winner: 'A' }, { winner: 'A' })).toBe('tie');
+  });
+
+  it('turns a chat of a Claude export into a task and a record of the app', () => {
+    const chat = {
+      chat_messages: [
+        {
+          sender: 'human',
+          created_at: '2026-11-24T10:00:00Z',
+          content: [{ type: 'text', text: 'Which queue?' }]
+        },
+        {
+          sender: 'assistant',
+          updated_at: '2026-11-24T10:00:09Z',
+          content: [
+            { type: 'thinking', thinking: '', summaries: [{ summary: 'Comparing queues.' }] },
+            { type: 'tool_use', name: 'WebSearch', input: { query: 'queue' } },
+            { type: 'tool_result', content: [{ type: 'text', text: 'found' }] },
+            { type: 'tool_use', name: 'artifacts', input: { title: 'Report', content: '# Q' } },
+            { type: 'text', text: 'Valkey.' }
+          ]
+        }
+      ]
+    };
+    const { task, record } = importChat(chat, { kind: 'queue', language: 'en' });
+    expect(task.prompt).toBe('Which queue?');
+    expect(record.answer).toBe('Valkey.');
+    expect(record.seconds).toBe(9);
+    expect(record.steps.map(step => step.kind)).toEqual([
+      'thought',
+      'call',
+      'result',
+      'call',
+      'text'
+    ]);
+    expect(record.files).toEqual([{ name: 'Report.md', bytes: 3, text: '# Q' }]);
+    expect(importChat({ chat_messages: [chat.chat_messages[0]] }, { kind: 'queue' })).toBeNull();
   });
 });
