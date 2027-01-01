@@ -24,6 +24,7 @@ import { curveFacts, namesAtCurves } from './curveNames.js';
 import { isSolid } from './drawnBars.js';
 import { isSign, signOf } from './gatherCharts.js';
 import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
+import { labelsAt } from './arrows.js';
 import { blocksIn, diagramsIn, looseBoxesIn, partedBy } from './joinedBoxes.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
 import { placesIn } from './mapTexts.js';
@@ -761,16 +762,27 @@ function factsOfOne(figure, page) {
     const diagram = diagramOf(figure, page);
     if (diagram) {
       const titles = letterSigns(diagram.groups.map(({ title }) => title).join(' '));
-      const others = blocksIn(
-        labelsOf(
-          letters.filter(
-            letter => !diagram.boxes.some(({ box }) => insideOf(letter.box, box) > 0.5)
-          )
-        )
-      ).filter(text => letterSigns(text) && !titles.includes(letterSigns(text)));
+      const outside = labelsOf(
+        letters.filter(letter => !diagram.boxes.some(({ box }) => insideOf(letter.box, box) > 0.5))
+      );
+      const isOther = text => letterSigns(text) && !titles.includes(letterSigns(text));
+      const atLines = labelsAt(
+        outside.filter(({ text }) => isOther(text)),
+        diagram.joints.map(({ pieces = [] }) => pieces)
+      );
+      // Words at a line that leads to several boxes do not say which one they are meant for.
+      for (const [label, at] of atLines) {
+        const { over, under, isCrossed } = diagram.joints[at];
+        if (isCrossed || over.length + under.length !== 2) atLines.delete(label);
+      }
+      const joints = diagram.joints.map(({ pieces: _pieces, ...joint }, at) => {
+        const own = blocksIn(outside.filter(label => atLines.get(label) === at));
+        return { ...joint, ...(own.length ? { labels: own } : {}) };
+      });
+      const others = blocksIn(outside.filter(label => !atLines.has(label))).filter(isOther);
       return {
         ...withPlaces(labels, figure),
-        diagram: { ...diagram, others },
+        diagram: { ...diagram, joints, others },
         onPage: textOfPage(page)
       };
     }

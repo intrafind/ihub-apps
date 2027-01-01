@@ -10,6 +10,7 @@
  *
  * @module services/documents/accessibility/engine/joinedBoxes
  */
+import { labelsAt, pointsTo, targetsOf, TO_BOX } from './arrows.js';
 import { areaOf, common, gapsOf, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
 import { touchingIn } from './touching.js';
 
@@ -35,6 +36,8 @@ const ARROW_CORNERS = 40;
 const THIN = 2;
 const TOUCH = 3;
 const JOINED = 1.5;
+/** Points: both sides of an arrow in one piece. The tip of a line is smaller. */
+const WIDE = 24;
 /** Points of a line that can lie under the box it ends at. */
 const HIDDEN_END = 14;
 /** In heights of a letter: between two boxes that a line joins, and two that stand in one diagram. */
@@ -217,7 +220,9 @@ function sideAt(shape, { box }) {
     return null;
   }
   const line = shape.box;
-  if (gapOf(line, box) >= TOUCH) return null;
+  // An arrow points from one box to the next, also when it touches none of them.
+  const isWideArrow = !isThin(shape) && widthOf(line) + heightOf(line) > WIDE && pointsTo(shape);
+  if (gapOf(line, box) >= (isWideArrow ? TO_BOX : TOUCH)) return null;
   const [wide, high] = [widthOf(line), heightOf(line)];
   const shared = axis => Math.min(line[axis + 2], box[axis + 2]) - Math.max(line[axis], box[axis]);
   // A line that only touches the box with its end.
@@ -457,7 +462,9 @@ const saidOf =
  *   joints: Array<{ over: number[], under: number[], isCrossed?: boolean }>,
  *   columns: number[][],
  *   groups: Array<{ title: string, boxes: number[] }> }>} The numbers are places in `boxes`.
- *   `joints`: `over` are the boxes whose lower side a line leaves, `under` all others at this line;
+ *   `joints`: `arrow` is `{ from, to }` where an arrow shows the direction, `isBothWays` is
+ *   one with two tips, and `pieces` are the
+ *   shapes of the line. `over` are the boxes whose lower side a line leaves, `under` all others at this line;
  *   without one single box above, `over` is empty. `columns`: `[upper, lower]`.
  */
 export function diagramsIn(lines, shapes, pageBox) {
@@ -470,7 +477,17 @@ export function diagramsIn(lines, shapes, pageBox) {
     const pieces = joints.flatMap(joint => joint.shapes);
     const box = [...tied, ...pieces].map(part => part.box).reduce(join);
     const whole = grown({ box, boxes: [...tied], joints, groups: [] }, boxes, size);
-    const own = inside(lines, whole.box);
+    // `yes` and `no` at the arrows belong to them: one text for each line is no text of the page.
+    const atLines = labelsAt(
+      inside(lines, whole.box).filter(line => !isHeldBy(parts.all)(line)),
+      joints.map(joint => joint.shapes)
+    );
+    const named = new Set();
+    for (const [label, at] of atLines) {
+      if (named.has(at)) atLines.delete(label);
+      named.add(at);
+    }
+    const own = inside(lines, whole.box).filter(line => !atLines.has(line));
     if (own.filter(isHeldBy(parts.all)).length < IN_BOXES * own.length) continue;
     found.push(whole);
   }
@@ -516,7 +533,15 @@ export function diagramsIn(lines, shapes, pageBox) {
         const isCrossed = hasArc
           ? joint.ends.length > 2
           : !isRow && joint.ends.length > MOST_AT_LINE;
+        const to = isCrossed ? [] : targetsOf(joint).map(at);
+        const from = joint.ends.map(end => at(end.box)).filter(own => !to.includes(own));
         return {
+          pieces: joint.shapes,
+          // An arrow on one line between two boxes, or from one box to several.
+          ...(to.length && from.length === 1
+            ? { arrow: { from: from[0], to: to.sort((a, b) => a - b) } }
+            : {}),
+          ...(to.length === 2 && !from.length ? { isBothWays: true } : {}),
           over: first ? [at(first)] : [],
           under: joint.ends
             .filter(end => end.box !== first)

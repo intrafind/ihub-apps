@@ -134,6 +134,9 @@ function fontOf(module, memory, object, known) {
 /** A line of letters has some hundred points; a map drawn in one go has many thousands. */
 const MOST_POINTS = 12000;
 const FEW_POINTS = 16;
+/** Corners of an arrow, and its largest side in points. */
+const [FEWEST_CORNERS, MOST_CORNERS] = [3, 9];
+const LARGEST_ARROW = 160;
 /** Points. Of a smaller round shape nobody asks for its outline. */
 const LARGE_ROUND = 12;
 /** Points. A line this wide with so many corners can be the curve of a chart. */
@@ -444,6 +447,17 @@ function objectsOf(module, memory, page, fonts) {
         const course =
           right - left > WIDE_LINE ? courseOf(module, memory, object, points, matrix) : null;
         if (course) shape.course = course;
+      }
+      // What can be an arrow: only its corners tell where it points.
+      if (type === PATH && !shape.hasCurves && points >= FEWEST_CORNERS && points <= MOST_CORNERS) {
+        const [left, bottom, right, top] = boxIn(matrix, box);
+        const isSmall = right - left < LARGEST_ARROW && top - bottom < LARGEST_ARROW;
+        const corners = isSmall && courseOf(module, memory, object, points, matrix);
+        const isSlanted = ([x, y], at) => {
+          const [a, b] = corners[at - 1] || [x, y];
+          return Math.abs(a - x) > 0.3 && Math.abs(b - y) > 0.3;
+        };
+        if (corners && corners.some(isSlanted)) shape.corners = corners;
       }
       const clip = clipOf(module, memory, object, matrix);
       shapes.push({ ...shape, box: drawn?.box || boxIn(matrix, box), ...(clip ? { clip } : {}) });

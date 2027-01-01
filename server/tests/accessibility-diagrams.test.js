@@ -250,6 +250,103 @@ describe('a diagram of boxes that lines join', () => {
   });
 });
 
+/** A way through an office: two questions, an arrow back, and words at the arrows. */
+const way =
+  (tip, isNamed = true) =>
+  ({ page, write, line, box }) => {
+    const fill = { color: BLACK, borderWidth: 0 };
+    const draw = {
+      filled: (path, x, y) => page.drawSvgPath(`${path}Z`, { x, y, ...fill }),
+      open: (path, x, y) => page.drawSvgPath(path, { x, y, borderWidth: 0.7, borderColor: BLACK })
+    }[tip];
+    const down = (x, from, to) => {
+      line(x, from, x, to);
+      draw('M-4 -7L0 0L4 -7', x, to);
+    };
+    const right = (from, to, y) => {
+      line(from, y, to, y);
+      draw('M-7 -4L0 0L-7 4', to, y);
+    };
+    box(['Form comes in'], 200, 640);
+    down(255, 640, 600);
+    box(['Is it complete?'], 200, 560);
+    down(255, 560, 500);
+    box(['Send the answer'], 200, 460);
+    right(310, 400, 580);
+    box(['Ask for the rest'], 400, 560);
+    line(455, 600, 455, 660);
+    line(455, 660, 310, 660);
+    draw('M7 -4L0 0L7 4', 310, 660);
+    if (!isNamed) return;
+    write('yes', 260, 527);
+    write('no', 345, 584);
+  };
+
+describe('arrows between boxes', () => {
+  for (const tip of ['filled', 'open']) {
+    it(`are said with where they lead to and with their words, for ${tip} tips`, async () => {
+      const { picture, say } = await pictureOf(way(tip));
+      assert.match(requestOf(picture), /an arrow from 2 to 4 with the words "yes"/);
+      const said = say();
+      assert.equal(
+        said.alt,
+        'Organisation chart of the office. ' +
+          'An arrow leads from “Form comes in” to: Is it complete?. ' +
+          'Arrows lead from “Is it complete?” to: Ask for the rest (the arrow says “no”); ' +
+          'Send the answer (the arrow says “yes”). ' +
+          'An arrow leads from “Ask for the rest” to: Form comes in.'
+      );
+      assert.ok(said.confidence >= 0.7);
+      assert.match(
+        say({}, 'de').alt,
+        /Von „Is it complete\?“ führen Pfeile zu: Ask for the rest \(am Pfeil steht „no“\);/
+      );
+    });
+  }
+
+  it('leave words that stand away from the lines on their own', async () => {
+    const { say } = await pictureOf(page => {
+      way('filled', false)(page);
+      page.write('later', 470, 620);
+    });
+    assert.match(say().alt, /More text in the picture: later\.$/);
+    assert.doesNotMatch(say().alt, /the arrow says/);
+  });
+
+  it('can be one wide shape each', async () => {
+    const { say } = await pictureOf(({ page, box }) =>
+      ['Ask', 'Check', 'Decide'].forEach((name, at) => {
+        box([name], 60 + 160 * at, 600);
+        if (at)
+          page.drawSvgPath('M0 -5H24V-12L40 0L24 12V5H0Z', {
+            x: 15 + 160 * at,
+            y: 620,
+            color: BLACK
+          });
+      })
+    );
+    assert.match(
+      say().alt,
+      /An arrow leads from “Ask” to: Check\. An arrow leads from “Check” to: Decide\./
+    );
+  });
+
+  it('point both ways with two tips, and nowhere without one', async () => {
+    const { say } = await pictureOf(({ page, line, box }) => {
+      const tip = (path, x, y) => page.drawSvgPath(`${path}Z`, { x, y, color: BLACK });
+      box(['Town'], 60, 600);
+      box(['County'], 230, 600);
+      box(['State'], 400, 600);
+      line(170, 620, 230, 620);
+      tip('M-7 -4L0 0L-7 4', 230, 620);
+      tip('M7 -4L0 0L7 4', 170, 620);
+      line(340, 620, 400, 620);
+    });
+    assert.match(say().alt, /Joined by an arrow that points both ways: “Town”, “County”\./);
+    assert.match(say().alt, /Joined by a line: “County”, “State”\./);
+  });
+});
+
 describe('boxes that are no diagram', () => {
   const noFigure = async draw =>
     assert.equal(figuresOf(await repairPdf(await pageOf(draw))).length, 0);

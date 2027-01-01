@@ -120,13 +120,41 @@ function ledJoints({ boxes, chains = [] }, seen = new Map()) {
   ];
 }
 
+/** Where each arrow leads to: `from` → `{ to, labels }`, in the order of the page. */
+function arrowsOf(joints) {
+  const led = joints.flatMap(({ arrow, labels = [] }) =>
+    (arrow?.to || []).map(to => ({ from: arrow.from, to, labels }))
+  );
+  return Map.groupBy(led, ({ from }) => from);
+}
+
+/** The boxes that arrows leave, so that one hears them as they follow each other. */
+function inFlow(arrows) {
+  const targets = new Set([...arrows.values()].flat().map(({ to }) => to));
+  const sources = [...arrows.keys()].sort((a, b) => a - b);
+  const order = new Set();
+  const follow = at => {
+    if (!arrows.has(at) || order.has(at)) return;
+    order.add(at);
+    for (const { to } of arrows.get(at)) follow(to);
+  };
+  sources.filter(at => !targets.has(at)).forEach(follow);
+  sources.forEach(follow);
+  return [...order];
+}
+
+const isWithoutArrow = ({ arrow }) => !arrow;
+
 /** The boxes under each box: from the lines, and from the columns. */
-function measuredLinks({ boxes, joints, columns }) {
+function measuredLinks({ boxes, joints: all, columns }) {
+  const joints = all.filter(isWithoutArrow);
+  const isSaidAlone = ({ labels, isBothWays }) => Boolean(labels?.length || isBothWays);
   const under = boxes.map(() => []);
   const below = boxes.map(() => []);
   const parent = new Map();
-  for (const { over, under: lower } of joints) {
-    if (over.length !== 1) continue;
+  for (const joint of joints) {
+    const { over, under: lower } = joint;
+    if (over.length !== 1 || isSaidAlone(joint)) continue;
     for (const box of lower) {
       if (!under[over[0]].includes(box)) under[over[0]].push(box);
       parent.set(box, over[0]);
@@ -144,14 +172,23 @@ function measuredLinks({ boxes, joints, columns }) {
     if (!parent.has(lower)) parent.set(lower, top);
   }
   const beside = joints
-    .filter(({ over, under: ends }) => over.length !== 1 && ends.length > 1)
-    .map(({ under: ends, isCrossed = false }) => ({ ends, isCrossed }));
+    .filter(
+      joint =>
+        (joint.over.length !== 1 || isSaidAlone(joint)) && joint.over.concat(joint.under)[1] >= 0
+    )
+    .map(({ over, under: ends, isCrossed = false, isBothWays = false, labels = [] }) => ({
+      ends: [...over, ...ends],
+      isCrossed,
+      isBothWays,
+      labels
+    }));
   // A box can hang on several others: `parent` knows the last one only.
   const tied = new Set([
     ...[under, below].flatMap(lists =>
       lists.flatMap((own, at) => (own.length ? [at, ...own] : []))
     ),
-    ...beside.flatMap(({ ends }) => ends)
+    ...beside.flatMap(({ ends }) => ends),
+    ...all.flatMap(({ arrow }) => (arrow ? [arrow.from, ...arrow.to] : []))
   ]);
   return { under, below, beside, parent, tied };
 }
@@ -285,6 +322,20 @@ function partsOf(diagram, claims, names, words) {
       tell(words.inFrame, title, [...titles.map(words.quoted), ...own.map(say)]);
   }
 
+  const arrows = arrowsOf(joints);
+  for (const from of inFlow(arrows)) {
+    const name = say(from);
+    parts.push({
+      name,
+      entries: arrows
+        .get(from)
+        .map(({ to, labels }) =>
+          labels.length ? words.atLine(say(to), labels.join(' ')) : say(to)
+        ),
+      say: own => words.arrowsTo(name, own.join('; '), own.length)
+    });
+  }
+
   const tied = new Set([...links.tied, ...frames.flatMap(({ boxes: own }) => own)]);
   const visited = new Set();
   const visit = at => {
@@ -310,9 +361,11 @@ function partsOf(diagram, claims, names, words) {
     );
   roots.forEach(visit);
   boxes.forEach((_, at) => links.parent.has(at) && visit(at));
-  for (const { ends, isCrossed } of links.beside) {
+  for (const { ends, isCrossed, isBothWays, labels } of links.beside) {
     const own = ends.map(at => words.quoted(say(at)));
-    parts.push({ entries: own, say: isCrossed ? words.crossedLines : words.joinedBoxes });
+    const plain = isBothWays ? words.bothWays : words.joinedBoxes;
+    const named = labels.length ? names => words.joinedWith(names, labels.join(' ')) : plain;
+    parts.push({ entries: own, say: isCrossed ? words.crossedLines : named });
   }
 
   // What the model saw, where nothing was measured: single boxes, and the tops of further trees.
@@ -380,6 +433,7 @@ export function diagramText(diagram) {
   const { boxes, groups, others = [] } = diagram;
   const joints = [...diagram.joints, ...ledJoints(diagram)];
   const links = measuredLinks({ ...diagram, joints });
+  const arrows = arrowsOf(diagram.joints);
   const numbers = own => own.map(at => at + 1).join(', ');
   const perBox = (lists, say) =>
     lists.flatMap((own, at) => (own.length ? [say(at + 1, numbers(own))] : []));
@@ -390,6 +444,14 @@ export function diagramText(diagram) {
     ),
     ...perBox(links.under, (at, own) => `lines from ${at} down to ${own}`),
     ...perBox(links.below, (at, own) => `right under ${at}: ${own}`),
+    ...inFlow(arrows).flatMap(from =>
+      arrows
+        .get(from)
+        .map(
+          ({ to, labels }) =>
+            `an arrow from ${from + 1} to ${to + 1}${labels.length ? ` with the words "${labels.join(' ')}"` : ''}`
+        )
+    ),
     ...links.beside.map(({ ends, isCrossed }) =>
       isCrossed ? `lines that cross join some of ${numbers(ends)}` : `a line joins ${numbers(ends)}`
     )

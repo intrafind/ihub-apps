@@ -155,6 +155,12 @@ const WORDS = {
     inColumn: (name, list) => `Unter „${name}“, in einer Spalte: ${list}.`,
     rightBelow: (name, list) => `Direkt unter „${name}“: ${list}.`,
     joinedBoxes: names => `Mit einer Linie verbunden: ${names.join(', ')}.`,
+    arrowsTo: (name, list, count) =>
+      `Von „${name}“ ${count > 1 ? 'führen Pfeile' : 'führt ein Pfeil'} zu: ${list}.`,
+    bothWays: names => `Mit einem Pfeil in beide Richtungen verbunden: ${names.join(', ')}.`,
+    atLine: (said, label) => `${said} (am Pfeil steht „${label}“)`,
+    joinedWith: (names, label) =>
+      `Mit einer Linie verbunden, an der „${label}“ steht: ${names.join(', ')}.`,
     crossedLines: names =>
       `Linien kreuzen sich, nicht sicher ist, was sie verbinden: ${names.join(', ')}.`,
     maybeUnder: (name, list) => `Nicht sicher, aber wohl unter „${name}“: ${list}.`,
@@ -234,6 +240,11 @@ const WORDS = {
     inColumn: (name, list) => `Below “${name}”, in one column: ${list}.`,
     rightBelow: (name, list) => `Right below “${name}”: ${list}.`,
     joinedBoxes: names => `Joined by a line: ${names.join(', ')}.`,
+    arrowsTo: (name, list, count) =>
+      `${count > 1 ? 'Arrows lead' : 'An arrow leads'} from “${name}” to: ${list}.`,
+    bothWays: names => `Joined by an arrow that points both ways: ${names.join(', ')}.`,
+    atLine: (said, label) => `${said} (the arrow says “${label}”)`,
+    joinedWith: (names, label) => `Joined by a line that says “${label}”: ${names.join(', ')}.`,
     crossedLines: names => `Lines cross, and what they join is not certain: ${names.join(', ')}.`,
     maybeUnder: (name, list) => `Not certain, but probably below “${name}”: ${list}.`,
     openBoxes: list => `Boxes whose connection is not certain: ${list}.`,
