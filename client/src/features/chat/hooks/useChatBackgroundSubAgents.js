@@ -31,13 +31,18 @@ export default function useChatBackgroundSubAgents({
   const items = held.chatId === chatId ? held.list : [];
   const chatRef = useRef(chatId);
   chatRef.current = chatId;
+  // Reads can overlap: only the answer to the newest one is shown.
+  const readRef = useRef(0);
 
   const refresh = useCallback(async () => {
     const requested = chatRef.current;
     if (!enabled || !requested) return;
+    const read = ++readRef.current;
     try {
       const list = await fetchChatBackgroundSubAgents(requested);
-      if (chatRef.current === requested) setHeld({ chatId: requested, list });
+      if (chatRef.current === requested && readRef.current === read) {
+        setHeld({ chatId: requested, list });
+      }
     } catch {
       // What is listed stays; the next read corrects it.
     }

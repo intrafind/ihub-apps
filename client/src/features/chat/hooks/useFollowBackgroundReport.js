@@ -13,8 +13,9 @@ export const REPORT_CHECK_DELAYS_MS = [0, 3000, 8000];
  * answer: when fewer sub-agents work in the background than before, the chat
  * is read, and an answer that is being written is followed like one found
  * running when the chat opens. An answer that is already stored comes with the
- * read. Either way it is announced: nothing the person did brought it. While a
- * card waits for the person, the chat is left as it is. The report may
+ * read. Either way it is announced: nothing the person did brought it. While
+ * the person's own answer is written or a card waits for them, the chat is
+ * left as it is, and it is read once that is over. The report may
  * start its answer a moment later, so the chat is read a few times.
  *
  * @param {Object} options
@@ -36,23 +37,32 @@ export default function useFollowBackgroundReport({
   const { t } = useTranslation();
   const announce = useAnnounce();
   const seenRef = useRef({ chatId, working });
+  // A sub-agent ended and the answer its report starts was not found yet.
+  const pendingRef = useRef(false);
   const liveRef = useRef(null);
   liveRef.current = { processing, messages, rereadStoredChat, reattachToRun, announce, t };
+  // A card waits for the person (an approval, a question): the stored chat does
+  // not hold it, so reading the chat now would take it off the screen.
+  const waiting = (messages || []).some(message => message.awaitingInput);
+  const busy = Boolean(processing) || waiting;
 
   useEffect(() => {
     const before = seenRef.current;
     seenRef.current = { chatId, working };
-    if (!chatId || before.chatId !== chatId || working >= before.working) return undefined;
+    if (before.chatId !== chatId) pendingRef.current = false;
+    else if (working < before.working) pendingRef.current = true;
+    // The report waits for the person's own answer to end, and starts its
+    // answer after it: the chat is read once nothing is written any more.
+    if (!chatId || !pendingRef.current || busy) return undefined;
+    pendingRef.current = false;
 
     let cancelled = false;
+    // Found, or every read is done: nothing is left to look for.
+    let settled = false;
     const timers = [];
     const check = async () => {
       const live = liveRef.current;
-      // The person's own answer is written: its end reads the chat anyway.
-      if (cancelled || live.processing) return;
-      // A card waits for the person (an approval, a question): the stored chat
-      // does not hold it, so reading the chat now would take it off the screen.
-      if ((live.messages || []).some(message => message.awaitingInput)) return;
+      if (cancelled) return;
       const shown = new Set((live.messages || []).map(message => message.wake?.eventId));
       const stored = await live.rereadStoredChat();
       if (cancelled || !stored?.chat) return;
@@ -62,12 +72,14 @@ export default function useFollowBackgroundReport({
         // Its answer is stored already and came with the read.
         if (answers.some(message => message.wake?.eventId && !shown.has(message.wake.eventId))) {
           cancelled = true;
+          settled = true;
           timers.forEach(clearTimeout);
           live.announce(live.t('chat.wake.announceAnswer', 'The chat continued by itself.'));
         }
         return;
       }
       cancelled = true;
+      settled = true;
       timers.forEach(clearTimeout);
       // The replay of a followed answer does not say what started it, so it is
       // said here. Its line shows with the stored answer.
@@ -75,15 +87,21 @@ export default function useFollowBackgroundReport({
       // Once it ended, the stored answer replaces what was drawn live.
       await live.reattachToRun(runId, { onSettled: () => live.rereadStoredChat() });
     };
-    for (const delay of REPORT_CHECK_DELAYS_MS) {
+    REPORT_CHECK_DELAYS_MS.forEach((delay, index) => {
       const timer = setTimeout(() => {
-        check().catch(err => console.warn('Could not follow the report:', err.message));
+        check()
+          .catch(err => console.warn('Could not follow the report:', err.message))
+          .finally(() => {
+            if (index === REPORT_CHECK_DELAYS_MS.length - 1) settled = true;
+          });
       }, delay);
       timers.push(timer);
-    }
+    });
     return () => {
+      // An answer of the person's own began before it was found: look again after it.
+      if (!settled) pendingRef.current = true;
       cancelled = true;
       timers.forEach(clearTimeout);
     };
-  }, [chatId, working]);
+  }, [chatId, working, busy]);
 }

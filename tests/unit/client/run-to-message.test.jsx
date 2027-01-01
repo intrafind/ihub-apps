@@ -114,8 +114,11 @@ describe('projectRunToMessage — streaming content', () => {
   test('an answer that no message started says what woke the chat from its first word on', () => {
     const wake = { eventId: 'e1', origin: 'child_report', type: 'delegate.report', reports: 1 };
     const woken = env(1, 'run/started', { kind: 'chat', refs: {}, wake });
-    const writing = projectRunToMessage(runFrom([woken, env(2, 'step/delta', { text: 'The' })]));
+    const writing = projectRunToMessage(
+      runFrom([woken, env(2, 'step/delta', { step: 0, kind: 'text', content: 'The' })])
+    );
     expect(writing.loading).toBe(true);
+    expect(writing.content).toBe('The');
     expect(writing.extras.wake).toEqual(wake);
     expect(projectRunToMessage(runFrom([started])).extras.wake).toBeUndefined();
   });

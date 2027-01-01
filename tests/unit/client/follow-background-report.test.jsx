@@ -120,4 +120,31 @@ describe('the answer that a background report starts', () => {
     expect(rereadStoredChat).not.toHaveBeenCalled();
     expect(reattachToRun).not.toHaveBeenCalled();
   });
+
+  test('a report that comes while the person’s own answer is written is followed after it', async () => {
+    const rereadStoredChat = jest
+      .fn()
+      .mockResolvedValue({ chat: { status: 'running', activeRunId: 'run-9' }, messages: [] });
+    const { rerender, props, reattachToRun } = mount(rereadStoredChat, { processing: true });
+    rerender({ ...props, processing: true, working: 1 });
+    await flush(60_000);
+    expect(rereadStoredChat).not.toHaveBeenCalled();
+    rerender({ ...props, processing: false, working: 1 });
+    await flush(0);
+    expect(reattachToRun).toHaveBeenCalledTimes(1);
+  });
+
+  test('a card that was answered lets the chat be read again', async () => {
+    const rereadStoredChat = jest
+      .fn()
+      .mockResolvedValue({ chat: { status: 'idle' }, messages: [] });
+    const messages = [{ role: 'assistant', awaitingInput: true }];
+    const { rerender, props } = mount(rereadStoredChat, { messages });
+    rerender({ ...props, working: 1 });
+    await flush(10_000);
+    expect(rereadStoredChat).not.toHaveBeenCalled();
+    rerender({ ...props, working: 1, messages: [{ role: 'assistant' }] });
+    await flush(10_000);
+    expect(rereadStoredChat).toHaveBeenCalledTimes(3);
+  });
 });
