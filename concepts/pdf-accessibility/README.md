@@ -526,6 +526,9 @@ the plan when at least 20 stand in a field of their own each, and the fields are
 Real tables do not have that. In 240 files the rule changed no table. One letter that stands at least 12 times on a drawn map, as the sign of a tree, goes
 into the map too. On a plan that lies on its side, remarks in boxes stay text, also when they are short.
 
+**The title block** (`engine/titleBlock.js`) is at least four fields such as `Maßstab`, `Datum` and `Plan-Nr.` close to each other. Its short
+words look like names on the plan, and they stay text beside the picture.
+
 **The legend of a map that nobody described** (`engine/mapWords.js`) is said from the file, with the scale: "Legende im Bild: …". It is no
 description, and the page stays with a person. In 240 files 36 pictures get it. Every second one was read, and each entry was in the picture.
 When at least two headings stand over the signs of the legend, each is said with its own entries: "Radwege: Dhünnweg; …".

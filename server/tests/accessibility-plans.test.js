@@ -154,6 +154,28 @@ describe('a drawn plan', () => {
       0
     );
   });
+
+  it('leaves the words of its title block to be read', () => {
+    const page = sheet();
+    const keys = areas(page);
+    const isTurned = true;
+    const scale = page.write('Maßstab 1 : 500', 430, 140, { isTurned });
+    page.children.splice(page.children.indexOf(scale), 1);
+    page.figure([40, 100, 540, 700], [...keys, ...scale.content[0].keys]);
+    const names = [
+      ['Projekt-Nr.', 420, 160],
+      ['gezeichnet', 440, 120],
+      ['geprüft', 450, 110],
+      ['Datum', 470, 120],
+      ['Lageplan', 470, 160]
+    ].map(([text, x, y]) => page.write(text, x, y, { isTurned }));
+    page.write('Werse', 200, 430);
+    gatherCharts(page.plan, page.pages);
+    for (const name of names) assert.ok(page.plan.children.includes(name), name.text);
+    const read = page.plan.children.filter(({ role }) => role === 'P').map(({ text }) => text);
+    assert.ok(read.includes('Maßstab 1 : 500'));
+    assert.ok(!read.includes('Werse'));
+  });
 });
 
 describe('the legend of a map', () => {

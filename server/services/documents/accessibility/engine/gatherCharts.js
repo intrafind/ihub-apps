@@ -30,7 +30,7 @@ import {
 import { provenCharts } from './chartEvidence.js';
 import { barsOf, isSolid } from './drawnBars.js';
 import { drawnDiagrams, namedDiagrams } from './gatherDiagrams.js';
-import { gatherMaps, hasLooseLegend } from './gatherMaps.js';
+import { gatherMaps, hasLooseLegend, titleBlocksIn } from './gatherMaps.js';
 import { stripsIn } from './joinStrips.js';
 import { linesOf } from './legends.js';
 import { openTables } from './openTables.js';
@@ -39,6 +39,7 @@ import { sortLegends } from './sortLegends.js';
 import { gatherPlanNumbers } from './planNumbers.js';
 import { splitPanels } from './splitPanels.js';
 import { gathererOf } from './readingView.js';
+import { freeTitleBlocks } from './titleBlock.js';
 
 const HEADING = /^H[1-6]?$/;
 /** What names a drawing or says where it comes from. */
@@ -1539,6 +1540,15 @@ function noteLegend(plan, index) {
 const holds = (node, wanted) =>
   wanted.has(node) || (node.children || []).some(child => holds(child, wanted));
 
+/** The text that stands closest to a place, or else the figure it came from. */
+function nextTo(box, nodes, figure) {
+  const far = node => Math.hypot(...gapsOf(node.box, box));
+  const texts = nodes.filter(({ role, box: own }) => own && role === 'P');
+  return (
+    texts.reduce((best, node) => (!best || far(node) < far(best) ? node : best), null) || figure
+  );
+}
+
 /**
  * @param {Object} plan - Is changed: labels of charts move into their figures.
  * @param {Object[]} pages - From `readDocument`.
@@ -1658,7 +1668,14 @@ export function gatherCharts(plan, pages) {
       [...nodes, ...added].filter(({ role }) => role === 'Figure'),
       page
     );
-    const charts = chartsOf([...nodes, ...added], page);
+    // The words of a title block look like names in a drawing.
+    const blocks = titleBlocksIn(nodes, page);
+    const isInBlock = ({ role, box }) =>
+      role !== 'Figure' && box && blocks.some(block => shareIn(box, block) > 0.9);
+    const charts = chartsOf(
+      [...nodes, ...added].filter(node => !isInBlock(node)),
+      page
+    );
     for (const node of added) {
       const chart = charts.find(own => own.node === node);
       if (!chart) continue;
@@ -1697,7 +1714,7 @@ export function gatherCharts(plan, pages) {
       page
     ).forEach(node => gone.add(node));
     const left = nodes.filter(node => !gone.has(node));
-    for (const map of gatherMaps(left, page, kindOf)) {
+    for (const map of gatherMaps(left, page, kindOf, blocks)) {
       const { node, box, parts, keys } = map;
       if (keys.length) node.content = [...contentOf(node), { page: index, keys }];
       const isPiece = ({ role }) => role === 'Figure';
@@ -1708,6 +1725,17 @@ export function gatherCharts(plan, pages) {
       // Many names and points beside an axis are a chart.
       if (page.proven.some(({ box: chart }) => shareIn(chart, box) > 0.5)) delete node.isMap;
       stats.maps += 1;
+    }
+    const open = left.filter(node => !gone.has(node));
+    for (const map of blocks.length
+      ? open.filter(({ isMap, isPicture }) => isMap && !isPicture)
+      : []) {
+      for (const { content, box } of freeTitleBlocks(map, blocks, page)) {
+        const node = { id: nextId(), role: 'P', box: box.map(round), content };
+        node.text = page.textOf(node);
+        place(node, nextTo(box, open, map));
+        open.push(node);
+      }
     }
     const kept = [...nodes, ...added].filter(node => !gone.has(node));
     if (hasLooseLegend(kept, page)) noteLegend(plan, index);

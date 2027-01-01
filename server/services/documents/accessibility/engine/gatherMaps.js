@@ -11,6 +11,7 @@
  */
 import { areaOf, gapsOf, heightOf, join, shareIn, widthOf } from './boxes.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
+import { titleBlocksOf } from './titleBlock.js';
 
 const HEADING = /^H\d?$/;
 /** Areas, streets and rivers: shapes with many corners. */
@@ -181,16 +182,24 @@ const holdsLegend = ({ role }, seen, legend) =>
 const isScattered = ({ box, count, size }) =>
   count <= LONGEST_NAMES && 0.5 * count * size ** 2 < THIN * areaOf(box);
 
+/** The title blocks of the sheet a map is drawn on. */
+export const titleBlocksIn = (nodes, page) =>
+  titleBlocksOf(nodes, node => {
+    const seen = page.look(node);
+    return seen && { ...seen, text: page.textOf(node) };
+  });
+
 /**
  * Each node that is a map gets `isMap`.
  *
  * @param {Object[]} nodes - Of one page.
  * @param {Object} page - The `Page` of `gatherCharts`.
  * @param {(text: string) => string|null} kindOf - What a text can be in a chart.
+ * @param {number[][]} [titleBlocks] - Of the sheet: their words are no names on the map.
  * @returns {Array<{ node: Object, box: number[], parts: Object[], keys: string[] }>} `keys`: shapes
  *   that belonged to nobody.
  */
-export function gatherMaps(nodes, page, kindOf) {
+export function gatherMaps(nodes, page, kindOf, titleBlocks = []) {
   const figures = nodes.filter(
     node =>
       node.role === 'Figure' &&
@@ -267,7 +276,8 @@ export function gatherMaps(nodes, page, kindOf) {
       const isOnMap = () =>
         isNameOn(node, seen, map, page, kindOf) ||
         (isValueOn(node, seen, map, page) && !isOverText(seen));
-      if (isEntry || (!isOther && isOnMap())) take(node, seen.box);
+      const isInTitleBlock = titleBlocks.some(block => shareIn(seen.box, block) > 0.9);
+      if (isEntry || (!isOther && !isInTitleBlock && isOnMap())) take(node, seen.box);
     }
     const keys = (map.added || []).map(shape => page.hold(shape));
     if (parts.length || keys.length) found.push({ node: map.node, box, parts, keys });
