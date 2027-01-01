@@ -26,6 +26,7 @@ import {
   picturesIn,
   placeLostPictures
 } from './engine/lostPictures.js';
+import { sayMaps } from './engine/mapWords.js';
 import { normalizePlan } from './engine/normalizePlan.js';
 import { limitedReads } from './engine/extraReads.js';
 import { checkOldLayers } from './engine/oldLayer.js';
@@ -306,6 +307,7 @@ export async function repairPdf(bytes, options = {}) {
     const ofAuthor = new Set(figuresWithWords(plan).filter(({ isUnsaid }) => !isUnsaid));
     const withLoss = pagesWithLoss(pictures, plan);
     const withoutWords = await describe(plan, pages, describeFigures);
+    sayMaps(withoutWords, plan, pages);
     tellFieldsApart(plan, pages);
     const placed = placeAnnotations(plan, pages);
     onProgress({ step: 'write' });

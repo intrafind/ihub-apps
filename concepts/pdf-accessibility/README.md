@@ -516,6 +516,17 @@ number of the file is heard. A map without letters in the file never passes. Of 
 now. Both answers that misled still go to a person. Three of the four rest on a proven curve, on a value that was wrongly called missing, or on
 a unit in brackets. The fourth is a dropped point of the compass, and it assumes that the model saw no north arrow, as the old answers do not say.
 
+**Loose numbers of a plan** (`engine/planNumbers.js`). The grave numbers of a cemetery came out as a table of 114 rows. Numbers belong to
+the plan when at least 20 stand in a field of their own each, and the fields are turned: the boxes around them reach into each other.
+Real tables do not have that. In 240 files the rule changed no table. One letter that stands at least 12 times on a drawn map, as the sign of a tree, goes
+into the map too. On a plan that lies on its side, remarks in boxes stay text, also when they are short.
+
+**The legend of a map that nobody described** (`engine/mapWords.js`) is said from the file, with the scale: "Legende im Bild: …". It is no
+description, and the page stays with a person. In 240 files 36 pictures get it. Every second one was read, and each entry was in the picture.
+
+**Large plans.** What looks for neighbors asks `nearIn` in `engine/touching.js` and does not go through the whole page. A city map with
+92,000 letters took 656 seconds and takes about 45 now.
+
 **Age pyramids** (`engine/pyramid.js`). Nobody can read a hundred thin bars by eye, so no value of a model is said here. The
 server measures the bars instead: on each side the age with the longest bar, up to three ages with clearly shorter bars than
 before and after, and the age where a second part such as `Überschuss männl.` is longest. The ages come from the written ones,

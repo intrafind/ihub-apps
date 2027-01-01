@@ -190,6 +190,22 @@ const isEntry = ({ text }) =>
   !MANY_VALUES.test(text) &&
   !(SENTENCE.test(text) && !SHORT_FORM.test(text) && text.split(/\s+/).length > 4);
 
+/** One letter of a font of signs at each tree of a map. */
+function withoutTrees(lines) {
+  const counts = new Map();
+  for (const { text } of lines) counts.set(text, (counts.get(text) || 0) + 1);
+  return lines.filter(({ text }) => !/^\p{L}$/u.test(text) || counts.get(text) <= MOST_ALIKE);
+}
+
+/** `200`, `300`, `400` in one row are the scale of a map. Years are not. */
+const isScale = ({ entries }) =>
+  entries.length > 2 &&
+  entries.every(text => /^\d+$/.test(text) && !YEARS.test(text)) &&
+  entries.every(
+    (text, at) => !at || Number(text) - Number(entries[at - 1]) === entries[1] - entries[0]
+  ) &&
+  entries[1] - entries[0] >= 10;
+
 /** The lines that begin at one edge, from the top, cut where a sign stands or room is left. */
 function entriesOf(column, signsNear) {
   const entries = [];
@@ -464,7 +480,7 @@ export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN }
     shapes.filter(({ points = 0, hasCurves, isPicture }) => !isPicture && (points > 8 || hasCurves))
   );
   const shapesNear = nearIn(shapes);
-  const lines = joinClasses(all)
+  const lines = joinClasses(withoutTrees(all))
     .filter(({ isTurned }) => !isTurned)
     .map(line => ({ ...line, isOnMap: isOnMap(line, areasNear) }));
   // The ground of a cell or a button is none.
@@ -526,7 +542,7 @@ export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN }
   if (hasKeys) found.push(...keysOf(lines).filter(group => !isIn(group)));
   for (const row of rowsOf(lines, signsNear)) {
     const group = groupOf(row.sort((a, b) => a.box[0] - b.box[0]));
-    if (!isIn(group) && !isPoints(group)) found.push(group);
+    if (!isIn(group) && !isPoints(group) && !isScale(group)) found.push(group);
   }
   // A last column with one entry only.
   const columnsOfMany = [...found];

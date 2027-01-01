@@ -35,6 +35,8 @@ const SCALE_GAP = 20;
 const LONGEST_ENTRY = 150;
 const LONGEST_NAMES = 120;
 const LONGEST_TITLE = 60;
+/** Of a remark. */
+const FEWEST_WORDS = 6;
 /** Digits of one size on a map: its values. */
 const MANY_DIGITS = 20;
 /** How much of the place it covers a text fills. Names all over a map fill little. */
@@ -90,7 +92,7 @@ function mapsAmong(figures, page) {
     .filter(({ core }) => areaOf(core) > SMALLEST_MAP * page.area)
     .map(map => ({
       ...map,
-      isDrawn: isMapLike(map.shapes),
+      isDrawn: Boolean(map.node.isPlan) || isMapLike(map.shapes),
       isPicture:
         map.node.isPicture ||
         groundsOf(map.shapes, 0.5 * areaOf(map.core)).length > 0 ||
@@ -228,6 +230,11 @@ export function gatherMaps(nodes, page, kindOf) {
       .map(look)
       .filter(Boolean);
     let box = map.ground ? join(map.core, map.node.box) : map.node.box;
+    // `Riegel 10` over the lines of its box is no number of the map.
+    const isOverText = seen =>
+      nodes.some(
+        node => node.role === 'P' && look(node) && isUnder(seen, look(node), 2 * seen.size)
+      );
     const take = (node, place) => {
       taken.add(node);
       parts.push(node);
@@ -258,7 +265,8 @@ export function gatherMaps(nodes, page, kindOf) {
           ));
       const isOther = others.some(({ box: other }) => shareIn(seen.box, other) > 0.85);
       const isOnMap = () =>
-        isNameOn(node, seen, map, page, kindOf) || isValueOn(node, seen, map, page);
+        isNameOn(node, seen, map, page, kindOf) ||
+        (isValueOn(node, seen, map, page) && !isOverText(seen));
       if (isEntry || (!isOther && isOnMap())) take(node, seen.box);
     }
     const keys = (map.added || []).map(shape => page.hold(shape));
@@ -266,6 +274,17 @@ export function gatherMaps(nodes, page, kindOf) {
   }
   return found;
 }
+
+/** Whether two texts begin at one edge, one under the other. On a turned plan that is one height. */
+const isUnder = (one, other, gap) => {
+  const start = one.isTurned ? 1 : 0;
+  return (
+    one !== other &&
+    one.isTurned === other.isTurned &&
+    Math.abs(other.box[start] - one.box[start]) < 1.5 &&
+    gapsOf(other.box, one.box)[1 - start] < gap
+  );
+};
 
 /** A short text on a map, not above or below it and no text of the page. */
 function isNameOn(node, seen, map, page, kindOf) {
@@ -276,12 +295,14 @@ function isNameOn(node, seen, map, page, kindOf) {
   if (SCALE_BAR.test(text)) return Math.max(...gapsOf(seen.box, core)) < SCALE_GAP;
   if (share < 0.9) return false;
   if (SCALE.test(text) && seen.count <= LONGEST_NAMES) return true;
+  // A remark in a box on a plan is no name.
+  if (text.split(/\s+/).length >= FEWEST_WORDS && !isScattered(seen)) return false;
   // A page of information can lie on the same ground as its map: its texts begin at one edge.
-  const isListed = map.texts.some(
-    ({ box: other }) =>
-      Math.abs(other[0] - seen.box[0]) < 1.5 && gapsOf(other, seen.box)[1] < TEXT_GAP
-  );
-  if (isListed) return false;
+  if (map.texts.some(other => isUnder(seen, other, TEXT_GAP))) {
+    // The next one can be too far from the first.
+    if (seen.isTurned && page.isTurned) map.texts.push(seen);
+    return false;
+  }
   const { box, size } = seen;
   const near = shape =>
     isArea(shape) &&
@@ -295,7 +316,7 @@ function isNameOn(node, seen, map, page, kindOf) {
   return (
     isOver &&
     (['name', 'number', 'code'].includes(kind) ||
-      seen.isTurned ||
+      seen.isTurned !== page.isTurned ||
       (kind !== null && isScattered(seen)))
   );
 }

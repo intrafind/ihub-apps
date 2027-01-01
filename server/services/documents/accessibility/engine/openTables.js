@@ -28,7 +28,7 @@ const LONG_RULE = 0.5;
 const MOST_CELLS = 0.6;
 
 const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
-const cellsOf = node =>
+export const cellsOf = node =>
   node.role === 'TD' || node.role === 'TH' ? [node] : (node.children || []).flatMap(cellsOf);
 
 /** A table with lines of its own between its rows and its columns, and with words in its cells. */
@@ -63,7 +63,7 @@ function piecesOf(content, page) {
   return pieces;
 }
 
-function textsOf(cell, page, nextId) {
+export function textsOf(cell, page, nextId) {
   if (cell.children?.length) return cell.children;
   return piecesOf(cell.content || [], page).flatMap(content => {
     const letters = page.lettersOf({ content });

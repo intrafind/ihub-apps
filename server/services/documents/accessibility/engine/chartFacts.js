@@ -89,6 +89,8 @@ const SCALE_END = /(?<![\d.,])\d[\d.,]*\s?(?:m|km|Meter|Kilometer)$/u;
 /** Labels a drawing needs besides its title, and how much larger the title is. */
 const FEWEST_BESIDE_TITLE = 5;
 const LARGER = 1.25;
+/** Of a map: how wide its scale is. The axis of a chart is as wide as the chart. */
+const SHORT_SCALE = 0.4;
 
 const gapOf = (a, b) =>
   Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3]));
@@ -633,6 +635,13 @@ function namesOf(labels, letters) {
   return [...labels, ...words].map(({ text, box, size }) => ({ text, box, size }));
 }
 
+/** `0`, `100`, `200` in a short row: the scale of a map counts evenly like an axis. */
+function isScaleOf({ box }, labels) {
+  const axis = labels.filter(({ isAxis }) => isAxis);
+  const row = axis.map(label => label.box).reduce(join);
+  return heightOf(row) < 2 * axis[0].size && widthOf(row) < SHORT_SCALE * widthOf(box);
+}
+
 /** The lines in the largest letters, when they are much larger than the others: the title. */
 function titleInside(labels, box) {
   const isWord = ({ text }) => /\p{L}{3}/u.test(text);
@@ -667,13 +676,16 @@ const withPlaces = (labels, { box }) => ({
 
 const letterSigns = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
+/** A shape without what its window cuts off. */
+const asSeen = shape => ({
+  ...shape,
+  box: shape.clip ? within(shape.box, shape.clip) : shape.box
+});
+
 /** The boxes of a diagram and what was measured between them, from `diagramsIn`. */
 function diagramOf({ box }, { characters, shapes, pageBox }) {
   const letters = characters.filter(({ text }) => !text.isHidden && !text.isInvisible);
-  const placed = shapes.map(shape => ({
-    ...shape,
-    box: shape.clip ? within(shape.box, shape.clip) : shape.box
-  }));
+  const placed = shapes.map(asSeen);
   return (
     diagramsIn(linesOf(letters), placed, pageBox).find(
       ({ box: own }) => insideOf(own, box) > 0.9
@@ -832,7 +844,9 @@ function factsOfOne(figure, page) {
   const openShares = (ring?.open || [])
     .filter(({ series, category }) => !series && !category)
     .map(({ text }) => text);
-  const isMap = !hasAxis && (Boolean(figure.isMap) || isMapLike(own));
+  const isMap =
+    (!hasAxis && (Boolean(figure.isMap) || isMapLike(own))) ||
+    (Boolean(figure.isMap) && isScaleOf(figure, labels));
   // `bis unter` in each line of the legend of a map is no name of a bar.
   const rowNames = new Set(categories?.row.map(({ text }) => text));
   const isLegendOnly = categories && rowNames.size < 3 && isMapLike(own);
@@ -885,7 +899,7 @@ function factsOfOne(figure, page) {
   // A line without a name among bars can be a border or an average.
   const hasCurves =
     drawnCurves && (single.length < 3 || drawnCurves.curves.every(({ series }) => series));
-  const ownLegends = legendsOf(labels, near, isMap || figure.isPicture);
+  const ownLegends = legendsOf(labels, near.map(asSeen), isMap || figure.isPicture);
   const entries = [...new Set(ownLegends.flatMap(own => own.entries))];
   const signColors = new Map(
     ownLegends.flatMap(({ entries: own, colorsOfEntries = [] }) =>

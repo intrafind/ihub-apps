@@ -36,6 +36,7 @@ import { linesOf } from './legends.js';
 import { openTables } from './openTables.js';
 import { ringsIn } from './rings.js';
 import { sortLegends } from './sortLegends.js';
+import { gatherPlanNumbers } from './planNumbers.js';
 import { splitPanels } from './splitPanels.js';
 import { gathererOf } from './readingView.js';
 
@@ -153,6 +154,8 @@ function drawnParts(shapes, core) {
   return { drawn: [...curved, ...bars], signs: curved.length * FEWEST_LABELS + bars.length };
 }
 
+const isSideways = matrix => Math.abs(matrix[1]) > 0.2 * Math.abs(matrix[0]);
+
 /** The letters and the place of every node of a page. */
 class Page {
   constructor({ characters, shapes, pageBox, annotations = [] }, index, gather, owned) {
@@ -183,6 +186,10 @@ class Page {
     /** Places that are charts for sure, from `provenCharts`. */
     this.proven = [];
     this.owned = owned;
+    /** The plan lies on its side: most of its letters run up or down the page. */
+    this.isTurned =
+      2 * characters.filter(({ text: { matrix } }) => isSideways(matrix)).length >
+      characters.length;
   }
 
   textOf(node) {
@@ -377,7 +384,7 @@ class Page {
       size,
       letters,
       count: letters.length,
-      isTurned: Math.abs(text.matrix[1]) > 0.2 * Math.abs(text.matrix[0])
+      isTurned: isSideways(text.matrix)
     };
   }
 }
@@ -1563,6 +1570,13 @@ export function gatherCharts(plan, pages) {
       )
     );
     page.freeFromPhotos(nodes);
+    for (const { tables, parts } of gatherPlanNumbers(nodes, page, nextId)) {
+      for (const list of [nodes, plan.children]) {
+        for (const { table, texts } of tables) list.splice(list.indexOf(table), 1, ...texts);
+        for (const part of parts.filter(own => list.includes(own)))
+          list.splice(list.indexOf(part), 1);
+      }
+    }
     for (const { table, texts } of openTables(nodes, page.proven, page, nextId)) {
       for (const list of [nodes, plan.children]) list.splice(list.indexOf(table), 1, ...texts);
     }
