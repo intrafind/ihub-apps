@@ -146,7 +146,8 @@ function inColumns(texts, page) {
 
 /**
  * @param {Object[]} nodes - Of one page.
- * @param {Array<{ box: number[], axis?: number[] }>} charts - From `provenCharts`.
+ * @param {Array<{ box: number[], axis?: number[] }>} charts - From `provenCharts`, and pictures of
+ *   pies.
  * @param {Object} page - The `Page` of `gatherCharts`.
  * @param {Function} nextId
  * @returns {Array<{ table: Object, texts: Object[] }>} The tables that are none, and what stands in

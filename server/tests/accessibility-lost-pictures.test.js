@@ -212,7 +212,8 @@ describe('charts on a photo', () => {
     assert.equal(chart.shapes.length, 10);
     // Five values, three numbers of the axis, and the axis as one line.
     assert.equal(chart.words.length, 9);
-    const wrong = lines.map((own, at) => (at < 5 ? line(`${900 + at}`, 310, own.box[1]) : own));
+    // Without the axis, which proves the bars alone.
+    const wrong = lines.slice(0, 5).map((own, at) => line(`${900 + at}`, 310, own.box[1]));
     assert.deepEqual(provenCharts(wrong, shapes, PAGE), []);
   });
 

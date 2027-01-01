@@ -203,8 +203,9 @@ class Page {
   }
 
   lettersOf(node) {
-    return contentOf(node).flatMap(({ keys = [], from = 0, to = Infinity }) =>
-      keys.flatMap(key => (this.letters.get(key) || []).slice(from, to))
+    // A paragraph can go on on the next page, and the keys there are the same as here.
+    return contentOf(node).flatMap(({ page = this.index, keys = [], from = 0, to = Infinity }) =>
+      page === this.index ? keys.flatMap(key => (this.letters.get(key) || []).slice(from, to)) : []
     );
   }
 
@@ -900,10 +901,15 @@ function isTwinName(label, peers, chart) {
  * they stand around a pie, each at its slice, and nobody can tell more from their places.
  */
 function completeFrame(chart, nodes, taken, page) {
-  const { frame, core, node } = chart;
-  if (!frame || areaOf(core) < LEAST_OF_FRAME * areaOf(frame)) return false;
+  const { core, node } = chart;
+  // A pie with its ground and its names in one picture has no frame around it.
+  const frame = chart.frame || chart.box;
+  if (areaOf(frame) > 0.5 * page.area || areaOf(core) < LEAST_OF_FRAME * areaOf(frame))
+    return false;
   const inside = nodes.filter(own => {
     if (own === node || HEADING.test(own.role)) return false;
+    // `* Personal- und Fixkosten, die nicht zugeordnet werden konnten` stays text.
+    if (/^\*+\)?\s?\p{L}/u.test(page.textOf(own))) return false;
     const box = own.box || page.look(own)?.box;
     return Boolean(box) && shareIn(box, frame) > 0.9;
   });
@@ -1338,7 +1344,9 @@ function chartsOf(nodes, page) {
   const charts = [];
   for (const figure of figures) {
     if (taken.has(figure.node)) continue;
-    if (Math.min(widthOf(figure.box), heightOf(figure.box)) < SMALLEST_SIDE) continue;
+    // One bar whose pieces are as long as their numbers say is a chart, however low it is.
+    const side = Math.min(widthOf(figure.box), heightOf(figure.box));
+    if (!figure.proven.length && side < SMALLEST_SIDE) continue;
     if (areaOf(figure.box) < SMALLEST_AREA) continue;
     // A ground or a frame behind the text of the page.
     const over = running.filter(({ box }) => shareIn(box, figure.box) > 0.5);
@@ -1357,9 +1365,22 @@ function chartsOf(nodes, page) {
     // A label goes to the chart it is closest to, and what an axis counts to the one it stands beside.
     const isAxisOf = ({ box, isTurned }, { proven }) =>
       isTurned && proven.some(chart => isBeside(box, chart.box, 1));
+    // The numbers of the axis and the names beside the bars of another chart.
+    const isOfOther = node => {
+      const box = node.box || page.look(node)?.box;
+      return (
+        Boolean(box) &&
+        others.some(
+          ({ proven }) =>
+            !proven.some(chart => figure.proven.includes(chart)) &&
+            proven.some(({ words = [] }) => words.some(word => shareIn(box, word) > 0.9))
+        )
+      );
+    };
     const own = labels.filter(
       label =>
         isFree(label) &&
+        !isOfOther(label.node) &&
         (isAxisOf(label, figure) || !others.some(other => isAxisOf(label, other))) &&
         !others.some(
           other =>
@@ -1400,7 +1421,7 @@ function chartsOf(nodes, page) {
         });
       completeLines(
         figure,
-        nodes.filter(node => !isCloser(node)),
+        nodes.filter(node => !isCloser(node) && !isOfOther(node)),
         held,
         page
       );
@@ -1408,7 +1429,7 @@ function chartsOf(nodes, page) {
     if (figure.proven.length)
       completeProven(
         figure,
-        nodes,
+        nodes.filter(node => !isOfOther(node)),
         new Set([...taken, ...figure.labels.map(({ node }) => node)]),
         page
       );
@@ -1515,6 +1536,10 @@ function merge({ node, box, labels, pieces }, page) {
   return parts;
 }
 
+/** How many shares such as `21 %` stand on a picture. */
+const sharesOn = ({ box }, lines) =>
+  lines.filter(line => isShare(line) && shareIn(line.box, box) > 0.9).length;
+
 /** The shapes and texts the plan names, page by page, and its highest number. */
 function heldBy(plan) {
   const owned = new Map();
@@ -1587,7 +1612,10 @@ export function gatherCharts(plan, pages) {
           list.splice(list.indexOf(part), 1);
       }
     }
-    for (const { table, texts } of openTables(nodes, page.proven, page, nextId)) {
+    const hasTable = () => nodes.some(({ role }) => role === 'Table');
+    const hadTable = hasTable();
+    const pies = nodes.filter(node => node.isPicture && node.box && sharesOn(node, lines) > 1);
+    for (const { table, texts } of openTables(nodes, [...page.proven, ...pies], page, nextId)) {
       for (const list of [nodes, plan.children]) list.splice(list.indexOf(table), 1, ...texts);
     }
     page.proven = outsideTables(page.proven, nodes);
@@ -1598,8 +1626,6 @@ export function gatherCharts(plan, pages) {
         list.splice(list.indexOf(before) + 1, 0, node);
       }
     };
-    const hasTable = () => nodes.some(({ role }) => role === 'Table');
-    const hadTable = hasTable();
     for (const findDiagrams of [namedDiagrams, drawnDiagrams]) {
       for (const { node, before, parts } of findDiagrams(nodes, page, nextId)) {
         node.text = gather({ content: node.content }).text;
@@ -1613,7 +1639,7 @@ export function gatherCharts(plan, pages) {
         stats.labels += parts.length;
       }
     }
-    // The doubt was about the boxes of a diagram.
+    // The doubt was about the boxes of a diagram, or about the words of a chart.
     const ownPage = plan.pages?.[index];
     if (hadTable && !hasTable() && ownPage?.reasons)
       ownPage.reasons = ownPage.reasons.filter(reason => reason !== 'unsure-table');

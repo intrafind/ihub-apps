@@ -8,6 +8,7 @@ import { factsOf, labelsText } from '../services/documents/accessibility/engine/
 import { compareLetters } from '../services/documents/accessibility/engine/finalLetters.js';
 import { gatherCharts } from '../services/documents/accessibility/engine/gatherCharts.js';
 import { legendsIn } from '../services/documents/accessibility/engine/legends.js';
+import { looseCharts } from '../services/documents/accessibility/engine/looseCharts.js';
 import { readingView } from '../services/documents/accessibility/engine/readingView.js';
 import { byPlace, touchingIn } from '../services/documents/accessibility/engine/touching.js';
 
@@ -57,9 +58,12 @@ function sheet() {
   };
   const figure = (box, keys, more = {}) =>
     node('Figure', { alt: '', box, isPicture: false, content: [{ page: 0, keys }], ...more });
-  const gather = () => {
+  const gather = (more = []) => {
     const plan = { children, pages: [{}] };
-    const pages = [{ index: 0, characters, shapes, annotations: [], pageBox: [0, 0, 595, 842] }];
+    const pages = [
+      { index: 0, characters, shapes, annotations: [], pageBox: [0, 0, 595, 842] },
+      ...more
+    ];
     return { plan, pages, stats: gatherCharts(plan, pages) };
   };
   /** Makes the entries of one list out of nodes. */
@@ -1340,5 +1344,111 @@ describe('a chart nobody took for a picture', () => {
       for (const { plan } of [named.gather(), page.gather()])
         assert.ok(plan.children.every(({ role }) => role === 'P'));
     });
+  });
+});
+
+describe('a chart that nobody took for one', () => {
+  const figuresOf = ({ plan }) => plan.children.filter(({ role }) => role === 'Figure');
+  /** Bars on their side from x 150, in pieces; `widths`: of the pieces of each bar. */
+  const withRows = (page, bars) =>
+    bars.forEach((widths, row) => {
+      let left = 150;
+      widths.forEach((wide, at) => {
+        const low = 600 - 40 * row;
+        page.draw([left, low, left + wide, low + 20], { color: [60 + 60 * at, 80, 160] });
+        left += wide;
+      });
+    });
+
+  it('with level bars over an axis is one picture with its names and numbers', () => {
+    const page = sheet();
+    withRows(page, [
+      [160, 50],
+      [120, 20]
+    ]);
+    const title = page.write('Wohnungen nach Art der Nutzung', 100, 660, { role: 'H3' });
+    ['49', '46'].forEach((text, at) => page.write(text, 160 + 165 * at, 606));
+    ['74', '21'].forEach((text, at) => page.write(text, 160 + 118 * at, 566));
+    ['Alle', 'Neue'].forEach((text, at) => page.write(text, 128, 606 - 40 * at));
+    ['0', '1', '2', '3', '4', '5'].forEach((text, at) => page.write(text, 148 + 50 * at, 540));
+    const after = page.write('Die meisten Wohnungen werden vermietet.', 100, 480);
+    const made = page.gather();
+    const [figure] = figuresOf(made);
+    assert.deepEqual(made.plan.children, [title, figure, after]);
+    for (const word of ['49', '21', 'Alle', 'Neue', '5'])
+      assert.match(figure.text, new RegExp(word));
+  });
+
+  it('with one bar whose pieces are as long as their numbers say is a picture too', () => {
+    const chart = widths => {
+      const page = sheet();
+      withRows(page, [widths]);
+      [22, 24, 32, 22].forEach((value, at) => {
+        const left = 150 + widths.slice(0, at).reduce((sum, wide) => sum + wide, 0);
+        page.write(`${value}%`, left + widths[at] / 2 - 6, 606);
+      });
+      return figuresOf(page.gather()).length;
+    };
+    assert.equal(chart([66, 72, 96, 66]), 1);
+    // The heads of a table with colors say nothing about the width of their columns.
+    assert.equal(chart([75, 75, 75, 75]), 0);
+  });
+
+  it('with two charts in one column has its own bars only', () => {
+    const page = sheet();
+    withRows(page, [[90], [60], [120]]);
+    const axis = y => ['0', '10', '20', '30'].forEach((t, at) => page.write(t, 148 + 50 * at, y));
+    axis(505);
+    [70, 130, 40].forEach((wide, row) =>
+      page.draw([150, 470 - 40 * row, 150 + wide, 490 - 40 * row])
+    );
+    axis(375);
+    assert.equal(figuresOf(page.gather()).length, 2);
+  });
+
+  it('with pieces of many sizes is one picture, and a list of colored boxes is none', () => {
+    const colors = [
+      [200, 0, 0],
+      [0, 160, 0],
+      [0, 0, 200],
+      [200, 160, 0],
+      [160, 0, 160]
+    ];
+    const made = (boxes, numbers = [347, 247, 117, 377, 667]) => {
+      const page = sheet();
+      boxes.forEach((box, at) => {
+        page.draw(box, { color: colors[at] });
+        page.write(`${numbers[at]}`, box[0] + 10, box[1] + 5);
+      });
+      return figuresOf(page.gather()).length;
+    };
+    const flow = [
+      [100, 600, 220, 660],
+      [220, 600, 300, 660],
+      [300, 600, 340, 660],
+      [100, 500, 190, 590],
+      [190, 480, 340, 590]
+    ];
+    assert.equal(made(flow), 1);
+    // The numbers of pages on pictures of any size.
+    assert.equal(made(flow, [6, 14, 20, 34, 18]), 0);
+    assert.equal(
+      made(colors.map((_, at) => [100, 600 - 30 * at, 300, 628 - 30 * at + (at % 2)])),
+      0
+    );
+  });
+
+  it('keeps its flag when its numbers are read alone', () => {
+    const page = sheet();
+    withRows(page, [
+      [160, 50],
+      [120, 20]
+    ]);
+    ['0', '1', '2', '3', '4', '5'].forEach((text, at) => page.write(text, 148 + 50 * at, 540));
+    const plan = { children: [...page.children] };
+    const { pages } = page.gather();
+    assert.deepEqual(looseCharts(plan, pages), [0]);
+    const figure = { role: 'Figure', content: plan.children.flatMap(({ content }) => content) };
+    assert.deepEqual(looseCharts({ children: [figure] }, pages), []);
   });
 });

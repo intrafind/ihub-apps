@@ -12,9 +12,9 @@
 import { areaOf, common, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
 import { evenNumbers, valueOf } from './chartFacts.js';
 import { isSolid } from './drawnBars.js';
+import { levelCharts, levelRows, NUMBER } from './levelCharts.js';
+import { touchingIn } from './touching.js';
 
-/** `40`, `1.200`, `-5,5`, `30 %`, `800 mm`. */
-const NUMBER = /^\(?[-−–+]?\s?\d[\d.,]*(?:\s\d{3})*\s?(?:[%‰€]|[mck]?m|ha|t|kg|°C|[kMG]Wh)?\)?$/u;
 /** Points an axis is high at least. */
 const LOWEST = 40;
 /** Points from an axis to its bars. */
@@ -42,12 +42,22 @@ const MOST_PIECES = 3000;
 const MOST_FIT = 0.7;
 /** On one piece: `32,6 (39,1 %)`, and the sum over it. */
 const MOST_NUMBERS = 3;
-/** Level bars with their numbers behind them: points of a bar, and how many there are at least. */
-const LOWEST_BAR = 3;
-const HIGHEST_BAR = 60;
+/** Level bars with their numbers behind them: how many there are at least. */
 const FEWEST_LEVEL = 4;
 /** Of the largest: how different two numbers must be. */
 const DIFFERENT = 0.15;
+
+/** Pieces of a drawing with a number each, their colors, and how much larger the largest is. */
+const FEWEST_NUMBERED = 5;
+const FEWEST_COLORS = 4;
+const MUCH_LARGER = 2;
+/** Of their pairs: in so many the larger number stands in the larger piece. */
+const MOSTLY_LARGER = 0.75;
+/** So many times as wide as high is a band and no piece. */
+const BAND = 8;
+/** Points between two pieces of one drawing, and how many widths and heights they have. */
+const BESIDE = 24;
+const FEWEST_SIZES = 3;
 
 const isWithin = (box, [left, bottom, right, top], room) =>
   box[0] >= left - room &&
@@ -367,29 +377,8 @@ function sizedPieces(lines, shapes, pageArea) {
  * say. White bars on a photo are bars as well.
  */
 function levelBars(lines, shapes) {
-  const pieces = shapes
-    .filter(
-      ({ isPicture, isShading, isFilled, hasCurves, points = 0 }) =>
-        !isPicture && !isShading && isFilled !== false && !hasCurves && points <= 8
-    )
-    .flatMap(shape => (shape.rects || [shape.box]).map(box => ({ shape, box })))
-    .filter(({ box }) => heightOf(box) > LOWEST_BAR && heightOf(box) < HIGHEST_BAR)
-    .sort((a, b) => a.box[0] - b.box[0]);
-  if (pieces.length < FEWEST_LEVEL || pieces.length > MOST_PIECES) return [];
-  const bars = [];
-  for (const { shape, box } of pieces) {
-    const bar = bars.find(
-      own =>
-        Math.abs(own.box[1] - box[1]) < SAME &&
-        Math.abs(own.box[3] - box[3]) < SAME &&
-        Math.abs(own.box[2] - box[0]) < SAME
-    );
-    if (!bar) bars.push({ box, shapes: [shape] });
-    else {
-      bar.box = join(bar.box, box);
-      bar.shapes.push(shape);
-    }
-  }
+  const bars = levelRows(shapes);
+  if (bars.length < FEWEST_LEVEL) return [];
   const numbers = lines.filter(({ text, isTurned }) => !isTurned && NUMBER.test(text));
   for (const bar of bars) {
     // The numbers can stand in one column, away from the short bars.
@@ -446,6 +435,44 @@ function levelBars(lines, shapes) {
   return found;
 }
 
+/** Pieces of many sizes and colors close together, each with a number: no table, and no cards either. */
+function numberedPieces(lines, shapes, pageArea) {
+  const numbers = lines.filter(({ text }) => NUMBER.test(text));
+  const pieces = shapes
+    .filter(shape => isSolid(shape, pageArea))
+    .flatMap(shape => (shape.rects || [shape.box]).map(box => ({ box, shape })))
+    // The band at the foot of a page with its number in it.
+    .filter(({ box }) => widthOf(box) < BAND * heightOf(box))
+    .flatMap(piece => {
+      const own = numbers.filter(line => shareIn(line.box, piece.box) > 0.9);
+      return own.length === 1 ? [{ ...piece, size: valueIn(own[0]) }] : [];
+    });
+  return touchingIn(pieces, BESIDE).flatMap(({ shapes: own }) => {
+    const areas = own.map(({ box }) => areaOf(box));
+    const colors = new Set(own.map(({ shape }) => String(shape.color)));
+    if (own.length < FEWEST_NUMBERED || colors.size < FEWEST_COLORS) return [];
+    // The boxes of a list or of a row are equally wide or equally high.
+    const isUneven = [widthOf, heightOf].every(
+      sideOf =>
+        roundedBy(
+          own.map(({ box }) => sideOf(box)),
+          2 * SAME
+        ).size >= FEWEST_SIZES
+    );
+    if (!isUneven || Math.max(...areas) < MUCH_LARGER * Math.min(...areas)) return [];
+    // The number of a page on each of some pictures says nothing about their sizes.
+    const pairs = own.flatMap(({ box, size }, at) =>
+      own
+        .slice(at + 1)
+        .filter(other => other.size !== size)
+        .map(other => other.size > size === areaOf(other.box) > areaOf(box))
+    );
+    if (pairs.filter(Boolean).length < MOSTLY_LARGER * pairs.length) return [];
+    const box = own.map(piece => piece.box).reduce(join);
+    return [{ box, shapes: [...new Set(own.map(({ shape }) => shape))] }];
+  });
+}
+
 /**
  * @param {Object[]} lines - All of a page, from `linesOf`.
  * @param {Object[]} shapes - All of the page.
@@ -461,5 +488,10 @@ export function provenCharts(lines, shapes, pageArea) {
   const level = levelBars(lines, shapes.filter(isFree)).filter(
     ({ box }) => ![...atAxes, ...sized].some(other => common(box, other.box) > 0)
   );
-  return [...atAxes, ...sized, ...level];
+  const known = [...atAxes, ...sized, ...level];
+  for (const find of [levelCharts, numberedPieces]) {
+    const isLeft = ({ box }) => !known.some(other => common(box, other.box) > 0);
+    known.push(...find(lines, shapes.filter(isLeft), pageArea).filter(isLeft));
+  }
+  return known;
 }
