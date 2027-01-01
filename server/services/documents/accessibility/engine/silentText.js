@@ -9,6 +9,8 @@
  * @module services/documents/accessibility/engine/silentText
  */
 
+import { lettersInBoxes } from './boxLetters.js';
+
 /** Headers and footers stand in this outer share of a page. */
 const EDGE = 0.12;
 /** The same words at one place of several pages are one as well a little further in. */
@@ -110,7 +112,13 @@ function linesOf(characters) {
 export function silentLines(plan, pages) {
   const said = spokenIn(plan.children, pages);
   const unseen = new Set((plan.unseen || []).map(({ page, key }) => `${page}:${key}`));
-  const texts = pages.map(({ index, characters, pageBox: [left, low, right, high] }, at) => {
+  const texts = pages.map((own, at) => {
+    const {
+      index,
+      characters,
+      pageBox: [left, low, right, high]
+    } = own;
+    const drawn = lettersInBoxes(own);
     const counts = new Map();
     const spoken = [];
     const silent = [];
@@ -120,6 +128,7 @@ export function silentLines(plan, pages) {
       const no = counts.get(key) || 0;
       counts.set(key, no + 1);
       if (character.code <= 32 || character.code === 160) continue;
+      if (drawn.get(key)?.includes(no)) continue;
       const part = said[at].get(key)?.find(([from, to]) => no >= from && no < to);
       if (part) {
         spoken.push(character);

@@ -261,7 +261,9 @@ The model gets a picture of the whole page and a list of its texts. Use a model 
   correction, and refuses one that would lose or repeat a text.
 - **It can repair tables.** It says where the rows, columns and heads are, and iHub puts each text where it stands on
   the page. A table that goes on from the page before gets the heads from there. Two
-  tables side by side that were read as one become two tables.
+  tables side by side that were read as one become two tables, and so do two tables below each other.
+- **It can put loose labels back into their chart.** Names and numbers of a chart or map that were read as single words go
+  into its picture. The page stays on your list until the picture has a description.
 - **A corrected page is looked at again.** When the model then finds it right, the page is not on your list.
 - **Small last wishes are applied.** When only headings, lists or paragraphs are left to correct after the
   second look, iHub corrects them, and does not put the page on your list for it. Order, tables, pictures and letters put it there, and so does a mistake that misleads a listener.

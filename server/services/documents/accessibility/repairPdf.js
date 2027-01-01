@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/repairPdf
  */
 import { describeAnnotations, placeAnnotations } from './engine/annotationNodes.js';
+import { dropBoxLetters } from './engine/boxLetters.js';
 import { arrangeFields } from './engine/arrangeFields.js';
 import { findBlankPages, leaveBlank } from './engine/blankPages.js';
 import {
@@ -17,6 +18,7 @@ import {
   takeOverWords,
   withoutSections
 } from './engine/chooseStructure.js';
+import { moveFieldsApart } from './engine/fieldsApart.js';
 import { findEmptyWords } from './engine/emptyWords.js';
 import { takeFinalLetters } from './engine/finalLetters.js';
 import { repairFonts } from './engine/fontRepair.js';
@@ -52,13 +54,14 @@ import { findPlaces, gathererOf, readingView } from './engine/readingView.js';
 import { dropRepeats, wordsByPage } from './engine/repeatedWords.js';
 import { reviewPlan } from './engine/reviewPlan.js';
 import { sideBySide } from './engine/sideBySide.js';
+import { joinSaidLetters, saySpacedLetters } from './engine/spacedLetters.js';
 import { silentLabels } from './engine/silentLabels.js';
 import { silentLines } from './engine/silentText.js';
 import { sayStruckText } from './engine/struckText.js';
 import { namedLanguage } from './engine/structure/language.js';
 import { writeTags } from './engine/tagWriter.js';
 import { tellFieldsApart } from './engine/tellFieldsApart.js';
-import { partTables } from './engine/twoTables.js';
+import { dropBlankTables, partTables } from './engine/twoTables.js';
 import { addTextLayer, pageOfWords, scanOf, withPicturePlace } from './engine/textLayer.js';
 import { readWrongLetters, writeLetters } from './engine/wrongLetters.js';
 import { RepairRefusal } from './errors.js';
@@ -330,7 +333,13 @@ export async function repairPdf(bytes, options = {}) {
     }
     const pictures = first ? picturesIn(plan) : [];
     if (old.isKept) plan.children = joinNestedFigures(plan.children);
-    if (first && !old.isKept) partTables(plan, pages);
+    if (first && !old.isKept) {
+      joinSaidLetters(plan, pages);
+      dropBlankTables(plan, pages);
+      partTables(plan, pages);
+      dropBoxLetters(plan, pages);
+      moveFieldsApart(plan, pages);
+    }
     if (first) freeDataRows(plan, pages);
     normalizePlan(plan, pages);
     // Also what an author tagged: a tree that looks careful can have a wrong head on every page.
@@ -344,6 +353,7 @@ export async function repairPdf(bytes, options = {}) {
     plan.title ||= options.title || options.fileName?.replace(/\.pdf$/i, '') || 'Dokument';
     const unsaid = first ? sayStruckText(plan, pages) : [];
     if (first) sayMixedLetters(plan, pages);
+    if (first) saySpacedLetters(plan, pages);
     if (first) sayRaisedNumbers(plan, pages);
     if (first) sayMisreadZeros(plan, pages);
     if (first && !old.isKept) freeOtherPages(plan, pages);

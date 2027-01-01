@@ -42,6 +42,23 @@ const isSquare = ({ box, points, hasCurves, isPicture, isLine, isFilled, color, 
   Math.max(widthOf(box), heightOf(box)) <= LARGEST &&
   Math.abs(widthOf(box) - heightOf(box)) < 0.15 * LARGEST;
 
+/**
+ * A white square without a border on a coloured ground, as high as the letters beside it: a smaller one
+ * is the sign of a list.
+ */
+const isBareSquare = ({ box, points, hasCurves, isPicture, isLine, isFilled, color }) =>
+  !isPicture &&
+  !hasCurves &&
+  points >= 4 &&
+  points <= 5 &&
+  !isLine &&
+  isFilled !== false &&
+  Boolean(color) &&
+  isPaper(color) &&
+  Math.min(widthOf(box), heightOf(box)) >= SMALLEST &&
+  Math.max(widthOf(box), heightOf(box)) <= LARGEST &&
+  Math.abs(widthOf(box) - heightOf(box)) < 0.15 * LARGEST;
+
 /** What is drawn in a square: nothing, a cross or a tick, or something that is none of both. */
 function signIn(square, inside) {
   const { box } = square;
@@ -71,7 +88,12 @@ function signIn(square, inside) {
  */
 export function tickBoxesOf(shapes, glyphs) {
   if (!shapes.length || shapes.length > MOST_SHAPES) return [];
-  const squares = shapes.filter(isSquare);
+  const isOnColor = ({ box }, at) => {
+    const ground = shapes.slice(0, at).findLast(other => contains(other.box, box, 0));
+    return Boolean(ground && !ground.isPicture && ground.color && !isPaper(ground.color));
+  };
+  const bare = new Set(shapes.filter((shape, at) => isBareSquare(shape) && isOnColor(shape, at)));
+  const squares = shapes.filter(shape => isSquare(shape) || bare.has(shape));
   if (squares.length < 2) return [];
   const small = shapes.filter(
     ({ box }) => Math.max(widthOf(box), heightOf(box)) <= LARGEST + 2 * ROOM
@@ -100,7 +122,15 @@ export function tickBoxesOf(shapes, glyphs) {
     if (!beside) continue;
     const { order } = beside;
     const isBefore = beside.u0 > u;
-    found.push({ box, isTicked: sign === 'ticked', isBefore, shapes: [square, ...inside], order });
+    if (bare.has(square) && (!isBefore || heightOf(box) < beside.size)) continue;
+    found.push({
+      box,
+      isTicked: sign === 'ticked',
+      isBefore,
+      shapes: [square, ...inside],
+      order,
+      ...(bare.has(square) ? { isBare: true } : {})
+    });
   }
   // In two columns of a list the signs stand in one line, too, with the gap between the columns.
   const isPair = found.some(({ box: one }) =>
@@ -119,7 +149,8 @@ export function tickBoxesOf(shapes, glyphs) {
       );
     })
   );
-  if (found.length < 2 || !(isPair || found.some(({ isTicked }) => isTicked))) return [];
+  const isForm = found.some(({ isTicked, isBare }) => isTicked || isBare);
+  if (found.length < 2 || !(isPair || isForm)) return [];
   // Squares that touch each other are the fields of a grid.
   return found.filter(
     ({ box }) =>

@@ -158,7 +158,16 @@ before that holds 20 letters or more of this page leaves `silent-text`, unless t
 **Two tables beside each other.** When the heads begin again in the same row (`Place, Phone, Place, Phone`), the rules
 part the table (`engine/twoTables.js`): 6 tables in the build set, all of them right. Not when a title stands over the
 columns, such as a year, or the table stands on two pages. For heads that differ, the model names the first column of the
-second table (`apart`). It is refused when a cell lies across.
+second table (`apart`). It is refused when a cell lies across. When other heads stand further down and count from there
+on, the model names their row (`below`), and the table is parted above it.
+
+**Labels of a chart.** Names and numbers of a chart, map or plan that are read as loose words or as a table go into one
+picture (`charts`), together with its own. That picture has no description yet, so the page keeps a flag until somebody
+or a model describes it. It is refused for headings, sentences, texts of more than 90 letters, pictures with words of an
+author, and when a longer text stands inside the drawing.
+
+**Levels of a list.** When every entry of a list is to change its level by the same number, nothing changes: the entries
+stand to each other as before, and only the list of the page before would be torn from them.
 
 **Tables.** The list shows a table as a grid: rows with numbers, `H:` for a head, `<` and `^` for places that a cell
 beside or above covers, and a number (`#103`) for each line of print, cut where a wide gap is (`reviewLines.js`).
@@ -180,7 +189,8 @@ columns, and no heading or picture may stand between them. What does stand betwe
 When the second look finds a laid table wrong, small or not, or cannot say, the page goes back to the table as it was
 before and keeps a flag (`taken-back`): a value without a head is safer than one under a wrong head. The other
 corrections of the page stay. One case is better than before in any case, and stays with a flag: cells that held the
-values of several rows are now apart, and no value left the tables (`engine/meltedCells.js`).
+values of several rows are now apart, and no value left the tables (`engine/meltedCells.js`). So does a table that was in
+pieces: no table of the page had heads before, one has now, at least ten loose words fewer are left, and no value is lost.
 
 A table that is only laid after the second question is seen by nobody. It stays when the same check says that it is
 better, and goes back otherwise (`unproven`). A third question would cost one more request for such a page. In the
@@ -207,6 +217,17 @@ above, 14 after, and 7 were refused. Most of the 14 have a column without a head
 Test of the places alone, without a model: 379 tables with two or more columns in 68 files were laid again from their
 own columns, rows and wide heads. 285 came out the same, in most of the others only the name of a group of
 rows went over the full width; no text was lost.
+
+**Faults the rules mend before the look** (found on the pages of a blind round that still misled):
+
+- A table without a word, picture or field is left out (`twoTables.js`). Some programs leave its rows behind.
+- Words whose letters stand far apart are said as words (`letterGaps.js`, `spacedLetters.js`): a gap between two words is at
+  least half as wide again as one between two letters. Rows of single numbers are left alone.
+- A white square without a border on a coloured ground is a box to tick when it is as high as the letters behind it.
+- A single letter inside a box to tick is not read when its font writes at most two signs on the page: it only draws the
+  box (`boxLetters.js`). An `x` stays.
+- A field to write in that stands in a line of its own above or below a text, and was read inside it, goes before or after
+  it (`fieldsApart.js`), when the text has another field of its own and is not the name of this one.
 
 A chart counts as described only with a value that the words around it do not say, see [Descriptions of pictures](#descriptions-of-pictures).
 
@@ -256,6 +277,21 @@ Labels of charts are part of their picture since then, see [Charts](#charts). Su
 it called three right at once and two after a correction that was not complete. The sixth was not shown to it,
 because it held only the rest of a table from the page before. Such pages are shown now, which is not in the
 numbers.
+
+A later blind round, with the doubts asked one by one: 37 pages, 13 of them known faults, each version judged by two
+models. 24 pages were changed. Pictures had no description in it, so most needless flags are `picture-text`.
+
+| | Before → after |
+| --- | --- |
+| Misleading (both judges) | 19 → 15 |
+| The same without the 13 known faults | 12 → 10 of 24 |
+| Misleading and without a flag | 0 → 0 |
+| Better / worse | 8 / 3 |
+| Right (both judges), but with a flag | 8 after |
+
+Asking for each doubt kept no flag in it that would have gone before, and cost none. Six pages lost a doubt, all rightly.
+Most of the pages left have loose labels of a chart or map. The others are old scans with wrong letters, tables, forms and
+mixed columns. `charts`, `below` and the rules above come from these pages, and no blind round has tested them yet.
 
 ### How far the judges can be trusted
 

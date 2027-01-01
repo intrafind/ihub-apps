@@ -74,7 +74,8 @@ const ANSWER = Object.freeze(
         headColumns: number,
         groupRows: numbers,
         asText: { type: 'string', enum: AS_TEXT },
-        apart: numbers
+        apart: numbers,
+        below: numbers
       })
     ),
     layTables: listOf(
@@ -89,6 +90,7 @@ const ANSWER = Object.freeze(
         out: numbers
       })
     ),
+    charts: listOf(objectOf({ blocks: numbers })),
     isTableContinued: { type: 'boolean' },
     misread: listOf(objectOf({ id: number, word: { type: 'string' }, right: { type: 'string' } })),
     isPictureMissing: { type: 'boolean' }
@@ -110,7 +112,7 @@ const SYSTEM_PROMPT = [
   'Small matters of taste are no mistakes: a page is right when nobody would misunderstand it or lose their way in it. The order of blocks that do not depend on each other, a missing caption role, or H3 where H2 would do as well, is right.',
   '',
   'Answer with JSON only. For a right page:',
-  '{"verdict":"right","harm":"none","doubts":[],"problems":[],"order":[],"roles":[],"join":[],"split":[],"tables":[],"layTables":[],"isTableContinued":false,"misread":[],"isPictureMissing":false}',
+  '{"verdict":"right","harm":"none","doubts":[],"problems":[],"order":[],"roles":[],"join":[],"split":[],"tables":[],"layTables":[],"charts":[],"isTableContinued":false,"misread":[],"isPictureMissing":false}',
   '',
   '"harm" says what the page does to somebody who only hears it, as it is read now and before your corrections. Ask yourself what they would believe after hearing it.',
   '- "misleads": they would get something wrong, miss something that matters, or not know what belongs together. You can say what it is. Example: the table says 120 under "Benches", and on the picture the 120 stands under "Trees". The same goes for a wrong digit or word, a text or a title of a section that is never said, a sentence with another text in the middle of it, a label apart from its field, or loose numbers of a chart.',
@@ -125,7 +127,7 @@ const SYSTEM_PROMPT = [
   '- "roles": [{"id":7,"role":"H2","level":0}]. Roles: H1 to H6, P (paragraph), LI (list item, "level" 1 for the outer list, 2 for a list in it), TOCI (entry of a table of contents), Caption, Figure (only for a picture that is not read yet), Artifact (not read; only for blocks the list marks as page number or as on other pages, any other head or foot stays and is no mistake). A block that only gets another place keeps its role: change a heading into something else only when it is none for the eye, and name "headings" then. Give a picture or text with an orange frame a role when it must be read.',
   '- "join": [[11,12]]: these blocks are one, in this order: a paragraph or a heading cut in pieces, or two parts of one table with the same columns. The joined block has the number and the role of the first. A block that is also split joins with its start, and the rest follows after the joined block.',
   '- "split": [{"id":5,"parts":[{"before":"first words","role":"P"}]}]: block 5 ends before these words, which start a new block with this role. Copy the words exactly, and enough of them that they stand in the block only once. The new blocks stay right after block 5.',
-  '- "tables": [{"id":4,"titleRows":1,"headRows":2,"headColumns":1,"groupRows":[6],"asText":"no","apart":[]}]: when every cell is right and only the heads are not. "titleRows" at the top are a title and leave the table, then "headRows" rows and "headColumns" columns at the left are heads. "groupRows": the rows, by their number in the list, that only hold a name for the rows below. "asText": "rows" or "columns" when it is no table: its cells become paragraphs, read row by row or column by column. "apart": [4] when two tables that stand side by side were read as one, and the second begins with column 4; then "headRows" and "headColumns" are those of each of them. Tell them by a gap from top to bottom, and by heads or names of rows that begin again behind it. For table 0, which goes on from the page before, "titleRows" and "headRows" are 0.',
+  '- "tables": [{"id":4,"titleRows":1,"headRows":2,"headColumns":1,"groupRows":[6],"asText":"no","apart":[],"below":[]}]: when every cell is right and only the heads are not. "titleRows" at the top are a title and leave the table, then "headRows" rows and "headColumns" columns at the left are heads. "groupRows": the rows, by their number in the list, that only hold a name for the rows below. "asText": "rows" or "columns" when it is no table: its cells become paragraphs, read row by row or column by column. "apart": [4] when two tables that stand side by side were read as one, and the second begins with column 4; then "headRows" and "headColumns" are those of each of them. Tell them by a gap from top to bottom, and by heads or names of rows that begin again behind it. "below": [11] when other heads of the columns stand in row 11 and count for the rows from there on: the table is parted above it. For table 0, which goes on from the page before, "titleRows" and "headRows" are 0.',
   '- "layTables": [{"blocks":[4,5],"columns":[103,104,105],"rows":[103,110,114],"headRows":1,"headColumns":1,"groupRows":[],"cells":[],"out":[]}]: lays a table again, when values stand in a wrong row or column, a cell holds several rows, a row came out as two, columns are missing, or lines that belong to a table are loose. You only say where its columns and rows are, and each line of print goes where it stands on the page:',
   '   "blocks": every table and text that belongs in it, also loose heads, rows, other parts of the same table, texts with an orange frame, and 0 when its rows go on below table 0. The new table takes the place and the number of the first. Do not name them in "tables", "join" or "split" as well.',
   '   "columns": for each column of the picture one number of a line (#) that stands in this column alone, best a value in the middle of the table, from left to right. Never leave a column out.',
@@ -134,8 +136,9 @@ const SYSTEM_PROMPT = [
   '   "cells": [{"id":101,"rows":[1,1],"columns":[2,4]}]: only for what stands over several rows or columns, such as a head at the left over three columns, or would land in a wrong cell. A head over the middle of its columns gets them by itself: its first and last row and its first and last column in the new table.',
   '   "out": lines that are no part of the table, such as a note below it.',
   '   Example: the list has  4  table, 2 rows, 2 columns, headRows 1 / row 1: H:#101 Costs | H:#102 2024 / row 2: H:#103 Staff / #104 Rent | #105 700 / #106 90  and  5  P "in euros". The picture has three rows: heads, staff, rent. Then: {"blocks":[4],"columns":[103,105],"rows":[101,103,104],"headRows":1,"headColumns":1,"groupRows":[],"cells":[],"out":[]}.',
+  '- "charts": [{"blocks":[4,5,6]}]: labels, numbers and names that belong to one chart, map, plan or diagram and are read as loose words or as a table. They go into its picture, and its description says them later. Name its picture, too, when it has a frame. Take every label of it, also those with an orange frame, but no title above it, no note below it, and no sentence. A real table is no chart. Use it for each drawing by itself.',
   '- "isTableContinued": true when the first table of this page is the same table as the one at the end of the page before, so the heads named there hold here. It must have as many columns: if not, lay it again as well. It is already so for a table with the number 0.',
-  '- "order": all numbers in the right order, when the order changes or a block with an orange frame is read from now on. Every block of the list must be in it exactly once, except those that went into another block by "join" or "layTables". Table 0 does not stand in it.',
+  '- "order": all numbers in the right order, when the order changes or a block with an orange frame is read from now on. Every block of the list must be in it exactly once, except those that went into another block by "join", "layTables" or "charts". Table 0 does not stand in it.',
   '- "misread": [{"id":9,"word":"1.D35","right":"1.035"}]: a wrong word of block 9 exactly as the list has it, and the word as you read it on the picture. Name only words you can read clearly, and one example for each block is enough. Leave out hyphens at the end of a line, quotation marks and capital letters.',
   '- "isPictureMissing": true when a picture that matters has no frame at all.',
   'When the list ends with corrections that were not possible, it says why. Make them again in the way it asks for, with the numbers of this list, or leave them out when the page is right without them.',
@@ -171,7 +174,7 @@ export function answerOf(content) {
     ),
     problems: list('problems').filter(problem => REVIEW_PROBLEMS.includes(problem)),
     ...Object.fromEntries(
-      ['order', 'roles', 'join', 'split', 'tables', 'layTables', 'misread'].map(name => [
+      ['order', 'roles', 'join', 'split', 'tables', 'layTables', 'charts', 'misread'].map(name => [
         name,
         list(name)
       ])

@@ -9,6 +9,7 @@
  */
 
 import { readableText } from './fonts/symbolFonts.js';
+import { spacedRuns } from './letterGaps.js';
 
 const HYPHEN = /[-\u00AD\u0002\u2010]$/;
 /** `Arten- und Biotopschutz`: the hyphen at the end of the line belongs to the word. */
@@ -59,6 +60,7 @@ export function spell(letters) {
   let text = '';
   let before = null;
   let isPair = false;
+  const apart = spacedRuns(letters);
   for (const [at, letter] of letters.entries()) {
     const char = signOf(letter);
     const { fontSize, matrix } = letter.text;
@@ -70,6 +72,7 @@ export function spell(letters) {
       const [cos, sin] = [matrix[0] / length, matrix[1] / length];
       const along = dx * cos + dy * sin;
       // As `structure/glyphs.js` finds words. Of `fl` in one sign only half of the width is known.
+      const spaced = apart.find(({ from, to }) => at > from && at < to);
       const room = letter.isAfterGap ? 0.06 : isPair ? Infinity : 0.2;
       // A raised number is small, and stands far above the line for its size.
       const isRaised = letter.words !== undefined && Math.abs(along) < 6 * size;
@@ -82,7 +85,7 @@ export function spell(letters) {
           .map(signOf)
           .join('');
         if (!ADDRESS.test(text)) text = GOES_WITH.test(next) ? `${text} ` : text.slice(0, -1);
-      } else if (isNewLine || gap > room * size) text += ' ';
+      } else if (isNewLine || gap > (spaced ? spaced.room : room * size)) text += ' ';
     }
     text += char;
     isPair = before?.x === letter.x && before.y === letter.y;

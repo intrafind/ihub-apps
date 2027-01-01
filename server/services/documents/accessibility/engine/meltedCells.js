@@ -28,6 +28,34 @@ function countIn({ before, blocks }) {
   return count;
 }
 
+/** Single words of a table that came apart are so short. */
+const SHORT = 40;
+const MANY = 10;
+const piecesIn = ({ blocks }) =>
+  blocks.filter(
+    ({ rows, role, text }) => !rows && role !== 'Figure' && (text || '').length <= SHORT
+  ).length;
+
+/**
+ * Whether a table that was in pieces is one now: its heads and many of its values were read as loose
+ * words, and the rest had no heads. A few wrong places in it are less than that.
+ *
+ * @param {Object} old - The page as `blocksOf` gave it before.
+ * @param {Object} now - The same page with the new table.
+ */
+export function isLessTorn(old, now) {
+  const valuesIn = view =>
+    countIn(view).values +
+    view.blocks.filter(({ rows, text }) => !rows && VALUE.test(text || '')).length;
+  const hasHeads = ({ blocks }) => blocks.some(({ rows, headRows }) => rows && headRows > 0);
+  return (
+    !hasHeads(old) &&
+    hasHeads(now) &&
+    piecesIn(old) - piecesIn(now) >= MANY &&
+    valuesIn(now) >= valuesIn(old)
+  );
+}
+
 /**
  * @param {Object} old - The page as `blocksOf` gave it before.
  * @param {Object} now - The same page with the new table.

@@ -10,7 +10,7 @@
  */
 import { adviceOf, applyReview, continueTable, whyApart } from './applyReview.js';
 import { hasDrawnBlanks } from './drawnBlanks.js';
-import { isLessMelted } from './meltedCells.js';
+import { isLessMelted, isLessTorn } from './meltedCells.js';
 import { normalizePlan } from './normalizePlan.js';
 import { blocksOf, describeBlocks, marksOf, needsLook } from './reviewBlocks.js';
 
@@ -37,7 +37,18 @@ const FEW_FIELDS = 2;
 /** Its words were recognised. Only asked when the recognition itself was sure of them. */
 const SCAN = 'read-from-scan';
 const UNSURE_SCAN = new Set(['unsure-numbers', 'unreadable-text', 'silent-text']);
-const CORRECTIONS = ['order', 'roles', 'join', 'split', 'tables', 'newTables', 'layTables'];
+const CORRECTIONS = [
+  'order',
+  'roles',
+  'join',
+  'split',
+  'tables',
+  'newTables',
+  'layTables',
+  'charts'
+];
+/** Tables that were laid again are at least better than before, as far as code can tell. */
+const isLaidBetter = (old, now) => isLessMelted(old, now) || isLessTorn(old, now);
 /** What nobody has to see again once it is corrected. */
 const SMALL = new Set(['headings', 'lists', 'paragraphs']);
 /** What a wish to silence something can mean that has to be read. */
@@ -157,6 +168,8 @@ function concernsOf({ blocks }, answer) {
   ) {
     concerns.add('order');
   }
+  // Its labels were loose words, and nobody has described it yet.
+  if (answer.charts?.length) concerns.add('order').add('pictures');
   const isRevealed = ({ id, role } = {}) => id > blocks.length && role !== 'Artifact';
   if (answer.isPictureMissing || listOf(answer.roles).some(entry => isRevealed(entry || {}))) {
     concerns.add('pictures');
@@ -339,6 +352,9 @@ export async function reviewPlan(plan, pages, reviewPages) {
             listOf(answer.doubts).some(entry => entry?.about === about))
       )
       .map(about => ASKED[about]);
+  /** No fault has a name for it: the order of the fields can be right on paper. */
+  const apartFields = (view, answer, first) =>
+    openAfter(view, answer, first).filter(reason => reason === ASKED.fields);
   /**
    * What we doubted ourselves is settled, each doubt only by an answer about it. Every other reason
    * stays, such as a field without a sure name.
@@ -438,7 +454,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
     if (isUnfounded || isSmall(view, answer)) {
       stats[isUnfounded ? 'unfounded' : 'small'] += 1;
       leave(index, openAfter(view, answer));
-    } else doubt(index, reasonsOf(view, answer));
+    } else doubt(index, [...reasonsOf(view, answer), ...apartFields(view, answer)]);
   }
   if (!changed.size) return finish(all);
 
@@ -457,7 +473,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
     again
       .filter(view => laid.has(view.index) && isLaidWrong(view, answerTo(view)))
       // Not all right, but no longer several rows in one cell: that is better than before.
-      .filter(view => !isLessMelted(viewOf.get(view.index), view))
+      .filter(view => !isLaidBetter(viewOf.get(view.index), view))
       .map(({ index }) => index)
   );
   if (wrong.size) {
@@ -519,7 +535,12 @@ export async function reviewPlan(plan, pages, reviewPages) {
       leave(index, [...openAfter(view, answer, first), ...lasting(first)]);
     }
     // Better, but nobody has seen it.
-    else doubt(index, [...reasonsOf(view, answer), ...lasting(first)]);
+    else
+      doubt(index, [
+        ...reasonsOf(view, answer),
+        ...apartFields(view, answer, first),
+        ...lasting(first)
+      ]);
   }
   const joinedNow = [...continued];
   continueTables();
@@ -528,7 +549,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
   if (!relaid.length) return finish();
   const now = blocksOf(plan, pages);
   const unproven = new Set(
-    relaid.filter(index => !isLessMelted(madeNow.get(index).view, now[index]))
+    relaid.filter(index => !isLaidBetter(madeNow.get(index).view, now[index]))
   );
   if (!unproven.size) return finish(now);
   stats.refusals.unproven = unproven.size;

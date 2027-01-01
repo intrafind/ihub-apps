@@ -79,6 +79,28 @@ export function partedAt(table, columns, make) {
   });
 }
 
+/**
+ * Parts a table in several that stand below each other.
+ *
+ * @param {Object} table - Of a plan; it is left alone.
+ * @param {number[]} starts - The first rows of the others, counted from 0.
+ * @param {(role: string, rest: Object) => Object} make - Makes a node with a new id.
+ * @returns {Object[]|null} The tables from top to bottom, or null when a cell stands in two of them.
+ */
+export function partedBelow(table, starts, make) {
+  const rows = rowsOf(table);
+  const from = [0, ...new Set(starts)].sort((a, b) => a - b);
+  if (from.length < 2 || from[1] < 1 || from.at(-1) >= rows.length) return null;
+  const grid = gridOf(rows.map(cellsIn));
+  const isOver = from.slice(1).some(at => grid[at].some(place => place?.isBelow));
+  if (isOver) return null;
+  const captions = (table.children || []).filter(({ role }) => role === 'Caption');
+  return from.map((start, part) => {
+    const children = [...(part ? [] : captions), ...rows.slice(start, from[part + 1])];
+    return part ? make('Table', { children }) : { ...table, children };
+  });
+}
+
 /** Where the heads of a table begin again, or null: `Ort, Durchwahl, Ort, Durchwahl`. */
 export function repeatedHeads(rows) {
   for (const line of rows.slice(0, MOST_TITLES)) {
@@ -94,6 +116,28 @@ export function repeatedHeads(rows) {
     }
   }
   return null;
+}
+
+/**
+ * Takes tables out of a plan, in place, that have no word, picture or field: some programs leave the
+ * empty rows of a table they drew somewhere else.
+ *
+ * @param {Object} plan
+ * @param {Object[]} pages - From `readDocument`.
+ */
+export function dropBlankTables(plan, pages) {
+  const gather = gathererOf(pages);
+  const hasMore = ({ role, content = [], children = [] }) =>
+    /^(?:Figure|Formula|Form|Link|Annot)$/.test(role) ||
+    content.some(({ annotation }) => annotation !== undefined) ||
+    children.some(hasMore);
+  const visit = nodes =>
+    nodes.filter(node => {
+      if (node.role === 'Table') return hasMore(node) || Boolean(gather(node).text);
+      if (node.children) node.children = visit(node.children);
+      return true;
+    });
+  plan.children = visit(plan.children);
 }
 
 /**

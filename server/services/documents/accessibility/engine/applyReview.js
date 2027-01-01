@@ -14,7 +14,7 @@
  */
 import { gridOf, isGroupName, rowsOf, unitsOf, widthOf } from './reviewBlocks.js';
 import { layTable } from './tableGrid.js';
-import { partedAt } from './twoTables.js';
+import { partedAt, partedBelow } from './twoTables.js';
 
 export const REVIEW_PROBLEMS = Object.freeze([
   'order',
@@ -41,6 +41,8 @@ export const REVIEW_ROLES = Object.freeze([
   'Artifact'
 ]);
 const MOST_LEVELS = 6;
+/** Letters of a text that can be labels of a chart. */
+const LONGEST_LABELS = 90;
 const TEXTS = new Set([
   'P',
   'H1',
@@ -86,6 +88,8 @@ const ADVICE = {
   'no-place': 'a text with an orange frame got a role, but no place in "order"',
   'no-table-before': 'no table at the end of the page before is followed by a table here',
   'taken-back': 'the table is as it was before',
+  'no-chart':
+    'only short labels and numbers of a chart, a map or a diagram can go into its picture, no sentence, no heading and no text that stands in its middle',
   'would-be-silent':
     'only a page number, or a head or foot that is read on another page as well, may be silent'
 };
@@ -412,6 +416,62 @@ class Correction {
     return true;
   }
 
+  /**
+   * Labels that were read as loose words go into the picture of their chart, whose description says
+   * them. It always needs one: until then a person is asked.
+   */
+  chart(ids) {
+    if (!ids.length || new Set(ids).size !== ids.length) refuse('changed-twice');
+    for (const id of ids) {
+      const hidden = !this.shown.has(id) && this.hidden.get(id);
+      if (hidden) this.reveal(id, hidden, hidden.role === 'Figure' ? 'Figure' : 'P');
+    }
+    const units = ids.map(id => this.one(id));
+    const isLabel = ({ role, text }) =>
+      role === 'Figure' ||
+      role === 'Table' ||
+      (TEXTS.has(role) &&
+        !/^H\d/.test(role) &&
+        text.length <= LONGEST_LABELS &&
+        !/\p{L}{3}[^.!?]{20,}[.!?](?:\s|$)/u.test(text));
+    const entries = ids.map(id => this.entry(id));
+    if (units.every(({ node }) => node.role === 'Figure')) refuse('no-chart');
+    units.forEach(({ node }, at) => {
+      if (!isLabel({ role: node.role, text: entries[at].text || '' })) refuse('no-chart');
+      // What an author or a person said of it would be lost.
+      if (node.role === 'Figure' && node.alt) refuse('no-chart');
+      if (!entries[at].rows) return;
+      const cells = entries[at].rows.flat();
+      if (cells.some(({ text }) => text.length > LONGEST_LABELS)) refuse('no-chart');
+    });
+    const box = entries
+      .map(entry => entry.box)
+      .reduce((sum, own) => [
+        Math.min(sum[0], own[0]),
+        Math.min(sum[1], own[1]),
+        Math.max(sum[2], own[2]),
+        Math.max(sum[3], own[3])
+      ]);
+    const isInside = ({ box: own, text = '', role }) => {
+      const [x, y] = [(own[0] + own[2]) / 2, (own[1] + own[3]) / 2];
+      const isIn = x > box[0] && x < box[2] && y > box[1] && y < box[3];
+      return isIn && role !== 'Figure' && text.length > LONGEST_LABELS;
+    };
+    if (this.view.blocks.some(block => !ids.includes(block.number) && isInside(block)))
+      refuse('no-chart');
+    const nodes = units.map(({ node }) => node);
+    const content = [];
+    for (const node of nodes)
+      everyItem(node, item => {
+        if (item.annotation !== undefined) refuse('mixed-content');
+        content.push(item);
+      });
+    this.pictured.push(...nodes);
+    const { id } = nodes.find(({ role }) => role === 'Figure') || nodes[0];
+    this.units.set(ids[0], [{ node: { id, role: 'Figure', alt: '', box, content } }]);
+    for (const other of ids.slice(1)) this.gone.add(other);
+  }
+
   /** Something that was not read gets a place. */
   reveal(number, { role: kind, content, box, text }, role) {
     if ((kind === 'Figure') !== (role === 'Figure')) refuse('wrong-kind');
@@ -575,20 +635,33 @@ class Correction {
    * Tables beside each other that were read as one: `apart` has the first columns of the others. The
    * heads are wanted for each of them.
    */
-  apart(id, { apart: columns, headRows, headColumns }) {
+  apart(id, { apart, below, headRows, headColumns }) {
+    const [columns, rowsBelow] = [apart, below].map(listOf);
     const unit = this.one(id);
     if (unit.node.role !== 'Table') refuse('wrong-kind', `${id} is no table`);
     if (id === 0) refuse('goes-on');
-    if (!columns.every(column => Number.isInteger(column) && column > 1)) refuse('wrong-count');
-    const nodes = partedAt(
-      unit.node,
-      columns.map(column => column - 1),
-      (role, rest) => this.node(role, rest)
-    );
+    if (columns.length && rowsBelow.length)
+      refuse('wrong-count', 'only one of "apart" and "below" can be done at once');
+    if (![...columns, ...rowsBelow].every(at => Number.isInteger(at) && at > 1))
+      refuse('wrong-count');
+    const { rowsAt = [] } = this.entry(id) || {};
+    if (rowsBelow.some(at => at > rowsAt.length)) refuse('wrong-count');
+    const make = (role, rest) => this.node(role, rest);
+    const nodes = columns.length
+      ? partedAt(
+          unit.node,
+          columns.map(column => column - 1),
+          make
+        )
+      : partedBelow(
+          unit.node,
+          rowsBelow.map(at => rowsAt[at - 1]),
+          make
+        );
     if (!nodes)
       refuse(
         'wrong-count',
-        'a cell of the table lies across the place where it is parted, or it has no such column'
+        'a cell of the table lies across the place where it is parted, or it has no such column or row'
       );
     for (const node of nodes) {
       if (!headRows && !headColumns) break;
@@ -607,7 +680,7 @@ class Correction {
   table(entry) {
     const { id: named, titleRows, headRows, headColumns, groupRows, asText } = entry;
     const id = this.tableAt(named);
-    if (listOf(entry.apart).length) {
+    if (listOf(entry.apart).length || listOf(entry.below).length) {
       this.apart(id, entry);
       return;
     }
@@ -1196,6 +1269,33 @@ class Correction {
   }
 }
 
+/**
+ * Entries of a list whose levels all change by the same: to each other they stand as before, and only
+ * the list of the page before would be torn from them.
+ */
+function withoutShift({ blocks }, roles) {
+  const left = new Set();
+  const wanted = new Map(roles.filter(Boolean).map(entry => [entry.id, entry]));
+  const check = run => {
+    const shifts = run.map(({ number, depth = 1 }) => {
+      const { role, level } = wanted.get(number) || {};
+      return role === 'LI' && level > 0 ? level - depth : null;
+    });
+    if (shifts.every(shift => shift !== null && shift === shifts[0]))
+      for (const { number } of run) left.add(number);
+  };
+  let run = [];
+  for (const block of [...blocks, null]) {
+    const role = wanted.get(block?.number)?.role;
+    if (block?.role === 'LI' && (!role || role === 'LI')) run.push(block);
+    else {
+      if (run.length) check(run);
+      run = [];
+    }
+  }
+  return roles.filter(entry => !left.has(entry?.id));
+}
+
 /** Where the texts of a page go that has nothing to read so far: after the pages before it. */
 function placeOnPage(plan, page) {
   const isBefore = node =>
@@ -1234,7 +1334,7 @@ function withoutOwnHeads(first, part, pages) {
  *   alone otherwise. `normalizePlan` has to run again.
  * @param {Object[]} pages - From `readDocument`.
  * @param {Object} view - Of the page, from `blocksOf` for this very plan.
- * @param {Object} answer - `{ order, roles, join, split, tables, newTables, layTables }`, see
+ * @param {Object} answer - `{ order, roles, join, split, tables, newTables, layTables, charts }`, see
  *   `service/reviewPages.js`. Everything in it is checked here.
  * @param {{ isPerson?: boolean }} [options] - A person may also silence a text and call it a picture:
  *   they see the page, and ask for just that. All other checks are the same.
@@ -1243,16 +1343,18 @@ function withoutOwnHeads(first, part, pages) {
  *   table was laid again; `refused`: codes of what was not possible; `notes`: the same in words, for a model that is asked again.
  */
 export function applyReview(plan, pages, view, answer, { isPerson = false, isLaying = true } = {}) {
-  const [roles, splits, tables, joins, grids, laid, order] = [
+  const [wishes, splits, tables, joins, grids, laid, charts, order] = [
     answer.roles,
     answer.split,
     answer.tables,
     answer.join,
     answer.newTables,
     answer.layTables,
+    answer.charts,
     answer.order
   ].map(listOf);
-  if (![roles, splits, tables, joins, grids, laid, order].some(({ length }) => length)) {
+  const roles = withoutShift(view, wishes);
+  if (![roles, splits, tables, joins, grids, laid, charts, order].some(({ length }) => length)) {
     return { isChanged: false, refused: [] };
   }
   try {
@@ -1296,6 +1398,10 @@ export function applyReview(plan, pages, view, answer, { isPerson = false, isLay
     for (const entry of laid.filter(Boolean)) {
       const lay = () => (isLaying ? correction.layTable(entry) : refuse('taken-back'));
       correction.attempt('"layTables"', lay, listOf(entry.blocks));
+    }
+    for (const entry of charts.filter(Boolean)) {
+      const ids = listOf(entry.blocks);
+      correction.attempt('"charts"', () => correction.chart(ids), ids);
     }
     const { refused, notes } = correction;
     const made = correction.ordered(order);
