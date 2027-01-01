@@ -471,7 +471,7 @@ describe('an answer about a chart', () => {
 
   it('says what nobody can read instead of guessing it', () => {
     const words = say([...all, entry('Mieter', '2023', '', 'unreadable')]);
-    assert.match(words.alt, /2023 nicht lesbar/);
+    assert.match(words.alt, /2023 ohne lesbare Zahl im Bild/);
     assert.equal(isSure(words), false);
   });
 

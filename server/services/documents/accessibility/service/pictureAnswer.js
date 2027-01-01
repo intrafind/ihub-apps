@@ -105,9 +105,11 @@ const WORDS = {
     values: 'Werte',
     about: 'etwa',
     unreadable: 'nicht lesbar',
+    unprinted: 'ohne lesbare Zahl im Bild',
     text: 'Text im Bild',
     lettering: said => `Schriftzug „${said}“`,
     box: 'Textfeld im Bild',
+    besides: list => `Im Bild steht auch: ${list}.`,
     marks: (count, high, low) =>
       `Zahlen im Bild: ${count}, die höchste ist ${high}, die niedrigste ${low}.`,
     and: ' und ',
@@ -185,9 +187,11 @@ const WORDS = {
     values: 'Values',
     about: 'about',
     unreadable: 'not readable',
+    unprinted: 'without a readable number in the picture',
     text: 'Text in the picture',
     lettering: said => `Lettering “${said}”`,
     box: 'Text box in the picture',
+    besides: list => `The picture also says: ${list}.`,
     marks: (count, high, low) =>
       `Numbers in the picture: ${count}, the highest is ${high}, the lowest ${low}.`,
     and: ' and ',
@@ -338,7 +342,8 @@ function canBeCompared(values, labels, shown) {
  * The values of the answer that the file does not speak against.
  *
  * @returns {{ values: Object[], isWhole: boolean, missing: number, nameless: number,
- *   open: Object[], isCounted: boolean }} `isWhole`: each value is said, and the file can prove it. `missing`: values
+ *   open: Object[], isCounted: boolean, isUnprinted: boolean }}
+ *   `isUnprinted`: the values nobody could read have no number in the file. `isWhole`: each value is said, and the file can prove it. `missing`: values
  *   that were left out. `nameless`: how many nobody could read, not even their names. `open`: the
  *   numbers of the file that no value has. `isCounted`: `missing` is all that is missing. Values that
  *   somebody read off the axis are only some of those of a curve.
@@ -437,6 +442,26 @@ function checkedValues(values, { labels = [], legend = [] }) {
     provenBy.set(named, label);
     kept.push(named);
   }
+  // A number the file ties to another curve is said of that one, at the year the model read.
+  for (const value of dropped.filter(({ from }) => from === 'label')) {
+    const ties = own.filter(
+      label => label.isAtCurve && !used.has(label) && label.size === valueOf(value.value)
+    );
+    const names = [value.series, value.category];
+    const at = names.findIndex(name => [...known.series].some(other => isSameName(other, name)));
+    if (ties.length !== 1 || at < 0) continue;
+    const [label] = ties;
+    const named = { ...value, series: label.series, category: names[1 - at] };
+    const isSaid = kept.some(
+      other => isSameName(other.series, named.series) && isSameName(other.category, named.category)
+    );
+    if (isSaid) continue;
+    used.add(label);
+    provenBy.set(named, label);
+    kept.push(named);
+    dropped.splice(dropped.indexOf(value), 1);
+    isWhole = false;
+  }
   // Two numbers at one bar: the one that the file ties to the bar is right, the other one is not.
   const isTied = ({ series, category }, own) =>
     category && own?.category === category && (own.series || '') === series;
@@ -468,9 +493,19 @@ function checkedValues(values, { labels = [], legend = [] }) {
   // A number the file ties to a name is readable, also when the model could not say whose it is.
   kept = kept.map(value => {
     const names = [value.series, value.category].filter(Boolean);
-    if (value.value !== null || names.length !== 1) return value;
-    const ties = own.filter(({ series }) => series && isSameName(series, names[0]));
-    if (ties.length !== 1 || ties[0].category || used.has(ties[0])) return value;
+    if (value.value !== null || !names.length) return value;
+    const isOf = ({ series }) => series && names.some(name => isSameName(series, name));
+    const ties = own.filter(label => isOf(label) && (names.length === 1 || !used.has(label)));
+    // Of two values nobody could read, no one knows which one the number is.
+    const [tie] = ties;
+    const isOnlyOne =
+      names.length === 1 ||
+      kept.filter(
+        other =>
+          other.value === null &&
+          [other.series, other.category].some(name => tie && isSameName(name, tie.series))
+      ).length === 1;
+    if (ties.length !== 1 || !isOnlyOne || tie.category || used.has(tie)) return value;
     used.add(ties[0]);
     const isWithUnit = kept.some(other => /%/.test(other.value));
     const text = isWithUnit ? ties[0].text : ties[0].text.replace(/\s?%$/, '');
@@ -489,7 +524,22 @@ function checkedValues(values, { labels = [], legend = [] }) {
     ? own.filter(label => !label.words && !used.has(label) && !YEAR.test(label.text))
     : [];
   const isCounted = !dropped.some(({ from }) => from === 'estimate');
-  return { values: kept, isWhole, missing, nameless, open, isCounted };
+  // Where each number of the file is said, one that nobody could read is not there.
+  const isUnprinted =
+    kept.some(({ value }) => value === null) &&
+    canCompare &&
+    !open.length &&
+    !nameless &&
+    [...used].filter(label => !label.words).length >= FEWEST_NUMBERS;
+  return {
+    values: kept,
+    isWhole,
+    isUnprinted,
+    missing,
+    nameless,
+    open,
+    isCounted
+  };
 }
 
 /** Two ways to write one name: `Abholen` and `Abholen durch andere Personen`. */
@@ -873,13 +923,14 @@ function countedIn(unit, { labels = [], legend = [], bars, title = '' }, said) {
   return own[0];
 }
 
-function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
+function chartWords(answer, { near = '', facts = {}, taken = 0 }, usual) {
   const names = [answer.description, facts.title, facts.inside].map(tidy);
   if (facts.pyramid || names.some(name => PYRAMID.test(name))) {
-    return pyramidWords(answer, { facts, near }, words);
+    return pyramidWords(answer, { facts, near }, usual);
   }
   const given = (Array.isArray(answer.values) ? answer.values : []).map(entryOf);
   const checked = checkedValues(given, facts);
+  const words = checked.isUnprinted ? { ...usual, unreadable: usual.unprinted } : usual;
   const wrong = new Set(againstMeasured(checked.values, facts));
   const read = checked.values.filter(value => !wrong.has(value));
   const trusted = withMeasured(read, facts, words);
@@ -956,14 +1007,14 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
     const left = new Set(packs.pop());
     list = list.filter(value => !left.has(value));
   }
-  const isComplete = isWhole && said.isWhole && !unproven && list.length === values.length;
+  const isAll = said.isWhole && !unproven && list.length === values.length;
   // The axis only shows that such values can be right.
   const isByEye = !facts.bars && list.length > 0 && list.every(({ from }) => from === 'estimate');
   // What was measured says enough of bars nobody wrote a number at, and so does that it is open.
   return {
     alt,
     room,
-    isSure: isComplete && !isByEye && (Boolean(facts.bars) || !saysNoValue(alt, near))
+    isSure: isWhole && isAll && !isByEye && (Boolean(facts.bars) || !saysNoValue(alt, near))
   };
 }
 
@@ -1004,6 +1055,67 @@ function fromBoxes(alt, { boxes = [], labels = [], isMap }) {
     }
   }
   return found.slice(0, MOST_FROM_BOX);
+}
+
+/** Where the numbers come from, of when they are, and what a remark below says. */
+const SOURCE =
+  /^\W*(?:(?:Daten)?quellen?|Datenbasis|Daten|Stand|Grafik|Karte|Kartengrundlage|Kartographie|Bearbeitung|Entwurf|Herausgeber|Anmerkung(?:en)?|Hinweis|Basis|Sources?|Data|Notes?|As of)\s?:|^\s?(?:©|\(c\))|^\*+\)?\s?\p{L}|^\d\)\s\p{L}/iu;
+/** What the numbers count: `Anteil in %`, `Umsatz (Mio. €)`, `Index 2008 = 100`. */
+const MEASURE =
+  /(?<!\p{L})(?:in|je|pro|per)\s(?:%|Prozent|percent|\d[\d.\s]*|T€|EUR|Euro|Tsd|Tausend|Mio|Mrd)|[([](?:in\s)?(?:%|€|EUR|Euro|Tsd|Mio|Mrd|Mill|T€)[^)\]]*[)\]]|(?<!\p{L})(?:Index|Basis)\b.*=\s?100/iu;
+/** A title mostly names its year or its month. */
+const DATED = new RegExp(`(?:${MONTH}\\s)?(?<!\\d)(?:19|20)\\d\\d(?!\\d)`, 'u');
+/** `*HVFKW]WH`: letters of a font that says others than it shows. */
+const GARBLED = /\p{L}[\][%#]\p{L}/u;
+const FEWEST_LETTERS = 4;
+const MOST_BESIDES = 8;
+const LONGEST_BESIDES = 200;
+
+/**
+ * The lines of a drawing that say what all of it is about and that nobody would hear: its title, its
+ * source and date, what its numbers count, its remarks.
+ */
+function besidesOf(alt, { labels = [], legend = [] }, near) {
+  const heard = lettersOf(`${alt} ${near}`);
+  const entries = lettersOf(legend.join(' '));
+  // `Unternehmen in %` is heard where the sentence speaks of them and the values have their sign.
+  const isMeasureSaid = text =>
+    MEASURE.test(text) &&
+    (!text.includes('%') || alt.includes('%')) &&
+    (text.match(/\p{L}{4,}/gu) || []).every(word => heard.includes(lettersOf(word)));
+  const isAbout = ({ text, isNumber, isAxis, series, category }) => {
+    if (isNumber || isAxis || series || category || text.length > LONGEST_BESIDES) return false;
+    if (GARBLED.test(text)) return false;
+    if (SOURCE.test(text) || MEASURE.test(text)) return true;
+    const words = text.replace(YEARS, '').match(/\p{L}{3,}/gu) || [];
+    return DATED.test(text) && words.join('').length >= FEWEST_LETTERS;
+  };
+  const found = labels
+    .filter(isAbout)
+    .map(({ text }) => tidy(text))
+    .filter(
+      text => !isNamed(text, heard) && !isMeasureSaid(text) && !entries.includes(lettersOf(text))
+    );
+  return [...new Set(found)].slice(0, MOST_BESIDES);
+}
+
+/** Numbers with a unit, a sign or a decimal point count something; `12` on a map can be a house. */
+const COUNTS = /[%‰€²³+−–]|^-|,\d|\p{L}{2}/u;
+const MOST_LOOSE = 40;
+
+/** The numbers on a map that count something and that nobody says, as their place is not known. */
+function looseNumbers(
+  alt,
+  { labels = [], isMap, values = [], openValues = [], legend = [], scale }
+) {
+  if (!isMap || values.length || openValues.length) return [];
+  const said = new Set([alt, ...legend, scale || ''].flatMap(numbersOf));
+  const loose = labels.filter(
+    ({ text, isNumber, isAxis }) =>
+      isNumber && !isAxis && COUNTS.test(text) && !/^\(/.test(text) && !said.has(sizeOf(text))
+  );
+  const own = [...new Set(loose.map(({ text }) => tidy(text)))];
+  return own.length >= MANY_MARKS / 2 ? own : [];
 }
 
 /** Numbers that count up from one are the keys of a legend. */
@@ -1072,7 +1184,7 @@ function againstMeasured(values, { bars }) {
  * The title and the scale in a drawing and each entry of its legend are said. What the model left
  * out is added from the file.
  */
-function withLegend(alt, facts, words) {
+function withLegend(alt, facts, words, near = '') {
   const { legend = [], scale, inside, title } = facts;
   const fromBox = fromBoxes(alt, facts);
   const said = lettersOf(alt);
@@ -1093,10 +1205,18 @@ function withLegend(alt, facts, words) {
     missing.length ? `${isAll ? words.legend : words.more}: ${missing.join('; ')}.` : '',
     scale && !said.includes(lettersOf(scale)) ? `${words.scale}: ${scale}.` : ''
   ];
-  return parts
+  const whole = parts.filter(Boolean).join(' ');
+  const besides = besidesOf(whole, facts, near).map(words.quoted);
+  const loose = looseNumbers(whole, facts);
+  const text = [
+    whole,
+    loose.length ? words.openValues(loose.slice(0, MOST_LOOSE), loose.length) : '',
+    besides.length ? words.besides(besides.join('; ')) : ''
+  ]
     .filter(Boolean)
     .join(' ')
     .replace(/(?<=\p{L}\.)\.(?=\s|$)/gu, '');
+  return { text, isOpen: loose.length > 0 };
 }
 
 /** The text of a drawing that is more than names: a date, an address, paragraphs. */
@@ -1238,7 +1358,11 @@ function quotedWords(answer, facts, words) {
   const missing = found.words.filter(word => !letters.includes(lettersOf(word)));
   if (missing.length <= MOST_MISSING * found.words.length) return { alt: said, isSure: true, room };
   // The file knows its own letters better than anybody who looks at them.
-  return { alt: `${said} ${words.text}: „${found.text}“`, isSure: true, room: MAX_ALT_LENGTH };
+  return {
+    alt: `${said} ${words.text}: „${found.text}“`,
+    isSure: true,
+    room: MAX_ALT_LENGTH
+  };
 }
 
 /** What stands before the words at the end that need another one. */
@@ -1321,7 +1445,16 @@ export function wordsOf(content, picture = {}) {
       isMeasured = false,
       room = USUAL_LENGTH
     } = say({ ...answer, description: whole }, { near, facts, taken }, words);
-    return { said, isSure, isMeasured, room, alt: said && withLegend(said, facts, words) };
+    const { text: alt, isOpen } = said
+      ? withLegend(said, facts, words, near)
+      : { text: said, isOpen: false };
+    return {
+      said,
+      isSure: !isOpen && isSure,
+      isMeasured,
+      room,
+      alt
+    };
   };
   let { said, isSure, isMeasured, room, alt } = spoken(0);
   // A point alone says nothing.

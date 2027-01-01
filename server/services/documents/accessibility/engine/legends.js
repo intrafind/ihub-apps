@@ -110,15 +110,17 @@ export function linesOf(letters, widest = 0.8, isParted = () => false) {
     } else {
       last = { text: char, box: [...letter.box], size, letter, isSpaced: false };
       last.font = letter.text.font?.name;
+      last.color = letter.text.color;
       if (Math.abs(sin) > 0.2) last.isTurned = true;
       lines.push(last);
     }
   }
-  return lines.map(({ text, box, size, font, isTurned }) => ({
+  return lines.map(({ text, box, size, font, color, isTurned }) => ({
     text,
     box,
     size,
     ...(font ? { font } : {}),
+    ...(color ? { color } : {}),
     ...(isTurned ? { isTurned } : {})
   }));
 }

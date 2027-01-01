@@ -136,6 +136,9 @@ const MOST_POINTS = 12000;
 const FEW_POINTS = 16;
 /** Points. Of a smaller round shape nobody asks for its outline. */
 const LARGE_ROUND = 12;
+/** Points. A line this wide with so many corners can be the curve of a chart. */
+const WIDE_LINE = 60;
+const MOST_IN_COURSE = 600;
 
 /**
  * The box of a drawn line from its points, and its ends. pdfium's own box is several times as
@@ -168,6 +171,26 @@ function lineBox(module, memory, object, matrix) {
     // Where a line with corners begins and ends, as between two boxes of a diagram.
     ...(count > 2 && !isClosed ? { ends: [0, count - 1].map(at => [xs[at], ys[at]]) } : {})
   };
+}
+
+/** The points a line goes through, without those that only pull its curves. */
+function courseOf(module, memory, object, points, matrix) {
+  const own = memory.floats(6, at => module._FPDFPageObj_GetMatrix(object, at)) || IDENTITY;
+  const [a, b, c, d, e, f] = multiply(own, matrix);
+  const course = [];
+  let pulls = 0;
+  for (let index = 0; index < points; index += 1) {
+    const segment = module._FPDFPath_GetPathSegment(object, index);
+    const isCurve = module._FPDFPathSegment_GetType(segment) === CURVE;
+    pulls = isCurve ? pulls + 1 : 0;
+    // A curve is two points that pull, and the one where it ends.
+    if (isCurve && pulls % 3) continue;
+    const point = memory.floats(2, at => module._FPDFPathSegment_GetPoint(segment, at, at + 4));
+    if (!point) return null;
+    const [x, y] = point;
+    course.push([a * x + c * y + e, b * x + d * y + f]);
+  }
+  return course;
 }
 
 /** What two boxes share; without one of them it is the other. */
@@ -415,6 +438,13 @@ function objectsOf(module, memory, page, fonts) {
       const drawn = shape.isLine ? lineBox(module, memory, object, matrix) : null;
       if (!box) continue;
       if (drawn?.ends && !shape.isFilled) shape.ends = drawn.ends;
+      const { points } = shape;
+      if (shape.isLine && !shape.isFilled && points > 2 && points <= MOST_IN_COURSE) {
+        const [left, , right] = boxIn(matrix, box);
+        const course =
+          right - left > WIDE_LINE ? courseOf(module, memory, object, points, matrix) : null;
+        if (course) shape.course = course;
+      }
       const clip = clipOf(module, memory, object, matrix);
       shapes.push({ ...shape, box: drawn?.box || boxIn(matrix, box), ...(clip ? { clip } : {}) });
     }

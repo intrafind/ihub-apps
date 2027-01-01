@@ -183,6 +183,9 @@ iHub compares each value with the numbers in the file:
   and the page is on your list.
 - Some bars have no written number. When iHub can measure all bars of the chart for sure, the description says their
   values.
+- iHub checks which curve a written number belongs to. When the model named another curve, iHub corrects it, and the page is
+  on your list.
+- iHub adds the source, the date and the unit from the picture when the model leaves them out.
 - When a chart compares two groups and values of one group are missing, the description says so. The page is on your list.
 - When a page shows the same small chart several times, each one has its own description, with its heading as its name.
 - When the chart is a photo or a scan, there is nothing to compare with. Its page is always on your list.

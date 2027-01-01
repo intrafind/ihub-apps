@@ -495,6 +495,17 @@ their highest and lowest bar, and 78 stay open; 54 of these have piled bars or b
 - **A bar is one bar**, also when its line is drawn on top of its ground. The grid or the frame around all bars is none: numbers in it once
   all got the name of the bar in its middle.
 
+**Numbers at curves** (`engine/curveNames.js`). A number often stands closer to another curve than to its own, so the closest one
+is no proof. It belongs to the curve of its color, or to the only curve that runs at its height. The height comes from the
+axis, or, without one, from the only scale on which at least nine of ten numbers fit. Lines that are filled shapes, and curves that are all
+black, stay open. When the model says a tied number for another curve, it is moved to its own, and the page goes to a person. In 240
+files this ties the numbers of 9 charts that had no name before. Seven of them were compared by eye, and all numbers are right.
+Numbers on bars beside each other, such as `810`, `815`, `820`, are no axis any more, although they count evenly.
+
+**What else the picture says.** A title with its year, a source, what the numbers count and a remark below are added from the file when neither
+the description nor the page around it says them. So are the numbers on a map that have a sign or a unit and no place, and then a person looks
+at them. A value nobody could read is called "without a readable number" when each number of the file is said.
+
 **Age pyramids** (`engine/pyramid.js`). Nobody can read a hundred thin bars by eye, so no value of a model is said here. The
 server measures the bars instead: on each side the age with the longest bar, up to three ages with clearly shorter bars than
 before and after, and the age where a second part such as `Überschuss männl.` is longest. The ages come from the written ones,

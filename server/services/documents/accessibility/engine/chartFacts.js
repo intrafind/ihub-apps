@@ -20,6 +20,7 @@ import {
   widthOf,
   within
 } from './boxes.js';
+import { namesAtCurves } from './curveNames.js';
 import { isSolid } from './drawnBars.js';
 import { isSign, signOf } from './gatherCharts.js';
 import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
@@ -761,6 +762,15 @@ function factsOfOne(figure, page) {
   markAxes(
     labels.filter(label => !label.isLegend && !categories?.row.includes(label) && !isKey(label))
   );
+  // `810`, `815`, `820` in three bars beside each other count evenly too, and are values.
+  const isOnBar = ({ box }) =>
+    bars.some(
+      ({ box: bar, isRect }) =>
+        isRect &&
+        [0, 1].every(axis => middleOf(box, axis) > bar[axis] && middleOf(box, axis) < bar[axis + 2])
+    );
+  for (const label of labels)
+    if (label.isAxis && !YEAR.test(label.text) && isOnBar(label)) delete label.isAxis;
   const written = new Map();
   const pie = thinSlicesOf(
     drawnOn.filter(
@@ -789,6 +799,25 @@ function factsOfOne(figure, page) {
     if (found.isSum) label.isSum = true;
     const category = categories && categoryAt(found.bar.box, categories);
     if (category) label.category = category.text;
+  }
+  if (!figure.isMap) {
+    const isValue = label =>
+      label.isNumber &&
+      !label.isAxis &&
+      !label.isLegend &&
+      !YEAR.test(label.text) &&
+      !categories?.row.includes(label);
+    const open = labels.filter(label => isValue(label) && !label.series && !label.category);
+    const others = labels.filter(label => !label.isNumber);
+    // An axis of the years below has all its numbers at one height.
+    const columns = [
+      ...Map.groupBy(
+        labels.filter(label => label.isAxis && !YEAR.test(label.text)),
+        ({ box }) => Math.round(middleOf(box, 0) / 30)
+      ).values()
+    ].sort((a, b) => b.length - a.length);
+    const found = namesAtCurves(open, others, drawnOn, names, columns[0] || [], valueOf);
+    for (const [label, name] of found) Object.assign(label, { series: name, isAtCurve: true });
   }
   const ring = figure.isMap
     ? null
@@ -888,12 +917,13 @@ function factsOfOne(figure, page) {
     ...(pyramid ? { pyramid } : {}),
     ...(openShares.length ? { openShares } : {}),
     ...(measured.length && !isMap ? { measured } : {}),
-    labels: labels.map(({ text, box, isNumber, series, category, isAxis, isSum }) => ({
+    labels: labels.map(({ text, box, isNumber, series, category, isAxis, isSum, isAtCurve }) => ({
       text,
       place: placeIn(box, figure.box),
       isNumber,
       ...(isAxis ? { isAxis } : {}),
       ...(isSum ? { isSum } : {}),
+      ...(isAtCurve ? { isAtCurve } : {}),
       ...(series ? { series } : {}),
       ...(category ? { category } : {})
     })),
@@ -990,11 +1020,11 @@ export function factsOf(figures, plan, pages = []) {
 }
 
 /** One label in one line: `29.623 (14, 16) bar of "Households", at "2008"`. */
-function lineOf({ text, place, series, category, isAxis, isSum }) {
+function lineOf({ text, place, series, category, isAxis, isSum, isAtCurve }) {
   const more = [
     isAxis ? 'number of the axis' : '',
     isSum ? 'sum above a pile of bars' : '',
-    series ? `bar of "${series}"` : '',
+    series ? `${isAtCurve ? 'curve' : 'bar'} of "${series}"` : '',
     category ? `at "${category}"` : ''
   ].filter(Boolean);
   return `${text} (${place.join(', ')})${more.length ? ` ${more.join(', ')}` : ''}`;
