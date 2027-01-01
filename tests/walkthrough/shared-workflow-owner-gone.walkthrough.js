@@ -11,7 +11,7 @@ import { defineWalkthrough } from './kit.js';
  */
 
 const NAME = 'Weekly contract check';
-const OWNER = { username: 'walkthrough-leaver', password: 'walkthrough-leaver-1' };
+const OWNER = { username: 'walkthrough-leaver', password: 'test-leaver-pass' };
 
 /** The account of the owner, or undefined. */
 async function ownerOf(request) {
