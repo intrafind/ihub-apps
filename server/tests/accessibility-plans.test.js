@@ -101,6 +101,30 @@ describe('the numbers of a plan', () => {
     );
   });
 
+  it('go into the plan in straight rows, when they count on and trees stand between them', () => {
+    const page = sheet();
+    const numbers = graves(page, 0);
+    for (let at = 0; at < 14; at += 1)
+      page.draw([90 + 24 * at, 410, 104 + 24 * at, 424], { points: 20, hasCurves: true });
+    asTable(page, numbers, 8);
+    gatherCharts(page.plan, page.pages);
+    assert.deepEqual(rolesOf(page), ['Figure']);
+  });
+
+  it('stay a table in straight rows when they do not count on', () => {
+    const page = sheet();
+    const numbers = graves(page, 0);
+    for (let at = 0; at < 14; at += 1)
+      page.draw([90 + 24 * at, 410, 104 + 24 * at, 424], { points: 20, hasCurves: true });
+    for (const [at, { content }] of numbers.entries()) {
+      const own = page.pages[0].characters.filter(({ text }) => text.key === content[0].keys[0]);
+      own.forEach(letter => (letter.code = 48 + ((7 * at + 3 * own.indexOf(letter)) % 10)));
+    }
+    const table = asTable(page, numbers, 8);
+    gatherCharts(page.plan, page.pages);
+    assert.ok(page.children.includes(table));
+  });
+
   it('stay a table when the fields stand in rows and columns', () => {
     const page = sheet();
     const table = asTable(page, graves(page, 0), 8);

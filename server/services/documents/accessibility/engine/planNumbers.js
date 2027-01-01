@@ -5,7 +5,9 @@
  * A plan of a cemetery prints a number on each grave, and a map of trees the same sign at each tree.
  * Such numbers and signs came out as the rows of a table or as a long stream of texts. They belong to
  * the drawing. Two things prove it: each number has a field of its own, and the fields do not stand in
- * rows and columns. Or one letter of a font of signs stands all over a drawn map.
+ * rows and columns. Where they do, the numbers count on from field to field, nothing else stands
+ * with them, and paths and trees are drawn around them. Or one letter of a font of signs stands all
+ * over a drawn map.
  *
  * Called by `gatherCharts` for each page, before anything else is gathered.
  *
@@ -36,6 +38,12 @@ const MOST_TURNED = 0.5;
 const MOST_IN_LINE = 0.5;
 /** Of the lines of a table: then it is none. */
 const MOST_OF_TABLE = 0.6;
+/** In straight rows: more than the days of a month, numbers that count on, and odd shapes around. */
+const FEWEST_IN_ROWS = 40;
+const MOST_RUNNING = 0.8;
+const MOST_ALONE = 0.95;
+const FEWEST_ODD = 12;
+const MANY_CORNERS = 8;
 /** Points two numbers of one row or one column may differ. */
 const SAME = 0.7;
 
@@ -44,6 +52,45 @@ const isOwn = (node, page) =>
   contentOf(node).every(
     ({ page: at, keys, annotation }) => keys && at === page.index && !annotation
   );
+
+/** Whether the numbers go on by one or two from each field to the next, along the rows or the columns. */
+function isRunning(found) {
+  const alongs = [0, 1].map(axis => {
+    const across = 1 - axis;
+    const sorted = [...found].sort(
+      (a, b) => a.field[across] - b.field[across] || a.field[axis] - b.field[axis]
+    );
+    let [pairs, runs] = [0, 0];
+    sorted.slice(1).forEach((next, at) => {
+      const before = sorted[at];
+      if (Math.abs(next.line.box[across] - before.line.box[across]) > SAME) return;
+      const step = Math.abs(parseInt(next.line.text, 10) - parseInt(before.line.text, 10));
+      pairs += 1;
+      if (step === 1 || step === 2) runs += 1;
+    });
+    return pairs > 0.5 * found.length ? runs / pairs : 0;
+  });
+  return Math.max(...alongs) > MOST_RUNNING;
+}
+
+/** Whether numbers that stand in straight rows are those of a plan and not of a table. */
+function isUprightPlan(found, lines, page) {
+  if (found.length < FEWEST_IN_ROWS || !isRunning(found)) return false;
+  const values = new Set(found.map(({ line }) => parseInt(line.text, 10)));
+  if (values.size < MOST_ALONE * found.length) return false;
+  const place = found.map(({ field }) => field).reduce(join);
+  const inside = lines.filter(({ box }) => shareIn(box, place) > 0.9);
+  if (inside.filter(({ text }) => NUMBER.test(text.trim())).length < MOST_ALONE * inside.length)
+    return false;
+  const odd = page.shapes.filter(
+    ({ box, points = 0, hasCurves, isPicture }) =>
+      !isPicture &&
+      (hasCurves || points >= MANY_CORNERS) &&
+      Math.min(widthOf(box), heightOf(box)) > THIN &&
+      common(box, place) > 0
+  );
+  return odd.length >= FEWEST_ODD;
+}
 
 /** The numbers of a drawn plan, each with its field, or nothing. */
 function numbersIn(lines, page) {
@@ -73,6 +120,7 @@ function numbersIn(lines, page) {
     return [{ line, field: field.box }];
   });
   if (found.length < Math.max(FEWEST_NUMBERS, MOST_IN_FIELDS * numbers.length)) return [];
+  if (isUprightPlan(found, lines, page)) return found;
   const othersNear = nearIn(found, ({ field }) => field);
   const isTurned = ({ field }) =>
     othersNear(field).some(

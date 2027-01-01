@@ -523,7 +523,8 @@ belong to a drawing. On one plan, 101 lines of text stood in one picture before.
 
 **Loose numbers of a plan** (`engine/planNumbers.js`). The grave numbers of a cemetery came out as a table of 114 rows. Numbers belong to
 the plan when at least 20 stand in a field of their own each, and the fields are turned: the boxes around them reach into each other.
-Real tables do not have that. In 240 files the rule changed no table. One letter that stands at least 12 times on a drawn map, as the sign of a tree, goes
+Real tables do not have that. Graves in straight rows have no turned fields. Their numbers count as loose when at least 40 stand there
+alone, nearly all differ and count on by one or two, and at least 12 uneven shapes lie around them. In 240 files the rule changed no table. One letter that stands at least 12 times on a drawn map, as the sign of a tree, goes
 into the map too. On a plan that lies on its side, remarks in boxes stay text, also when they are short.
 
 **The title block** (`engine/titleBlock.js`) is at least four fields such as `Maßstab`, `Datum` and `Plan-Nr.` close to each other. Its short
