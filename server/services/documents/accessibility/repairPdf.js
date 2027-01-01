@@ -43,6 +43,7 @@ import { checkOldLayers } from './engine/oldLayer.js';
 import { readOldStructure } from './engine/oldStructure.js';
 import { removeUnused } from './engine/pdfObjects.js';
 import { planStructure } from './engine/planStructure.js';
+import { freeOtherPages } from './engine/onePage.js';
 import { openPdf, readDocument } from './engine/readDocument.js';
 import { sayRaisedNumbers } from './engine/raisedNumbers.js';
 import { readOutlined, withoutSaid, withOutlinedWords } from './engine/outlinedText.js';
@@ -344,6 +345,7 @@ export async function repairPdf(bytes, options = {}) {
     if (first) sayMixedLetters(plan, pages);
     if (first) sayRaisedNumbers(plan, pages);
     if (first) sayMisreadZeros(plan, pages);
+    if (first && !old.isKept) freeOtherPages(plan, pages);
     onProgress({ step: 'figures' });
     if (old.isKept) findPlaces(plan, pages);
     if (first) findEmptyWords(plan.children);

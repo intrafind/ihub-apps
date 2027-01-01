@@ -50,12 +50,17 @@ function countOf({ text, box }, page) {
 
 const isWord = name => /\p{L}{3}/u.test(name);
 
-/** The letters of each page that a plan says: page → key → `[from, to, isCell]` of its parts. */
+/**
+ * The letters of each page that a plan says: page → key → `[from, to, isCell]` of its parts. The words
+ * of a picture are heard where it stands: letters of another page in it are heard by nobody.
+ */
 function spokenIn(nodes, pages) {
   const said = pages.map(() => new Map());
-  const visit = ({ role, content = [], children = [] }, isAbove = false) => {
+  const visit = ({ role, content = [], children = [] }, isAbove = false, at = undefined) => {
     const isCell = isAbove || role === 'TD';
+    const place = role === 'Figure' ? (at ?? content[0]?.page) : at;
     for (const { page, keys = [], from = 0, to = Infinity } of content) {
+      if (place !== undefined && page !== place) continue;
       for (const key of keys) {
         const own = said[page];
         if (!own) continue;
@@ -63,7 +68,7 @@ function spokenIn(nodes, pages) {
         else own.set(key, [[from, to, isCell]]);
       }
     }
-    for (const child of children) visit(child, isCell);
+    for (const child of children) visit(child, isCell, place);
   };
   for (const node of nodes) visit(node);
   return said;

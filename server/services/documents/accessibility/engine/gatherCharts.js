@@ -1590,6 +1590,9 @@ export function gatherCharts(plan, pages) {
   for (const node of plan.children) {
     const at = contentOf(node)[0]?.page;
     if (at === undefined) continue;
+    // A text that goes on on the next page is no label of a drawing.
+    const isText = node.role !== 'Table' && node.role !== 'Figure';
+    if (isText && contentOf(node).some(({ page }) => page !== at)) continue;
     if (!byPage.has(at)) byPage.set(at, []);
     byPage.get(at).push(node);
   }

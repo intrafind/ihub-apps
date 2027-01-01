@@ -9,7 +9,9 @@ import { compareLetters } from '../services/documents/accessibility/engine/final
 import { gatherCharts } from '../services/documents/accessibility/engine/gatherCharts.js';
 import { legendsIn } from '../services/documents/accessibility/engine/legends.js';
 import { looseCharts } from '../services/documents/accessibility/engine/looseCharts.js';
+import { freeOtherPages } from '../services/documents/accessibility/engine/onePage.js';
 import { readingView } from '../services/documents/accessibility/engine/readingView.js';
+import { silentLines } from '../services/documents/accessibility/engine/silentText.js';
 import { byPlace, touchingIn } from '../services/documents/accessibility/engine/touching.js';
 
 /** A page of texts and shapes with a plan that has a node for each text. */
@@ -1344,6 +1346,58 @@ describe('a chart nobody took for a picture', () => {
       for (const { plan } of [named.gather(), page.gather()])
         assert.ok(plan.children.every(({ role }) => role === 'P'));
     });
+  });
+});
+
+describe('a picture at the end of a page', () => {
+  it('takes no text that goes on on the next page', () => {
+    const page = sheet();
+    withBars(page);
+    ['12', '40', '35', '28'].forEach((text, at) => page.write(text, 108 + 50 * at, 510));
+    const text = page.write('Nord', 110, 488);
+    const characters = [...'und mehr'].map((char, at) => ({
+      code: char.codePointAt(0),
+      box: [100 + 4 * at, 700, 104 + 4 * at, 708],
+      x: 100 + 4 * at,
+      y: 700,
+      text: { key: '0', fontSize: 8, matrix: [1, 0, 0, 1, 100, 700], font: { name: 'Plain' } }
+    }));
+    text.content.push({ page: 1, keys: ['0'] });
+    const next = { index: 1, characters, shapes: [], annotations: [], pageBox: [0, 0, 595, 842] };
+    const { plan } = page.gather([next]);
+    assert.ok(plan.children.includes(text));
+    const [figure] = plan.children.filter(({ role }) => role === 'Figure');
+    assert.ok(figure.content.every(({ page: at }) => at === 0));
+  });
+
+  it('gives back what it holds of another page, and such words are not heard in it', () => {
+    const at = (text, page) => ({
+      index: page,
+      pageBox: [0, 0, 595, 842],
+      shapes: [],
+      annotations: [],
+      characters: [...text].map((char, place) => ({
+        code: char.codePointAt(0),
+        box: [100 + 4 * place, 400, 104 + 4 * place, 408],
+        x: 100 + 4 * place,
+        y: 400,
+        text: { key: 't0', fontSize: 8, matrix: [1, 0, 0, 1, 100, 400], font: { name: 'Plain' } }
+      }))
+    });
+    const pages = [at('Turm', 0), at('Das Dorf liegt im Tal', 1)];
+    const figure = {
+      id: 1,
+      role: 'Figure',
+      content: [0, 1].map(page => ({ page, keys: ['t0'] }))
+    };
+    const plan = { children: [figure, { id: 2, role: 'P', content: [] }] };
+    assert.deepEqual(
+      silentLines(plan, pages).map(({ page, text }) => [page, text]),
+      [[1, 'Das Dorf liegt im Tal']]
+    );
+    assert.equal(freeOtherPages(plan, pages), 1);
+    assert.deepEqual(silentLines(plan, pages), []);
+    assert.deepEqual(rolesOf(plan), ['Figure Turm', 'P', 'P Das Dorf liegt im Tal']);
   });
 });
 
