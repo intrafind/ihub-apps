@@ -1311,6 +1311,7 @@ export class AgentLoop {
         };
         if (result.thoughtSignatures?.length)
           assistantMessage.thoughtSignatures = result.thoughtSignatures;
+        if (result.providerContent) assistantMessage.providerContent = result.providerContent;
         ctx.messages.push(assistantMessage);
 
         // ── execute the tool calls (segment planner → batches) ──────────

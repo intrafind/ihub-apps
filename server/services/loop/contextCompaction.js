@@ -225,7 +225,7 @@ export function elideRetriedCallArguments(messages) {
   const candidates = new Set();
   messages.forEach((message, index) => {
     if (message?.role !== 'assistant' || !Array.isArray(message.tool_calls)) return;
-    if (message.thoughtSignatures?.length) return;
+    if (message.thoughtSignatures?.length || message.providerContent) return;
     for (const call of message.tool_calls) {
       const text = call?.function?.arguments;
       if (

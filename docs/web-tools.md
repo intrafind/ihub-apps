@@ -33,7 +33,7 @@ Each search engine is an integration of its own, of type `web-search`, installed
 
 | Tool         | Purpose                                                                                                                                                                                  |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **read_url** | Open a web page or PDF by URL and read its main content as Markdown (offered automatically with web search, with any engine and next to native search on Anthropic and OpenAI Responses) |
+| **read_url** | Open a web page or PDF by URL and read its main content as Markdown (offered automatically with web search, with any engine and next to native search on Anthropic, OpenAI Responses and Gemini 3 and later) |
 
 ## Unified Web Search Configuration
 
@@ -144,11 +144,11 @@ result, or a URL the user pasted, and read it in full.
 The page reader is also offered next to **Anthropic** and **OpenAI Responses**
 native search, whose requests accept function tools alongside the provider's
 search — with or without an engine: the provider searches, the reader opens a
-result or a pasted URL. It is not offered next to **Google** native search.
-Gemini drops every function declaration next to `google_search`; combining the
-two is a preview feature for Gemini 3 models only and requires the server-side
-tool calls to be circulated back through the conversation, which the adapter
-does not do yet. The reader is a platform tool of the web search feature
+result or a pasted URL. Next to **Google** native search it is offered on Gemini
+3 and later, like every other tool of the app. Older Gemini models and Gemma
+accept either the search or tools: with web search on, they get the search
+alone. `nativeWebSearch.withTools` in the
+[model configuration](models.md#native-web-search) overrides this per model. The reader is a platform tool of the web search feature
 (`server/defaults/tools/read_url.json`), not an engine's action: an admin
 switches it off for the whole platform with `"webSearch": { "pageReader": false }` in
 `platform.json` (a restart applies it; migration V230 sets it where a disabled
@@ -229,8 +229,8 @@ How much the model can act on it depends on the search path:
   show up as several tool calls in the turn.
 - **OpenAI and Anthropic native search**: the provider runs the searches; the model can search
   several times per model call (Anthropic up to `maxSearches`).
-- **Google native search**: the adapter sends Google Search grounding without any function
-  tools, so the guidance only steers how Gemini uses its own grounding.
+- **Google native search**: Gemini searches on its own. Gemini 3 and later can also use the
+  app's other tools in the same answer; older models get the search alone.
 
 The default **Web Chat** app's prompt was reworded to match. Migration V124 updates an existing
 `contents/apps/web-chat.json` only in the languages whose prompt is still exactly the old shipped

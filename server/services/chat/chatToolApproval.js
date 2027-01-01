@@ -148,6 +148,10 @@ function slim(message, limit) {
   ) {
     out.thoughtSignatures = message.thoughtSignatures;
   }
+  // Too long to keep: the adapter rebuilds the turn from its text and calls.
+  if (message.providerContent && JSON.stringify(message.providerContent).length <= limit) {
+    out.providerContent = message.providerContent;
+  }
   return out;
 }
 
