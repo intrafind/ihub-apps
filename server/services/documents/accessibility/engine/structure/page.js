@@ -7,7 +7,9 @@
  * @module services/documents/accessibility/engine/structure/page
  */
 import { isInStrips } from '../scanInStrips.js';
+import { rowsBelowNames } from './alignedRows.js';
 import { betterTables, withHeads } from './amounts.js';
+import { bandTablesOf } from './bandRows.js';
 import {
   areaOf,
   around,
@@ -38,7 +40,9 @@ import { basesOf, isFullText, isMelted } from './levelRows.js';
 import { marginsOf } from './margins.js';
 import { joinPieces, outlinedBlocks, outlinedLines, withOutlined } from './outlines.js';
 import { partedAtNames, withLevelValues, withRowsInGaps, withRowsOfFields } from './rowGaps.js';
+import { hasNamedColumns, isWhole, partedAtNotes, uprightsBetween } from './piecedRules.js';
 import { ruledTablesOf } from './ruledRows.js';
+import { tickTablesOf } from './tickRows.js';
 import { isNumeric, rowsWithin, spreadNames, TABLE_NAME, textTableOf } from './textTable.js';
 import {
   besideText,
@@ -1958,12 +1962,13 @@ export function layPage(state) {
   const readable = state.glyphs.filter(({ isRunning, isExtra }) => !isRunning && !isExtra);
   let glyphs = readable.filter(({ isFootNote }) => !isFootNote);
   const notes = { doubt: 0, unsureTable: false };
-  const rules = gridRules(parts);
   const letters = glyphs.filter(({ isSpace, form, turn: own }) => !isSpace && !form && own === 0);
   const together = wordsOf(glyphs);
   const words = together
     .filter(word => word.length > 1 && word[0].turn === 0)
     .map(word => ({ ...word[0], u1: last(word).u1 }));
+  const between = state.isScan ? [] : uprightsBetween(parts, words);
+  const rules = gridRules(parts);
   // By where they stand, so that a line is held against those around it only.
   const [low, high] = [
     leastOf(rules.upright.map(({ at }) => at)),
@@ -2012,7 +2017,14 @@ export function layPage(state) {
     : figuresOf(parts, [], glyphs).filter(({ isChart, isRich }) => isChart || isRich);
   let open = glyphs;
   let known = 0;
-  for (const grid of gridsOf(rules).sort((a, b) => areaOf(b.box) - areaOf(a.box))) {
+  const byArea = grids => grids.sort((a, b) => areaOf(b.box) - areaOf(a.box));
+  // Columns that only the pieces of the level lines tell count where they make a table.
+  const pieced = between.length
+    ? gridsOf(gridRules({ ...parts, upright: [...parts.upright, ...between] })).filter(
+        ({ upright }) => upright.some(({ isBetween }) => isBetween)
+      )
+    : [];
+  for (const grid of [...byArea(pieced), ...byArea(gridsOf(rules))]) {
     if (grid.level.length + grid.upright.length < 4) continue;
     if (tables.some(box => shareInside(grid.box, box) > 0.8)) continue;
     if (
@@ -2028,9 +2040,11 @@ export function layPage(state) {
       known = taken.size;
       open = open.filter(glyph => !taken.has(glyph));
     }
+    const isPieced = pieced.includes(grid);
     let table = tableIn(withSides(grid, open), open, state.forms, turn);
-    if (!table) continue;
+    if (!table || (isPieced && !(hasNamedColumns(table) && isWhole(grid, words)))) continue;
     if (!table.isTable) {
+      if (isPieced) continue;
       notes.unsureTable ||= table.isMelted;
       // A row of boxes can be the head of what stands below it.
       const { cells, rows: count, columns } = table;
@@ -2063,7 +2077,9 @@ export function layPage(state) {
         ? layRegion(cell.glyphs, [], [], state, { ...context, isCell: true }, { doubt: 0 })
         : [];
     }
-    const parts = partedAtNames(table, walls);
+    const parted = isPieced ? partedAtNotes(table) : { parts: [table], notes: [] };
+    for (const glyph of parted.notes) taken.delete(glyph);
+    const parts = parted.parts.flatMap(part => partedAtNames(part, walls));
     for (const { cells, rows: count, columns, headRows } of parts) {
       const own = parts.length > 1 ? around(cells.map(cell => cell.box)) : box;
       tables.push(own);
@@ -2105,9 +2121,11 @@ export function layPage(state) {
   const openAtoms = new Map();
   if (!state.isScan) {
     const open = [
+      ...bandTablesOf(glyphs, parts),
       ...openTablesOf(glyphs, rules, walls, state),
       ...stripedTablesOf(glyphs, parts, walls, state),
-      ...ruledTablesOf(glyphs, parts, walls)
+      ...ruledTablesOf(glyphs, parts, walls),
+      ...tickTablesOf(glyphs)
     ];
     for (const { glyphs: own, ...table } of open) {
       const isInChart = charts.some(({ box, isChart }) => isChart && isCrossing(box, table.box));
@@ -2858,16 +2876,31 @@ function addRowsBelow(table, glyphs, { level }, walls, state) {
     count -= 1;
     if (rows.length) low = last(rows)[0].base;
   }
+  // The name of the last row can go on below its values.
+  const rest = levels[rows.length];
+  const isRest =
+    rows.length > 2 &&
+    rest &&
+    low - rest.base < 1.45 * rest.size &&
+    rest.glyphs.every(glyph => columnAt(glyph) === 0) &&
+    /^\p{L}/u.test(plain(rest.glyphs)) &&
+    last(rows).some(glyph => columnAt(glyph) === 0) &&
+    [rest.glyphs, last(rows)].every(own => isBold({ drawn: own })) &&
+    !rows.slice(0, -1).every(own => isBold({ drawn: own }));
+  if (isRest) rows.push(rest.glyphs);
   // Many rows that keep to five columns or more are rows, also with a good part of names in them.
   const isSure = rows.length > 7 && columns > 4 && count > 0.6 * columns * rows.length;
-  if (rows.length < 3 || values < (isSure ? 0.4 : 0.6) * count) return [];
-  if (count < 0.4 * columns * rows.length) return [];
+  if (rows.length < 3 || count < 0.4 * columns * rows.length) return [];
   const added = rows.flat();
   const upright = edges.slice(1).map(u => ({ u, v0: low - 20, v1: box[1] }));
   const byColumn = edges.map(() => []);
   for (const line of linesOf(added, [...walls, ...upright]).lines)
     byColumn[columnAt(line)].push(itemOf(line, state.turn));
-  const body = textTableOf(byColumn.flat(), byColumn, { level, isSure: true })?.atom;
+  const isOfValues = values >= (isSure ? 0.4 : 0.6) * count;
+  // Below names in boxes, words in rows of several lines are as good as values.
+  const body = isOfValues
+    ? textTableOf(byColumn.flat(), byColumn, { level, isSure: true })?.atom
+    : rowsBelowNames(byColumn);
   if (!body || body.columns !== columns) return [];
   const head = table.rows;
   for (const { row, column, lines } of body.cells) {

@@ -9,7 +9,9 @@
  */
 import { around, isBold, last, leastOf, lineOf, median, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
+import { spreadHeads } from './headSpans.js';
 import { isNumeric } from './textTable.js';
+import { joinNames } from './wrappedNames.js';
 
 export const UNIT =
   /^[([]?(?:in\s)?(?:€|EUR|Euro|T€|TEUR|Tsd\.?\s?(?:€|EUR|Euro|t)?|Mio\.?\s?(?:€|EUR|Euro|t)?|Mrd\.?\s?(?:€|EUR|Euro)?|%|Prozent|t|kg|km|ha|m²|m³|qm|kWh|MWh|GWh|Stück|Anzahl|Personen)[)\]]?$/;
@@ -232,6 +234,49 @@ function takeTitle(table) {
   table.headRows = 1;
   const lines = title.flatMap(linesIn).sort((a, b) => a.u0 - b.u0);
   return { kind: 'text', lines, mark: null };
+}
+
+/**
+ * The title of a table in the middle above all names, without a line between them: it was read
+ * with the name of the column it stands above.
+ *
+ * @returns {Object|null} The title as a text of its own.
+ */
+function takeOver(table) {
+  if (table.columns < 3 || table.rows < 3) return null;
+  const top = table.cells.filter(cell => cell.row === 0);
+  const names = top.flatMap(linesIn);
+  if (names.length < 3 || names.some(({ turn }) => turn)) return null;
+  const all = table.cells.flatMap(linesIn);
+  const [left, right] = [leastOf(all.map(({ u0 }) => u0)), mostOf(all.map(({ u1 }) => u1))];
+  const middleOf = ({ u0, u1 }) => (u0 + u1) / 2;
+  const found = [];
+  for (const line of names.sort((a, b) => b.base - a.base)) {
+    const rest = names.filter(other => !found.includes(other) && other !== line);
+    const cell = top.find(own => linesIn(own).includes(line));
+    const below = linesIn(cell).filter(own => own !== line && !found.includes(own));
+    const isApart = rest.every(({ base }) => line.base - base > 0.8 * line.size);
+    const isOver =
+      below.length > 0 &&
+      Math.abs(middleOf(line) - (left + right) / 2) < 2 * line.size &&
+      // Neither in the middle of its column nor at one of the edges, or wider than its cell.
+      below.every(
+        own =>
+          (table.isDrawn && cell.box && (line.u0 < cell.box[0] || line.u1 > cell.box[2])) ||
+          (Math.abs(middleOf(own) - middleOf(line)) > line.size &&
+            Math.abs(own.u0 - line.u0) > 0.5 * line.size &&
+            Math.abs(own.u1 - line.u1) > 0.5 * line.size)
+      );
+    if (!isApart || !isOver || !/\p{L}{3}/u.test(line.text)) break;
+    found.push(line);
+  }
+  // Every other column has its name left.
+  if (!found.length || names.length - found.length < 0.6 * table.columns) return null;
+  for (const cell of top)
+    cell.blocks = cell.blocks
+      .map(block => ({ ...block, lines: block.lines?.filter(line => !found.includes(line)) }))
+      .filter(({ lines }) => !lines || lines.length);
+  return { kind: 'text', lines: found, mark: null };
 }
 
 /** Words alone in their row, in the middle of the table: the name of the rows below. */
@@ -551,21 +596,28 @@ function sortLevel(cell) {
   if (isLevel) cell.blocks = [...cell.blocks].sort((a, b) => a.lines[0].u0 - b.lines[0].u0);
 }
 
-/** The blocks of a page with the names in its tables put right. */
-export function nameTables(blocks) {
+/**
+ * The blocks of a page with the names in its tables put right.
+ *
+ * @param {Object[]} blocks
+ * @param {Object[]} [rules] - The level lines of the page.
+ */
+export function nameTables(blocks, rules = []) {
   const gone = new Set();
   const named = blocks.flatMap((block, index) => {
     if (block.kind !== 'table') return [block];
     for (const cell of block.cells) sortLevel(cell);
     for (const own of groupsAbove(blocks, index, block)) gone.add(own);
     for (const own of headAbove(blocks, index, block)) gone.add(own);
-    const title = takeTitle(block);
+    const title = takeTitle(block) || takeOver(block);
     partGroups(block);
     const parts = splitHeads(block);
     for (const table of parts.filter(({ kind }) => kind === 'table')) {
+      joinNames(table, rules);
       joinBroken(table);
       freeUnit(table);
       spreadUnit(table);
+      spreadHeads(table, Math.max(headEnd(table), table.headRows || 0));
       spreadGroups(table);
     }
     return [title, ...parts].filter(Boolean);

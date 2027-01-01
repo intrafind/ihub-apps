@@ -8,7 +8,7 @@
  * @module services/documents/accessibility/engine/planStructure
  */
 import { textAt } from './pdfObjects.js';
-import { markGrounds } from './structure/shapes.js';
+import { markGrounds, visibleRules } from './structure/shapes.js';
 import {
   boxOnPage,
   isBold,
@@ -85,7 +85,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   for (const state of states) {
     const { index } = state;
     const { blocks: laid, doubt, isUnsureTable } = layPage(state);
-    const own = gatherRests(nameTables(laid), state.parts.sheet);
+    const own = gatherRests(nameTables(laid, visibleRules(state.parts)), state.parts.sheet);
     setPage(own, index, state.turn);
     const { sheet } = state.parts;
     const isForm = isToFill(state);

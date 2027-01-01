@@ -565,6 +565,25 @@ export function headOf({
     return Boolean(own) && !more.length && own.column === 0 && columns > 2;
   };
   if (head === 1 && isGroupRow(0) && !first.some(({ colSpan }) => colSpan > 1)) head = 0;
+  // One name over the whole width names all that follows, and no column.
+  const isOverAll = own => {
+    const [name, ...more] = own.filter(cell => textIn(cell));
+    return Boolean(name) && !more.length && name.colSpan === columns && columns > 2;
+  };
+  if (head && Array.from({ length: head }, (_, at) => row(at)).every(isOverAll)) head = 0;
+  // `Budget 2024` over the names of all columns: these names are the head.
+  const isNamesOfAll = at => {
+    const own = row(at).filter(cell => textIn(cell));
+    return (
+      own.length > 2 &&
+      own.length >= 0.7 * columns &&
+      own.every(cell => !isData(cell)) &&
+      cells.some(cell => cell.row > at && cell.column > 0 && isData(cell)) &&
+      !cells.some(cell => cell.row > at && own.some(name => textIn(name) === textIn(cell)))
+    );
+  };
+  if (!head && rows > 3 && isOverAll(first) && isNamesOfAll(1)) head = 2;
+  const isTitled = isOverAll(first) && !head;
   // Names below a name for several columns: `2024` over `men`, `women`.
   const isSecond = at =>
     row(at - 1).some(cell => cell.colSpan > 1 && cell.colSpan < columns && textIn(cell)) &&
@@ -627,7 +646,7 @@ export function headOf({
     cells.every(cell => cell.column < 2 || !textIn(cell) || isNumeric(textIn(cell)));
   if (isMarked) return { rows: 0, columns: 2 };
   if (!head && isHeadless) return { rows: 0, columns: isNamed ? 1 : 0 };
-  if (!head && !isGroupRow(0)) {
+  if (!head && !isTitled && !isGroupRow(0)) {
     const isOnlyNames = columns === 2 && (isStrongColumn || isLabel);
     // `Room 3` above `Room 7` is one more row, not the name of the column.
     const shapeOf = cell => textIn(cell).replace(/\d+/g, '#');
@@ -652,9 +671,25 @@ export function headOf({
       first.some(cell => cell.column === 1 && textIn(cell).length > 45) &&
       median(others.map(cell => textIn(cell).length)) > 25;
     if (isFirstName) return { rows: 0, columns: 1 };
+    // `partly met` comes again below, or a sentence stands over more of them: the first of the rows.
+    const isFirstRow =
+      columns > 2 &&
+      rows > 3 &&
+      filled.some(cell => {
+        const text = textIn(cell);
+        if (!cell.column || cell.colSpan > 1 || !/\p{L}{3}/u.test(text)) return false;
+        const below = rest.filter(other => other.column === cell.column && textIn(other));
+        const again = below.filter(other => textIn(other) === text);
+        const isHeadAgain = other =>
+          filled.every(own =>
+            row(other.row).some(twin => twin.column === own.column && textIn(twin) === textIn(own))
+          );
+        if (again.length > 1 && !again.some(isHeadAgain)) return true;
+        return text.length > 45 && median(below.map(other => textIn(other).length)) > 35;
+      });
     // `Name:`, `First name:` are to be filled in beside or below, each cell for itself.
     const isAsked = filled.every(cell => /:$/.test(textIn(cell)));
-    if (looksSo && !isAsked && !isOnlyNames && !isOneMore && !isValues(0))
+    if (looksSo && !isAsked && !isFirstRow && !isOnlyNames && !isOneMore && !isValues(0))
       head = Math.min(reach, rows - 1);
   }
   const numeric = others.filter(cell => isNumeric(textIn(cell))).length;
@@ -665,7 +700,8 @@ export function headOf({
     columns > 2 &&
     names.length > 2 &&
     names.length >= 0.9 * (rows - head) &&
-    names.every(cell => textIn(cell).length < 60) &&
+    names.every(cell => textIn(cell).length < 160) &&
+    names.filter(cell => textIn(cell).length < 60).length >= 0.8 * names.length &&
     new Set(names.map(textIn)).size === names.length;
   const hasNames =
     isStrongColumn ||
