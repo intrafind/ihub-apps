@@ -76,8 +76,12 @@ for (const path of [
 ]) {
   jest.doMock(`../../../client/src/features/workflows/${path}`, () => ({
     __esModule: true,
-    default: ({ workflow, isOpen = true }) =>
-      isOpen ? <div data-testid={path}>{workflow?.id}</div> : null
+    default: ({ workflow, isOpen = true, onStarted }) =>
+      isOpen ? (
+        <div data-testid={path} onClick={() => onStarted?.({ inputs: { topic: 'Rivers' } })}>
+          {workflow?.id}
+        </div>
+      ) : null
   }));
 }
 jest.mock('react-i18next', () => {
@@ -86,6 +90,8 @@ jest.mock('react-i18next', () => {
   return { useTranslation: () => value };
 });
 
+const { readChatId } = require('../../../client/src/utils/chatId');
+const { consumePendingChatStart } = require('../../../client/src/features/chat/startChatHandoff');
 const Page =
   require('../../../client/src/features/agents-and-workflows/pages/AgentsAndWorkflowsPage').default;
 
@@ -281,6 +287,17 @@ describe('the page', () => {
     await renderAt('/workflows');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'My digest' })));
     expect(screen.getByTestId('components/StartWorkflowModal')).toHaveTextContent('uwf_1');
+  });
+
+  it('opens a new chat with the form, not the chat this tab holds for the app', async () => {
+    mockApi.fetchApps.mockResolvedValue([{ id: 'legal', name: 'Legal', workflows: ['x'] }]);
+    sessionStorage.setItem('ai_hub_chat_id_legal', 'chat-old');
+    await renderAt('/workflows');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'My digest' })));
+    await act(async () => fireEvent.click(screen.getByTestId('components/StartWorkflowModal')));
+    expect(screen.getByTestId('where')).toHaveTextContent('/apps/legal');
+    expect(readChatId('legal')).not.toBe('chat-old');
+    expect(consumePendingChatStart('legal').workflow).toBeTruthy();
   });
 
   it('remembers an opened agent as recently used', async () => {

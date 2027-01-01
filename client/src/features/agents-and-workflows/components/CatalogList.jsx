@@ -11,6 +11,7 @@ import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import Icon from '../../../shared/components/Icon';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import useFavorites from '../../../shared/hooks/useFavorites';
+import { resetChatId } from '../../../utils/chatId';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import useAgentTemplates from '../../agents/hooks/useAgentTemplates';
 import { AGENTS_PATH } from '../../agents/utils/agentRoutes';
@@ -406,6 +407,8 @@ export default function CatalogList({
           setStarting(null);
           if (data.inputs) {
             const { appId } = startPlace;
+            // A new chat, also where the app would reopen the one this tab holds.
+            resetChatId(appId);
             setPendingChatStart({
               appId,
               workflow: chatStartOf(starting.workflow, data.inputs, language, t)

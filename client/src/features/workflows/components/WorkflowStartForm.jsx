@@ -42,12 +42,9 @@ export default function WorkflowStartForm({
   });
 
   return (
-    <form
-      onSubmit={event => {
-        event.preventDefault();
-        if (!disabled && !form.submitting) void form.start();
-      }}
-      noValidate
+    // No <form>: the file field opens its pickers inside this element, and their
+    // buttons would submit it.
+    <section
       aria-labelledby="workflow-start-form-title"
       className="mt-3 w-full rounded-xl border border-line bg-surface p-4 shadow-sm sm:p-6"
       data-testid="workflow-start-form"
@@ -60,7 +57,8 @@ export default function WorkflowStartForm({
       <div className="flex items-center gap-2">
         {usageGuideAction && <div className="shrink-0">{usageGuideAction}</div>}
         <button
-          type="submit"
+          type="button"
+          onClick={() => void form.start()}
           disabled={disabled || form.submitting}
           className="ml-auto rounded-lg bg-primary px-5 py-2 text-sm font-medium text-on-primary hover:bg-primary-hover focus:outline-hidden focus:ring-2 focus:ring-focus focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -68,6 +66,6 @@ export default function WorkflowStartForm({
             t('pages.appChat.startForm.submit', 'Start')}
         </button>
       </div>
-    </form>
+    </section>
   );
 }

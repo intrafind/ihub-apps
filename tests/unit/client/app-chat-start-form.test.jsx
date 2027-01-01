@@ -803,6 +803,23 @@ describe('AppChat with the form of a workflow', () => {
     expect(screen.getAllByText('pages.appChat.startForm.workflowUnavailable')).not.toHaveLength(0);
   });
 
+  test('a stored chat says nothing about a form that is missing', async () => {
+    mockPersistence.on = true;
+    fetchWorkflow.mockRejectedValue(new Error('403'));
+    fetchChat.mockResolvedValue({
+      chat: { id: 'chat-stored' },
+      messages: [
+        { id: 'q1', role: 'user', content: 'Hello' },
+        { id: 'a1', role: 'assistant', content: 'Hi' }
+      ]
+    });
+    renderApp(WITH_WORKFLOW, '/apps/acme/c/chat-stored');
+    await screen.findAllByTestId('composer');
+    await waitFor(() => expect(fetchWorkflow).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByText('pages.appChat.startForm.workflowUnavailable')).toBeNull();
+  });
+
   test('a workflow the app does not offer counts as not set', async () => {
     renderApp({ ...WITH_WORKFLOW, workflows: [] });
     await screen.findByTestId('start-form');

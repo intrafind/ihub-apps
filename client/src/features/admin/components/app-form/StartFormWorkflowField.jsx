@@ -18,11 +18,14 @@ import { HELP_CLASS, INPUT_CLASS } from '../formStyles';
 export default function StartFormWorkflowField({ workflowIds = [], value, onChange }) {
   const { t, i18n } = useTranslation();
   const { workflows } = useWorkflowList();
-  // A chosen workflow stays visible while the list loads.
+  // The chosen workflow always stays visible: while the list loads, and when the
+  // app no longer lists it, so that the admin sees it and can choose another form.
   const ids = workflowIds.filter(id => {
     const workflow = workflows.find(item => item.id === id);
     return id === value || workflow?.chatIntegration?.enabled === true;
   });
+  const detached = Boolean(value) && !workflowIds.includes(value);
+  if (detached) ids.push(value);
   const nameOf = id =>
     getLocalizedContent(workflows.find(item => item.id === id)?.name, i18n.language) || id;
 
@@ -36,7 +39,7 @@ export default function StartFormWorkflowField({ workflowIds = [], value, onChan
       </label>
       <select
         id="app-start-form-workflow"
-        value={ids.includes(value) ? value : ''}
+        value={value || ''}
         onChange={event => onChange(event.target.value || undefined)}
         aria-describedby="app-start-form-workflow-help"
         className={`${INPUT_CLASS} mt-1`}
@@ -44,7 +47,12 @@ export default function StartFormWorkflowField({ workflowIds = [], value, onChan
         <option value="">{t('admin.apps.edit.startFormOwn')}</option>
         {ids.map(id => (
           <option key={id} value={id}>
-            {t('admin.apps.edit.startFormWorkflow', { name: nameOf(id) })}
+            {t(
+              detached && id === value
+                ? 'admin.apps.edit.startFormWorkflowDetached'
+                : 'admin.apps.edit.startFormWorkflow',
+              { name: nameOf(id) }
+            )}
           </option>
         ))}
       </select>

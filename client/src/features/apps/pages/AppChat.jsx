@@ -1190,10 +1190,11 @@ function AppChat({
   );
   const workflowFormActive = ['loading', 'ready'].includes(startFormWorkflow.status);
   const startFormMissing = startFormWorkflow.status === 'unavailable';
-  useEffect(() => {
-    if (startFormMissing) announce(t('pages.appChat.startForm.workflowUnavailable'));
-  }, [startFormMissing, announce, t]);
   const noQuestionYet = sentInChatId !== chatId && !messages.some(m => m.role === 'user');
+  const showFormMissing = startFormMissing && noQuestionYet && !hydrating;
+  useEffect(() => {
+    if (showFormMissing) announce(t('pages.appChat.startForm.workflowUnavailable'));
+  }, [showFormMissing, announce, t]);
   const showStartForm =
     (workflowFormActive && noQuestionYet) ||
     (startFormActive && (compareModeActive ? !compareSent : noQuestionYet));
@@ -3847,7 +3848,7 @@ function AppChat({
       <>
         <AiAcknowledgementNote />
         <AgentPausedNotice paused={app?.agent?.paused} className="mb-3" />
-        {startFormMissing && noQuestionYet && (
+        {showFormMissing && (
           <p className="mb-3 text-center text-sm text-fg-muted">
             {t('pages.appChat.startForm.workflowUnavailable')}
           </p>

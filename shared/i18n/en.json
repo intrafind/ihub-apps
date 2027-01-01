@@ -4663,6 +4663,7 @@
         "startFormSource": "Form",
         "startFormOwn": "The input fields of this app",
         "startFormWorkflow": "Workflow: {{name}}",
+        "startFormWorkflowDetached": "Workflow: {{name}} (not attached to this app)",
         "startFormSourceHelp": "With a workflow, the form asks for what the workflow needs. Sending it starts the workflow in the chat, and the user can ask about the result there. Attach workflows to this app to choose one."
       },
       "reorder": "Reorder",
