@@ -32,6 +32,7 @@ import { barsOf, isSolid } from './drawnBars.js';
 import { drawnDiagrams, namedDiagrams } from './gatherDiagrams.js';
 import { gatherMaps, hasLooseLegend, titleBlocksIn } from './gatherMaps.js';
 import { stripsIn } from './joinStrips.js';
+import { gatherRound } from './gatherRound.js';
 import { linesOf } from './legends.js';
 import { openTables } from './openTables.js';
 import { ringsIn } from './rings.js';
@@ -1600,6 +1601,28 @@ export function gatherCharts(plan, pages) {
     if (!pages[index] || isScan(pages[index])) continue;
     gather ??= gathererOf(pages);
     const page = new Page(pages[index], index, gather, owned.get(index) || new Set());
+    const place = (node, before) => {
+      for (const list of [nodes, plan.children]) {
+        if (list.includes(node)) list.splice(list.indexOf(node), 1);
+        list.splice(list.indexOf(before) + 1, 0, node);
+      }
+    };
+    /** A new figure stands in place of the nodes whose words it has. */
+    const takeWhole = ({ node, before, parts }) => {
+      node.text = gather({ content: node.content }).text;
+      node.box = node.box.map(round);
+      place(node, before);
+      for (const part of parts) {
+        gone.add(part);
+        nodes.splice(nodes.indexOf(part), 1);
+      }
+      stats.charts += 1;
+      stats.labels += parts.length;
+    };
+    const rounds = gatherRound(nodes, page, nextId);
+    rounds.forEach(takeWhole);
+    // No other chart takes its words or its shapes.
+    for (const { node } of rounds) nodes.splice(nodes.indexOf(node), 1);
     const lines = linesOf([...page.letters.values()].flat());
     page.proven = provenCharts(lines, page.shapes, page.area);
     page.proven.push(
@@ -1623,25 +1646,8 @@ export function gatherCharts(plan, pages) {
     }
     page.proven = outsideTables(page.proven, nodes);
     const added = addCharts(nodes, page, nextId);
-    const place = (node, before) => {
-      for (const list of [nodes, plan.children]) {
-        if (list.includes(node)) list.splice(list.indexOf(node), 1);
-        list.splice(list.indexOf(before) + 1, 0, node);
-      }
-    };
-    for (const findDiagrams of [namedDiagrams, drawnDiagrams]) {
-      for (const { node, before, parts } of findDiagrams(nodes, page, nextId)) {
-        node.text = gather({ content: node.content }).text;
-        node.box = node.box.map(round);
-        place(node, before);
-        for (const part of parts) {
-          gone.add(part);
-          nodes.splice(nodes.indexOf(part), 1);
-        }
-        stats.charts += 1;
-        stats.labels += parts.length;
-      }
-    }
+    for (const findDiagrams of [namedDiagrams, drawnDiagrams])
+      findDiagrams(nodes, page, nextId).forEach(takeWhole);
     // The doubt was about the boxes of a diagram, or about the words of a chart.
     const ownPage = plan.pages?.[index];
     if (hadTable && !hasTable() && ownPage?.reasons)

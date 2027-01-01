@@ -357,11 +357,12 @@ function canBeCompared(values, labels, shown) {
  * The values of the answer that the file does not speak against.
  *
  * @returns {{ values: Object[], isWhole: boolean, missing: number, nameless: number,
- *   open: Object[], isCounted: boolean, isUnprinted: boolean }}
+ *   open: Object[], isCounted: boolean, isUnprinted: boolean, renamed: Set<string> }}
  *   `isUnprinted`: the values nobody could read have no number in the file. `isWhole`: each value is said, and the file can prove it. `missing`: values
  *   that were left out. `nameless`: how many nobody could read, not even their names. `open`: the
  *   numbers of the file that no value has. `isCounted`: `missing` is all that is missing. Values that
- *   somebody read off the axis are only some of those of a curve.
+ *   somebody read off the axis are only some of those of a curve. `renamed`: series of the answer that
+ *   the file has under another name.
  */
 function checkedValues(values, { labels = [], legend = [] }) {
   const numbers = labels.filter(({ isNumber }) => isNumber);
@@ -390,6 +391,7 @@ function checkedValues(values, { labels = [], legend = [] }) {
   };
   const used = new Set();
   const provenBy = new Map();
+  const renamed = new Set();
   let kept = [];
   const dropped = values.slice(MOST_VALUES);
   let isWhole = true;
@@ -451,11 +453,14 @@ function checkedValues(values, { labels = [], legend = [] }) {
       value[key] || (isSameName(label[key] || '', value[other]) ? '' : label[key]) || '';
     const named = {
       ...value,
-      series: nameOf('series', 'category'),
-      category: nameOf('category', 'series')
+      // In a round table the file knows both names of each number.
+      ...(label.isInField
+        ? { series: label.series, category: label.category }
+        : { series: nameOf('series', 'category'), category: nameOf('category', 'series') })
     };
     provenBy.set(named, label);
     kept.push(named);
+    if (label.isInField) renamed.add(value.series);
   }
   // A number the file ties to another curve is said of that one, at the year the model read.
   for (const value of dropped.filter(({ from }) => from === 'label')) {
@@ -553,7 +558,8 @@ function checkedValues(values, { labels = [], legend = [] }) {
     missing,
     nameless,
     open,
-    isCounted
+    isCounted,
+    renamed
   };
 }
 
@@ -1018,7 +1024,8 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, usual) {
         : gone === 1
           ? words.oneMissing
           : words.missing(gone);
-    const without = [...new Set([...gaps, ...silentIn(given, list)])];
+    const silent = silentIn(given, list).filter(series => !checked.renamed.has(series));
+    const without = [...new Set([...gaps, ...silent])];
     const gap = without.length ? words.gap(listOf(without.map(words.quoted), words)) : '';
     const spoken = list.length ? (isLong ? shortest : ways[0])(list) : '';
     alt = [said.text, spoken || open, unproven, gap, note].filter(Boolean).join(' ');

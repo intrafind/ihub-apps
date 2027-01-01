@@ -21,6 +21,7 @@ import {
   within
 } from './boxes.js';
 import { curveFacts, namesAtCurves } from './curveNames.js';
+import { curvedTextsIn, ringsOf, roundTable } from './curvedTexts.js';
 import { isSolid } from './drawnBars.js';
 import { isSign, signOf } from './gatherCharts.js';
 import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
@@ -759,7 +760,12 @@ function factsOfOne(figure, page) {
   const letters = contentOf(figure).flatMap(({ keys: own = [], from = 0, to = Infinity }) =>
     own.flatMap(key => (byKey.get(key) || []).slice(from, to))
   );
-  const labels = withoutShadows(labelsOf(letters));
+  const curves = curvedTextsIn(letters);
+  const onCurves = new Set(curves.flatMap(({ letters: of }) => of));
+  const labels = withoutShadows([
+    ...labelsOf(letters.filter(letter => !onCurves.has(letter))),
+    ...curves.map(({ text, box, size, isNumber = false }) => ({ text, box, size, isNumber }))
+  ]);
   if (!labels.length) return { labels };
   if (figure.isDiagram) {
     const diagram = diagramOf(figure, page);
@@ -919,6 +925,14 @@ function factsOfOne(figure, page) {
     delete label.category;
     delete label.isSum;
   }
+  for (const { number, ring: series, part } of ringsOf(curves).flatMap(
+    own => roundTable(own) || []
+  )) {
+    const label = labels.find(({ box }) => box === number.box);
+    if (!label) continue;
+    delete label.isAxis;
+    Object.assign(label, { series, category: part, isInField: true });
+  }
   const single = bars.filter(({ isRect }) => isRect);
   // One year of a pyramid is thinner than any other bar.
   const rows = drawnOn.filter(
@@ -1001,16 +1015,19 @@ function factsOfOne(figure, page) {
     ...(openShares.length ? { openShares } : {}),
     ...(measured.length && !isMap ? { measured } : {}),
     ...(hasCurves && !isMap ? { curves: drawnCurves } : {}),
-    labels: labels.map(({ text, box, isNumber, series, category, isAxis, isSum, isAtCurve }) => ({
-      text,
-      place: placeIn(box, figure.box),
-      isNumber,
-      ...(isAxis ? { isAxis } : {}),
-      ...(isSum ? { isSum } : {}),
-      ...(isAtCurve ? { isAtCurve } : {}),
-      ...(series ? { series } : {}),
-      ...(category ? { category } : {})
-    })),
+    labels: labels.map(
+      ({ text, box, isNumber, series, category, isAxis, isSum, isAtCurve, isInField }) => ({
+        text,
+        place: placeIn(box, figure.box),
+        isNumber,
+        ...(isAxis ? { isAxis } : {}),
+        ...(isSum ? { isSum } : {}),
+        ...(isAtCurve ? { isAtCurve } : {}),
+        ...(isInField ? { isInField } : {}),
+        ...(series ? { series } : {}),
+        ...(category ? { category } : {})
+      })
+    ),
     legend: entries.length > 1 || isMap ? entries : [...names.values()],
     ...(outer.length && !isMap && entries.length < 2 ? { colors: outer } : {})
   };

@@ -2559,7 +2559,8 @@ export function layPage(state) {
   const footNotes = linesOf(readable.filter(({ isFootNote }) => isFootNote)).lines;
   for (const line of footNotes) blocks.push({ kind: 'text', lines: [line], mark: null });
   for (const lines of askewLines(state.askew)) {
-    blocks.push({ kind: 'text', lines, mark: null, isAskew: true });
+    const isCurved = lines[0].drawn[0].curve !== undefined;
+    blocks.push({ kind: 'text', lines, mark: null, isAskew: true, isCurved });
   }
   // Nobody can tell from the places of the names in a drawing which one comes first.
   notesLast(blocks, body);
@@ -2702,7 +2703,7 @@ function stripsOf({ pictures }, lines, usual) {
  */
 function isScattered(blocks, { pictures, grounds, drawn, level, sheet }) {
   const texts = blocks.filter(({ kind }) => kind === 'text');
-  const askew = texts.filter(({ isAskew }) => isAskew).length;
+  const askew = texts.filter(({ isAskew, isCurved }) => isAskew && !isCurved).length;
   const lines = texts.filter(block => !block.isAskew && !block.isTurned).flatMap(own => own.lines);
   const short = lines.filter(({ text }) => text.length < 26);
   const isInLine = (a, b) =>
@@ -3257,12 +3258,18 @@ function placeInCell(item, atoms) {
 const atomsInCells = ({ cells = [] }) =>
   cells.flatMap(({ blocks = [], extras = [] }) => [...blocks, ...extras]);
 
-/** Slanted text, one line for each run of text objects. */
+/** Slanted text, one line for each run of text objects, and for each word along a circle. */
 function askewLines(glyphs) {
   const lines = [];
   let before = null;
   for (const glyph of glyphs) {
-    if (before && glyph.order - before.order <= 2) last(lines).push(glyph);
+    const isNext =
+      before &&
+      before.curve === glyph.curve &&
+      (glyph.curve !== undefined || glyph.order - before.order <= 2);
+    // A sign behind a word along a circle that is none of its letters.
+    const isSign = glyph.curve === undefined && !LETTERS.test(glyph.char);
+    if (isNext || (isSign && before && glyph.order - before.order <= 2)) last(lines).push(glyph);
     else lines.push([glyph]);
     before = glyph;
   }
@@ -3270,7 +3277,10 @@ function askewLines(glyphs) {
     .filter(line => line.some(({ char }) => LETTERS.test(char)))
     .map(line => {
       line.forEach((glyph, index) => {
-        glyph.isWord = index > 0 && (glyph.isAfterGap || line[index - 1].isSpace);
+        glyph.isWord =
+          glyph.curve === undefined
+            ? index > 0 && (glyph.isAfterGap || line[index - 1].isSpace)
+            : glyph.isCurveWord;
       });
       return [lineOf(line)];
     });

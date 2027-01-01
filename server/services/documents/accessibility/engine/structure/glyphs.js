@@ -10,6 +10,7 @@
  *
  * @module services/documents/accessibility/engine/structure/glyphs
  */
+import { curvedTextsIn } from '../curvedTexts.js';
 
 const TURNS = [
   { of: ([l, b, r, t]) => [l, b, r, t], back: ([l, b, r, t]) => [l, b, r, t], v: (x, y) => y },
@@ -109,6 +110,11 @@ export function glyphsOf({ characters, shapes }, pageBox) {
     place.widest = Math.max(place.widest, widthOf(TURNS[turn ?? 0].of(box)));
   }
   const turn = counts.indexOf(mostOf(counts));
+  const onCurve = new Map(
+    curvedTextsIn(characters).flatMap((curve, at) =>
+      curve.letters.map(letter => [letter, { at, isStart: curve.starts.has(letter) }])
+    )
+  );
   const glyphs = [];
   const askew = [];
   let hidden = 0;
@@ -152,7 +158,9 @@ export function glyphsOf({ characters, shapes }, pageBox) {
       isAfterGap: character.isAfterGap,
       turn: place.turn === null ? null : (place.turn - turn + 4) % 4
     };
-    if (place.turn === null) askew.push(glyph);
+    const curve = onCurve.get(character);
+    if (curve) Object.assign(glyph, { curve: curve.at, isCurveWord: curve.isStart, turn: null });
+    if (glyph.turn === null) askew.push(glyph);
     else glyphs.push(glyph);
   });
   const sizes = new Map([...placed].map(([text, { next }]) => [text.key, next]));
