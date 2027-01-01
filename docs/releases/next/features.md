@@ -14,6 +14,22 @@ Workflows now have a **Test** button, as apps do. Open a workflow in **Admin →
 
 **Learn more:** [Test a workflow before you save it](../../workflows.md#test-a-workflow-before-you-save-it)
 
+## Workflows: draft answers to a parliamentary inquiry
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on, and iFinder
+
+The new workflow **Parliamentary inquiry: draft answers** drafts an answer to each question of a German inquiry. It writes only from earlier published answers that iFinder finds with your rights.
+
+- Every sentence names its source and quotes it. iHub removes a sentence whose figure or year does not match the source.
+- The report lists what only the ministry can know, and earlier answers that contradict each other.
+- You check and complete the drafts. iHub sends nothing.
+
+Your administrator must first add the earlier answers to iFinder.
+
+![The report on one question: the draft, what only the ministry can add, and two answers that contradict each other](../../assets/screenshots/releases/workflows-parliamentary-answers.png)
+
+**Learn more:** [Draft answers to a parliamentary inquiry](../../parliamentary-answers.md)
+
 ## Admin: See Which Workflow Runs Wait for an Answer
 
 **For:** admins · **Available:** with **Admin → Features → Workflows** switched on
