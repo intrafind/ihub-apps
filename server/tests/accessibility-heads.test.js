@@ -65,6 +65,31 @@ const TASKS = [
   'Ask the young people'
 ];
 
+describe('bold words', () => {
+  it('keeps a bold sentence that begins at the end of a line in its text', async () => {
+    const { nodes } = await planOf(({ left, plain }) => {
+      left('What the state of the stocks is can be read in the chapter above, and the', 60, 700);
+      left('numbers of the last years are in the annex of this report. ', 60, 687);
+      const from =
+        60 +
+        plain.widthOfTextAtSize('numbers of the last years are in the annex of this report. ', 10);
+      left('Even after the', from, 687, { isBold: true });
+      left('Reform of 2013 the pressure on the stocks is high and keeps them', 60, 674, {
+        isBold: true
+      });
+      left('from growing.', 60, 661, { isBold: true });
+      for (let at = 0; at < 8; at += 1)
+        left(
+          `Line ${at} of the next text, which is as long as the lines of the first one`,
+          60,
+          635 - at * 13
+        );
+    });
+    assert.ok(!nodes.some(({ role }) => /^H\d$/.test(role)));
+    assert.ok(nodes.some(node => /Even after the Reform of 2013/.test(said(node))));
+  });
+});
+
 describe('heads of tables', () => {
   it('gives three names in one wide cell to their three columns', async () => {
     const { tables } = await planOf(({ middle, line }) => {

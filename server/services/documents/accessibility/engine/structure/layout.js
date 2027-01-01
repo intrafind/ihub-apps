@@ -1810,6 +1810,9 @@ function stepsOf(lines) {
   return steps.length >= 3 ? median(steps) : 1.25;
 }
 
+/** So many bold letters at the end of a line are words, not a sign. */
+const BOLD_END = 8;
+
 /** Whether the line `next` belongs to the same paragraph as the lines before it. */
 function goesOn(paragraph, next, column, context) {
   const { lines } = paragraph;
@@ -1877,7 +1880,10 @@ function goesOn(paragraph, next, column, context) {
     // Bold words can end within the next line.
     const startsSo =
       isFull && lines.length < 6 && isBold({ drawn: next.drawn.slice(0, 12) }) === lineBold;
-    const partly = isFull && (goesOnSmall || hasHyphen || startsSo);
+    // Bold words can begin at the end of this line: `… . Even after the | reform of 2013 …`.
+    const endsSo =
+      nextBold && !ENDED.test(line.text) && isBold({ drawn: line.drawn.slice(-BOLD_END) });
+    const partly = isFull && (goesOnSmall || hasHyphen || startsSo || endsSo);
     if (!partly && (isBold(lines[0]) !== nextBold || lines.length === 1)) return false;
   }
   if (!sharesColor(line, next) && !(isFull && lines.some(other => sharesColor(other, next)))) {
