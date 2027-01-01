@@ -509,30 +509,20 @@ function numberLines({ before, blocks, hidden }, textOf) {
   }
 }
 
-const ENDS = /[.!?:;,)"“”»]$/;
-
 /**
- * Whether a page can be read wrongly at all. One plain column of paragraphs
- * cannot, and a page without words has nothing to look at.
+ * Whether a page has words to look at. Words that stand on the page and are not read are words, too:
+ * all of them can have ended up in a picture.
  */
 export function needsLook({ blocks, before, hidden }) {
-  const all = [...before, ...blocks];
-  const letters = all.reduce((sum, { text }) => sum + text.replace(/\s/g, '').length, 0);
+  const silent = hidden.filter(({ isRunning }) => !isRunning);
   // A table that only goes on here cannot be corrected, but a person can be told.
   const goesOn = before.some(({ rows }) => rows);
-  if (letters < FEW_LETTERS || (!blocks.length && !goesOn)) return false;
-  if (hidden.some(({ isRunning, isUnread, titleOf }) => !isRunning || isUnread || titleOf))
-    return true;
-  if (all.some(({ role }) => role !== 'P' && role !== 'TOCI')) return true;
-  // A short line without an end can be a heading.
-  if (
-    all.some(
-      ({ role, text, isRunning }) =>
-        role === 'P' && text.length < 80 && !ENDS.test(text) && !isRunning
-    )
-  )
-    return true;
-  return all.some((block, at) => at > 0 && all[at - 1].box[1] < block.box[3] - 4);
+  if (!blocks.length && !goesOn && !silent.length) return false;
+  const letters = [...before, ...blocks, ...silent].reduce(
+    (sum, { text }) => sum + (text || '').replace(/\s/g, '').length,
+    0
+  );
+  return letters >= FEW_LETTERS;
 }
 
 /** What a number stands for in the picture of the page: `{ number, box, kind, areas?, cells? }`. */

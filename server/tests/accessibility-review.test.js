@@ -164,6 +164,16 @@ describe('corrections of a page', () => {
     assert.match(text, /row 1: H:#\d+ North \| #\d+ 120 \| #\d+ 14/);
   });
 
+  it('looks at a page whose words have all ended up in a picture', async () => {
+    const { view } = await plannedPages();
+    const box = [50, 50, 500, 700];
+    const text = 'The stem is held by two posts, which stand four metres deep in the wet ground';
+    const page = { ...view, before: [], blocks: [{ role: 'Figure', text: '', box }] };
+    assert.equal(needsLook({ ...page, hidden: [] }), false);
+    assert.equal(needsLook({ ...page, hidden: [{ text, box, isRunning: true }] }), false);
+    assert.equal(needsLook({ ...page, hidden: [{ text, box, isRunning: false }] }), true);
+  });
+
   it('names a scan, the table at the end of the page before and a description', async () => {
     const { plan, pages, view } = await plannedPages();
     assert.doesNotMatch(describeBlocks(view), /scan|page before ends/);

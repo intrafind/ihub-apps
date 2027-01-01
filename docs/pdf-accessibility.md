@@ -264,7 +264,7 @@ The model gets a picture of the whole page and a list of its texts. Use a model 
 - **Pages it is not sure about** are on your list, also when the rules had no doubt.
 - **A wrong letter needs an example.** The model must name the wrong word and the word in the picture. iHub
   checks that the wrong word is on the page. The word of the model is never written into the file.
-- **It is not asked about every page.** Pages with almost no text, or with one plain column of paragraphs, are left out.
+- **It is not asked about every page.** Pages with almost no text are left out.
 - **Files that somebody tagged well** keep their own structure. The model does not look at them.
 
 One look takes about 4,000 to 5,000 tokens. A corrected page takes two looks. [Guardrails](guardrails.md) and usage

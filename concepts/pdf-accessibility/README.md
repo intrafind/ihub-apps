@@ -104,7 +104,7 @@ headings.
 `engine/reviewPlan.js` runs it, `reviewBlocks.js` describes a page, `applyReview.js` checks and applies.
 
 1. **Question.** The model gets the picture of the page, with a numbered frame around each block, and the list
-   of the blocks as they are read. Pages with nearly no text, or with one plain column of paragraphs, are left out.
+   of the blocks as they are read. Pages with nearly no text are left out.
 2. **Answer.** Right, wrong or unsure, and corrections: order, roles, blocks to join or split, heads of a table,
    a table laid again, a table that goes on from the page before, a table that is none.
 3. **Check.** Each step is checked for itself. One that is not possible is left out, the others are done. In the
