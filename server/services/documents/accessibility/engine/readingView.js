@@ -145,7 +145,8 @@ export function gathererOf(pages) {
         if (only !== undefined && page !== only) continue;
         if (annotation !== undefined) {
           const place = pages[page]?.annotations.find(entry => entry.index === annotation);
-          if (place) boxes.set(page, join(boxes.get(page), place.box));
+          // The window of a comment opens anywhere.
+          if (place && place.owner === undefined) boxes.set(page, join(boxes.get(page), place.box));
         }
         for (const key of keys) {
           const found = index[page]?.get(key);

@@ -330,7 +330,12 @@ The rules were written with these files, so expect less elsewhere.
 `engine/annotationNodes.js` writes the names. A name from the author stays, with two exceptions. One that says nothing,
 such as `undefined` or `Text1`, is replaced. So is one that belongs to another field of the page, when the internal
 name of the field agrees with the words beside it: in one form all names had slipped by one field. When nothing
-proves which name is right, it stays and the page gets `form-label`.
+proves which name is right, it stays and the page gets `form-label`. A field with several places on the pages has its
+name at the field itself. Names that only stand at the places do not count for PDF/UA.
+
+A drawing over the page (a line, a square, a stamp) gets an `Annot` and words: those of its author, else the name of its
+kind. A stamp, a text box or a drawing by hand without words gives the page `picture-text`. The window of a comment
+(`Popup`) goes into the `Annot` of its comment: the standard does not except it, and veraPDF fails the file otherwise.
 
 ### Charts
 

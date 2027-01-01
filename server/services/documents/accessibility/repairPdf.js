@@ -334,7 +334,8 @@ export async function repairPdf(bytes, options = {}) {
     const isFirstArchive = archiveClaim(doc)?.part === '1';
     if (isFirstArchive) plan.children = withoutTableParts(plan.children);
     const reasons = pages.map(({ index }) => new Set(plan.pages[index]?.reasons || []));
-    for (const { page, code } of describeAnnotations(doc, pages, placed)) reasons[page].add(code);
+    for (const { page, code } of describeAnnotations(doc, pages, placed, plan.language))
+      reasons[page].add(code);
     for (const { page } of silentLines(plan, pages)) reasons[page]?.add(SILENT);
     for (const { page } of labelsNotSaid(plan, pages, withoutWords, ofAuthor))
       reasons[page]?.add(SILENT);

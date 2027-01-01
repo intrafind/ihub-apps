@@ -225,3 +225,105 @@ describe('languages an author has given', () => {
     assert.ok(found.every(lang => LANGUAGE.test(lang)));
   });
 });
+
+describe('drawings and comments over a page', () => {
+  const withComment = (subtype, more = {}) =>
+    tagged([], {
+      change: ({ page, context }) => {
+        const Rect = [300, 300, 380, 320];
+        const comment = context.obj({ Type: 'Annot', Subtype: subtype, Rect, F: 4, ...more });
+        const ref = context.register(comment);
+        const window = { Type: 'Annot', Subtype: 'Popup', Rect: [400, 300, 500, 400], Parent: ref };
+        const popup = context.register(context.obj(window));
+        comment.set(name('Popup'), popup);
+        page.node.set(name('Annots'), context.obj([popup, ref]));
+      }
+    });
+  const parentsOf = ({ doc, annotations }) => {
+    const numbers = doc.catalog
+      .lookup(name('StructTreeRoot'))
+      .lookup(name('ParentTree'))
+      .lookup(name('Nums'))
+      .asArray();
+    return annotations.map(annotation => {
+      const own = annotation.lookup(name('StructParent')).asNumber();
+      const at = numbers.findIndex((value, no) => no % 2 === 0 && value.asNumber() === own);
+      return numbers[at + 1];
+    });
+  };
+
+  const hasOpenPicture = ({ report }) =>
+    report.needsPerson.some(({ reasons }) => reasons.includes('picture-text'));
+
+  it('puts a comment and its window in one place, with words', async () => {
+    const result = await repaired(
+      await withComment('Text', { Contents: PDFString.of('Please check') })
+    );
+    const [window, comment] = parentsOf(result);
+    assert.equal(window, comment);
+    assert.equal(result.doc.context.lookup(window).lookup(name('S')), name('Annot'));
+    assert.deepEqual(
+      result.annotations.map(annotation => result.textAt(annotation, 'Contents')),
+      ['Please check', 'Please check']
+    );
+  });
+
+  it('says what kind of drawing it is when nobody has written more', async () => {
+    const result = await repaired(await withComment('Square'));
+    assert.equal(result.textAt(result.annotations[1], 'Contents'), 'Rectangle');
+    assert.equal(hasOpenPicture(result), false);
+  });
+
+  it('asks a person what a stamp says', async () => {
+    assert.equal(hasOpenPicture(await repaired(await withComment('Stamp'))), true);
+  });
+
+  it('leaves the marks of a printer out of the structure', async () => {
+    const { annotations, elements } = await repaired(
+      await tagged(({ page, context }) => {
+        const mark = { Type: 'Annot', Subtype: 'PrinterMark', Rect: [300, 300, 380, 320] };
+        const ref = context.register(context.obj(mark));
+        page.node.set(name('Annots'), context.obj([ref]));
+        return [{ role: 'Annot', object: ref }];
+      })
+    );
+    assert.equal(annotations[0].has(name('StructParent')), false);
+    assert.equal(
+      elements.some(({ role }) => role === 'Annot'),
+      false
+    );
+  });
+});
+
+describe('a field with several places', () => {
+  const withField = ({ atField, atPlaces }) =>
+    tagged([], {
+      change: ({ doc, page, context }) => {
+        const field = context.obj({ FT: 'Tx' });
+        field.set(name('T'), PDFString.of('txt_1'));
+        if (atField) field.set(name('TU'), PDFString.of(atField));
+        const ref = context.register(field);
+        const places = [0, 1].map(at => {
+          const Rect = [200, 300 - 40 * at, 380, 320 - 40 * at];
+          const place = context.obj({ Type: 'Annot', Subtype: 'Widget', Rect, F: 4, Parent: ref });
+          if (atPlaces) place.set(name('TU'), PDFString.of(atPlaces));
+          return context.register(place);
+        });
+        field.set(name('Kids'), context.obj(places));
+        page.node.set(name('Annots'), context.obj(places));
+        const form = { Fields: [ref], DA: PDFString.of('/Helv 0 Tf 0 g') };
+        doc.catalog.set(name('AcroForm'), context.register(context.obj(form)));
+      }
+    });
+  const nameOf = ({ annotations: [place], textAt }) => textAt(place.lookup(name('Parent')), 'TU');
+
+  it('gets the name that only stands at its places', async () => {
+    const result = await repaired(await withField({ atPlaces: 'Your street' }));
+    assert.equal(nameOf(result), 'Your street');
+  });
+
+  it('keeps the name of its author', async () => {
+    const both = { atField: 'Street and number', atPlaces: 'Your street' };
+    assert.equal(nameOf(await repaired(await withField(both))), 'Street and number');
+  });
+});

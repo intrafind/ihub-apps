@@ -134,7 +134,8 @@ const decoded = value =>
       ? value.decodeText()
       : '';
 
-const HIDDEN = 2;
+/** The flag of an annotation that is not shown. */
+export const HIDDEN = 2;
 
 /** Where a link goes, as a text that is the same for the same target. */
 function targetOf(annotation) {
@@ -147,7 +148,13 @@ function targetOf(annotation) {
 /** Links, form fields and comments of a page, as plain data. */
 export function annotationsOf(page) {
   const { context } = page.doc;
-  return (listAt(page.node, 'Annots')?.asArray() || []).flatMap((ref, index) => {
+  const list = listAt(page.node, 'Annots')?.asArray() || [];
+  /** The place of another annotation of the page, or undefined. */
+  const indexOf = ref => {
+    const at = ref ? list.indexOf(ref) : -1;
+    return at < 0 ? undefined : at;
+  };
+  return list.flatMap((ref, index) => {
     const annotation = context.lookup(ref);
     if (!(annotation instanceof PDFDict)) return [];
     const corners = (listAt(annotation, 'Rect')?.asArray() || []).map(
@@ -167,6 +174,7 @@ export function annotationsOf(page) {
         ...(subtype === 'Link'
           ? { uri: textAt(dictAt(annotation, 'A'), 'URI'), target: targetOf(annotation) }
           : {}),
+        ...(subtype === 'Popup' ? { owner: indexOf(annotation.get(name('Parent'))) } : {}),
         ...(isWidget
           ? {
               fieldName: decoded(inherited(annotation, 'T')),

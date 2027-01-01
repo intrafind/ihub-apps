@@ -411,6 +411,8 @@ function wrapAnnotations(plan, pages, make) {
       node.content = node.content.filter(item => {
         if (item.annotation === undefined) return true;
         const subtype = subtypeOf(item);
+        // The marks of a printer are no part of the document.
+        if (subtype === 'PrinterMark') return false;
         const wanted = subtype === 'Widget' ? 'Form' : subtype === 'Link' ? 'Link' : 'Annot';
         if (wanted === 'Form' && node.role === 'Form') widgets += 1;
         if (wanted === node.role && widgets < 2) return true;

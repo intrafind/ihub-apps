@@ -10,11 +10,37 @@
 import { PDFDict, PDFHexString } from 'pdf-lib';
 import { placeInCells } from './fieldsInCells.js';
 import { nameOfLink } from './linkNames.js';
-import { dictAt, listAt, name } from './pdfObjects.js';
+import { dictAt, listAt, name, textAt } from './pdfObjects.js';
+import { HIDDEN } from './readDocument.js';
 
 const ROLES = { Link: 'Link', Widget: 'Form' };
-/** Not read out: they belong to another comment or to the printing. */
-const SILENT = new Set(['Popup', 'PrinterMark', 'TrapNet']);
+/** Not read out: they belong to the printing. */
+const SILENT = new Set(['PrinterMark', 'TrapNet']);
+
+/** What is drawn on a page, when nobody has written what for: in German, and in English. */
+const KINDS = {
+  Square: ['Rechteck', 'Rectangle'],
+  Circle: ['Ellipse', 'Ellipse'],
+  Line: ['Linie', 'Line'],
+  Polygon: ['Vieleck', 'Polygon'],
+  PolyLine: ['Linienzug', 'Line with corners'],
+  Ink: ['Freihandzeichnung', 'Freehand drawing'],
+  Stamp: ['Stempel', 'Stamp'],
+  Highlight: ['Hervorhebung', 'Highlighted text'],
+  Underline: ['Unterstreichung', 'Underlined text'],
+  Squiggly: ['Unterstreichung', 'Underlined text'],
+  StrikeOut: ['Durchgestrichener Text', 'Crossed out text'],
+  Caret: ['Einfügung', 'Insertion'],
+  Text: ['Notiz', 'Note'],
+  FreeText: ['Textfeld', 'Text box'],
+  Popup: ['Kommentar', 'Comment'],
+  FileAttachment: ['Angehängte Datei', 'Attached file'],
+  Redact: ['Schwärzung', 'Redaction'],
+  Watermark: ['Wasserzeichen', 'Watermark']
+};
+const OTHER_KIND = ['Anmerkung', 'Annotation'];
+/** These show something that their kind does not say. */
+const SHOWS = new Set(['Stamp', 'Ink', 'FreeText', 'Screen', 'Movie', 'RichMedia', '3D']);
 
 const textOf = node =>
   [node.text || '', ...(node.children || []).map(textOf)].filter(Boolean).join(' ').trim();
@@ -40,9 +66,18 @@ export function placeAnnotations(plan, pages) {
   let before = -1;
   pages.forEach(({ index, annotations }) => {
     before = Math.max(before, lastOnPage.get(index) ?? before);
-    for (const annotation of annotations) {
+    const isWindow = ({ subtype }) => subtype === 'Popup';
+    const inOrder = [...annotations].sort((a, b) => isWindow(a) - isWindow(b));
+    for (const annotation of inOrder) {
       if (annotation.isHidden || SILENT.has(annotation.subtype)) continue;
       if (placed.has(`${index}/${annotation.index}`)) continue;
+      // The window of a comment belongs to the comment.
+      const comment = isWindow(annotation) && placed.get(`${index}/${annotation.owner}`);
+      if (comment) {
+        comment.content.push({ page: index, annotation: annotation.index });
+        placed.set(`${index}/${annotation.index}`, comment);
+        continue;
+      }
       const node = {
         id: (id += 1),
         role: ROLES[annotation.subtype] || 'Annot',
@@ -134,12 +169,34 @@ function findSlipped(annotations, labelOf) {
 const targetOf = uri => uri.replace(/^(https?:\/\/(www\.)?|mailto:|tel:)/i, '').replace(/\/$/, '');
 
 /**
+ * Gives a field the name of its first place on a page. A field with several places is asked for its
+ * name itself: what stands at the places alone does not count.
+ */
+function nameField(annotation, tooltip) {
+  const field = annotation.has(name('T')) ? annotation : dictAt(annotation, 'Parent');
+  if (!field || textAt(field, 'TU').trim()) return;
+  const words = textAt(annotation, 'TU').trim() || tooltip.trim();
+  if (words) field.set(name('TU'), PDFHexString.fromText(words));
+}
+
+/** A drawing over the page: what the tags say of it, else what kind it is. */
+function wordsOfDrawing({ subtype }, own, language) {
+  const [german, english] = KINDS[subtype] || OTHER_KIND;
+  return own || (/^de\b/i.test(language) ? german : english);
+}
+
+/**
  * Write the words of each annotation into the file.
  *
+ * @param {Object} doc
+ * @param {Object[]} pages
+ * @param {Map<string, Object>} placed - From `placeAnnotations`.
+ * @param {string} [language] - Of the document.
  * @returns {Array<{ page: number, code: string }>} Places where the words are only a guess.
  */
-export function describeAnnotations(doc, pages, placed) {
+export function describeAnnotations(doc, pages, placed, language = '') {
   const unsure = [];
+  const named = new Set();
   const sources = doc.getPages();
   for (const { index, annotations } of pages) {
     const list = listAt(sources[index].node, 'Annots');
@@ -163,6 +220,7 @@ export function describeAnnotations(doc, pages, placed) {
             annotation.set(name('TU'), text);
             if (field && listAt(field, 'Kids')?.size() === 1) field.set(name('TU'), text);
           }
+          nameField(annotation, entry.tooltip);
           continue;
         }
         if (!label) unsure.push({ page: index, code: 'form-label' });
@@ -171,18 +229,24 @@ export function describeAnnotations(doc, pages, placed) {
         const text = PDFHexString.fromText(label || (isWord && words) || 'Formularfeld');
         // The name of a group of buttons is at their parent.
         const isPart = !annotation.has(name('T')) && dictAt(annotation, 'Parent');
-        (isPart || annotation).set(name('TU'), text);
-        if (isPart) annotation.set(name('TU'), text);
+        if (isPart && !named.has(isPart)) isPart.set(name('TU'), text);
+        if (isPart) named.add(isPart);
+        annotation.set(name('TU'), text);
         continue;
       }
-      if (entry.contents.trim() || SILENT.has(entry.subtype)) continue;
+      // Only for a printer, and not allowed: no viewer shows it.
+      if (entry.subtype === 'TrapNet') annotation.set(name('F'), doc.context.obj(HIDDEN));
+      if (entry.contents.trim()) continue;
       const own = node ? textOf(node) : '';
+      const comment = annotations.find(({ index: at }) => at === entry.owner);
       const link =
         entry.subtype === 'Link' && !own ? nameOfLink(entry, pages[index], pages, sources) : {};
       const words =
         entry.subtype === 'Link'
           ? own || link.own || targetOf(entry.uri || '') || link.other || 'Link'
-          : own || entry.subtype;
+          : comment?.contents.trim() || wordsOfDrawing(entry, own, language);
+      if (!own && !entry.isHidden && SHOWS.has(entry.subtype))
+        unsure.push({ page: index, code: 'picture-text' });
       annotation.set(name('Contents'), PDFHexString.fromText(words.slice(0, 500)));
       if (words === 'Link') unsure.push({ page: index, code: 'link-text' });
     }
