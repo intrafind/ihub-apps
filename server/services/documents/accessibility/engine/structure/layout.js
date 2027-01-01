@@ -1085,6 +1085,8 @@ function joinTorn(chunks) {
     );
     if (from < 0) continue;
     const next = chunks[from][0].line;
+    // `from ____ to ____` is an answer of its own.
+    if (/_{4}/.test(next.text)) continue;
     const isFull =
       /^\p{Lu}/u.test(next.text) &&
       !markOf(next) &&
@@ -1325,6 +1327,18 @@ function joinBlanks(items, level) {
   return result;
 }
 
+/** Whether the gap between two parts of a row comes back in another row: it parts two columns. */
+function isGutter([before, after], items) {
+  const { size, base, u1 } = before.line;
+  const isAt = (a, b) => Math.abs(a - b) < 0.3 * size;
+  const others = items.filter(({ line }) => line && !line.turn && !isAt(line.base, base));
+  return others.some(
+    ({ line: left }) =>
+      isAt(left.u1, u1) &&
+      others.some(({ line }) => isAt(line.u0, after.line.u0) && isAt(line.base, left.base))
+  );
+}
+
 /**
  * A line with few words that is spread to the full width can have gaps as wide as those between
  * columns. Its parts are one line when a full line of the text stands right above or below it.
@@ -1366,7 +1380,7 @@ function joinSpread(items) {
         (near(first.line.u0, u0) && near(end, u1)) ||
         (isEven && near(end, u1, 1.5)) ||
         (gaps.length > 4 && near(first.line.u0, u0) && end > u1);
-      if (!isSpread) continue;
+      if (!isSpread || (gaps.length === 1 && isGutter(row, result))) continue;
       const joined = asItem({ ...rowLine(row), isRow: false });
       result = result.flatMap(item => {
         if (item === first) return [joined];
@@ -1566,7 +1580,11 @@ function answeredBands(bands) {
   const right = all.filter(({ box }) => box[0] >= start);
   const isList = left.filter(isTick).length > 1 || flowIn(right)?.heads > 0;
   if (isList && areTexts([left, right])) return null;
-  const isAcross = ({ items }) => items.some(({ box }) => box[0] < edge - 1 && box[2] > edge);
+  // A list of boxes above or below the questions has no answers beside it.
+  const isOwnList = ({ items }) =>
+    items.every(({ box }) => box[0] < edge - 1) && items.some(item => isTick(item));
+  const isAcross = band =>
+    isOwnList(band) || band.items.some(({ box }) => box[0] < edge - 1 && box[2] > edge);
   const parts = [];
   for (const band of bands) {
     const isOut = isAcross(band);

@@ -250,6 +250,41 @@ describe('the order in which a page is read', () => {
     assertOrder(text, ['Bei der Abholung oder dem Umtausch alter Behälter Vor der Abholung']);
   });
 
+  it('does not read a line across two columns whose gap comes back', async () => {
+    const { text } = await readIn(({ left, lines, widthOf }) => {
+      lines(INTRO, 60, 780);
+      const full = 'We cook for everybody on all days of the week and';
+      const before = [
+        'The soup of the day 10 is',
+        'The soup of the day 11 is',
+        'served until the night.'
+      ];
+      const first = 'Guests can sit outside';
+      // The line above both columns ends where the first line of the second one ends.
+      const start = 60 + widthOf(full) - widthOf(first);
+      left(full, 60, 712);
+      lines(before, 60, 700);
+      lines([first, 'when the sun is out', 'and it is warm.'], start, 700);
+    });
+    assertOrder(text, [
+      'day 10 is The soup of the day 11 is served until the night.',
+      'Guests can'
+    ]);
+  });
+
+  it('reads the blanks of an answer beside their name', async () => {
+    const names = ['Opening hours on Monday', 'Opening hours on Friday', 'Closed for holidays'];
+    const { text } = await readIn(({ left, lines }) => {
+      lines(INTRO, 60, 780);
+      names.forEach((name, at) => {
+        left(name, 60, 700 - at * 14);
+        left('from __________ to __________', 300, 700 - at * 14);
+      });
+    });
+    const blank = 'from __________ to __________';
+    assertOrder(text, [names.map(name => `${name} ${blank}`).join(' ')]);
+  });
+
   it('reads each field with the name above it, not all names first', async () => {
     const { text, nodes } = await readIn(({ left, lines, line, write }) => {
       lines(INTRO, 60, 780);

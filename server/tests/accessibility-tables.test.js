@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { PDFDocument, PDFName, StandardFonts, rgb } from 'pdf-lib';
 import { readCharacterMap } from '../services/documents/accessibility/engine/fonts/characterMaps.js';
 import { keptMetadata } from '../services/documents/accessibility/engine/oldMetadata.js';
+import { headOf } from '../services/documents/accessibility/engine/structure/nodes.js';
 import { withRowsInGaps } from '../services/documents/accessibility/engine/structure/rowGaps.js';
 import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
@@ -241,6 +242,82 @@ const framed = (left, right) => addPage => {
   left.forEach((text, row) => page.left(text, 64, 680 - row * 15));
   right.forEach((text, row) => page.left(text, 224, 680 - row * 15));
 };
+
+describe('heads that were taken for values', () => {
+  const grid = ({ line }, xs, rows) => {
+    for (let at = 0; at <= rows; at += 1) line(xs[0], 720 - at * 18, xs.at(-1), 720 - at * 18);
+    for (const x of xs) line(x, 720, x, 720 - rows * 18);
+  };
+
+  it('are years with their unit', async () => {
+    const { tables } = await planOf(addPage => {
+      const page = addPage();
+      grid(page, [60, 200, 290, 380, 470], 9);
+      page.left('Town', 64, 707);
+      ['2008 (%)', '2012 (%)', '2016 (%)'].forEach((year, at) =>
+        page.right(year, 285 + at * 90, 707)
+      );
+      TOWNS.forEach((town, row) => {
+        page.left(town, 64, 689 - row * 18);
+        for (let at = 0; at < 3; at += 1)
+          page.right(`${valueOf(row, at) % 90},5`, 285 + at * 90, 689 - row * 18);
+      });
+    });
+    assert.deepEqual(tables[0][0], ['*Town', '*2008 (%)', '*2012 (%)', '*2016 (%)']);
+  });
+
+  it('are the ends of names in a second row, where other names have ended', () => {
+    const texts = [
+      ['Town', 'Births', 'Deaths', 'Balance', 'People'],
+      ['', '', '', 'of both', ''],
+      ...TOWNS.map((town, row) => [town, ...[0, 1, 2, 3].map(at => String(valueOf(row, at)))])
+    ];
+    const cells = texts.flatMap((row, at) =>
+      row.map((text, column) => {
+        const line = {
+          text,
+          drawn: [],
+          size: 10,
+          u0: column * 80,
+          u1: column * 80 + 40,
+          base: -at
+        };
+        const blocks = [{ kind: 'text', lines: text ? [line] : [] }];
+        return { row: at, column, rowSpan: 1, colSpan: 1, blocks };
+      })
+    );
+    assert.equal(headOf({ cells, rows: texts.length, columns: 5 }).rows, 2);
+  });
+
+  it('but a first row with a price is none', async () => {
+    const { tables, text } = await planOf(addPage => {
+      const page = addPage();
+      grid(page, [60, 400, 500], 4);
+      ['a) halls and meeting rooms', 'b) cellars', 'c) gardens', 'd) yards'].forEach((name, at) => {
+        page.left(name, 64, 707 - at * 18);
+        page.left(`je ${at + 2},00 EUR/m²`, 404, 707 - at * 18);
+      });
+    });
+    assert.match(text, /je 2,00 EUR/);
+    assert.ok(!tables.flat(2).includes('*je 2,00 EUR/m²'));
+  });
+
+  it('and an entry keeps the line that stands above its table', async () => {
+    const entries = ['a) halls and rooms that are', 'b) cellars and rooms that are'];
+    const { tables } = await planOf(addPage => {
+      const page = addPage();
+      [...entries, 'c) gardens and yards that are'].forEach((name, at) => {
+        page.left(name, 64, 720 - at * 30);
+        page.left('used every day of the week', 76, 708 - at * 30);
+        page.right(`${at + 2},00 €`, 480, 708 - at * 30);
+      });
+      page.line(60, 716, 490, 716);
+      for (const y of [703, 673, 643]) page.line(60, y, 490, y);
+      for (const x of [60, 400, 490]) page.line(x, 716, x, 643);
+    });
+    assert.match(tables[0][0][0], /a\) halls and rooms that are used every day/);
+  });
+});
 
 describe('two columns of words in a frame', () => {
   it('reads them row by row when each line is an entry', async () => {

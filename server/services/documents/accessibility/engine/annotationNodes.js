@@ -72,8 +72,13 @@ const wordsOf = fieldName =>
 const NO_NAME =
   /^(?:undefined|null|unbenannt|untitled|(?:text|check|chk|radio|options?|kontroll|auswahl|formular)?[ _-]?(?:feld|field|box|button|k(?:ä|ae)stchen)|text)?[\s_\-.]*\d*(?:\[\d+\])*$/i;
 
+/** An answer without its question, in the languages that forms come in. */
+export const isBareAnswer = text =>
+  /^(?:ja|nein|yes|no|oui|non|sí|si|sì|nee|tak|nie|evet|hayır|да|нет)[.:]?$/iu.test(text.trim());
+
 /** Whether the author gave a field a name to be read out. */
-export const hasOwnName = ({ tooltip = '' }) => !NO_NAME.test(tooltip.trim());
+export const hasOwnName = ({ tooltip = '' }) =>
+  !NO_NAME.test(tooltip.trim()) && !isBareAnswer(tooltip);
 
 const partsOf = text =>
   text

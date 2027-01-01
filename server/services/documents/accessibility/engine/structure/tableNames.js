@@ -336,7 +336,7 @@ function groupsAbove(blocks, index, table) {
 }
 
 /** Where the texts of each column start and end, and the top of the table. */
-function placesIn(table) {
+export function placesIn(table) {
   const places = Array.from({ length: table.columns }, () => null);
   const all = [];
   for (const cell of table.cells) {
@@ -367,14 +367,14 @@ function placesIn(table) {
 }
 
 /** The columns a name stands over, or the nearest one when it is beside all of them. */
-function columnsOver({ u0, u1, size }, places) {
+export function columnsOver({ u0, u1, size }, places, room = 4) {
   const shares = places.map(own => (own ? Math.min(own[1], u1) - Math.max(own[0], u0) : -Infinity));
   const wide = shares.flatMap((share, at) =>
     share > 0.7 * (places[at]?.[1] - places[at]?.[0]) ? [at] : []
   );
   if (wide.length > 1) return wide;
   const most = mostOf(shares);
-  return most > -4 * size ? [shares.indexOf(most)] : [];
+  return most > -room * size ? [shares.indexOf(most)] : [];
 }
 
 /**

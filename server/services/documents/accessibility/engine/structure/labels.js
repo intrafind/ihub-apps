@@ -82,6 +82,8 @@ function captionOf([l, b, r, t], letters, size, side, reach = 1) {
   return { ...found, away: Math.max(0, away(closest)) };
 }
 
+/** Letters and digits in one word, as in the number of an account. */
+const VALUE = /^(?=(?:\P{N}*\p{N}){4})[\p{Lu}\p{N}./-]+$/u;
 /** `... under section`, `... income,`: words with which no name ends. */
 const GOES_ON = /(?:[-,/(&]|(?:^|\s)\p{Ll}{2,4})$/u;
 const GOES_ON_WITH = /^[\p{Ll}(§]/u;
@@ -236,7 +238,10 @@ export function labelFields(state) {
       const end = mostOf(above.map(({ u1 }) => u1));
       const isOpen = above.length > 0 && isCut(above[0], end, letters);
       const over = isOpen && upper ? upper : { text: wordsOf(above), glyphs: above };
-      const beside = left && isName(left.text) && isFree(left.edge, l) ? left : null;
+      // `DE12ABC000` or `12345` beside a field is what another one holds, and no name.
+      const isValue = left && isName(over.text) && VALUE.test(left.text);
+      const isBeside = left && !isValue && isName(left.text) && isFree(left.edge, l);
+      const beside = isBeside ? left : null;
       const isNamed = beside && /:$/.test(beside.text);
       if (below > 0 && lower && !isNamed) found = lower;
       else found = beside || (isName(over.text) ? over : left);

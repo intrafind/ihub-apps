@@ -198,6 +198,74 @@ describe('what belongs to a table', () => {
   });
 });
 
+describe('what a table has lost to the page', () => {
+  const RIGHTS = [260, 340, 420];
+  const row = ({ say, right }, [name, ...values], y) => {
+    say(name, 60, y);
+    values.forEach((value, at) => right(value, RIGHTS[at], y));
+  };
+  const ROWS = [
+    ['Roads', '1.200', '1.350', '1.400'],
+    ['Schools', '2.450', '2.500', '2.650'],
+    ['Parks', '310', '325', '340'],
+    ['Library', '480', '470', '495'],
+    ['Bridges', '520', '530', '515'],
+    ['Theatre', '260', '275', '290']
+  ];
+  const HEAD = ['Area', '2024', '2025', '2026'];
+  const framed = (page, rows, top) => {
+    rows.forEach((texts, at) => row(page, texts, top - 13 - at * 18));
+    for (let at = 0; at <= rows.length; at += 1) page.line(56, top - at * 18, 424, top - at * 18);
+    for (const x of [56, 180, 264, 344, 424]) page.line(x, top, x, top - rows.length * 18);
+  };
+
+  it('gets its last row back that stands below the frame', async () => {
+    const { tables } = await readIn(page => {
+      page.prose(780);
+      framed(page, [HEAD, ...ROWS], 700);
+      row(page, ['Museum', '140', '150', '165'], 700 - 13 - 7 * 18);
+      page.prose(480);
+    });
+    assert.deepEqual(tables, [[HEAD, ...ROWS, ['Museum', '140', '150', '165']]]);
+  });
+
+  it('does not get the text below it', async () => {
+    const { tables, text } = await readIn(page => {
+      page.prose(780);
+      framed(page, [HEAD, ...ROWS], 700);
+      page.say('Source: office of the mayor, 2026', 60, 700 - 13 - 7 * 18);
+    });
+    assert.equal(tables[0].length, 7);
+    assert.match(text, /Source: office of the mayor/);
+  });
+
+  it('gets the remark beside one of its rows', async () => {
+    const { tables, text } = await readIn(page => {
+      page.prose(780);
+      framed(page, [HEAD, ...ROWS], 700);
+      page.say('with the new bus lane', 430, 700 - 13 - 18);
+      page.prose(480);
+    });
+    const [line] = tables[0].filter(([name]) => name === 'Roads');
+    assert.equal(line.at(-1), '1.400 with the new bus lane');
+    assert.equal(text.split('with the new bus lane').length, 2);
+  });
+
+  it('gives a name to the row of amounts and to the row of shares below it', async () => {
+    const { nodes, wordsOf } = await readIn(page => {
+      page.prose(780);
+      const rows = ['Houses', 'Gardens', 'Shops'].flatMap((name, at) => [
+        [name, `${at + 2}10`, `${at + 2}30`, `${at + 2}50`],
+        ['', `${at + 20} %`, `${at + 30} %`, `${at + 40} %`]
+      ]);
+      framed(page, [HEAD, ...rows], 700);
+      page.prose(480);
+    });
+    const names = nodes.filter(({ rowSpan }) => rowSpan === 2).map(wordsOf);
+    assert.deepEqual(names, ['Houses', 'Gardens', 'Shops']);
+  });
+});
+
 describe('the title at the top of a page', () => {
   const TOPICS = ['The town and its schools', 'Roads and bridges', 'Water and woods'];
 

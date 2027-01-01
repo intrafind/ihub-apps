@@ -16,6 +16,8 @@ import { isNumeric } from './textTable.js';
 const isSameTarget = (a, b) =>
   Boolean(a.target || a.uri) && (a.target || a.uri) === (b.target || b.uri);
 const DOTS = /[.·…_]/;
+/** `2008 (%)`, `2015 in T€`: a year with its unit names a column and is no value. */
+const YEAR_IN = /^(?:19|20)\d\d\s(?:\([^)\d]{1,12}\)|in\s\D{1,12})$/;
 /** What has digits but is no value: a year, a day, a school year, a range, a paragraph of a law. */
 const DATE = new RegExp(
   [
@@ -473,7 +475,8 @@ export function headOf({ cells, rows, columns, headRows = 0, isHeadless = false 
     }
   }
   // Rows above the first numbers, when nearly all rows below have some: heads in plain letters.
-  const isData = cell => isNumeric(textIn(cell)) && !DATE.test(textIn(cell));
+  const isData = cell =>
+    isNumeric(textIn(cell)) && !DATE.test(textIn(cell)) && !YEAR_IN.test(textIn(cell));
   const hasData = at => {
     const filled = row(at).filter(cell => cell.column > 0 && textIn(cell));
     // `x` and `–` stand where a value cannot be. They say nothing about the row, unless it has
@@ -488,7 +491,12 @@ export function headOf({ cells, rows, columns, headRows = 0, isHeadless = false 
     const below = Array.from({ length: rows - start }, (_, at) => start + at);
     const isRead = start > 0 && start < 4 && below.filter(hasData).length >= 0.8 * below.length;
     // One text over the whole width is a title, and it does not name a column.
-    const names = row(start - 1).filter(cell => textIn(cell)).length;
+    const filledIn = at => row(at).filter(cell => textIn(cell)).length;
+    // A name can go on in the row below it, where others have ended: `Balance` over `of births`.
+    const isRest = at => at > 0 && row(at).every(cell => cell.column > 0 || !textIn(cell));
+    const names = isRest(start - 1)
+      ? Math.max(filledIn(start - 1), filledIn(start - 2))
+      : filledIn(start - 1);
     if (isRead && names >= 0.6 * columns) head = start;
   }
   // Bold sums, or a first row in bold letters, are values and no names of columns.
@@ -578,7 +586,7 @@ export function headOf({ cells, rows, columns, headRows = 0, isHeadless = false 
     const shapeOf = cell => textIn(cell).replace(/\d+/g, '#');
     const isOneMore = filled.some(
       cell =>
-        /\p{L}{3}.*\d/u.test(textIn(cell)) &&
+        /\p{L}{2}.*\d/u.test(textIn(cell)) &&
         !isData(cell) &&
         rest.some(other => other.column === cell.column && shapeOf(other) === shapeOf(cell))
     );

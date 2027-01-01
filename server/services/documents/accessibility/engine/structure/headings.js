@@ -440,10 +440,39 @@ export function markHeadings(blocks, bookmarks, tables = []) {
     if (ONLY_MONTH.test(style.text) && (!next || block.page === 0)) return false;
     return ratio >= 1.14 || next;
   });
-  const headings = addSiblings(seen, candidates, blocks);
+  const labels = labelsIn(seen, blocks);
+  const headings = addSiblings(
+    seen.filter(entry => !labels.has(entry)),
+    candidates.filter(entry => !labels.has(entry)),
+    blocks
+  );
   // Bookmarks without levels name headings, not their order.
   if (!hasDepths) for (const entry of headings) entry.depth = undefined;
   setLevels(headings);
+}
+
+/**
+ * The names on a form that is set in larger letters than its hints: many short lines of one plain
+ * look on a page, and hardly one of them has a text below it.
+ */
+function labelsIn(headings, blocks) {
+  const looks = new Map();
+  for (const entry of headings) {
+    const { block, style, number, ratio, depth } = entry;
+    if (style.isBold || number?.includes('.') || depth !== undefined || ratio >= 1.6) continue;
+    const key = `${block.page}|${entry.key}`;
+    if (!looks.has(key)) looks.set(key, []);
+    looks.get(key).push(entry);
+  }
+  const hasText = ({ index, block }) => {
+    const next = blocks[index + 1];
+    return next?.kind === 'text' && next.page === block.page && textOf(next.lines).length > 60;
+  };
+  return new Set(
+    [...looks.values()]
+      .filter(own => own.length > 5 && own.filter(hasText).length < 0.25 * own.length)
+      .flat()
+  );
 }
 
 /** Levels by size, weight and numbering; the first is 1 and none is left out. */

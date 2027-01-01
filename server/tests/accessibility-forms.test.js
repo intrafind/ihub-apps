@@ -405,6 +405,73 @@ describe('the names an author gave the fields', () => {
   });
 });
 
+describe('a box that is called yes or no', () => {
+  const namesOf = async draw => {
+    let file;
+    await read(draw, bytes => (file = bytes));
+    const { plan } = await repairPdf(file, { fontProgram });
+    const allIn = node => [node, ...(node.children || []).flatMap(allIn)];
+    const forms = plan.children.flatMap(allIn).filter(({ role }) => role === 'Form');
+    return forms.map(({ label }) => label);
+  };
+
+  it('says what is asked', async () => {
+    const names = await namesOf(({ say, box }) => {
+      ['Do you need music in the room?', 'Will you bring your own food?'].forEach((text, at) => {
+        const y = 660 - at * 40;
+        say(text, 60, y);
+        box(300, y - 2);
+        say('yes', 315, y);
+        box(360, y - 2);
+        say('no', 375, y);
+      });
+    });
+    assert.deepEqual(names, [
+      'yes, Do you need music in the room?',
+      'no, Do you need music in the room?',
+      'yes, Will you bring your own food?',
+      'no, Will you bring your own food?'
+    ]);
+  });
+
+  it('does not take the answer of another box for its question', async () => {
+    const names = await namesOf(({ say, box }) => {
+      ['Room with a stage', 'Room with a kitchen', 'yes'].forEach((text, at) => {
+        box(60, 658 - at * 20);
+        say(text, 76, 660 - at * 20);
+      });
+    });
+    assert.deepEqual(names, ['Room with a stage', 'Room with a kitchen', 'yes']);
+  });
+});
+
+describe('the words around a field', () => {
+  it('are its name above it, and not the value of the field before it', async () => {
+    const said = await read(({ say, field }) => {
+      say('Number of the contract', 60, 672);
+      say('AB12XY0034567', 60, 656);
+      say('Number of the customer', 200, 672);
+      field(200, 652, 180);
+    });
+    assert.ok(said.join('\n').includes('[Number of the customer]'), said.join('\n'));
+  });
+
+  it('are no headings when they are names in larger letters', async () => {
+    const names = ['Family name', 'First name', 'Street', 'Postal code', 'Town', 'Telephone'];
+    const said = await read(({ say, field }) => {
+      names.concat('Bank', 'Occupation').forEach((name, at) => {
+        say(name, 60, 680 - at * 50, { size: 12 });
+        say('in capital letters', 60, 666 - at * 50, { size: 7 });
+        field(300, 656 - at * 50, 100);
+      });
+    });
+    assert.deepEqual(
+      said.filter(line => /^H\d/.test(line)),
+      []
+    );
+  });
+});
+
 describe('the titles in a form', () => {
   it('are headings, but not the bold names of fields', async () => {
     const said = await read(({ say, title, field }) => {
