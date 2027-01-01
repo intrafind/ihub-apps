@@ -111,6 +111,9 @@ export async function runClaude(task, { model, timeoutMs, keepIn }) {
       '--strict-mcp-config',
       '--setting-sources',
       '',
+      // Without it the thoughts come back empty. What comes is a summary, not every word.
+      '--settings',
+      '{"showThinkingSummaries":true}',
       '--permission-mode',
       'acceptEdits',
       '--tools',
