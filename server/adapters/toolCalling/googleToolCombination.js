@@ -80,3 +80,39 @@ export function replayedTurnParts(message) {
   const calls = blocks.filter(part => part?.functionCall).length;
   return calls === (message.tool_calls?.length ?? 0) ? blocks : null;
 }
+
+/**
+ * A message whose text or call arguments were shortened to free context, with
+ * the same change made in the parts that are sent back: those go out instead
+ * of the message's own fields. Every part stays, with its id and signature.
+ *
+ * @param {Object} message - the message as it was
+ * @param {Object} shortened - the same message with shorter `content` or `tool_calls`
+ * @returns {Object|null} null when its parts cannot be shortened (another provider's)
+ */
+export function shortenedTurn(message, shortened) {
+  if (!message.providerContent) return shortened;
+  const blocks = replayedTurnParts(message);
+  if (!blocks) return message.providerContent.provider === 'google' ? shortened : null;
+  const textChanged = shortened.content !== message.content;
+  let textAt = 0;
+  let callAt = 0;
+  const parts = blocks.map(part => {
+    if (part.functionCall) {
+      const at = callAt++;
+      const args = shortened.tool_calls[at]?.function?.arguments;
+      if (args === message.tool_calls[at]?.function?.arguments) return part;
+      return { ...part, functionCall: { ...part.functionCall, args: JSON.parse(args) } };
+    }
+    if (!textChanged || typeof part.text !== 'string' || part.thought) return part;
+    return { ...part, text: textAt++ === 0 ? shortened.content : '' };
+  });
+  return {
+    ...shortened,
+    providerContent: {
+      ...message.providerContent,
+      // A text part that is empty now and carries no signature says nothing.
+      blocks: parts.filter(part => part.text !== '' || part.thoughtSignature)
+    }
+  };
+}

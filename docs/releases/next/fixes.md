@@ -445,17 +445,6 @@ arrive together share a write. The **Last Active** dates in **Admin → Users** 
 An **Action** step that could not comment on a Jira issue or change its status counted as done, and the
 workflow went on. The step now fails and shows the reason, or follows its setting for errors.
 
-## Gemini: web search and the app's other tools work in the same answer
-
-**For:** users · admins
-
-With Google Search on, Gemini could not use any other tool of the app. It could not create a Word or
-Excel file, for example. Gemini 3 and later now search and use the tools in the same answer. Older
-Gemini models still search only. If your Google endpoint rejects the combination, set
-`nativeWebSearch.withTools` to `false` in the model configuration.
-
-**Learn more:** [Native web search](../../models.md#native-web-search)
-
 ## Gemini: changing an Excel or PowerPoint file works
 
 **For:** users

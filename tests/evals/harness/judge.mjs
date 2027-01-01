@@ -23,7 +23,8 @@ import { spawn } from 'node:child_process';
 import { jsonOf } from './lib.mjs';
 import { checkOutput, tasksOf } from './tasks.mjs';
 
-const MAX_INPUT_CHARS = 15_000;
+// The long report has 140,000 characters, and its facts are spread over all of it.
+const MAX_INPUT_CHARS = 200_000;
 const MAX_OUTPUT_CHARS = 30_000;
 const cut = (text, most) =>
   text.length > most ? `${text.slice(0, most)}\n[… ${text.length - most} more characters]` : text;

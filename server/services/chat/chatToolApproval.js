@@ -148,10 +148,10 @@ function slim(message, limit) {
   ) {
     out.thoughtSignatures = message.thoughtSignatures;
   }
-  // Too long to keep: the adapter rebuilds the turn from its text and calls.
-  if (message.providerContent && JSON.stringify(message.providerContent).length <= limit) {
-    out.providerContent = message.providerContent;
-  }
+  // The turn as the provider sent it goes back whole or not at all: without its
+  // search parts the provider can refuse the call after the approved tool ran.
+  // Too long for the whole transcript, the approval is cancelled before that.
+  if (message.providerContent) out.providerContent = message.providerContent;
   return out;
 }
 

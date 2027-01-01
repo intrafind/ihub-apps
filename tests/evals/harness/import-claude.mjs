@@ -127,7 +127,12 @@ function main() {
   const lane = path.join(out, 'report', 'claude-app');
   fs.mkdirSync(lane, { recursive: true });
   const splits = {};
-  for (const pick of JSON.parse(fs.readFileSync(option('pick'), 'utf8'))) {
+  const picks = JSON.parse(fs.readFileSync(option('pick'), 'utf8'));
+  // A task and its answer are found by the kind, in whichever split it is.
+  const kinds = picks.map(pick => pick.kind);
+  const twice = kinds.filter((kind, i) => kinds.indexOf(kind) !== i);
+  if (twice.length > 0) throw new Error(`Each kind once, in all splits: ${twice.join(', ')}`);
+  for (const pick of picks) {
     const imported = importChat(chats.get(pick.uuid) ?? {}, pick);
     if (!imported) {
       console.log(`${pick.kind}: no written answer in the export, left out`);

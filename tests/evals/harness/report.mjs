@@ -65,7 +65,8 @@ for (const task of tasks) {
 const summary = (title, pick, show) => {
   const cells = lanes.map(lane => {
     const perTask = [...results.get(lane).values()].filter(list => list.length > 0);
-    return perTask.length > 0 ? show(mean(perTask.map(list => mean(list.map(pick))))) : '–';
+    const value = mean(perTask.map(list => mean(list.map(pick))));
+    return value === null ? '–' : show(value);
   });
   console.log(`| **${title}** | ${cells.join(' | ')} |`);
 };
@@ -82,7 +83,7 @@ summary(
 );
 summary(
   'model calls',
-  r => r.usage?.calls || 0,
+  r => r.usage?.calls ?? null,
   value => value.toFixed(1)
 );
 summary(
@@ -92,12 +93,12 @@ summary(
 );
 summary(
   'tokens in',
-  r => (r.usage?.input || 0) + (r.usage?.cached || 0),
+  r => (r.usage ? (r.usage.input || 0) + (r.usage.cached || 0) : null),
   value => Math.round(value).toString()
 );
 summary(
   'tokens out',
-  r => r.usage?.output || 0,
+  r => r.usage?.output ?? null,
   value => Math.round(value).toString()
 );
 

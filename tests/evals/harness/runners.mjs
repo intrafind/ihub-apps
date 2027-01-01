@@ -420,6 +420,9 @@ export async function runIhub(task, { base, app, fileApp, model, timeoutMs, keep
     fs.mkdirSync(keepIn, { recursive: true });
     fs.writeFileSync(path.join(keepIn, path.basename(name)), buffer);
   }
+  // A file that could not be read is no missing file: the run is repeated.
+  const unread = notRead.filter(reason => reason.includes('/artifacts'));
+  if (unread.length > 0) error ??= `files not read: ${unread.join('; ')}`;
   const answer =
     typeof last === 'string' ? last : steps.filter(step => step.kind === 'text').at(-1)?.text || '';
   return {

@@ -1859,3 +1859,14 @@ Nobody gets more rights than their own Jira account has.
 ![The Projects card of the Jira integration, with access and content for three projects](../../assets/screenshots/releases/jira-projects.png)
 
 **Learn more:** [Settings per project](../../JIRA_INTEGRATION.md#settings-per-project)
+
+## Gemini: Web Search and the App's Other Tools in One Answer
+
+**For:** users · admins · **Available:** on by default with Gemini 3 and later
+
+Gemini can now search the web and use the app's other tools in the same answer. For example, it looks up current figures and puts them into an Excel file. Before, an app with Google Search on could not create files.
+
+- Older Gemini models still search only.
+- Google calls this combination a preview. If your Google endpoint rejects it, set `nativeWebSearch.withTools` to `false` in the model configuration.
+
+**Learn more:** [Native web search](../../models.md#native-web-search)

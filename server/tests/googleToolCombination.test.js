@@ -11,6 +11,8 @@ import assert from 'node:assert/strict';
 import GoogleAdapter from '../adapters/google.js';
 import { googleSearchTakesTools } from '../adapters/toolCalling/googleToolCombination.js';
 import { convertGoogleResponseToGeneric } from '../adapters/toolCalling/GoogleConverter.js';
+import { pausedTurnTranscript } from '../services/chat/chatToolApproval.js';
+import { microcompactMessages, shrinkFailedToolCalls } from '../services/loop/contextCompaction.js';
 import { ResultAccumulator, normalizeChunk } from '../services/loop/LLMClient.js';
 import { isNativeWebSearchRejection } from '../services/loop/nativeWebSearchFallback.js';
 import { nativeSearchTakesTools } from '../services/tools/webSearchResolver.js';
@@ -162,5 +164,71 @@ describe('Google Search next to function tools', () => {
     assert.ok(reject('Built-in tools ({google_search}) and Function Calling cannot be combined'));
     assert.ok(reject('Unknown name "includeServerSideToolInvocations" at tool_config'));
     assert.ok(!reject('Invalid argument'));
+  });
+});
+
+describe('a searched turn that is shortened or kept for later', () => {
+  const long = 'x'.repeat(20_000);
+  /** A searched turn with long text and a long call that failed, then a second try. */
+  const turns = () => {
+    const blocks = [
+      { toolCall: { id: 's1' }, thoughtSignature: 'sig-a' },
+      { toolResponse: { id: 's1' }, thoughtSignature: 'sig-b' },
+      { text: long },
+      {
+        functionCall: { name: 'create_file', args: { name: long }, id: 'f1' },
+        thoughtSignature: 'c'
+      }
+    ];
+    const call = (id, name) => ({
+      id,
+      type: 'function',
+      function: { name: 'create_file', arguments: JSON.stringify({ name }) }
+    });
+    return [
+      question,
+      {
+        role: 'assistant',
+        content: long,
+        tool_calls: [call('f1', long)],
+        providerContent: { provider: 'google', blocks }
+      },
+      { role: 'tool', tool_call_id: 'f1', name: 'create_file', content: '{"success":false}' },
+      { role: 'assistant', content: null, tool_calls: [call('f2', `${long}y`)] },
+      { role: 'tool', tool_call_id: 'f2', name: 'create_file', content: '{"success":false}' }
+    ];
+  };
+
+  it('frees the context in the parts that are sent, and keeps ids and signatures', async () => {
+    const before = JSON.stringify(await bodyOf(turns(), { tools, nativeWebSearch })).length;
+    const calls = shrinkFailedToolCalls(turns());
+    assert.equal(calls.shortened, 1);
+    const all = microcompactMessages(calls.messages, { keepRecent: 2 });
+    assert.equal(all.collapsed, 1);
+    const body = await bodyOf(all.messages, { tools, nativeWebSearch });
+    assert.ok(before - JSON.stringify(body).length > 38_000);
+    const { parts } = body.contents[1];
+    assert.deepEqual(
+      parts.map(part => part.thoughtSignature),
+      ['sig-a', 'sig-b', undefined, 'c']
+    );
+    assert.equal(parts[3].functionCall.id, 'f1');
+    assert.ok(parts[3].functionCall.args.omitted);
+  });
+
+  it("leaves another provider's blocks alone and reports nothing as freed", () => {
+    const messages = turns();
+    messages[1].providerContent = { provider: 'anthropic', blocks: [{ type: 'text', text: long }] };
+    const result = microcompactMessages(messages, { keepRecent: 2 });
+    assert.equal(result.freedChars, 0);
+    assert.equal(result.messages[1], messages[1]);
+  });
+
+  it('waits for an approval with every part, or not at all', () => {
+    const kept = pausedTurnTranscript(turns(), { toolCallId: 'f1' });
+    assert.equal(kept[0].providerContent.blocks.length, 4);
+    const huge = turns();
+    huge[1].providerContent.blocks[2].text = 'x'.repeat(200_000);
+    assert.equal(pausedTurnTranscript(huge, { toolCallId: 'f1' }), null);
   });
 });

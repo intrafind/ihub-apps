@@ -36,6 +36,10 @@ const setup = option('setup', 'full');
 const contents = option('contents', `contents-e2e-harness-${setup}`);
 const port = option('port', setup === 'full' ? '3512' : '3511');
 const keysFrom = option('keys-from') ? path.resolve(option('keys-from')) : null;
+const clean = args.includes('--clean');
+if (!clean && !option('models')) throw new Error('Needs --models <file>');
+// Read first: it may lie in the folder that is deleted below.
+const models = clean ? [] : JSON.parse(fs.readFileSync(path.resolve(option('models')), 'utf8'));
 
 /** What an admin can switch on today that gives the model more to work with. */
 const FEATURES = ['skills', 'toolSearch', 'parallelToolCalls', 'subAgents', 'userProjects'];
@@ -43,9 +47,7 @@ const FEATURES = ['skills', 'toolSearch', 'parallelToolCalls', 'subAgents', 'use
 process.chdir(root);
 process.env.CONTENTS_DIR = contents;
 removeDisposableContents(root, contents);
-if (args.includes('--clean')) process.exit(0);
-if (!option('models')) throw new Error('Needs --models <file>');
-const models = JSON.parse(fs.readFileSync(path.resolve(option('models')), 'utf8'));
+if (clean) process.exit(0);
 await seedE2eContents({ root, contentsDir: contents });
 
 const at = (...parts) => path.join(root, contents, ...parts);
