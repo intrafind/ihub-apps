@@ -9,7 +9,7 @@
  *
  * @module services/documents/accessibility/engine/chartEvidence
  */
-import { areaOf, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
+import { areaOf, common, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
 import { evenNumbers, valueOf } from './chartFacts.js';
 import { isSolid } from './drawnBars.js';
 
@@ -42,6 +42,10 @@ const MOST_PIECES = 3000;
 const MOST_FIT = 0.7;
 /** On one piece: `32,6 (39,1 %)`, and the sum over it. */
 const MOST_NUMBERS = 3;
+/** Level bars with their numbers behind them: points of a bar, and how many there are at least. */
+const LOWEST_BAR = 3;
+const HIGHEST_BAR = 60;
+const FEWEST_LEVEL = 4;
 /** Of the largest: how different two numbers must be. */
 const DIFFERENT = 0.15;
 
@@ -181,6 +185,27 @@ function hasGrid(parts, axis, pictures) {
   return isRuled && pictures.length >= FEWEST_BARS;
 }
 
+/**
+ * A chart that is stored as pictures, often in tiles and on a photo: together they reach from the
+ * lowest number of the axis to the highest.
+ */
+function tilesAt(axis, axes, shapes) {
+  const isRightOf = ({ box }) =>
+    box[0] > axis.box[2] - axis.size && box[1] < axis.to && box[3] > axis.from;
+  const other = Math.min(...axes.filter(own => own !== axis && isRightOf(own)).map(a => a.box[0]));
+  const field = [axis.box[2] - axis.size, axis.from, other, axis.to];
+  const tiles = shapes.filter(({ isPicture, box }) => isPicture && isWithin(box, field, axis.size));
+  if (!tiles.length) return null;
+  const box = tiles.map(tile => tile.box).reduce(join);
+  const isAtAxis =
+    Math.abs(box[1] - axis.from) < axis.size &&
+    Math.abs(box[3] - axis.to) < axis.size &&
+    box[0] - axis.box[2] < 2 * axis.size;
+  return isAtAxis && widthOf(box) > 0.5 * heightOf(box)
+    ? { box, axis: axis.box, shapes: tiles }
+    : null;
+}
+
 /** What is drawn at an axis, up to the next empty place or the next axis. */
 function drawingAt(axis, axes, shapes, pageArea) {
   const next = Math.min(
@@ -220,6 +245,8 @@ function drawingAt(axis, axes, shapes, pageArea) {
 function chartsAtAxes(lines, shapes, pageArea) {
   const axes = axesIn(lines);
   return axes.flatMap(axis => {
+    const stored = tilesAt(axis, axes, shapes);
+    if (stored) return [stored];
     const parts = drawingAt(axis, axes, shapes, pageArea);
     if (parts.length < FEWEST_BARS) return [];
     const box = parts.map(part => part.box).reduce(join);
@@ -327,6 +354,90 @@ function sizedPieces(lines, shapes, pageArea) {
 }
 
 /**
+ * Level bars in any color, each alone or in pieces that touch, as long as the numbers behind them
+ * say. White bars on a photo are bars as well.
+ */
+function levelBars(lines, shapes) {
+  const pieces = shapes
+    .filter(
+      ({ isPicture, isShading, isFilled, hasCurves, points = 0 }) =>
+        !isPicture && !isShading && isFilled !== false && !hasCurves && points <= 8
+    )
+    .flatMap(shape => (shape.rects || [shape.box]).map(box => ({ shape, box })))
+    .filter(({ box }) => heightOf(box) > LOWEST_BAR && heightOf(box) < HIGHEST_BAR)
+    .sort((a, b) => a.box[0] - b.box[0]);
+  if (pieces.length < FEWEST_LEVEL || pieces.length > MOST_PIECES) return [];
+  const bars = [];
+  for (const { shape, box } of pieces) {
+    const bar = bars.find(
+      own =>
+        Math.abs(own.box[1] - box[1]) < SAME &&
+        Math.abs(own.box[3] - box[3]) < SAME &&
+        Math.abs(own.box[2] - box[0]) < SAME
+    );
+    if (!bar) bars.push({ box, shapes: [shape] });
+    else {
+      bar.box = join(bar.box, box);
+      bar.shapes.push(shape);
+    }
+  }
+  const numbers = lines.filter(({ text, isTurned }) => !isTurned && NUMBER.test(text));
+  for (const bar of bars) {
+    // The numbers can stand in one column, away from the short bars.
+    const [label] = numbers
+      .filter(
+        ({ box, size }) =>
+          Math.abs(middleOf(box, 1) - middleOf(bar.box, 1)) < 0.5 * size &&
+          box[0] > bar.box[2] - SAME &&
+          box[0] - bar.box[2] < widthOf(bar.box)
+      )
+      .sort((a, b) => a.box[0] - b.box[0]);
+    bar.label = label;
+    bar.value = label ? valueIn(label) : 0;
+  }
+  const found = [];
+  const left = new Set(bars.filter(({ value }) => value));
+  for (const first of left) {
+    const alike = [...left].filter(
+      ({ box }) =>
+        Math.abs(box[0] - first.box[0]) < SAME &&
+        Math.abs(heightOf(box) - heightOf(first.box)) < SAME
+    );
+    const perPoint = first.value / widthOf(first.box);
+    const fitting = alike.filter(
+      ({ box, value }) => Math.abs(value / widthOf(box) / perPoint - 1) < OFF
+    );
+    const lengths = roundedBy(
+      fitting.map(({ box }) => widthOf(box)),
+      SAME
+    );
+    if (fitting.length < FEWEST_LEVEL || lengths.size < FEWEST_SIZED) continue;
+    if (fitting.length < MOST_FIT * alike.length) continue;
+    alike.forEach(bar => left.delete(bar));
+    const box = alike.map(own => own.box).reduce(join);
+    // The axis under the bars: each number stands where a bar of its length would end.
+    const axis = numbers.filter(
+      label =>
+        label.box[3] < box[1] &&
+        box[1] - label.box[1] < 2 * heightOf(first.box) &&
+        Math.abs(middleOf(label.box, 0) - box[0] - valueIn(label) / perPoint) < label.size
+    );
+    const words = alike.map(({ label }) => label.box);
+    if (axis.length >= FEWEST_SIZED) {
+      const row = axis.map(label => label.box);
+      words.push(...row, row.reduce(join));
+    }
+    found.push({
+      box,
+      shapes: [...new Set(alike.flatMap(bar => bar.shapes))],
+      words,
+      isLevel: true
+    });
+  }
+  return found;
+}
+
+/**
  * @param {Object[]} lines - All of a page, from `linesOf`.
  * @param {Object[]} shapes - All of the page.
  * @param {number} pageArea
@@ -338,5 +449,8 @@ export function provenCharts(lines, shapes, pageArea) {
   const atAxes = chartsAtAxes(lines, shapes, pageArea);
   const isFree = ({ box }) => !atAxes.some(other => shareIn(box, other.box) > 0.5);
   const sized = sizedPieces(lines, shapes.filter(isFree), pageArea).filter(isFree);
-  return [...atAxes, ...sized];
+  const level = levelBars(lines, shapes.filter(isFree)).filter(
+    ({ box }) => ![...atAxes, ...sized].some(other => common(box, other.box) > 0)
+  );
+  return [...atAxes, ...sized, ...level];
 }

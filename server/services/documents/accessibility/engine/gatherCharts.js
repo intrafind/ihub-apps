@@ -557,7 +557,7 @@ const isAtDrawing = ({ box, size }, { drawn, letters, labels }) =>
  */
 function isInProven({ box, size, node, lines }, { proven, labels }) {
   if (HEADING.test(node.role)) return false;
-  return proven.some(({ box: chart, axis, legend, isOnPhoto, words }) => {
+  return proven.some(({ box: chart, axis, legend, isOnPhoto, words, isLevel }) => {
     if (words?.length && lines.every(line => words.some(word => shareIn(line.box, word) > 0.8)))
       return true;
     const whole = axis ? join(chart, axis) : chart;
@@ -569,7 +569,8 @@ function isInProven({ box, size, node, lines }, { proven, labels }) {
       Math.max(...gapsOf(label.box, box)) < 0.8 * Math.min(size, label.size);
     if (isOnPhoto && labels.some(isAtNumber)) return true;
     const [across, up] = gapsOf(box, chart);
-    if (across > 0 || box[3] > chart[1] + size) return false;
+    // The names of level bars stand beside them: what is under them belongs to the next chart.
+    if (isLevel || across > 0 || box[3] > chart[1] + size) return false;
     const isUnderName = labels.some(
       label => label.box[1] >= box[3] - size && Math.max(...gapsOf(label.box, box)) < 0.8 * size
     );

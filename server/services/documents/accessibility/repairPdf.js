@@ -19,6 +19,13 @@ import { readFontUsage } from './engine/fontUsage.js';
 import { archiveClaim, writeMetadata } from './engine/metadata.js';
 import { gatherCharts } from './engine/gatherCharts.js';
 import { pagesWithDoubt } from './engine/hiddenText.js';
+import {
+  findLostPictures,
+  isUnderCharts,
+  pagesWithLoss,
+  picturesIn,
+  placeLostPictures
+} from './engine/lostPictures.js';
 import { normalizePlan } from './engine/normalizePlan.js';
 import { limitedReads } from './engine/extraReads.js';
 import { checkOldLayers } from './engine/oldLayer.js';
@@ -264,8 +271,16 @@ export async function repairPdf(bytes, options = {}) {
       else {
         takeOverWords(plan, structure);
         arrangeFields(plan, pages);
-        gatherCharts(plan, pages);
       }
+      const lost = await findLostPictures(opened.bytes, plan, pages, old.isKept);
+      const grounds = lost.filter(picture => isUnderCharts(picture, pages));
+      placeLostPictures(
+        plan,
+        pages,
+        lost.filter(picture => !grounds.includes(picture))
+      );
+      if (!old.isKept) gatherCharts(plan, pages);
+      placeLostPictures(plan, pages, grounds);
       noteScans(plan, scans, layers.doubtful);
       leaveBlank(plan, blank, NOT_READ);
       if (letters) {
@@ -273,6 +288,7 @@ export async function repairPdf(bytes, options = {}) {
         for (const page of letters.doubtful) plan.pages[page]?.reasons.push(UNREADABLE);
       }
     }
+    const pictures = first ? picturesIn(plan) : [];
     normalizePlan(plan, pages);
     // The order of an author who tagged with care is not ours to change.
     let review = null;
@@ -288,6 +304,7 @@ export async function repairPdf(bytes, options = {}) {
     if (old.isKept) findPlaces(plan, pages);
     if (first) findEmptyWords(plan.children);
     const ofAuthor = new Set(figuresWithWords(plan).filter(({ isUnsaid }) => !isUnsaid));
+    const withLoss = pagesWithLoss(pictures, plan);
     const withoutWords = await describe(plan, pages, describeFigures);
     tellFieldsApart(plan, pages);
     const placed = placeAnnotations(plan, pages);
@@ -301,6 +318,7 @@ export async function repairPdf(bytes, options = {}) {
       reasons[page]?.add(SILENT);
     if (!old.isKept) for (const page of pagesWithDoubt(plan, pages)) reasons[page].add(UNSEEN);
     for (const page of unsaid) reasons[page]?.add(UNREADABLE);
+    for (const page of withLoss) reasons[page]?.add('picture-text');
     for (const figure of withoutWords) reasons[pagesOf(figure)[0]]?.add('picture-text');
     const { incomplete, unmarked, ...marks } = writeTags(doc, plan, pages);
     for (const page of incomplete) reasons[page].add(UNREADABLE);

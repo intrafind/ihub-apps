@@ -163,6 +163,9 @@ A picture without a description goes to a model only when both are true:
 The model gets the picture and the words close to it, not the whole file. It describes only what it sees.
 When it is not sure, the picture stays on the list for a person.
 
+iHub also finds pictures that lie behind text, in the cell of a table or in several strips. Plain backgrounds and pictures
+that come back on each page are decoration.
+
 **Charts.** A chart is one picture together with its numbers and names. Its description is a sentence and a list of its values.
 iHub compares each value with the numbers in the file:
 

@@ -421,6 +421,26 @@ Not found are legends on a sheet that lies on its side, and those whose signs ar
 
 ### Descriptions of pictures
 
+**Pictures that no figure holds** (`engine/lostPictures.js`). The structure can leave a picture out, and then nobody hears of it and
+nobody is told: a cover photo under its title, a map over the title block of a plan, a photo that fades into the paper. So
+each page is asked at the end what it draws that no figure holds: pictures that touch are one picture, and so are at least 12
+close shapes with curves or corners. From 3 % of the page on, the page is drawn with and without the group, and what
+the group changes is measured in squares of 8 points:
+
+- **Paper** is no picture: what comes back at the same place on three pages, what has hardly any color, and the ground of a
+  table or a frame. What the author of a kept structure marked as decoration stays that; what has no mark at all does not.
+- **Everything else becomes a figure** behind the text that is written on it, or in the cell of the table it lies in. It gets a
+  description like any other picture, and without one the page goes to a person.
+- **The safety net.** When a later step drops a figure, its page goes to a person.
+
+In 240 development files (5,526 pages) 23 pages get 22 pictures and 3 charts they lacked. Nine of these pages had no flag for a
+picture before. Each was looked at, and none is paper. In the 63 files that are only counted (695 pages) it is 2 pictures, and one page more
+with a flag.
+
+**A chart on a photo** has two more proofs (`engine/chartEvidence.js`). Level bars, also white ones in pieces, are a chart when
+at least four of them are as long as the numbers behind them say, up to 3 %. Pictures are a chart when they reach from
+the lowest to the highest number of an axis. The photo is placed after the charts are gathered, so that it does not take their labels.
+
 **What the model gets.** One picture, the words around it, and what the file says about it (`engine/chartFacts.js`): its
 title, its scale, its legend in order, and each label with its place. Short texts that stand closer to another picture of the page are
 left out. Where the file proves it, a number also has its names:
