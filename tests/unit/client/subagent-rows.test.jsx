@@ -423,6 +423,22 @@ describe('many sub-agents under one answer', () => {
     expect(screen.getByTestId('subagent-total-tokens')).toBeInTheDocument();
   });
 
+  it('keeps its count while the turn runs, whatever the line above says', () => {
+    const activity = buildToolActivity(answerRun({ finished: true }));
+    const count = () => within(screen.getByTestId('subagent-group')).queryByText(/count\.total\|3/);
+    // Between two steps the line above counts too: the list keeps its own
+    // count, so its line does not change with every step.
+    const { rerender } = render(<ToolActivity activity={activity} loading />);
+    expect(count()).toBeInTheDocument();
+    rerender(<ToolActivity activity={{ ...activity, answering: true }} loading />);
+    expect(count()).toBeInTheDocument();
+    // The turn ended: the line above says it, once.
+    rerender(<ToolActivity activity={activity} loading={false} />);
+    fireEvent.click(screen.getAllByRole('button')[0]);
+    expect(screen.getByTestId('subagent-group')).toBeInTheDocument();
+    expect(count()).not.toBeInTheDocument();
+  });
+
   it('puts the rows that wait or failed first and folds the done ones', () => {
     group([
       row(1, 'completed'),

@@ -255,7 +255,9 @@ function ToolActivity({ activity, loading = false, applied = null }) {
               <SubAgentGroup
                 key="sub-agents"
                 items={row.items}
-                counted={headline.mode === 'summary' || headline.mode === 'between'}
+                // Only once the turn ended: while it runs the line above changes
+                // with every step, and the list would lose and get its count each time.
+                counted={!loading && headline.mode === 'summary'}
               />
             ) : (
               <ActivityItem
