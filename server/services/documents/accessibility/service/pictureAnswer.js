@@ -957,11 +957,13 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, words) {
     list = list.filter(value => !left.has(value));
   }
   const isComplete = isWhole && said.isWhole && !unproven && list.length === values.length;
+  // The axis only shows that such values can be right.
+  const isByEye = !facts.bars && list.length > 0 && list.every(({ from }) => from === 'estimate');
   // What was measured says enough of bars nobody wrote a number at, and so does that it is open.
   return {
     alt,
     room,
-    isSure: isComplete && (Boolean(facts.bars) || !saysNoValue(alt, near))
+    isSure: isComplete && !isByEye && (Boolean(facts.bars) || !saysNoValue(alt, near))
   };
 }
 

@@ -416,6 +416,18 @@ describe('the words for a map with many places', () => {
     assert.doesNotMatch(sure.alt, /Ohne Zuordnung/);
   });
 
+  it('go to a person when only the model saw the places, however sure it is', () => {
+    const given = answer(NAMES);
+    const seen = say(given, {});
+    assert.match(seen.alt, new RegExp(NAMES[0]));
+    assert.equal(isSure(seen), false);
+    assert.equal(isSure(say(answer([]), {})), false);
+    // A title in the file proves no place.
+    const title = { text: 'Karte der Gemeinden', place: [1, 1] };
+    assert.equal(isSure(say(given, { labels: [title] })), false);
+    assert.equal(isSure(say(given, { places: onMap })), true);
+  });
+
   it('say once that the second number is in brackets, and as many places as have room', () => {
     const values = count =>
       Array.from({ length: count }, (_, at) => ({

@@ -396,6 +396,18 @@ function unsaidOf(answer, facts, { classes, places, isOnPage, said }) {
 }
 
 /**
+ * Whether only the model saw the places: most of their names are no text of this map in the file, so
+ * that no color was measured at them either. Shades next to each other are easily mistaken, also in
+ * an answer that sounds sure.
+ */
+function isByEye(names, { labels = [], places = [] }) {
+  const own = [...labels, ...places].map(({ text }) => lettersOf(text)).join('');
+  const found = names.filter(name => lettersOf(name) && own.includes(lettersOf(name)));
+  // With a legend alone, no letter in the file can prove it.
+  return names.length ? found.length < names.length / 2 : !own;
+}
+
+/**
  * @param {Object} answer - Of the model: `legend` as `{ group, text, sign }`, `places` as
  *   `{ name, class, value, sure }`, `others` as names.
  * @param {{ facts?: Object, near?: string }} picture
@@ -451,6 +463,7 @@ export function mapWords(answer, { facts = {}, near = '' }, words) {
       .filter(Boolean)
       .join(' '),
     isSure:
+      !isByEye(said, facts) &&
       !gone &&
       !unproven &&
       !numbers.open.length &&

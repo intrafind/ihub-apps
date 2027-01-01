@@ -199,6 +199,8 @@ highest and the lowest.
   description gives the entry of this color, under "Farbe der Fläche am Namen" (color of the area at the name).
 - When the color of a place is not clear, the description names the place and says that it could not be matched for
   sure. The page is on your list.
+- When the map is a plain image, iHub cannot compare its places with the file. The description is then a proposal, and the
+  page is always on your list. The same goes for a chart whose values can only be read by eye.
 - The description says "at the top" or "on the left". It names north or south only when the map has a north arrow that
   points up, or when the document says so. When a sentence was left out for this reason, the page is on your list.
 

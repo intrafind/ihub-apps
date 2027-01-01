@@ -534,6 +534,8 @@ leaves it open.
 | An entry of a legend, or a place, that does not stand in the file | It is left out, the description says how many entries are missing, and the page goes to a person. An entry is compared with the whole page, also in a font whose letters are all shifted by the same step. A map without letters of its own cannot be compared |
 | A place whose entry the model is not sure of, or that is no entry of the legend | It is named under "Nicht sicher zuzuordnen", never with a guess. The page goes to a person |
 | A chart whose numbers are no letters in the file | Nothing to compare with: the page always goes to a person |
+| A chart whose values are all read off the axis, with no bar measured | They are said as estimates, and the page always goes to a person |
+| A map whose places are no letters in the file, as in a scan | No color can be measured at a name. The text is a proposal, and the page always goes to a person |
 | A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names. Of a map, only its sentences are added. Numbers of a grid and loose signs are never quoted |
 | A description of at most three letters, such as `LG`, or of one word that others usually follow, such as `und` | It is said as `Schriftzug „LG“`. So short a description counts as none, and `und` alone is no sentence that breaks off |
 | Estimated values with another highest or lowest bar than the one measured | The values of that series are dropped, what was measured is said, and the page goes to a person |

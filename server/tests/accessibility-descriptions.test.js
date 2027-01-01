@@ -367,10 +367,28 @@ describe('an answer about a chart', () => {
       isNumber: true,
       isAxis: true
     }));
-    const tell = text =>
-      wordsOf(answer([entry('', '1970', '12', 'estimate')], text), { facts: { labels } });
+    labels.push({ text: '12', place: [1, 1], isNumber: true });
+    const tell = text => wordsOf(answer([entry('', '1970', '12')], text), { facts: { labels } });
     assert.ok(isSure(tell('Der Wert fällt bis 1987.')));
     assert.equal(isSure(tell('Der Wert fällt bis 1997.')), false);
+  });
+
+  it('goes to a person when all its values are only read by eye', () => {
+    const labels = ['0', '25', '50'].map(text => ({
+      text,
+      place: [1, 1],
+      isNumber: true,
+      isAxis: true
+    }));
+    const values = [
+      entry('', 'Mieter', '12', 'estimate'),
+      entry('', 'Eigentümer', '40', 'estimate')
+    ];
+    const words = wordsOf(answer(values, 'Die meisten sind Eigentümer.'), { facts: { labels } });
+    assert.match(words.alt, /Mieter .*12/);
+    assert.equal(isSure(words), false);
+    // Nothing in the file at all.
+    assert.equal(isSure(wordsOf(answer(values, 'Anteile.'), { facts: {} })), false);
   });
 
   it('says long names once when the values would not fit otherwise', () => {
