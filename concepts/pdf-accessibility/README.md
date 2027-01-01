@@ -36,6 +36,10 @@ the page itself shows that there is no doubt.
   may be silent: page numbers, lines that come back on other pages, letters drawn twice, white on white, and what
   lies outside of the page. The writer looks at its finished instructions once more: a drawing without a mark
   becomes decoration, a text a paragraph at the end, and the page gets the same flag.
+- **Text beside a drawing** is read, not counted as its label. A long line that touches an emblem or a photo does
+  not make the picture reach over the text beside it (`withoutLongRules` in `structure/shapes.js`). A sign smaller
+  than 100 points only takes small letters with it, unless shares or a legend stand around it. The unit of a table and
+  the names between two lines above its rows are never a running head, however many pages repeat them.
 - **Numbers and names in a picture** are not read, only its description is. When more than two numbers and a fifth of
   them are neither in the description nor on the page, they are lost, and the page gets `silent-text`
   (`engine/silentLabels.js`). The same goes for more than four names and three tenths of them. Numbers of an axis, a scale,

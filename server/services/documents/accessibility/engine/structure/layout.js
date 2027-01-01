@@ -1327,6 +1327,34 @@ function joinBlanks(items, level) {
   return result;
 }
 
+const NUMBER_ONLY =
+  /^(?:Abb(?:ildung)?|Tab(?:elle)?|Schaubild|Grafik|Karte|Übersicht|Fig(?:ure)?|Table|Chart)\.?\s?\p{Lu}?\d[\d.–-]*:?$/iu;
+
+/** `Fig. 3.5` and the title that stands right of it at a tab are one line, whatever is above them. */
+function joinNumbers(items) {
+  const isNumber = ({ line }) => line && !line.turn && NUMBER_ONLY.test(line.text.trim());
+  const numbers = items.filter(isNumber);
+  // Many of them are a list of figures.
+  if (numbers.length > 4) return items;
+  let result = items;
+  for (const item of numbers) {
+    const { line } = item;
+    const [next] = result
+      .filter(({ line: other }) => other && !other.turn && other.u0 > line.u1)
+      .filter(({ line: other }) => Math.abs(other.base - line.base) < 0.1 * line.size)
+      .sort((a, b) => a.line.u0 - b.line.u0);
+    const isTitle =
+      next &&
+      next.line.u0 - line.u1 < 5 * line.size &&
+      isAlike(line, next.line) &&
+      /^[\p{Lu}\d]/u.test(next.line.text);
+    if (!isTitle) continue;
+    const joined = asItem({ ...rowLine([item, next]), isRow: false });
+    result = result.flatMap(other => (other === item ? [joined] : other === next ? [] : [other]));
+  }
+  return result;
+}
+
 /** Whether the gap between two parts of a row comes back in another row: it parts two columns. */
 function isGutter([before, after], items) {
   const { size, base, u1 } = before.line;
@@ -1394,7 +1422,7 @@ function joinSpread(items) {
 /** The items of a page in the order they are read: see `orderOf`. */
 export function readingOrder(items, context, notes) {
   return joinColumns(
-    joinTorn(orderOf(joinBlanks(joinSpread(items), context.level), context, notes))
+    joinTorn(orderOf(joinBlanks(joinNumbers(joinSpread(items)), context.level), context, notes))
   );
 }
 

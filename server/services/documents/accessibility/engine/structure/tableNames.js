@@ -23,7 +23,8 @@ const WHOLE_UNIT = new RegExp(
   `^(?:(?:(?:alle|sämtliche|all)\\s)?(?:angaben|beträge|werte|zahlen|figures|values|amounts)\\s)?in\\s${AMOUNT}$|^${MONEY}$`,
   'i'
 );
-const isWholeUnit = text => WHOLE_UNIT.test(text.replace(/^[\s\-–—([]+|[\s\-–—)\]:]+$/g, ''));
+export const isWholeUnit = text =>
+  WHOLE_UNIT.test(text.replace(/^[\s\-–—([]+|[\s\-–—)\]:]+$/g, ''));
 
 const linesIn = ({ blocks }) => blocks.flatMap(({ lines = [] }) => lines);
 const wordsIn = cell => textOf(linesIn(cell));

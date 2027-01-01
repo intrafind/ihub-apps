@@ -2222,14 +2222,36 @@ export function layPage(state) {
         continue;
       }
       const isName = line => free.has(line) && /^[\d.,%]{1,9}$/.test(line.text);
-      words = figure.hasDrawing ? inside.filter(line => read.includes(line) || isName(line)) : read;
+      // With a whole page of text on it, the numbers are those of the text.
+      const hasNames = figure.hasDrawing && count(inside) < 600;
+      words = hasNames ? inside.filter(line => read.includes(line) || isName(line)) : read;
     } else {
       const isHuge = areaOf(figure.box) > 0.3 * areaOf(sheet);
       words = inside.filter(({ size }) => size < (isHuge ? 1.12 : 1.5) * usual);
       if (isHuge && count(words) < 200) words = [];
       if (count(words) > 500 && !isHuge) words = [];
-      if (figure.isChart || figure.shapes.length > 5) {
-        words = withLabels(figure, words, free, usual, parts, turn);
+      // A flag or a sign beside a word does not hold it; what is set in small letters is its own.
+      const isSmall = Math.max(widthOf(figure.box), heightOf(figure.box)) < 100;
+      if (figure.isChart || isSmall || figure.shapes.length > 5) {
+        const labels = withLabels(figure, words, free, usual, parts, turn);
+        // The shares around a small circle do belong to it, and so does its legend, but not a name
+        // or the first lines of a text that goes on below.
+        const legend = [...legendOf(figure, labels, parts)];
+        const goesOn = ({ base, u0, size }) =>
+          loose.some(
+            line =>
+              !labels.includes(line) &&
+              Math.abs(line.u0 - u0) < 3 &&
+              Math.abs(line.size - size) < 0.5 &&
+              base - line.base > 0 &&
+              base - line.base < 1.7 * size
+          );
+        const hasLegend = legend.length > 2 && !legend.some(goesOn);
+        const isShare = ({ text }) => /^[\d.,]+\s?%$/.test(text);
+        const hasShares = labels.filter(isShare).length > 1;
+        const isSign = !figure.isChart && isSmall && !hasShares && !hasLegend;
+        if (isSign) words = words.filter(({ size }) => size < 0.9 * usual);
+        else if (figure.isChart || figure.shapes.length > 5) words = labels;
       }
       words = onlyLabels(words, {
         isHuge,
@@ -2334,6 +2356,7 @@ export function layPage(state) {
   // Nobody can tell from the places of the names in a drawing which one comes first.
   notesLast(blocks, body);
   marginLast(blocks, turn);
+  footLast(blocks, state.glyphs);
   if (isScattered(blocks, parts) || isTornText(blocks) || isBackwards(blocks)) notes.doubt += 0.3;
   return { blocks, doubt: notes.doubt, isUnsureTable: notes.unsureTable };
 }
@@ -2353,6 +2376,27 @@ function marginLast(blocks, turn) {
   // More of them are the names below a chart.
   if (outer.length > 2) return;
   for (const block of outer) addTo(blocks, blocks.splice(blocks.indexOf(block), 1));
+}
+
+/**
+ * The foot of a page, where it is read, comes last, also below a line to sign beside a name: a line
+ * that other pages have, or one level with the number of the page, and nothing below it.
+ */
+function footLast(blocks, glyphs) {
+  const running = glyphs.filter(({ isRunning, turn, isSpace }) => isRunning && !turn && !isSpace);
+  const isFoot = ({ drawn, base, size }) =>
+    drawn.every(({ isKept }) => isKept) ||
+    running.some(other => Math.abs(other.base - base) < 0.15 * size);
+  const texts = blocks.filter(({ kind, isTurned, isAskew }) => {
+    return kind === 'text' && !isTurned && !isAskew;
+  });
+  const own = texts.filter(({ lines }) => lines.length === 1 && isFoot(lines[0]));
+  const others = texts.filter(block => !own.includes(block));
+  const low = leastOf(others.flatMap(({ lines }) => lines.map(({ base }) => base)));
+  for (const block of own) {
+    const [{ base, size }] = block.lines;
+    if (base < low - size) addTo(blocks, blocks.splice(blocks.indexOf(block), 1));
+  }
 }
 
 /** Footnotes at the foot of the first column are read after the text of the page, not within it. */
@@ -2552,17 +2596,11 @@ function cutNotes(block) {
 
 /**
  * Names of columns that come back on every page are only read again as the head of a table. Where
- * the page was read as text, they say nothing new.
+ * the page was read as text, they say nothing new. Above a table that could not take them they are
+ * still the only names of its columns.
  */
 function withoutRepeated(blocks) {
-  const isInTable = blocks.some(
-    ({ kind, cells }) =>
-      kind === 'table' &&
-      cells.some(({ glyphs, lines }) =>
-        (glyphs || lines.flatMap(line => line.glyphs)).some(glyph => glyph.isRepeatedHead)
-      )
-  );
-  if (isInTable) return blocks;
+  if (blocks.some(({ kind }) => kind === 'table')) return blocks;
   return blocks.filter(({ kind, lines }) => {
     if (kind !== 'text') return true;
     const glyphs = lines.flatMap(line => line.glyphs);
@@ -2781,10 +2819,24 @@ function addRowsBelow(table, glyphs, { level }, walls, state) {
       if (!parts.has(at)) parts.set(at, []);
       parts.get(at).push(letter);
     }
+    // `27 U` in two narrow columns: the line between them falls into the gap.
+    const isParted = (before, after) => {
+      const edge = edges[columnAt(after)];
+      const room = 0.1 * size;
+      return (
+        after.u0 - before.u1 > 0.25 * size && before.u1 < edge + room && after.u0 > edge - room
+      );
+    };
     const isTorn = piecesOf(letters).some(
-      piece => new Set(piece.map(columnAt)).size > 1 && !DASHED.test(plain(piece))
+      piece =>
+        !DASHED.test(plain(piece)) &&
+        piece.some(
+          (after, at) =>
+            at > 0 && columnAt(after) !== columnAt(piece[at - 1]) && !isParted(piece[at - 1], after)
+        )
     );
-    if (isTorn || (parts.size < 2 && !rows.length)) break;
+    // The first rows can have a name over them, as the letter in a list from A to Z.
+    if (isTorn || (parts.size < 2 && !rows.length && !parts.has(0))) break;
     for (const part of parts.values()) if (isValue(part.sort((a, b) => a.u0 - b.u0))) values += 1;
     count += parts.size;
     rows.push(letters);
@@ -2796,7 +2848,10 @@ function addRowsBelow(table, glyphs, { level }, walls, state) {
     count -= 1;
     if (rows.length) low = last(rows)[0].base;
   }
-  if (rows.length < 3 || values < 0.6 * count || count < 0.4 * columns * rows.length) return [];
+  // Many rows that keep to five columns or more are rows, also with a good part of names in them.
+  const isSure = rows.length > 7 && columns > 4 && count > 0.6 * columns * rows.length;
+  if (rows.length < 3 || values < (isSure ? 0.4 : 0.6) * count) return [];
+  if (count < 0.4 * columns * rows.length) return [];
   const added = rows.flat();
   const upright = edges.slice(1).map(u => ({ u, v0: low - 20, v1: box[1] }));
   const byColumn = edges.map(() => []);

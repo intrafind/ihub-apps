@@ -18,7 +18,8 @@ import {
   leastOf,
   mostOf
 } from './glyphs.js';
-import { gridRules, gridsOf } from './shapes.js';
+import { gridRules, gridsOf, mergedRules, visibleRules } from './shapes.js';
+import { isWholeUnit } from './tableNames.js';
 
 const EDGE = 0.13;
 const PAGE_NUMBER =
@@ -97,7 +98,6 @@ function withoutSources(lines) {
   return lines.filter(entry => !own.has(entry));
 }
 
-/** Lines at the edges of a page. */
 /**
  * A table without lines can run down to the foot of the page, with the same words in its last rows
  * on several pages: from the text down, each line with three pieces or more that begin where those
@@ -132,6 +132,7 @@ function withoutLastRows({ glyphs, parts: { sheet } }, lines, room) {
   );
 }
 
+/** Lines at the edges of a page, without those that belong to a table. */
 function edgeLines(state) {
   const { glyphs, parts } = state;
   const { sheet } = parts;
@@ -141,7 +142,9 @@ function edgeLines(state) {
       turn === 0 && !form && !isLabel && (base > sheet[3] - room || base < sheet[1] + room)
   );
   if (!near.length) return [];
-  const lines = linesOf(near).lines.map(line => {
+  // The unit of a table can be the first line of several pages.
+  const own = linesOf(near).lines.filter(({ text }) => !isWholeUnit(text));
+  const lines = own.map(line => {
     const isTop = line.base > (sheet[1] + sheet[3]) / 2;
     return {
       line,
@@ -245,7 +248,8 @@ export function markRunning(states) {
     const { size } = group.pages;
     if (size < 2) continue;
     // A title in large letters is read on every page, a small header once.
-    if (group.entries[0].line.size > 1.35 * usual) continue;
+    const isOnMost = size > 3 && size > 0.6 * states.length;
+    if (group.entries[0].line.size > (isOnMost ? 1.6 : 1.35) * usual) continue;
     const pages = [...group.pages];
     const span = mostOf(pages) - leastOf(pages) + 1;
     // On two pages of many it is chance or the same chart twice, unless it is the first line.
@@ -328,11 +332,44 @@ function keepNear({ glyphs }, lines) {
 }
 
 /**
+ * The lines of the head of a table that is drawn between two rules over its full width, with a row
+ * right below it: names of one, two and three lines do not stand level with each other.
+ */
+function betweenRules(lines, parts) {
+  const rules = mergedRules(visibleRules(parts))
+    .filter(({ from, to }) => to - from > 0.5 * (parts.sheet[2] - parts.sheet[0]))
+    .sort((a, b) => b.at - a.at);
+  const isWithin = ({ from, to }, { u0, u1 }) => u0 > from - 2 && u1 < to + 2;
+  for (const [index, low] of rules.entries()) {
+    const own = lines.filter(line => isWithin(low, line));
+    const row = own.filter(({ base, size }) => base < low.at && base > low.at - 2.2 * size);
+    const level = row.filter(({ base, size }) => Math.abs(base - row[0].base) < 0.3 * size);
+    if (level.length < 3) continue;
+    const high = rules
+      .slice(0, index)
+      .findLast(
+        ({ at, from, to }) =>
+          at > low.at + 1.2 * row[0].size &&
+          Math.abs(from - low.from) < 3 &&
+          Math.abs(to - low.to) < 3
+      );
+    if (!high || high.at - low.at > 9 * row[0].size) continue;
+    const head = own.filter(({ base }) => base > low.at && base < high.at);
+    const starts = head.filter(
+      (line, at) => !head.slice(0, at).some(({ u0, u1 }) => u0 < line.u1 && u1 > line.u0)
+    );
+    if (starts.length > 2) return head;
+  }
+  return [];
+}
+
+/**
  * The names of the columns can stand at the edge of a page, the same ones on several pages. They
  * belong to the row of the table right below them, not to the header: going up from the first
  * row, every line that is close to the one below it, when several of them stand side by side.
  */
-function keepHeads({ glyphs, parts: { sheet } }) {
+function keepHeads({ glyphs, parts }) {
+  const { sheet } = parts;
   const top = glyphs.filter(
     ({ base, turn, form, isExtra }) =>
       !turn && !form && !isExtra && base > sheet[3] - 2.5 * EDGE * heightOf(sheet)
@@ -346,6 +383,7 @@ function keepHeads({ glyphs, parts: { sheet } }) {
     }
   };
   const { lines } = linesOf(top);
+  for (const line of betweenRules(lines, parts)) if (isGone(line)) keep(line);
   // The second line of a name whose first one is read.
   for (const line of lines.toSorted((a, b) => b.base - a.base)) {
     const goesOn = ({ base, u0, u1 }) =>
@@ -380,7 +418,9 @@ function keepHeads({ glyphs, parts: { sheet } }) {
   const wide = row < 0 ? [] : headAbove(row, 3.6);
   // Some columns can be empty in the first row; then it has to stand close below its head.
   const own = wide.length || !levels[lowest + 1] ? wide : headAbove(lowest + 1, 2.8);
-  for (const level of own) level.lines.forEach(keep);
+  // Level with the number of a page stands the head of the page.
+  const isOfPage = ({ lines: all }) => all.some(({ text }) => CALLED.test(text));
+  for (const level of own) if (!isOfPage(level)) level.lines.forEach(keep);
 }
 
 /** The lines at the top of a page that go on from one to the next as those of one title do. */

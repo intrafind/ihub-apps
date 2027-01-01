@@ -99,7 +99,7 @@ function kindOf(shape) {
 }
 
 /** Lines that go on where another ends, as one. `at`: where across, `from` and `to`: along. */
-function mergedRules(rules) {
+export function mergedRules(rules) {
   const sorted = [...rules].sort((a, b) => a.at - b.at || a.from - b.from);
   const merged = [];
   let start = 0;
@@ -420,7 +420,7 @@ export function figuresOf(parts, taken, glyphs) {
     ...[...level, ...upright].flatMap(({ shape }) => (shape && !isTaken(shape.box) ? [shape] : []))
   ];
   if (pieces.length) {
-    for (const group of clustersOf(pieces, 4)) {
+    for (const group of clustersOf(pieces, 4).flatMap(own => withoutLongRules(own, glyphsIn))) {
       const box = around(group.map(shape => shape.box));
       const [width, height] = [widthOf(box), heightOf(box)];
       if (width < SMALLEST || height < SMALLEST) continue;
@@ -917,6 +917,46 @@ const join = (host, figure) => {
   host.isRich ||= figure.isRich;
 };
 
+/**
+ * The drawings in a group without the lines that run on far beyond them: one below the head of a
+ * page that touches a coat of arms, one from a photo to the margin. With such a line the drawing
+ * would reach over all the text beside it.
+ */
+function withoutLongRules(group, glyphsIn) {
+  const isRule = shape => kindOf(shape) === 'rule';
+  const rest = group.filter(shape => !isRule(shape));
+  if (!rest.length || rest.length === group.length) return [group];
+  const parts = clustersOf(rest, 4).map(own => around(own.map(({ box }) => box)));
+  // Axes and help lines have many marks at them, or something as wide as they are. The coloured box
+  // with the date of an event belongs to the lines beside it.
+  const hasWords = shape => kindOf(shape) === 'area' && glyphsIn(shape.box).length > 3;
+  if (parts.length > 3 || rest.some(hasWords)) return [group];
+  const isLong = at => shape => {
+    const [from, to] = [shape.box[at], shape.box[at + 2]];
+    const covered = parts.reduce(
+      (sum, box) => sum + Math.max(0, Math.min(to, box[at + 2]) - Math.max(from, box[at])),
+      0
+    );
+    return isRule(shape) && to - from > 60 && covered < 0.35 * (to - from);
+  };
+  const [lying, standing] = [group.filter(isLong(0)), group.filter(isLong(1))];
+  if (!lying.length === !standing.length) return [group];
+  const places = [...lying, ...standing].map(({ box }) => box[lying.length ? 1 : 0]);
+  if (new Set(places.map(Math.round)).size > 4) return [group];
+  // Bars that each go from one help line to the next.
+  const [first, end] = [leastOf(places), mostOf(places)];
+  const isBar = box => {
+    const [from, to] = lying.length ? [box[1], box[3]] : [box[0], box[2]];
+    return end - first > 4 && from < first + 2 && to > end - 2;
+  };
+  if (parts.filter(isBar).length > 1) return [group];
+  const long = new Set([...lying, ...standing]);
+  return clustersOf(
+    group.filter(shape => !long.has(shape)),
+    4
+  );
+}
+
 /** A drawing on a picture, a picture in a drawing, or pictures that lap over are one figure. */
 function joinedFigures(figures) {
   let open = figures.sort((a, b) => areaOf(b.box) - areaOf(a.box));
@@ -979,7 +1019,9 @@ export function onOneGround(figures, grounds, glyphs) {
       ({ char, u0, base }) => /\p{L}/u.test(char) && isInside(whole, u0, base)
     ).length;
     const count = own.reduce((sum, { shapes }) => sum + shapes.length, 0);
-    if (between > 40 && count < 200) continue;
+    // So do the icons beside the entries of a programme, whatever they are drawn with.
+    const covered = own.reduce((sum, { box: at }) => sum + areaOf(at), 0) / areaOf(whole);
+    if (between > 40 && (count < 200 || covered < 0.05)) continue;
     const [host, ...rest] = own;
     for (const figure of rest) join(host, figure);
     host.isRich = true;
