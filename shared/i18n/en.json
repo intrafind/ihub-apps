@@ -609,7 +609,12 @@
         "submit": "Start",
         "message": "Message",
         "attachments": "Attachments",
-        "dropZone": "Drag and drop files here, or click to browse"
+        "dropZone": "Drag and drop files here, or click to browse",
+        "needsChatModel": "This workflow needs a chat model. The selected model only transcribes audio. Your answers are kept.",
+        "notStarted": "The workflow has not started yet. Your answers are kept.",
+        "editAnswers": "Edit answers",
+        "discard": "Discard",
+        "workflowUnavailable": "The form of this app is not available to you at the moment. You can still write a message."
       },
       "variablesPanel": {
         "expand": "Show input parameters",
@@ -4659,7 +4664,13 @@
           "ocr": "Read scanned pages with text recognition",
           "ocrHelp": "Pages without text are read on this server, in English and German. This takes a few seconds per page, and the user should check those pages carefully."
         },
-        "typeAccessibilityRepair": "PDF accessibility repair"
+        "typeAccessibilityRepair": "PDF accessibility repair",
+        "startFormSource": "Form",
+        "startFormOwn": "The input fields of this app",
+        "startFormWorkflow": "Workflow: {{name}}",
+        "startFormWorkflowsFailed": "The workflows could not be loaded.",
+        "startFormWorkflowDetached": "Workflow: {{name}} (not attached to this app)",
+        "startFormSourceHelp": "With a workflow, the form asks for what the workflow needs. Sending it starts the workflow in the chat, and the user can ask about the result there. Attach workflows to this app to choose one."
       },
       "reorder": "Reorder",
       "reorderHelp": "Drag a row or use the arrows to set the order apps appear in for users — in the apps browser, on the start page and in the sidebar. Every app is listed, so search and filters do not apply here. Nothing is saved until you save the new order at the bottom of the page.",
@@ -13237,7 +13248,8 @@
         "audio": "Recording",
         "subagents": "Sub-agents",
         "model": "Model knowledge",
-        "workflow": "Workflow"
+        "workflow": "Workflow",
+        "workflowRun": "Workflow run"
       },
       "phrase": {
         "project": "project",
@@ -13252,7 +13264,8 @@
         "audio": "the recording",
         "subagents": "reports of sub-agents",
         "model": "the model's knowledge",
-        "workflow": "a workflow"
+        "workflow": "a workflow",
+        "workflowRun": "a workflow run"
       },
       "source": {
         "project": "Project",
@@ -14485,6 +14498,7 @@
       "reject": "Reject"
     },
     "startModal": {
+      "selectPlaceholder": "Select...",
       "aboutTitle": "About this workflow",
       "aboutSteps": "{{count}} steps",
       "aboutSteps_one": "{{count}} step",
@@ -14513,7 +14527,11 @@
       "advancedHelp": "Edit raw JSON data directly. Changes here override form fields.",
       "starting": "Starting...",
       "start": "Start Workflow",
-      "invalidJson": "Enter valid JSON: an object or a list."
+      "invalidJson": "Enter valid JSON: an object or a list.",
+      "place": "Where to start it",
+      "placeChat": "In a chat, where you can ask about the result",
+      "placeRun": "On its own run page",
+      "app": "App"
     },
     "fileSources": {
       "add": "Add files",

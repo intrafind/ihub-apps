@@ -49,7 +49,11 @@ import { isAnonymousUser } from '../loop/runIdentity.js';
 import { getIntegrationConnectionService } from '../integrations/auth/IntegrationConnectionService.js';
 import { resolveChatScopes, resolveChatSearches } from '../integrations/scopes/index.js';
 import { appendMcpAppContext, renderMcpAppContext } from '../mcp/mcpAppContext.js';
-import { startAgentProcedure, tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
+import {
+  startAgentProcedure,
+  startWorkflowFromForm,
+  tryHandleMentionWorkflow
+} from '../workflow/mentionWorkflow.js';
 import { candidateModels, observeSensitivity } from '../routing/observeTurn.js';
 import { failoverModeFor, failoverNeeds, mayTakeOver } from '../routing/failover.js';
 import { CLEARANCE_REFUSAL, enforceManualPick } from '../routing/enforceTurn.js';
@@ -1822,7 +1826,8 @@ function procedureOf(record) {
 }
 
 /**
- * Hand a message that mentions a workflow (`@workflow`) to that workflow, or
+ * Hand a message that mentions a workflow (`@workflow`) or carries its
+ * filled-in form (`workflowStart`) to that workflow, or
  * a message to a fixed agent to the agent's procedure.
  *
  * @param {Object} draft
@@ -1875,19 +1880,23 @@ export async function handOffToWorkflow(draft) {
   }
   // A project test hands nothing on: an @mention stays plain text, for
   // the workflow would run with its own projects (#3309).
-  const mention = draft.projectTest
-    ? { handled: false }
-    : await tryHandleMentionWorkflow({
-        messages: [request.message],
-        conversation: draft.conversation,
-        chatId: request.chatId,
-        appId: request.appId,
-        messageId: request.messageId,
-        modelId: draft.settings.modelId,
-        user: draft.user,
-        clientLanguage: draft.language,
-        persistence: draft.persistence
-      });
+  let mention = { handled: false };
+  if (!draft.projectTest) {
+    const turn = {
+      messages: [request.message],
+      conversation: draft.conversation,
+      chatId: request.chatId,
+      appId: request.appId,
+      messageId: request.messageId,
+      modelId: draft.settings.modelId,
+      user: draft.user,
+      clientLanguage: draft.language,
+      persistence: draft.persistence
+    };
+    // A filled-in form first: the text beside it may hold an `@` of its own.
+    mention = await startWorkflowFromForm({ ...turn, replacedMessage: draft.replacedMessage });
+    if (!mention.handled) mention = await tryHandleMentionWorkflow(turn);
+  }
   if (!mention.handled) return null;
   // A refusal carries its status; its body is `{ error, code }` or `{ message }`.
   if (mention.statusCode >= 400) {

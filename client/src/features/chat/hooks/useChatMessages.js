@@ -106,6 +106,10 @@ export function transformStoredMessage(msg) {
   if (msg.role === 'user' && msg.metadata?.goal && typeof msg.metadata.goal === 'object') {
     message.goal = { doneWhen: msg.metadata.goal.doneWhen || null };
   }
+  // The filled-in form of a workflow: the text only repeats the answers.
+  if (msg.role === 'user' && msg.metadata?.workflowStart?.workflowId) {
+    message.workflowStart = { workflowId: msg.metadata.workflowStart.workflowId };
+  }
   // Sent despite a content guardrail: the mark under the message.
   if (
     msg.role === 'user' &&

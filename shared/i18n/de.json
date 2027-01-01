@@ -960,7 +960,12 @@
         "submit": "Starten",
         "message": "Nachricht",
         "attachments": "Anhänge",
-        "dropZone": "Dateien hierher ziehen oder zum Auswählen klicken"
+        "dropZone": "Dateien hierher ziehen oder zum Auswählen klicken",
+        "needsChatModel": "Dieser Workflow braucht ein Chat-Modell. Das ausgewählte Modell transkribiert nur Audio. Ihre Angaben bleiben erhalten.",
+        "notStarted": "Der Workflow wurde noch nicht gestartet. Ihre Angaben bleiben erhalten.",
+        "editAnswers": "Angaben bearbeiten",
+        "discard": "Verwerfen",
+        "workflowUnavailable": "Das Formular dieser App ist für Sie gerade nicht verfügbar. Sie können trotzdem eine Nachricht schreiben."
       },
       "variablesPanel": {
         "expand": "Eingabeparameter anzeigen",
@@ -1206,7 +1211,8 @@
         "audio": "Aufnahme",
         "subagents": "Sub-Agenten",
         "model": "Modellwissen",
-        "workflow": "Workflow"
+        "workflow": "Workflow",
+        "workflowRun": "Workflow-Lauf"
       },
       "phrase": {
         "project": "Projekt",
@@ -1221,7 +1227,8 @@
         "audio": "der Aufnahme",
         "subagents": "Berichten von Sub-Agenten",
         "model": "dem Wissen des Modells",
-        "workflow": "einem Workflow"
+        "workflow": "einem Workflow",
+        "workflowRun": "einem Workflow-Lauf"
       },
       "source": {
         "project": "Projekt",
@@ -5744,7 +5751,13 @@
           "ocr": "Gescannte Seiten mit Texterkennung lesen",
           "ocrHelp": "Seiten ohne Text werden auf diesem Server gelesen, auf Englisch und Deutsch. Das dauert einige Sekunden pro Seite, und der Benutzer sollte diese Seiten genau prüfen."
         },
-        "typeAccessibilityRepair": "PDF-Dateien für Screenreader aufbereiten"
+        "typeAccessibilityRepair": "PDF-Dateien für Screenreader aufbereiten",
+        "startFormSource": "Formular",
+        "startFormOwn": "Die Eingabefelder dieser App",
+        "startFormWorkflow": "Workflow: {{name}}",
+        "startFormWorkflowsFailed": "Die Workflows konnten nicht geladen werden.",
+        "startFormWorkflowDetached": "Workflow: {{name}} (nicht mit dieser App verknüpft)",
+        "startFormSourceHelp": "Mit einem Workflow fragt das Formular ab, was der Workflow braucht. Beim Absenden startet der Workflow im Chat, und dort kann man Fragen zum Ergebnis stellen. Um einen Workflow zu wählen, verknüpfen Sie ihn zuerst mit dieser App."
       },
       "reorder": "Reihenfolge",
       "reorderHelp": "Ziehen Sie eine Zeile oder nutzen Sie die Pfeile, um die Reihenfolge festzulegen, in der Apps für Benutzer erscheinen – in der App-Übersicht, auf der Startseite und in der Seitenleiste. Es werden immer alle Apps aufgelistet, Suche und Filter gelten hier nicht. Gespeichert wird erst, wenn Sie die neue Reihenfolge unten auf der Seite speichern.",
@@ -14484,6 +14497,7 @@
       "reject": "Ablehnen"
     },
     "startModal": {
+      "selectPlaceholder": "Auswählen...",
       "aboutTitle": "Über diesen Workflow",
       "aboutSteps": "{{count}} Schritte",
       "aboutSteps_one": "{{count}} Schritt",
@@ -14512,7 +14526,11 @@
       "advancedHelp": "JSON-Daten direkt bearbeiten. Änderungen hier überschreiben die Formularfelder.",
       "starting": "Wird gestartet...",
       "start": "Workflow starten",
-      "invalidJson": "Geben Sie gültiges JSON ein: ein Objekt oder eine Liste."
+      "invalidJson": "Geben Sie gültiges JSON ein: ein Objekt oder eine Liste.",
+      "place": "Wo soll er starten?",
+      "placeChat": "In einem Chat, in dem Sie Fragen zum Ergebnis stellen können",
+      "placeRun": "Auf einer eigenen Seite für den Lauf",
+      "app": "App"
     },
     "fileSources": {
       "add": "Dateien hinzufügen",

@@ -14,6 +14,24 @@ Workflows now have a **Test** button, as apps do. Open a workflow in **Admin →
 
 **Learn more:** [Test a workflow before you save it](../../workflows.md#test-a-workflow-before-you-save-it)
 
+## Workflows: start from a form and ask about the result in a chat
+
+**For:** users · admins · **Available:** preview, off by default
+
+You can now fill in the form of a workflow and get its result in a chat. There you go on chatting and ask about the run, for example why a step was skipped or which documents were searched.
+
+- On the **Workflows** page, choose below the form whether the workflow starts in a chat or on its own page.
+- In a chat, type `@` and pick a workflow. If it needs more than a text, its form opens.
+- **Admins** can let an app open with the form of a workflow, under **Start chats with a form**.
+
+Only the person who started a run can ask about its details.
+
+**Turn it on:** **Admin → Features → Workflows**.
+
+![The start form of a workflow, with the choice to start it in a chat or on a run page](../../assets/screenshots/releases/workflow-start-in-chat.png)
+
+**Learn more:** [Start a workflow in a chat](../../workflows.md#start-a-workflow-in-a-chat)
+
 ## Admin: See Which Workflow Runs Wait for an Answer
 
 **For:** admins · **Available:** with **Admin → Features → Workflows** switched on

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useRef } from 'react';
+import { lazy, Suspense, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
 import {
@@ -12,6 +12,9 @@ import {
 import { CHECKBOX_CLASS, HELP_CLASS, SECONDARY_BUTTON_CLASS } from '../formStyles';
 import AppLanguageField, { useAppFormLanguage } from './AppLanguageField';
 import InputFieldCard from './InputFieldCard';
+
+// Only an app that starts with a form needs the list of workflows.
+const StartFormWorkflowField = lazy(() => import('./StartFormWorkflowField'));
 
 /** The text of a localized value in a language, else in any language it has. */
 function textIn(value, language) {
@@ -187,7 +190,14 @@ function VariablesSection({ app, onChange, showStartOptions = true }) {
                     {t('admin.apps.edit.startFormHelp')}
                   </p>
                   {app.startForm?.enabled === true && (
-                    <div className="mt-3 ml-6">
+                    <div className="mt-3 ml-6 space-y-4">
+                      <Suspense fallback={null}>
+                        <StartFormWorkflowField
+                          workflowIds={app.workflows}
+                          value={app.startForm.workflow}
+                          onChange={value => handleStartFormChange('workflow', value)}
+                        />
+                      </Suspense>
                       <AppLanguageField
                         label={t('admin.apps.edit.startFormSubmitLabel')}
                         value={app.startForm?.submitLabel || {}}

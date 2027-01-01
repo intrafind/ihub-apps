@@ -10,7 +10,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyToolKnowledgeSource } from '../../services/loop/seams/knowledgeSourceSeam.js';
+import {
+  classifyToolKnowledgeSource,
+  knowledgeSourceSeam
+} from '../../services/loop/seams/knowledgeSourceSeam.js';
 
 const web = { activity: { kind: 'search', origin: 'web' } };
 
@@ -165,4 +168,17 @@ test('reading an earlier source badges the answer; listing them does not', async
   // The other chat context tools are not knowledge sources.
   assert.deepEqual(run('chat_files_read', {}).added, []);
   assert.deepEqual(run('chat_artifacts_read', {}).added, []);
+});
+
+test('an answer that looked up a workflow run rests on that run, a failed look-up does not count', () => {
+  const sourcesOf = (toolId, outcome) => {
+    const sources = [];
+    const ctx = { addKnowledgeSource: source => sources.push(source) };
+    knowledgeSourceSeam.postTool(ctx, { toolId, toolDef: { id: toolId } }, outcome);
+    return sources;
+  };
+  const message = { role: 'tool', content: '{"runs":[]}' };
+  assert.deepEqual(sourcesOf('chat_workflows_list', { message }), ['workflowRun']);
+  assert.deepEqual(sourcesOf('chat_workflows_read', { message }), ['workflowRun']);
+  assert.deepEqual(sourcesOf('chat_workflows_read', { message, error: new Error('x') }), []);
 });

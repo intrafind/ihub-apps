@@ -117,6 +117,29 @@ describe('a workflow on the Workflows page', () => {
     expect(startValuesOf(LEGACY)).toEqual({});
   });
 
+  test('start data that is edited goes back into the texts of its fields', () => {
+    const workflow = {
+      schemaVersion: 2,
+      steps: [
+        {
+          id: 'start',
+          kind: 'start',
+          inputs: {
+            links: { type: 'lines' },
+            depth: { type: 'select', options: [1, 2] },
+            data: { type: 'data' },
+            strict: { type: 'boolean', default: true },
+            count: { type: 'number' }
+          }
+        }
+      ]
+    };
+    const data = { links: ['a', 'b'], depth: 2, data: { a: 1 }, strict: false, count: 0 };
+    const values = startValuesOf(workflow, data);
+    expect(values).toMatchObject({ links: 'a\nb', depth: '2', strict: false, count: 0 });
+    expect(startDataOf(workflow, values)).toEqual(data);
+  });
+
   it('finds a required field missing after its value is put in shape', () => {
     const fields = startFieldsOf(STEPS);
     const missing = values =>

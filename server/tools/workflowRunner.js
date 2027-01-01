@@ -20,7 +20,12 @@ import {
   startWorkflow
 } from '../services/workflow/startWorkflow.js';
 import { runnerAccess } from '../services/workflow/workflowAccess.js';
-import { chatStartData, takesChatProject } from '../services/workflow/v2/chatInputs.js';
+import {
+  chatStartData,
+  formStartData,
+  startInputsOf,
+  takesChatProject
+} from '../services/workflow/v2/chatInputs.js';
 import { readChatContext } from '../services/workflow/v2/chatContext.js';
 import { usesChat } from '../services/workflow/v2/steps/AgentStep.js';
 import { resultFilesForChat } from '../services/workflow/v2/resultArtifacts.js';
@@ -206,6 +211,8 @@ function coerceErrorMessage(value) {
  * @param {Array}  [params._chatHistory] - Prior chat messages for context
  * @param {Array}  [params._fileData] - Uploaded file data to pass to the workflow
  * @param {string} [params._typedInput] - What the person typed, without the host item
+ * @param {Object} [params._formInputs] - The answers of the workflow's form, by input name: the
+ *   run starts with them as they are, and the message fills nothing
  * @param {number} [params._revision] - A personal workflow's saved revision to run (a fixed agent's pin)
  * @param {{workflow: Object, context: Object, onEnd?: Function}} [params._plan] - The plan of an
  *   agent in planned mode, built by the server (`agents/planTools.js`), never a caller's argument:
@@ -232,6 +239,7 @@ export default async function workflowRunner(params = {}) {
     _chatHistory,
     _fileData,
     _typedInput,
+    _formInputs,
     _revision,
     _plan,
     language = 'en',
@@ -344,17 +352,21 @@ export default async function workflowRunner(params = {}) {
 
   // A workflow declares its inputs on the Start step: the model's values, the
   // message, the attached files and the chat's project fill them
-  // (`chatInputs.js`).
+  // (`chatInputs.js`). A filled-in form says all of them itself.
+  const fromForm = Boolean(_formInputs) && typeof _formInputs === 'object';
+  if (fromForm && Object.hasOwn(startInputsOf(workflow), 'input')) delete initialData.input;
   Object.assign(
     initialData,
-    chatStartData({
-      workflow,
-      input,
-      typed: _typedInput,
-      values: extraInputVars,
-      files: _fileData,
-      project: chatContext?.projectId
-    })
+    fromForm
+      ? formStartData(workflow, _formInputs)
+      : chatStartData({
+          workflow,
+          input,
+          typed: _typedInput,
+          values: extraInputVars,
+          files: _fileData,
+          project: chatContext?.projectId
+        })
   );
 
   // 4. Start workflow
