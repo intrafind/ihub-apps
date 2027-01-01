@@ -26,6 +26,7 @@ import { bootstrapStorage, shutdownStorageBootstrap } from '../storage/bootstrap
 import { getChatRepository } from '../services/chat/ChatRepository.js';
 import { chatContextInventory, runChatContextTool } from '../services/chat/chatContextTools.js';
 import { explainRun, explainStep } from '../services/workflow/runExplanation.js';
+import { listedRuns } from '../tools/chatWorkflows.js';
 import { formStartData } from '../services/workflow/v2/chatInputs.js';
 import registerSessionRoutes from '../routes/chat/sessionRoutes.js';
 import errorHandler from '../middleware/errorHandler.js';
@@ -361,7 +362,7 @@ describe('what a step searched', () => {
     assert.ok(Buffer.byteLength(JSON.stringify(step)) < 60_000);
   });
 
-  it('keeps three runs with many long searches together below the spill size', async () => {
+  it('cuts the longest searches first when the size is small', async () => {
     const ids = ['find', 'find-more'];
     const runId = newRunId('workflow');
     await runLog.startRun({ kind: 'workflow', runId, user: ADA });
@@ -380,7 +381,7 @@ describe('what a step searched', () => {
     const steps = [start, ...ids.map(id => ({ ...find, id })), { ...find, id: 'quiet' }];
     const done = { status: 'completed', output: {} };
     const run = await explainRun(
-      { runId, user: ADA, runs: 3 },
+      { runId, user: ADA, maxBytes: 16_000 },
       {
         ...deps,
         engine: {
@@ -400,6 +401,49 @@ describe('what a step searched', () => {
     assert.ok(run.steps[0].searches.length > 0);
     assert.equal(run.steps[2].shortened, undefined);
     assert.ok(Buffer.byteLength(JSON.stringify(run)) < 20_000);
+  });
+
+  it('keeps a whole list small, however many runs, steps and long titles it has', async () => {
+    const [start, find] = definition.steps;
+    const done = { status: 'completed', output: {} };
+    const failed = { status: 'failed', error: { code: 'X', message: 'ä'.repeat(900) } };
+    const ids = Array.from({ length: 99 }, (_, n) => `s${n}`.padEnd(64, 'x'));
+    const steps = [start, ...ids.map(id => ({ ...find, id, title: 'ࠀ'.repeat(500) }))];
+    const large = {
+      ...deps,
+      engine: {
+        getState: async () => ({
+          ...state,
+          steps: { start: done, ...Object.fromEntries(ids.map(id => [id, failed])) }
+        })
+      },
+      definitions: { get: async () => ({ definition: { ...definition, steps }, revision: 1 }) }
+    };
+    const runs = Array.from({ length: 400 }, (_, n) => ({
+      runId: n === 0 ? RUN : `workflow-${n}`,
+      turn: 400 - n,
+      result: { workflowName: 'ࠀ'.repeat(500), status: 'completed' }
+    }));
+    const list = await listedRuns(runs, 'en', (_id, maxBytes) =>
+      explainRun({ runId: RUN, user: ADA, maxBytes }, large)
+    );
+    assert.ok(Buffer.byteLength(JSON.stringify(list)) < 60_000);
+    assert.deepEqual(
+      list.runs[0].steps.map(({ step }) => step),
+      ids
+    );
+    assert.ok(list.runs.length > 1);
+    assert.equal(list.runs.length + list.moreRuns, 400);
+    assert.match(list.note, /only named/);
+
+    // Small runs leave room for each other.
+    const small = await listedRuns(runs.slice(0, 4), 'en', (_id, maxBytes) =>
+      explainRun({ runId: RUN, user: ADA, maxBytes }, deps)
+    );
+    assert.deepEqual(
+      small.runs.map(run => Boolean(run.steps)),
+      [true, true, true, false]
+    );
   });
 
   const wide = (n, chars) => `${n}${'ࠀ'.repeat(chars)}`;

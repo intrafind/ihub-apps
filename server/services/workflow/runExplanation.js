@@ -35,8 +35,11 @@ const OVERVIEW_FAILED_ITEMS = 10;
 /** The documents one call lists. */
 const CALL_DOCUMENTS = 20;
 
-/** Bytes of an overview of a run, without the names and states of its steps. */
-const OVERVIEW_BYTES = 48_000;
+/** Bytes of an overview of a run. */
+export const OVERVIEW_BYTES = 48_000;
+
+/** Characters of a title where many are listed; the step itself has it in full. */
+const LISTED_TITLE_CHARS = 120;
 
 /** Bytes of one part of an answer, so that a whole answer stays below the loop's spill size. */
 const PART_BYTES = Object.freeze({ inputs: 12_000, output: 16_000, setup: 8_000, calls: 16_000 });
@@ -62,7 +65,10 @@ const SETUP_FIELDS = Object.freeze([
   'skills'
 ]);
 
-const bytesOf = value => Buffer.byteLength(JSON.stringify(value) ?? '', 'utf8');
+/** How many bytes a value takes in an answer. */
+export const bytesOf = value => Buffer.byteLength(JSON.stringify(value) ?? '', 'utf8');
+
+const cutText = (text, chars) => (text?.length > chars ? `${text.slice(0, chars)}…` : text);
 
 /** Below the fields of an entry itself, an object keeps at least this many of its fields. */
 const MIN_FIELDS = 4;
@@ -72,14 +78,13 @@ const MIN_FIELDS = 4;
  * objects in it to `items` entries. The fields of the value itself all stay.
  */
 function cutDown(value, chars, items, nested = false) {
-  const cutText = text => (text.length > chars ? `${text.slice(0, chars)}…` : text);
-  if (typeof value === 'string') return cutText(value);
+  if (typeof value === 'string') return cutText(value, chars);
   if (Array.isArray(value)) {
     return value.slice(0, items).map(entry => cutDown(entry, chars, items, true));
   }
   if (!value || typeof value !== 'object') return value;
   const fields = Object.entries(value).map(([key, entry]) => [
-    nested ? cutText(key) : key,
+    nested ? cutText(key, chars) : key,
     cutDown(entry, chars, items, true)
   ]);
   return Object.fromEntries(nested ? fields.slice(0, Math.max(items, MIN_FIELDS)) : fields);
@@ -110,16 +115,28 @@ function fitting(entries, maxBytes) {
 }
 
 /**
- * The steps of an overview within a size. All of them stay, with their name and status; what
- * else is told of them is cut where it is longest.
+ * The steps of an overview within a size. All of them stay, with their status and a title that
+ * takes half of the size at most; what else is told of them is cut where it is longest.
  */
 function fittingSteps(steps, maxBytes) {
-  const parts = steps.map(({ step, title, kind, status, ...rest }) => ({
-    base: { step, title, kind, status },
+  const basesOf = chars =>
+    steps.map(({ step, title, kind, status }) => ({
+      step,
+      title: cutText(title, chars),
+      kind,
+      status
+    }));
+  let bases = basesOf(LISTED_TITLE_CHARS);
+  for (let chars = LISTED_TITLE_CHARS / 2; bytesOf(bases) > maxBytes / 2 && chars >= 1;) {
+    bases = basesOf(chars);
+    chars = Math.floor(chars / 2);
+  }
+  const parts = steps.map(({ step: _s, title: _t, kind: _k, status: _u, ...rest }, index) => ({
+    base: bases[index],
     rest,
     size: bytesOf(rest)
   }));
-  let left = maxBytes;
+  let left = Math.max(0, maxBytes - bytesOf(bases));
   let share = 0;
   for (const [index, { size }] of [...parts].sort((a, b) => a.size - b.size).entries()) {
     share = Math.floor(left / (parts.length - index));
@@ -259,11 +276,14 @@ const isSkipped = step => step.status === STEP_STATUS.SKIPPED;
  * @param {string} params.runId
  * @param {Object} params.user
  * @param {string} [params.language]
- * @param {number} [params.runs=1] - How many runs the answer tells: they share its size.
+ * @param {number} [params.maxBytes] - How large the overview may be.
  * @param {Object} [deps] - `authorize`, `engine`, `definitions`, `runLog` (tests).
  * @returns {Promise<Object>} the run, or `{ error: 'FORBIDDEN'|'GONE' }`
  */
-export async function explainRun({ runId, user, language = 'en', runs = 1 }, deps = {}) {
+export async function explainRun(
+  { runId, user, language = 'en', maxBytes = OVERVIEW_BYTES },
+  deps = {}
+) {
   const loaded = await loadRun(runId, user, deps);
   if (loaded.error) return loaded;
   const { state, steps, record } = loaded;
@@ -273,7 +293,6 @@ export async function explainRun({ runId, user, language = 'en', runs = 1 }, dep
   const activities = await activitiesOf(runId, plan.steps, deps);
   const start = definition.steps.find(step => step.kind === 'start');
   const inputs = start ? runStepValuesOf(definition, state, steps, start.id, { language }) : null;
-  const maxBytes = Math.floor(OVERVIEW_BYTES / runs);
   const told = fitting(
     (inputs?.inputs || []).map(({ name, value, shortened }) => ({
       name,
@@ -362,7 +381,13 @@ export async function explainStep(
   const plan = planOf(record, { ...state, steps }, { language });
   const planned = findStep(plan, wanted);
   if (!planned) {
-    return { error: 'NO_STEP', steps: plan.steps.map(({ id, title }) => ({ step: id, title })) };
+    return {
+      error: 'NO_STEP',
+      steps: plan.steps.map(({ id, title }) => ({
+        step: id,
+        title: cutText(title, LISTED_TITLE_CHARS)
+      }))
+    };
   }
   const values = runStepValuesOf(definition, state, steps, planned.id, { item, language });
   const activity = (await activitiesOf(runId, [planned], deps)).get(planned.id);

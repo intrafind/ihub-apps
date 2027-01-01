@@ -21,11 +21,22 @@ import {
   turnsOf,
   workflowRunIdOf
 } from '../services/chat/chatContextTools.js';
-import { explainRun, explainStep } from '../services/workflow/runExplanation.js';
+import {
+  OVERVIEW_BYTES,
+  bytesOf,
+  explainRun,
+  explainStep
+} from '../services/workflow/runExplanation.js';
 import { getLocalizedString } from '../utils/localize.js';
 
 /** The runs a list tells in full; the older ones are only named. */
 const MAX_LISTED_RUNS = 3;
+
+/** A run is told only while this much of the size is left for it, else it is named. */
+const MIN_RUN_BYTES = 8_000;
+
+/** Bytes of a whole list: the runs told in full and the ones only named. */
+const LIST_BYTES = 56_000;
 
 const UNAVAILABLE = Object.freeze({
   FORBIDDEN: 'Only the person who started this run can see its details.',
@@ -49,6 +60,52 @@ async function runsOfChat(params) {
 const unavailable = code => ({ unavailable: UNAVAILABLE[code] || UNAVAILABLE.GONE });
 
 /**
+ * The runs of a list, newest first, within the size of one answer. The newest
+ * runs are told in full as long as there is room, the newest one first; the
+ * others are named, and what does not even fit as a name is counted.
+ *
+ * @param {Array<{runId: string, turn: number, result?: Object}>} runs
+ * @param {string} language
+ * @param {(runId: string, maxBytes: number) => Promise<Object>} tell - {@link explainRun}
+ * @returns {Promise<Object>} `{ runs, note?, moreRuns? }`
+ */
+export async function listedRuns(runs, language, tell) {
+  const listed = [];
+  let used = 0;
+  let onlyNamed = false;
+  for (const [index, { runId, turn, result }] of runs.entries()) {
+    const named = {
+      run: runId,
+      turn,
+      workflow: getLocalizedString(result?.workflowName, language)?.slice(0, 200) || undefined,
+      status: result?.status
+    };
+    const left = OVERVIEW_BYTES - used;
+    let entry = null;
+    if (index < MAX_LISTED_RUNS && left >= MIN_RUN_BYTES) {
+      const told = await tell(runId, left);
+      entry = told.error ? { ...named, ...unavailable(told.error) } : { run: runId, turn, ...told };
+      // The steps of a large run can take more than what is left.
+      if (index > 0 && bytesOf(entry) > left) entry = null;
+    }
+    if (!entry) {
+      onlyNamed = true;
+      entry = named;
+      if (used + bytesOf(entry) > LIST_BYTES) break;
+    }
+    listed.push(entry);
+    used += bytesOf(entry);
+  }
+  return {
+    runs: listed,
+    ...(listed.length < runs.length ? { moreRuns: runs.length - listed.length } : {}),
+    ...(onlyNamed
+      ? { note: 'Older runs are only named: ask for one by its turn to see its steps.' }
+      : {})
+  };
+}
+
+/**
  * `chat_workflows_list`
  *
  * @param {{turn?: number, user: Object, chatId: string, language?: string}} params
@@ -61,26 +118,10 @@ export async function list(params) {
       ? runs.filter(run => run.turn === params.turn)
       : runs;
     const language = params.language || 'en';
-    const listed = [];
-    const toldRuns = Math.min(wanted.length, MAX_LISTED_RUNS);
-    for (const [index, { runId, turn, result }] of wanted.entries()) {
-      const name = getLocalizedString(result?.workflowName, language) || undefined;
-      if (index >= MAX_LISTED_RUNS) {
-        listed.push({ run: runId, turn, workflow: name, status: result?.status });
-        continue;
-      }
-      const told = await explainRun({ runId, user: params.user, language, runs: toldRuns });
-      listed.push(
-        told.error
-          ? { run: runId, turn, workflow: name, status: result?.status, ...unavailable(told.error) }
-          : { run: runId, turn, ...told }
-      );
-    }
     return {
-      runs: listed,
-      ...(wanted.length > MAX_LISTED_RUNS
-        ? { note: 'Older runs are only named: ask for one by its turn to see its steps.' }
-        : {}),
+      ...(await listedRuns(wanted, language, (runId, maxBytes) =>
+        explainRun({ runId, user: params.user, language, maxBytes })
+      )),
       ...(wanted.length === 0 ? { note: 'No workflow ran in this turn.' } : {})
     };
   } catch (error) {
