@@ -6,6 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { DELEGATION_LEVELS } from '../../../../../../shared/delegationLevels.js';
 import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import { kindKeyOf, stepKindLabel } from '../../steps/stepLabels';
+import BranchNote from './BranchNote';
+import { putInArm } from './branchNotes';
 import DescribeStep from './DescribeStep';
 import StepForm from './StepForm';
 import {
@@ -200,6 +202,7 @@ function StepListEditor({
   // In the simple view the references are the editor's own: a move or a removal
   // works on the workflow without them, and the change wires it again.
   const base = simple ? unwireSimpleSteps(workflow) : workflow;
+  const places = catalog?.places ?? null;
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const [openIds, setOpenIds] = useState(() => new Set());
@@ -298,7 +301,7 @@ function StepListEditor({
 
   const add = (kind, parent, choice = null) => {
     const result = choice
-      ? addSimpleStep(workflow, choice, parent)
+      ? addSimpleStep(workflow, choice, parent, places)
       : addStep(workflow, kind, parent);
     if (
       apply(
@@ -348,7 +351,10 @@ function StepListEditor({
   };
 
   /** The simple Add step menu: the simple steps first, the other kinds behind "More". */
-  const simpleMenu = (parent, simpleChoices, kinds) => {
+  const simpleMenu = (parent, choices, kinds) => {
+    // A search nobody set up is not offered.
+    const canFind = !places || places.ifinder || places.project;
+    const simpleChoices = choices.filter(choice => canFind || choice.key !== 'find');
     const shown = new Set(simpleChoices.map(choice => choice.kind));
     return {
       choices: simpleChoices.map(choice => ({
@@ -358,7 +364,7 @@ function StepListEditor({
         pick: () => add(choice.kind, parent, choice)
       })),
       more: kinds
-        .filter(kind => !shown.has(kind))
+        .filter(kind => !shown.has(kind) && (canFind || kind !== 'find-documents'))
         .map(kind => ({
           key: kind,
           label: stepKindLabel(t, kind),
@@ -366,6 +372,25 @@ function StepListEditor({
           pick: () => add(kind, parent)
         }))
     };
+  };
+
+  /** What a screen reader hears when a step moved into an arm. */
+  const armMessage = (step, branchId, arm) => {
+    const params = {
+      step: nameOf(step),
+      branch: nameOf(steps.find(entry => entry.id === branchId))
+    };
+    return arm === 'ifTrue'
+      ? t(
+          'workflows.stepEditor.announce.onlyYes',
+          '“{{step}}” now runs only when “{{branch}}” is Yes',
+          params
+        )
+      : t(
+          'workflows.stepEditor.announce.onlyNo',
+          '“{{step}}” now runs only when “{{branch}}” is No',
+          params
+        );
   };
 
   const renderRow = (step, number, list) => {
@@ -393,7 +418,7 @@ function StepListEditor({
           >
             {number}.
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-40">
             <h3 className="text-sm font-medium text-fg">
               <button
                 type="button"
@@ -434,6 +459,20 @@ function StepListEditor({
                   fields: missing.join(', ')
                 })}
               </p>
+            )}
+            {!isStart && (
+              <BranchNote
+                steps={steps}
+                step={step}
+                nameOf={nameOf}
+                onPick={(branch, arm) =>
+                  apply(
+                    { workflow: putInArm(workflow, step.id, branch, arm) },
+                    armMessage(step, branch, arm),
+                    `edit-${step.id}`
+                  )
+                }
+              />
             )}
             {own.map(message => (
               <p key={message} className="text-xs text-danger">

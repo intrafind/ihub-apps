@@ -59,9 +59,13 @@ export function personalWorkflowBody(workflow) {
   return body;
 }
 
+/** What the steps are written in: the test panel reads the Start inputs by it. A save leaves it out. */
+const SCHEMA_VERSION = 2;
+
 /** A new personal workflow: a Start step and nothing else. */
 function starter(t) {
   return {
+    schemaVersion: SCHEMA_VERSION,
     name: { en: t('workflows.personal.editor.newName', 'My workflow') },
     description: { en: '' },
     steps: [{ id: 'start', kind: 'start' }]
@@ -128,9 +132,10 @@ function PersonalWorkflowEditor({ workflowId }) {
   const { settings } = useUserWorkflowSettings();
   const loadedCatalog = useStepCatalog({ tools: 'personal' });
   const modelChoice = settings?.capabilities?.modelChoice;
+  const places = settings?.documentPlaces;
   const stepCatalog = useMemo(
-    () => ({ ...loadedCatalog, modelChoice, personal: true }),
-    [loadedCatalog, modelChoice]
+    () => ({ ...loadedCatalog, modelChoice, places, personal: true }),
+    [loadedCatalog, modelChoice, places]
   );
   const isOwner = record?.permissions?.isOwner === true;
 
@@ -141,7 +146,12 @@ function PersonalWorkflowEditor({ workflowId }) {
       .then(detail => {
         if (!active) return;
         setRecord(detail);
-        setLoaded(normalizeStepWorkflow(personalWorkflowBody(detail.workflow)));
+        setLoaded(
+          normalizeStepWorkflow({
+            schemaVersion: SCHEMA_VERSION,
+            ...personalWorkflowBody(detail.workflow)
+          })
+        );
       })
       .catch(err => active && setLoadError(userWorkflowErrorMessage(err, t)));
     return () => {
