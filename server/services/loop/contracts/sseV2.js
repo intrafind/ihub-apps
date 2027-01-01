@@ -123,11 +123,37 @@ export const failoverData = z.object({
   mode: z.enum(['auto', 'ask'])
 });
 
+/**
+ * What woke the chat when no message of a person started the run: ids, the
+ * origin and times of the event, and the sub-agents whose reports it took in
+ * (`wakeMarkerOf`). Never the event's text.
+ */
+export const wakeData = z.object({
+  eventId: z.string(),
+  origin: z.string(),
+  type: z.string(),
+  scheduledAt: z.string().optional(),
+  dueAt: z.string().optional(),
+  reports: z.number().int().optional(),
+  subAgents: z
+    .array(
+      z.object({
+        runId: z.string(),
+        title: z.string().optional(),
+        state: z.string().optional(),
+        reportId: z.string().optional()
+      })
+    )
+    .optional(),
+  continuation: z.number().int().optional()
+});
+
 export const runStartedData = z.object({
   kind: z.enum(RUN_KINDS),
   parentRunId: z.string().optional(),
   model: z.string().optional(),
   routing: routingData.optional(),
+  wake: wakeData.optional(),
   refs: z.record(z.any()).prefault({})
 });
 
@@ -312,7 +338,9 @@ export const runResumedData = z.object({
    * The client discards what it showed of the attempt before.
    */
   attempt: z.number().int().positive().optional(),
-  reason: z.enum(['pickup', 'takeover']).optional()
+  reason: z.enum(['pickup', 'takeover']).optional(),
+  /** A sub-agent went on without the person: its card ran out of time and stays, as expired. */
+  unanswered: z.literal(true).optional()
 });
 
 export const stepDeltaData = z.object({

@@ -103,6 +103,7 @@ Open **Admin → Workflows → New workflow** to build a workflow from steps. It
 - **Stop after this many seconds** and **Longest answer, in tokens** limit an **Agent step**, **Extract data** or **Check**. A step that takes longer fails.
 - **Text shown while it runs** appears below the step on the page of the run, for example "This can take a few minutes."
 - **Condition** of a **Branch** compares a result with a value. Where the possible values are known, you pick one. **Add another condition** joins several: all of them must hold, or at least one.
+- A step below a **Branch** says when it runs: **Only when “Approved?” is Yes**, or **Runs whichever way “Approved?” goes, Yes or No**. Select **Run only for Yes** or **Run only for No** to change the second.
 - Every **Write result** step at the top level is a result of the workflow: the run returns its file.
 - **Workflow** at the top sets the name, the description and **Sub-agents**: how much the Agent steps may hand to sub-agents (`delegation`).
 
@@ -371,6 +372,19 @@ A version 2 workflow has no edges. A step runs once every step it reads from has
 
 A **Branch** step chooses an arm: the steps of the other arm, and every step that reads from them, are skipped. The run page shows them as **Skipped**.
 
+- **A step that reads from both arms runs.** It gets the result of the arm that ran; the other value is empty.
+- **A step that only comes after the arms runs whichever way the Branch goes**, also after a rejected approval. Put it into an arm if it should not.
+
+### The time limit of a run
+
+A run has no time limit unless you set one. Open the workflow under **Admin → Workflows**, edit its settings and fill in **Longest time a run may take (seconds)** (`config.maxExecutionTime`, in milliseconds). An empty field means no limit. A chat that starts such a workflow still waits 5 minutes for it.
+
+- Only the time the steps work counts. The time a run waits for a person does not count.
+- A run over the limit stops and fails. The page of the run says so.
+- A failed run that continues gets the whole time again.
+- A step that may have changed another system, such as a mail that was being sent, is not repeated by itself. The run asks its owner what to do.
+- Some workflows iHub ships have a limit of 30 to 60 minutes.
+
 ### Runs that wait for an answer
 
 A run with an **Ask a person** step waits until somebody answers. Admins see all of these runs under **Admin → Runs → Waiting for an answer**: the workflow, the step, who can answer and since when the run waits. The list does not show the question.
@@ -478,6 +492,32 @@ A workflow called from chat always shows its answer as it is: the app's model do
 The step editor keeps the block as it is when it saves, but has no fields for it: the **Chat
 integration** link in its header opens the workflow page. With unsaved changes,
 the editor asks first whether to leave without saving.
+
+### Start a workflow in a chat
+
+A user can start a workflow in a chat from three places:
+
+- **From the Workflows page.** The start form asks for the inputs. Below them, the user chooses **In a chat, where you can ask about the result** or **On its own run page**. iHub keeps the last choice.
+- **From a chat**, with `@` and the name of the workflow. A workflow with several inputs, or with one that is not a plain text, opens its form. Any other one starts from the message itself.
+- **From an app that opens with the form**, see [Start with the form of a workflow](apps.md#start-with-the-form-of-a-workflow).
+
+The chat is offered when an app that the user may open lists the workflow and **Chat integration** is on. Personal workflows start in every app that lists at least one workflow. The user's message lists what they filled in, and the result is the answer.
+
+![The start form of a workflow, with the choice to start it in a chat or on a run page](assets/screenshots/releases/workflow-start-in-chat.png)
+
+### Ask about a run
+
+After a workflow has run in a chat, the user can ask about it there. For example:
+
+- "Why was the detailed check skipped?"
+- "Which documents did you search, and with what query?"
+- "What did the second step return?"
+
+The model looks up the run and answers from what it recorded: inputs, steps, searches, documents, conditions and errors. The answer then names **Workflow run** as its basis.
+
+- This needs a chat that iHub stores, and a model that can use tools.
+- Only the person who started the run can ask for its details, also in a shared chat. The question and the answer themselves are shared with the chat.
+- When the run is deleted after its retention time, its details are gone.
 
 ### How a JSON answer travels
 

@@ -63,7 +63,7 @@ jest.mock('../../../client/src/api', () => {
   ]) {
     api[name] = (...args) => mockApi[name](...args);
   }
-  return { __esModule: true, ...api };
+  return { __esModule: true, ...api, fetchApps: () => Promise.resolve([]) };
 });
 
 const mockFetchUserIntegrations = jest.fn(() => Promise.resolve([]));

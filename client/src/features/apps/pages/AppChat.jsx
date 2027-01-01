@@ -8,7 +8,8 @@ import {
   useRef,
   useCallback,
   useMemo,
-  Suspense
+  Suspense,
+  lazy
 } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -34,7 +35,9 @@ import {
   fetchChatFiles,
   deleteChatFile,
   keepChat,
-  reviseChatArtifact
+  reviseChatArtifact,
+  fetchUserWorkflow,
+  fetchWorkflow
 } from '../../../api';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { useTranslation } from 'react-i18next';
@@ -102,6 +105,7 @@ import PendingWorkStrip from '../../chat/components/PendingWorkStrip';
 import FollowUpStrip from '../../chat/components/FollowUpStrip';
 import useChatFollowUps from '../../chat/hooks/useChatFollowUps';
 import BackgroundSubAgentStrip from '../../chat/components/BackgroundSubAgentStrip';
+import ComposerWorkStrip from '../../chat/components/ComposerWorkStrip';
 import useChatBackgroundSubAgents from '../../chat/hooks/useChatBackgroundSubAgents';
 import { SubAgentWaitingChip } from '../../chat/components/InteractionStack';
 import DroppedMessageNotices from '../../chat/components/DroppedMessageNotices';
@@ -111,6 +115,7 @@ import { useToasts } from '../../../shared/components/ToastHost';
 import FloatingComposer from '../../chat/components/FloatingComposer';
 import ChatMessageList from '../../chat/components/ChatMessageList';
 import useFollowStartedRun from '../../chat/hooks/useFollowStartedRun';
+import useFollowBackgroundReport from '../../chat/hooks/useFollowBackgroundReport';
 import CompareModeView from '../../chat/components/CompareModeView';
 import StarterPromptsView from '../../chat/components/StarterPromptsView';
 import GreetingView from '../../chat/components/GreetingView';
@@ -123,6 +128,7 @@ import UsageGuideButton from '../../chat/components/UsageGuideButton';
 import useUsageGuide from '../../chat/hooks/useUsageGuide';
 import {
   isStartFormEnabled,
+  startFormWorkflowIdOf,
   localizeVariables,
   renderStartFormPrompt,
   resolveVariableValues
@@ -130,6 +136,9 @@ import {
 import SharedAppHeader from '../components/SharedAppHeader';
 import AgentChatLine from '../../agents/components/AgentChatLine';
 import HandoffDialog from '../../agents/components/HandoffDialog';
+import WaitingWorkflowNote from '../../workflows/components/WaitingWorkflowNote';
+import { useStartFormWorkflow } from '../../workflows/hooks/useStartFormWorkflow';
+import { chatStartOf, needsForm, resentFormOf } from '../../workflows/utils/workflowChatStart';
 import GoalComposerControl from '../../agents/components/GoalComposerControl';
 import { GOAL_RUNS_FEATURE } from '../../../../../shared/goalRuns.js';
 import { storedChatPath } from '../../agents/utils/chatPath.js';
@@ -158,6 +167,10 @@ import useIntegrationScopes from '../../chat/hooks/useIntegrationScopes';
 import { linkedRunId } from '../../chat/utils/runLink';
 import { activeSubAgentCount } from '../../chat/subAgentState.js';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+
+// A workflow's form is its own chunk: most chats never show one.
+const StartWorkflowModal = lazy(() => import('../../workflows/components/StartWorkflowModal'));
+const WorkflowStartForm = lazy(() => import('../../workflows/components/WorkflowStartForm'));
 
 /**
  * Initialize variables with default values from app configuration
@@ -569,6 +582,16 @@ function AppChat({
   const [chatHandoff, setChatHandoff] = useState(null);
   // The handoff dialog when open: `{ agentId, task }` from `@agent`, or `{}` from the menu.
   const [handoffStart, setHandoffStart] = useState(null);
+  // A workflow's form filled in on the Workflows page or over this chat, until the
+  // chat took it: `{ start: { text, workflowStart }, chatId, status }` with
+  // status `ready`, `sending` or `held` (turned away; the person decides).
+  const [pendingWorkflow, setPendingWorkflow] = useState(null);
+  // The workflow form open over the chat: `{ workflow, inputs }`, with the answers
+  // (`inputs`) when a start is edited.
+  const [formWorkflow, setFormWorkflow] = useState(null);
+  // The form of the message being sent again (`resentFormOf`), with the chat and
+  // the text it belongs to: another message must not go out with its answers.
+  const resentWorkflowRef = useRef(null);
   // The stored chat's title (`title` on the stored chat), as its document had it.
   const [hydratedChatTitle, setHydratedChatTitle] = useState(null);
   // The project the open chat runs in (`projectId` on the stored chat), or
@@ -824,6 +847,9 @@ function AppChat({
     if (!handoff) return;
     if (handoff.files) {
       fileUploadHandler.setSelectedFile(handoff.files);
+    }
+    if (handoff.workflow) {
+      setPendingWorkflow({ start: handoff.workflow, chatId, status: 'ready' });
     }
     if (handoff.attachment?.source) {
       sourceStartedChatRef.current = chatId;
@@ -1086,9 +1112,18 @@ function AppChat({
 
   // A send the server refused and the person took back (the AI-use notice, a
   // content guardrail's Edit): the text and the files are theirs again, in the
-  // composer. The panels of a comparison share it.
+  // composer. The panels of a comparison share it. A workflow's form comes back
+  // as a form: its text alone would start nothing.
   const restoreRefusedSend = args => {
     const text = args?.displayMessage?.meta?.rawContent ?? args?.apiMessage?.content;
+    const form = args?.displayMessage?.meta?.workflowStart;
+    if (form?.inputs) {
+      const start = { text, workflowStart: form };
+      setPendingWorkflow({ start, chatId, status: 'held' });
+      void editWorkflowStart(start);
+      return;
+    }
+    if (form) resentWorkflowRef.current = { chatId, text, form };
     if (typeof text === 'string' && text) setInput(text);
     const files = ['imageData', 'audioData', 'fileData']
       .flatMap(field => [args?.apiMessage?.[field]].flat())
@@ -1165,12 +1200,23 @@ function AppChat({
   // panels hold transcripts of their own — opens with the start form in place
   // of the composer, and the variables are asked for nowhere else.
   const startFormActive = isStartFormEnabled(app);
+  // …or with the form of a workflow (`startForm.workflow`), which then answers
+  // in the chat. A comparison has one turn for two models, and a workflow none.
+  const startFormWorkflow = useStartFormWorkflow(
+    compareModeActive ? null : startFormWorkflowIdOf(app)
+  );
+  const workflowFormActive = ['loading', 'ready'].includes(startFormWorkflow.status);
+  const startFormMissing = startFormWorkflow.status === 'unavailable';
+  const noQuestionYet = sentInChatId !== chatId && !messages.some(m => m.role === 'user');
+  const showFormMissing = startFormMissing && noQuestionYet && !hydrating;
+  useEffect(() => {
+    if (showFormMissing) announce(t('pages.appChat.startForm.workflowUnavailable'));
+  }, [showFormMissing, announce, t]);
   const showStartForm =
-    startFormActive &&
-    (compareModeActive
-      ? !compareSent
-      : sentInChatId !== chatId && !messages.some(m => m.role === 'user'));
-  const showVariablesPanel = app?.variables?.length > 0 && !startFormActive;
+    (workflowFormActive && noQuestionYet) ||
+    (startFormActive && (compareModeActive ? !compareSent : noQuestionYet));
+  const showVariablesPanel =
+    app?.variables?.length > 0 && !startFormActive && !(workflowFormActive && showStartForm);
   // Collapsed, expanded and pinned state of that panel beside the chat.
   // Documents attached in the composer are uploaded to the chat's file store
   // as soon as they are attached; the message then names them by id.
@@ -1510,11 +1556,26 @@ function AppChat({
     enabled: featureFlags.isEnabled('followUps', false) && chatPersistence && !chatTemporary,
     processing
   });
+  // How many sub-agents the last answer sent to the background so far.
+  const backgroundStarted = (
+    [...messages].reverse().find(m => m.role === 'assistant' && !m.isGreeting)?.toolActivity
+      ?.items || []
+  ).filter(item => item.kind === 'delegate' && item.child?.state === 'background').length;
   // Sub-agents that work in the background (#3196): only in a stored chat that is kept.
   const backgroundSubAgents = useChatBackgroundSubAgents({
     chatId,
     enabled: featureFlags.isEnabled('subAgents', false) && chatPersistence && !chatTemporary,
-    processing
+    processing,
+    started: backgroundStarted
+  });
+  // The report of one starts an answer nobody asked for: it is followed here.
+  useFollowBackgroundReport({
+    chatId,
+    working: backgroundSubAgents.items.length,
+    processing,
+    messages,
+    rereadStoredChat,
+    reattachToRun
   });
   const adoptSteering = steering.adopt;
   const steeringRevision = steering.revision;
@@ -1935,6 +1996,9 @@ function AppChat({
     const shouldAutoStart =
       app?.autoStart === true && // App has autoStart enabled
       !isStartFormEnabled(app) && // A start form is sent by the user, not on open
+      !startFormWorkflowIdOf(app) &&
+      // The form of a workflow is the first message
+      !pendingWorkflow &&
       messages.length === 0 && // No messages yet
       // …and an empty transcript really does mean "new chat". It is also what
       // a chat with a hundred stored turns looks like
@@ -2337,6 +2401,12 @@ function AppChat({
     // Allow resending if there's content OR if the app allows empty content (for variable-only messages)
     if (!hasSomethingToSend(resendData.content, filesToRestore, app)) return false;
 
+    const resentForm = resentFormOf(messages, messageId);
+    resentWorkflowRef.current = resentForm && {
+      chatId,
+      text: resendData.content || '',
+      form: resentForm
+    };
     setInput(resendData.content || '');
     restoreVariables(resendData.variables);
 
@@ -2987,14 +3057,28 @@ function AppChat({
    * was typed into the voice dock (`typedInVoiceMode`). `text` is a typed
    * message the chat sends on the user's behalf (the retry after connecting
    * an integration): an ordinary typed turn that, like a voice turn, leaves
-   * the composer alone. Resolves true when the message was sent.
+   * the composer alone. `workflowStart` is the filled-in form of a workflow,
+   * which `text` repeats for the reader. Resolves true when the message was sent.
    */
   const handleSubmit = async (
     e,
     startFormMessage = null,
-    { voiceText, typedInVoiceMode = false, text } = {}
+    { voiceText, typedInVoiceMode = false, text, workflowStart: filledIn = null } = {}
   ) => {
     e.preventDefault();
+    // The filled-in form of a workflow, or the one of the message sent again.
+    // A reopened chat has no answers any more: the server takes them from the earlier run.
+    const resent = resentWorkflowRef.current;
+    const resentForm =
+      !filledIn &&
+      startFormMessage === null &&
+      typeof (voiceText ?? text) !== 'string' &&
+      resent?.chatId === chatId &&
+      resent.text.trim() === input.trim()
+        ? resent.form
+        : null;
+    const workflowStart = filledIn || (resentForm?.inputs ? resentForm : null);
+    const startsWorkflow = Boolean(filledIn || resentForm);
     // An accepted failover offer (#4516) belongs to this send only: taken now,
     // so a send that stops early below leaves nothing for a later message.
     const failoverOffer = failoverFromRef.current;
@@ -3038,7 +3122,7 @@ function AppChat({
 
     // A start form checks its own required fields; after it, the variables
     // are no longer on screen to be filled in.
-    if (app?.variables && !startFormActive) {
+    if (app?.variables && !startFormActive && !startsWorkflow) {
       const missingRequiredVars = app.variables
         .filter(v => v.required)
         .filter(v => !currentVariables[v.name] || currentVariables[v.name].trim() === '');
@@ -3204,6 +3288,8 @@ function AppChat({
           variables:
             carriesVariables && app?.variables?.length > 0 ? { ...validatedVariables } : undefined,
           ...(isVoiceTurn && !typedInVoiceMode ? { inputMode: 'voice' } : {}),
+          // Without its answers too: the page then still knows it as a form.
+          ...(startsWorkflow ? { workflowStart: workflowStart || resentForm } : {}),
           ...(sendsGoal ? { goal: { doneWhen: goalDoneWhen.trim() || null } } : {})
         }
       },
@@ -3211,7 +3297,8 @@ function AppChat({
         content: typed,
         // A start form's message is its prompt, already rendered; the ones
         // after it go as typed.
-        promptTemplate: startFormActive ? null : app?.prompt || null,
+        promptTemplate: startFormActive || startsWorkflow ? null : app?.prompt || null,
+        ...(workflowStart ? { workflowStart } : {}),
         variables: carriesVariables ? { ...validatedVariables } : undefined,
         // What goes to the server: none, one object or a list per kind
         ...payloadFieldsOf(selectedFile)
@@ -3228,7 +3315,7 @@ function AppChat({
     if (compareModeActive) {
       compareViewRef.current?.sendMessage(messageStructure);
       setCompareSent(true);
-    } else if (waitingPlanId && typed.trim() && !selectedFile) {
+    } else if (waitingPlanId && typed.trim() && !selectedFile && !startsWorkflow) {
       // A plan waits for approval: what the person writes is what they want
       // changed in it, not a new task that drops the plan.
       submitToolApproval(
@@ -3257,6 +3344,7 @@ function AppChat({
     }
     // Clear pending variables ref after successful submission
     pendingVariablesRef.current = null;
+    if (!leavesComposer) resentWorkflowRef.current = null;
     // Unpinned, the parameters make room for the conversation once sent.
     if (showVariablesPanel) variablesPanel.collapseAfterSend();
     return true;
@@ -3273,6 +3361,80 @@ function AppChat({
       )
     : '';
   const handleStartFormSubmit = e => handleSubmit(e, startFormMessage);
+
+  // Send a workflow's form as a message of this chat. The server starts the
+  // workflow and its result is the answer.
+  const sendWorkflow = start => handleSubmit({ preventDefault() {} }, null, start);
+  const sendWorkflowForm = (workflow, inputs) =>
+    sendWorkflow(chatStartOf(workflow, inputs, currentLanguage, t));
+
+  // A filled-in form goes out as soon as its chat can send: with its model and
+  // its checked scopes. Its answers are kept until the chat took them, and never
+  // go to another chat.
+  const waitingWorkflow = pendingWorkflow?.chatId === chatId ? pendingWorkflow : null;
+  useEffect(() => {
+    setPendingWorkflow(current => (current && current.chatId !== chatId ? null : current));
+    setFormWorkflow(null);
+  }, [chatId]);
+  const waitingWorkflowText =
+    (waitingWorkflow && transcriptionModel && t('pages.appChat.startForm.needsChatModel')) ||
+    (waitingWorkflow?.status === 'held' && t('pages.appChat.startForm.notStarted')) ||
+    null;
+  useEffect(() => {
+    if (waitingWorkflowText) announce(waitingWorkflowText);
+  }, [waitingWorkflowText, announce]);
+  const pendingWorkflowReady =
+    waitingWorkflow?.status === 'ready' &&
+    !transcriptionModel &&
+    !fileUploadHandler.isAttachmentProcessing &&
+    Boolean(app && selectedModel) &&
+    !modelsLoading &&
+    !hydrating &&
+    !chatModeResolving &&
+    !processing &&
+    !integrationScopesLoading;
+  const sendWorkflowRef = useRef(sendWorkflow);
+  sendWorkflowRef.current = sendWorkflow;
+  useEffect(() => {
+    if (!pendingWorkflowReady) return;
+    const { start } = pendingWorkflow;
+    const settle = next =>
+      setPendingWorkflow(current => (current?.start === start ? next(current) : current));
+    settle(current => ({ ...current, status: 'sending' }));
+    sendWorkflowRef
+      .current(start)
+      .catch(() => false)
+      .then(sent => settle(current => (sent ? null : { ...current, status: 'held' })));
+  }, [pendingWorkflowReady, pendingWorkflow]);
+
+  const openChatIdRef = useRef(chatId);
+  openChatIdRef.current = chatId;
+  // `@workflow`: one with more than the text of a message opens its form.
+  const openWorkflowForm = async item => {
+    try {
+      const workflow =
+        item.kind === 'personal'
+          ? { ...(await fetchUserWorkflow(item.id)).workflow, id: item.id }
+          : item;
+      if (!needsForm(workflow) || openChatIdRef.current !== chatId) return false;
+      setFormWorkflow({ workflow });
+      return true;
+    } catch {
+      return false; // The mention still starts it.
+    }
+  };
+  // The answers of a form that waits, in its form again. Until it is sent, the
+  // note above the message box keeps them.
+  const editWorkflowStart = async ({ workflowStart: { workflowId, inputs } }) => {
+    try {
+      const workflow = workflowId.startsWith('uwf_')
+        ? { ...(await fetchUserWorkflow(workflowId)).workflow, id: workflowId }
+        : await fetchWorkflow(workflowId);
+      if (openChatIdRef.current === chatId) setFormWorkflow({ workflow, inputs });
+    } catch (error) {
+      console.error('Failed to load the form of the workflow:', error);
+    }
+  };
 
   // Voice mode: a hands-free spoken conversation, a different way of talking to
   // this same chat. Not in compare mode (one turn, two models), on the start
@@ -3600,9 +3762,19 @@ function AppChat({
       <>
         {goalControl}
         {subAgentChip}
-        {backgroundWork}
-        {followUpWork}
-        {steeringWork}
+        <ComposerWorkStrip
+          counts={{
+            background: backgroundSubAgents.items.length,
+            followUps: followUps.items.length,
+            messages: steeringEnabled ? steering.items.length : 0
+          }}
+          // A message that was not delivered, or a full queue, must be seen.
+          forceOpen={steeringEnabled && (steering.dropped.length > 0 || steering.full)}
+        >
+          {backgroundWork}
+          {followUpWork}
+          {steeringWork}
+        </ComposerWorkStrip>
       </>
     ) : null;
 
@@ -3745,11 +3917,35 @@ function AppChat({
       <>
         <AiAcknowledgementNote />
         <AgentPausedNotice paused={app?.agent?.paused} className="mb-3" />
+        {showFormMissing && (
+          <p className="mb-3 text-center text-sm text-fg-muted">
+            {t('pages.appChat.startForm.workflowUnavailable')}
+          </p>
+        )}
+        {waitingWorkflowText && (
+          <WaitingWorkflowNote
+            text={waitingWorkflowText}
+            needsChatModel={Boolean(transcriptionModel)}
+            onStart={() => setPendingWorkflow({ ...waitingWorkflow, status: 'ready' })}
+            // A workflow without inputs has no form to edit.
+            onEdit={
+              waitingWorkflow.start.workflowStart
+                ? () => void editWorkflowStart(waitingWorkflow.start)
+                : undefined
+            }
+            onDiscard={() => setPendingWorkflow(null)}
+          />
+        )}
         <ChatInput
           {...commonProps}
           // `@agent`: hand the chat over to the agent, with what was typed as its task.
           onHandOffToAgent={
             canHandOff ? (agentId, task) => setHandoffStart({ agentId, task }) : undefined
+          }
+          // Not in a comparison, for a transcription model or while an answer is
+          // written: there, `@workflow` stays text.
+          onOpenWorkflowForm={
+            compareModeActive || transcriptionModel || processing ? undefined : openWorkflowForm
           }
           models={models}
           selectedModel={selectedModel}
@@ -3821,46 +4017,71 @@ function AppChat({
         <div className="w-full max-w-2xl">
           <AiFirstTurnNotice app={app} />
           <AgentPausedNotice paused={app?.agent?.paused} className="my-3" />
-          <ChatStartForm
-            app={app}
-            localizedVariables={localizedVariables}
-            variables={variables}
-            onVariablesChange={setVariables}
-            message={input}
-            onMessageChange={setInput}
-            uploadConfig={fileUploadHandler.createUploadConfig(
-              app,
-              models.find(m => m.id === selectedModel),
-              {
-                recognizeImages: chatFileUploads.recognizesImages,
-                recognizedImageTypes: chatFileUploads.recognizedImageTypes
+          {workflowFormActive ? (
+            startFormWorkflow.workflow ? (
+              <Suspense fallback={<LoadingSpinner message={t('app.loading')} />}>
+                <WorkflowStartForm
+                  workflow={startFormWorkflow.workflow}
+                  submitLabel={app?.startForm?.submitLabel}
+                  onSubmit={inputs => void sendWorkflowForm(startFormWorkflow.workflow, inputs)}
+                  disabled={
+                    agentPaused || processing || !selectedModel || Boolean(transcriptionModel)
+                  }
+                  errorMessage={
+                    transcriptionModel
+                      ? t('pages.appChat.startForm.needsChatModel')
+                      : messages.filter(m => m.role === 'system' && m.error).at(-1)?.content || null
+                  }
+                  usageGuideAction={renderUsageGuideButton()}
+                />
+              </Suspense>
+            ) : (
+              <LoadingSpinner message={t('app.loading')} />
+            )
+          ) : (
+            <ChatStartForm
+              app={app}
+              localizedVariables={localizedVariables}
+              variables={variables}
+              onVariablesChange={setVariables}
+              message={input}
+              onMessageChange={setInput}
+              uploadConfig={fileUploadHandler.createUploadConfig(
+                app,
+                models.find(m => m.id === selectedModel),
+                {
+                  recognizeImages: chatFileUploads.recognizesImages,
+                  recognizedImageTypes: chatFileUploads.recognizedImageTypes
+                }
+              )}
+              selectedFile={fileUploadHandler.selectedFile}
+              onFileSelect={chatFileUploads.handleFileSelect}
+              isAttachmentProcessing={fileUploadHandler.isAttachmentProcessing}
+              onAttachmentProcessingChange={fileUploadHandler.setAttachmentProcessing}
+              onSubmit={handleStartFormSubmit}
+              canSubmit={
+                !agentPaused &&
+                (startFormMessage.trim() !== '' ||
+                  fileUploadHandler.selectedFile !== null ||
+                  app?.allowEmptyContent === true)
               }
-            )}
-            selectedFile={fileUploadHandler.selectedFile}
-            onFileSelect={chatFileUploads.handleFileSelect}
-            isAttachmentProcessing={fileUploadHandler.isAttachmentProcessing}
-            onAttachmentProcessingChange={fileUploadHandler.setAttachmentProcessing}
-            onSubmit={handleStartFormSubmit}
-            canSubmit={
-              !agentPaused &&
-              (startFormMessage.trim() !== '' ||
-                fileUploadHandler.selectedFile !== null ||
-                app?.allowEmptyContent === true)
-            }
-            isProcessing={(compareModeActive ? compareIsProcessing : processing) || isTranscribing}
-            welcomeMessage={welcomeMessage}
-            errorMessage={
-              messages.filter(m => m.role === 'system' && m.error).at(-1)?.content || null
-            }
-            // The first message picks its model here, as the composer would;
-            // a comparison has a picker per panel instead.
-            models={compareModeActive ? null : models}
-            selectedModel={selectedModel}
-            onModelChange={setSelectedModel}
-            showModelSelector={modelSelectionAllowed}
-            usageGuideAction={renderUsageGuideButton()}
-            currentLanguage={currentLanguage}
-          />
+              isProcessing={
+                (compareModeActive ? compareIsProcessing : processing) || isTranscribing
+              }
+              welcomeMessage={welcomeMessage}
+              errorMessage={
+                messages.filter(m => m.role === 'system' && m.error).at(-1)?.content || null
+              }
+              // The first message picks its model here, as the composer would;
+              // a comparison has a picker per panel instead.
+              models={compareModeActive ? null : models}
+              selectedModel={selectedModel}
+              onModelChange={setSelectedModel}
+              showModelSelector={modelSelectionAllowed}
+              usageGuideAction={renderUsageGuideButton()}
+              currentLanguage={currentLanguage}
+            />
+          )}
         </div>
       </div>
     );
@@ -4387,6 +4608,26 @@ function AppChat({
                 chatId={chatId}
                 artifact={{ id: sharingArtifact.id, name: sharingArtifact.name }}
               />
+            )}
+            {formWorkflow && (
+              <Suspense fallback={null}>
+                <StartWorkflowModal
+                  workflow={formWorkflow.workflow}
+                  inputs={formWorkflow.inputs}
+                  isOpen
+                  modelChoice={false}
+                  onClose={() => setFormWorkflow(null)}
+                  startRequest={async inputs => ({ data: inputs })}
+                  onStarted={inputs => {
+                    setFormWorkflow(null);
+                    setPendingWorkflow({
+                      start: chatStartOf(formWorkflow.workflow, inputs, currentLanguage, t),
+                      chatId,
+                      status: 'ready'
+                    });
+                  }}
+                />
+              </Suspense>
             )}
             {handoffStart && chatId && (
               <HandoffDialog

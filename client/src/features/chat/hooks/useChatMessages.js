@@ -106,6 +106,10 @@ export function transformStoredMessage(msg) {
   if (msg.role === 'user' && msg.metadata?.goal && typeof msg.metadata.goal === 'object') {
     message.goal = { doneWhen: msg.metadata.goal.doneWhen || null };
   }
+  // The filled-in form of a workflow: the text only repeats the answers.
+  if (msg.role === 'user' && msg.metadata?.workflowStart?.workflowId) {
+    message.workflowStart = { workflowId: msg.metadata.workflowStart.workflowId };
+  }
   // Sent despite a content guardrail: the mark under the message.
   if (
     msg.role === 'user' &&
@@ -674,7 +678,20 @@ function useChatMessages(chatId = 'default', { hydrates = true } = {}) {
         [...transformed].reverse().find(message => message.role === 'assistant')?.id ?? null;
 
       changeMessages(prev => {
-        if (!preserveLocal || prev.length === 0) return transformed;
+        // A message that never reached the server is only here: it stays, with
+        // its "Send again", below what the server has. One the server stored after
+        // all is in the loaded transcript. The empty answer has the exchange's id.
+        const storedExchanges = new Set(
+          serverMessages.map(message => message.clientMessageId).filter(Boolean)
+        );
+        const unsent = prev.filter(
+          message =>
+            message.unsent === true &&
+            !storedExchanges.has(message.role === 'user' ? message.clientMessageId : message.id)
+        );
+        if (!preserveLocal || prev.length === 0) {
+          return unsent.length > 0 ? [...transformed, ...unsent] : transformed;
+        }
         const loaded = new Set(transformed.map(message => message.id));
         return [...transformed, ...prev.filter(message => !loaded.has(message.id))];
       });

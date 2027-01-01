@@ -5,6 +5,7 @@ import logger from '../utils/logger.js';
 import { getShutdownExitCode } from '../utils/processRestart.js';
 import { stopChatRetentionSweep } from '../services/chat/chatRetention.js';
 import { stopOwnerlessAgentSweep } from '../services/agents/agentOwnership.js';
+import { stopOwnerlessUserWorkflowSweep } from '../services/userWorkflows/userWorkflowOwnership.js';
 import { stopNotificationRetentionSweep } from '../services/notifications/notificationRetention.js';
 import { stopProjectRetentionSweep } from '../services/projects/projectRetention.js';
 import { stopWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
@@ -75,6 +76,7 @@ export async function shutdown() {
   stopProjectRetentionSweep();
   stopNotificationRetentionSweep();
   stopOwnerlessAgentSweep();
+  stopOwnerlessUserWorkflowSweep();
   import('../services/projects/bootstrap.js')
     .then(({ shutdownProjects }) => shutdownProjects())
     .catch(() => {});

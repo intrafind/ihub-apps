@@ -104,6 +104,18 @@ describe('the flow model', () => {
     ]);
   });
 
+  it('draws the Branch to a step behind an arm that runs whichever way it goes', () => {
+    const steps = [
+      { id: 'start', kind: 'start' },
+      { id: 'route', kind: 'branch', when: {}, ifTrue: ['a'] },
+      { id: 'a', kind: 'write-result', name: 'a.md', template: 'a' },
+      { id: 'b', kind: 'write-result', name: 'b.md', template: 'b', after: ['a'] }
+    ];
+    expect(edgeIds(flowOf({ steps }))).toContain('route->b:either');
+    const inArm = steps.map(step => (step.id === 'route' ? { ...step, ifTrue: ['a', 'b'] } : step));
+    expect(edgeIds(flowOf({ steps: inArm }))).not.toContain('route->b:either');
+  });
+
   it('lays a workflow without layout out top to bottom, a body inside its frame', () => {
     const placed = autoLayout(workflow().steps);
     const y = id => placed.get(id).y;

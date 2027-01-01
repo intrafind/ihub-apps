@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 
 /**
  * Form-based start (issue #2581), driven through the real `AppChat`.
@@ -45,7 +45,8 @@ jest.mock('../../../client/src/api', () => ({
   __esModule: true,
   fetchAppDetails: jest.fn(),
   fetchChat: jest.fn(),
-  sendAppChatMessage: jest.fn().mockResolvedValue({})
+  sendAppChatMessage: jest.fn().mockResolvedValue({}),
+  fetchWorkflow: jest.fn()
 }));
 jest.mock('../../../client/src/api/endpoints/apps', () => ({
   __esModule: true
@@ -317,6 +318,33 @@ jest.mock('../../../client/src/features/chat/components/ChatMessageList', () => 
     return <div data-testid="transcript">{props.messages.map(m => m.content).join('|')}</div>;
   }
 }));
+// The fields of a workflow's form have their own tests (workflow-start-modal-*.test.jsx).
+jest.mock('../../../client/src/features/workflows/components/WorkflowStartForm', () => ({
+  __esModule: true,
+  default: ({ workflow, onSubmit }) => (
+    <button
+      type="button"
+      data-testid="workflow-start-form"
+      onClick={() => onSubmit({ topic: 'Rivers', depth: 'short' })}
+    >
+      {workflow.name.en}
+    </button>
+  )
+}));
+const mockWorkflowModal = { props: null };
+jest.mock('../../../client/src/features/workflows/components/StartWorkflowModal', () => ({
+  __esModule: true,
+  default: props => {
+    mockWorkflowModal.props = props;
+    return <div data-testid="workflow-modal" />;
+  }
+}));
+// Only asked when the server refuses a message.
+const mockGuardrailPrompt = { ask: jest.fn() };
+jest.mock('../../../client/src/shared/contexts/guardrailPromptContextValue', () => ({
+  __esModule: true,
+  useGuardrailPrompt: () => mockGuardrailPrompt
+}));
 jest.mock('../../../client/src/features/chat/components/ChatInput', () => ({
   __esModule: true,
   default: ({ formRef, onSubmit, onChange, value }) => (
@@ -327,7 +355,8 @@ jest.mock('../../../client/src/features/chat/components/ChatInput', () => ({
 }));
 
 const AppChat = require('../../../client/src/features/apps/pages/AppChat').default;
-const { fetchChat, sendAppChatMessage } = require('../../../client/src/api');
+const { fetchChat, fetchWorkflow, sendAppChatMessage } = require('../../../client/src/api');
+const { consumePendingChatStart } = require('../../../client/src/features/chat/startChatHandoff');
 
 const APP = {
   id: 'acme',
@@ -709,5 +738,222 @@ describe('AppChat without a start form (unchanged)', () => {
       promptTemplate: APP.prompt,
       variables: { recipient: 'Ada' }
     });
+  });
+});
+
+describe('AppChat with the form of a workflow', () => {
+  const WORKFLOW = {
+    id: 'research',
+    name: { en: 'Research a topic' },
+    schemaVersion: 2,
+    chatIntegration: { enabled: true },
+    steps: [
+      {
+        id: 'start',
+        kind: 'start',
+        inputs: {
+          topic: { type: 'text', label: { en: 'Topic' } },
+          depth: { type: 'select', label: { en: 'Depth' }, options: ['short', 'long'] }
+        }
+      }
+    ]
+  };
+  const WITH_WORKFLOW = {
+    ...APP,
+    variables: [],
+    workflows: ['research'],
+    startForm: { enabled: true, workflow: 'research' }
+  };
+  const STARTED = {
+    content: 'Research a topic\nTopic: Rivers\nDepth: short',
+    promptTemplate: null,
+    workflowStart: { workflowId: 'research', inputs: { topic: 'Rivers', depth: 'short' } }
+  };
+
+  beforeEach(() => {
+    fetchWorkflow.mockReset();
+    fetchWorkflow.mockResolvedValue(WORKFLOW);
+  });
+
+  test('a new chat opens with it, sends the answers, and goes on as a chat', async () => {
+    renderApp(WITH_WORKFLOW);
+    fireEvent.click(await screen.findByTestId('workflow-start-form'));
+    await screen.findAllByTestId('composer');
+    await answerTurn('run-1');
+    expect(requestMessages(0)[0]).toMatchObject(STARTED);
+
+    // The next message is an ordinary one.
+    fireEvent.change(screen.getAllByTestId('composer-input')[0], {
+      target: { value: 'Which sources did you search?' }
+    });
+    fireEvent.submit(screen.getAllByTestId('composer')[0]);
+    await answerTurn('run-2');
+    expect(requestMessages(1)[0]).toMatchObject({ content: 'Which sources did you search?' });
+    expect(requestMessages(1)[0]).not.toHaveProperty('workflowStart');
+    expect(screen.queryByTestId('workflow-start-form')).toBeNull();
+  });
+
+  test('sending the form again sends its answers again', async () => {
+    renderApp(WITH_WORKFLOW);
+    fireEvent.click(await screen.findByTestId('workflow-start-form'));
+    await screen.findAllByTestId('composer');
+    await answerTurn('run-1');
+
+    const question = mockMessageList.props.messages.find(message => message.role === 'user');
+    await act(async () => mockMessageList.props.onResend(question.id));
+    await answerTurn('run-2');
+    expect(requestMessages(1)[0]).toMatchObject(STARTED);
+  });
+
+  test('a workflow the person may not use leaves the message box', async () => {
+    fetchWorkflow.mockRejectedValue(new Error('403'));
+    renderApp(WITH_WORKFLOW);
+    await screen.findAllByTestId('composer');
+    expect(screen.queryByTestId('workflow-start-form')).toBeNull();
+    expect(screen.getAllByText('pages.appChat.startForm.workflowUnavailable')).not.toHaveLength(0);
+  });
+
+  test('a stored chat says nothing about a form that is missing', async () => {
+    mockPersistence.on = true;
+    fetchWorkflow.mockRejectedValue(new Error('403'));
+    fetchChat.mockResolvedValue({
+      chat: { id: 'chat-stored' },
+      messages: [
+        { id: 'q1', role: 'user', content: 'Hello' },
+        { id: 'a1', role: 'assistant', content: 'Hi' }
+      ]
+    });
+    renderApp(WITH_WORKFLOW, '/apps/acme/c/chat-stored');
+    await screen.findAllByTestId('composer');
+    await waitFor(() => expect(fetchWorkflow).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByText('pages.appChat.startForm.workflowUnavailable')).toBeNull();
+  });
+
+  test('a workflow the app does not offer counts as not set', async () => {
+    renderApp({ ...WITH_WORKFLOW, workflows: [] });
+    await screen.findByTestId('start-form');
+    expect(fetchWorkflow).not.toHaveBeenCalled();
+  });
+
+  test('a form filled in on the Workflows page is the first message', async () => {
+    const { content: text, workflowStart } = STARTED;
+    consumePendingChatStart.mockReturnValueOnce({
+      appId: 'acme',
+      workflow: { text, workflowStart }
+    });
+    // The variables of the app, one of them required, are not asked for.
+    renderApp({ ...APP, startForm: undefined, workflows: ['research'] });
+    await waitFor(() => expect(mockStream.opened).toBe(1));
+    await answerTurn('run-1');
+    expect(requestMessages(0)[0]).toMatchObject(STARTED);
+  });
+
+  describe('a form filled in on the Workflows page', () => {
+    const PLAIN = { ...APP, startForm: undefined, workflows: ['research'] };
+    const models = mockSettings.models;
+    beforeEach(() => {
+      const { content: text, workflowStart } = STARTED;
+      consumePendingChatStart.mockReturnValueOnce({
+        appId: 'acme',
+        workflow: { text, workflowStart }
+      });
+      mockSettings.models = [{ ...models[0], modelType: 'transcription' }];
+    });
+    afterEach(() => {
+      mockSettings.models = models;
+    });
+
+    const page = url => (
+      <MemoryRouter initialEntries={[url]}>
+        <Link to="/apps/acme/c/chat-other">Other chat</Link>
+        <Routes>
+          <Route path="/apps/:appId" element={<AppChat preloadedApp={PLAIN} />} />
+          <Route path="/apps/:appId/c/:chatId" element={<AppChat preloadedApp={PLAIN} />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    test('waits for a chat model and then goes out with its answers', async () => {
+      const view = render(page('/apps/acme'));
+      expect((await screen.findAllByTestId('waiting-workflow'))[0]).toHaveTextContent(
+        'needsChatModel'
+      );
+      expect(mockStream.opened).toBe(0);
+      mockSettings.models = models;
+      view.rerender(page('/apps/acme'));
+      await waitFor(() => expect(mockStream.opened).toBe(1));
+      await answerTurn('run-1');
+      expect(requestMessages(0)[0]).toMatchObject(STARTED);
+      expect(screen.queryByTestId('waiting-workflow')).toBeNull();
+    });
+
+    test('never goes to another chat', async () => {
+      const view = render(page('/apps/acme'));
+      await screen.findAllByTestId('waiting-workflow');
+      await act(async () => fireEvent.click(screen.getByText('Other chat')));
+      mockSettings.models = models;
+      view.rerender(page('/apps/acme'));
+      await act(async () => {});
+      expect(mockStream.opened).toBe(0);
+      expect(screen.queryByTestId('waiting-workflow')).toBeNull();
+    });
+  });
+
+  test('a refused form opens again with its answers and is not sent as text', async () => {
+    mockGuardrailPrompt.ask.mockResolvedValue({ choice: 'edit' });
+    renderApp(WITH_WORKFLOW);
+    fireEvent.click(await screen.findByTestId('workflow-start-form'));
+    await screen.findAllByTestId('composer');
+    sendAppChatMessage.mockRejectedValueOnce(
+      Object.assign(new Error('warned'), {
+        status: 428,
+        code: 'GUARDRAIL_WARNING',
+        details: { guardrails: [{ id: 'bank', name: 'Bank details', action: 'warn' }] }
+      })
+    );
+    const chatId = mockHeader.props.chatId;
+    await deliver('stream/connected', { runId: chatId, lastSeq: 0, protocol: 2 }, chatId);
+
+    await screen.findByTestId('workflow-modal');
+    expect(mockWorkflowModal.props.inputs).toEqual(STARTED.workflowStart.inputs);
+    expect(screen.getAllByTestId('composer-input')[0]).toHaveValue('');
+    expect(screen.getAllByTestId('waiting-workflow')[0]).toHaveTextContent('notStarted');
+
+    await act(async () => mockWorkflowModal.props.onStarted({ topic: 'Lakes', depth: 'short' }));
+    await waitFor(() => expect(mockStream.opened).toBe(2));
+    await answerTurn('run-1');
+    expect(requestMessages(1)[0].workflowStart.inputs).toEqual({ topic: 'Lakes', depth: 'short' });
+    expect(screen.queryByTestId('waiting-workflow')).toBeNull();
+  });
+
+  test('a form of a reopened chat goes out again without asking for the app variables', async () => {
+    mockPersistence.on = true;
+    fetchChat.mockResolvedValue({
+      chat: { id: 'chat-stored' },
+      messages: [
+        {
+          id: 'q1',
+          role: 'user',
+          content: STARTED.content,
+          metadata: { workflowStart: { workflowId: 'research' } }
+        },
+        { id: 'a1', role: 'assistant', content: 'Done.' }
+      ]
+    });
+    renderApp(
+      { ...APP, startForm: undefined, workflows: ['research'] },
+      '/apps/acme/c/chat-stored'
+    );
+    await waitFor(() => expect(mockMessageList.props?.messages).toHaveLength(2));
+    await act(async () => mockMessageList.props.onResend(mockMessageList.props.messages[0].id));
+    await waitFor(() => expect(mockStream.opened).toBe(1));
+    await answerTurn('run-2');
+    expect(requestMessages(0)[0]).toMatchObject({
+      content: STARTED.content,
+      promptTemplate: null
+    });
+    // The server takes the answers from the earlier run.
+    expect(requestMessages(0)[0]).not.toHaveProperty('workflowStart');
   });
 });

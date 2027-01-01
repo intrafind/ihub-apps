@@ -222,7 +222,7 @@ function AdminUsersPage() {
       title: t('admin.users.deleteTitle', 'Delete User'),
       message: t(
         'admin.users.deleteConfirm',
-        'Delete this user? Their access ends immediately, and their API keys, connections, stored credentials, scheduled tasks, chats, prompts, skills, private agents and short links are removed. An agent they shared is paused and deleted after 30 days, unless you give it to a new owner. This cannot be undone. To stop someone from signing in and keep what they made, disable the account instead.'
+        'Delete this user? Their access ends immediately, and their API keys, connections, stored credentials, scheduled tasks, chats, prompts, skills, private agents, personal workflows and short links are removed. An agent they shared is paused and deleted after 30 days, unless you give it to a new owner. A workflow they shared stops running and stays for 30 days, so that others can copy it. This cannot be undone. To stop someone from signing in and keep what they made, disable the account instead.'
       ),
       danger: true,
       onConfirm: async () => {

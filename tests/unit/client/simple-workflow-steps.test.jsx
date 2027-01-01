@@ -12,6 +12,7 @@ import {
   applyDraftSteps,
   applyWorkflowDraft,
   isReportStep,
+  PICKED_SEARCH_LIMIT,
   SIMPLE_CHOICES,
   duplicateSimpleStep,
   unwireSimpleSteps,
@@ -130,6 +131,99 @@ describe('simple workflow steps', () => {
     expect(queries).toBeDefined();
     const parsed = workflowConfigSchema.safeParse(updateStep(workflow, find, withoutWords));
     expect(parsed.error?.issues ?? []).toEqual([]);
+  });
+
+  it('gives later steps the text a person approved, an answer and the result of an action', () => {
+    let workflow = starter();
+    let draft;
+    ({ workflow, id: draft } = add(workflow, 'assistant'));
+    workflow = {
+      ...workflow,
+      steps: [
+        ...workflow.steps,
+        {
+          id: 'ok',
+          kind: 'ask-person',
+          question: 'Fine?',
+          answer: 'review',
+          text: `steps.${draft}.output.text`
+        },
+        { id: 'who', kind: 'ask-person', question: 'For whom?', answer: 'text' },
+        { id: 'call', kind: 'action', action: 'crm:read', with: {} }
+      ]
+    };
+    const { workflow: next, id: report } = add(workflow, 'report');
+    expect(byId(next, report).variables).toMatchObject({
+      approved_ok: { ref: 'steps.ok.output.text' },
+      who: { ref: 'steps.who.output.answer' },
+      call: { ref: 'steps.call.output.result' }
+    });
+  });
+
+  it('collects the approved text of a For each, not the draft', () => {
+    const { workflow, loop, summary } = contractWorkflow();
+    const at = workflow.steps.findIndex(step => step.id === summary) + 1;
+    const next = wireSimpleSteps({
+      ...workflow,
+      steps: workflow.steps.toSpliced(at, 0, {
+        id: 'ok',
+        kind: 'ask-person',
+        parent: loop,
+        question: 'Fine?',
+        answer: 'review',
+        text: `steps.${summary}.output.text`
+      })
+    });
+    expect(byId(next, loop).collect).toBe('steps.ok.output.text');
+  });
+
+  it('gives what a step in a Branch arm makes only to steps of the same arm', () => {
+    const ask = id => ({ id, kind: 'ask-person', question: id, answer: 'text' });
+    const agent = id => ({ id, kind: 'agent-step', instructions: id });
+    const workflow = wireSimpleSteps({
+      ...starter(),
+      steps: [
+        { id: 'start', kind: 'start' },
+        { id: 'route', kind: 'branch', when: {}, ifTrue: ['a', 'inArm'], ifFalse: ['b'] },
+        ask('a'),
+        agent('inArm'),
+        ask('b'),
+        agent('after')
+      ]
+    });
+    expect(Object.keys(byId(workflow, 'inArm').variables)).toEqual(['a']);
+    expect(byId(workflow, 'after').variables).toBeUndefined();
+  });
+
+  it('searches in the project picked at the start where iFinder is not set up', () => {
+    const places = { ifinder: false, project: true };
+    const first = addSimpleStep(starter(), choice('find'), null, places);
+    expect(byId(first.workflow, first.id)).toMatchObject({
+      source: 'project',
+      project: { ref: 'input.project' }
+    });
+    expect(byId(first.workflow, 'start').inputs).toEqual({
+      project: { type: 'project', label: { en: 'Project', de: 'Projekt' }, required: true }
+    });
+    // A second one reads the same project, and no assistant is given the project itself.
+    const second = addSimpleStep(first.workflow, choice('find'), null, places);
+    expect(Object.keys(byId(second.workflow, 'start').inputs)).toEqual(['project']);
+    const last = add(second.workflow, 'assistant');
+    expect(byId(last.workflow, last.id).variables).not.toHaveProperty('project');
+    const drafted = { kind: 'find', title: 'Find', lookFor: 'risks', where: 'project' };
+    for (const { workflow } of [
+      applyDraftSteps(starter(), [drafted]),
+      applyWorkflowDraft(starter(), { steps: [drafted] })
+    ]) {
+      const step = workflow.steps.find(entry => entry.kind === 'find-documents');
+      expect(step).toMatchObject({
+        project: { ref: 'input.project' },
+        queries: ['risks'],
+        limit: PICKED_SEARCH_LIMIT
+      });
+      const parsed = workflowConfigSchema.safeParse(workflow);
+      expect(parsed.error?.issues ?? []).toEqual([]);
+    }
   });
 
   it('makes the copy of a report a report too', () => {

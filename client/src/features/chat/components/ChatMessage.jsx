@@ -92,6 +92,7 @@ import ScheduledTaskProposalCards from '../../tasks/components/ScheduledTaskProp
 import ScheduleThisAction from '../../tasks/components/ScheduleThisAction';
 import GeneratedFiles from './GeneratedFiles';
 import NeedsAttentionCard from './NeedsAttentionCard';
+import ConnectionNotice from './ConnectionNotice';
 import WakeLine from './WakeLine';
 import { findSkillDraft } from '../../skills/utils/skillDraft';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
@@ -217,6 +218,8 @@ function ChatMessage({
   // stopped at its time limit, may do in the composer:
   // `{ sendMessage(text), isProcessing }`. Surfaces without a composer omit it.
   mcpAppHost = null,
+  // Whether an answer of this chat is being written: nothing can be sent now.
+  answerRunning = false,
   // `(text) => void`: offer "Save as prompt" on the user's own messages. The
   // page passes it when the user may keep prompts of their own.
   onSaveAsPrompt = null,
@@ -937,8 +940,9 @@ function ChatMessage({
             {/* The generic three-dot pulse is the fallback indicator only.
                 SearchStatusIndicator animates its own dots and names the phase
                 it is in, and the activity headline has its own spinner, so
-                showing either with these put two loaders on one message. */}
-            {!hasSearchStatus && !activityLineBusy && (
+                showing either with these put two loaders on one message. The
+                same goes for the line that says the page reconnects. */}
+            {!hasSearchStatus && !activityLineBusy && !message.connection && (
               <div className="flex mt-2">
                 <span className="inline-block w-2 h-2 bg-gray-500 rounded-full animate-pulse motion-reduce:animate-none"></span>
                 <span
@@ -1368,7 +1372,9 @@ function ChatMessage({
         {/* With the activity: the messages the person sent while the answer was
             written, each a row at the step where it was read, live and reopened. */}
         {/* An answer a follow-up started says so above it. */}
-        {!isUser && message.wake && <WakeLine wake={message.wake} />}
+        {!isUser && message.wake && (
+          <WakeLine wake={message.wake} live={Boolean(message.loading)} />
+        )}
         {!isUser && (toolActivity || message.appliedMessages?.length > 0) && (
           <ToolActivity
             activity={toolActivity}
@@ -1639,6 +1645,9 @@ function ChatMessage({
           </div>
         )}
 
+      {!isUser && message.connection && (
+        <ConnectionNotice connection={message.connection} disabled={answerRunning} />
+      )}
       {!isUser && message.resumedAfterRestart && (
         <div
           className="mb-1 flex items-start gap-1.5 text-xs text-fg-muted-strong"
@@ -1956,8 +1965,9 @@ function ChatMessage({
             {isUser && editable && (
               <>
                 {/* A transcription turn's audio is not kept: nothing to edit, resend or
-                  link to (a link would send its name, not the recording). */}
-                {!message.transcription && (
+                  link to (a link would send its name, not the recording). The text of a
+                  workflow's form only repeats its answers: editing it changes nothing. */}
+                {!message.transcription && !message.workflowStart && (
                   <button
                     onClick={handleEdit}
                     className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
@@ -1980,7 +1990,7 @@ function ChatMessage({
                 )}
 
                 {/* A link restores the text of a turn; a turn that is only files has none */}
-                {!message.transcription && !attachmentsOnly && (
+                {!message.transcription && !message.workflowStart && !attachmentsOnly && (
                   <button
                     onClick={handleCopyLink}
                     className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
@@ -1991,15 +2001,17 @@ function ChatMessage({
                   </button>
                 )}
 
-                <ScheduleThisAction
-                  content={
-                    typeof message.rawContent === 'string' ? message.rawContent : message.content
-                  }
-                  appId={appId}
-                  enabledTools={scheduleEnabledTools}
-                  integrationScopes={scheduleIntegrationScopes}
-                  websearchEnabled={scheduleWebsearchEnabled}
-                />
+                {!message.workflowStart && (
+                  <ScheduleThisAction
+                    content={
+                      typeof message.rawContent === 'string' ? message.rawContent : message.content
+                    }
+                    appId={appId}
+                    enabledTools={scheduleEnabledTools}
+                    integrationScopes={scheduleIntegrationScopes}
+                    websearchEnabled={scheduleWebsearchEnabled}
+                  />
+                )}
               </>
             )}
 

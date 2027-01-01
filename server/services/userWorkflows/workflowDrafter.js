@@ -20,6 +20,9 @@
  *   "note": "One sentence when something asked for could not be done." }
  * ```
  *
+ * A "find" step carries `"where": "project"` when it searches in a project picked
+ * at the start. Which places exist is the installation's (`documentPlaces.js`).
+ *
  * The model is the drafting model of personal apps (`pickDraftModel`: the one an
  * administrator set for drafting, else the standard chat model the caller may
  * use). The call counts against the caller's usage like any utility call.
@@ -28,6 +31,7 @@
 import defaultLlmClient from '../loop/LLMClient.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { extractJsonObject, pickDraftModel } from '../appGenerator.js';
+import { documentPlaces } from './documentPlaces.js';
 import { stripHiddenCharacters } from '../../../shared/visibleText.js';
 
 /** The longest description a person may send. */
@@ -46,14 +50,51 @@ export const DRAFT_FORMAT_LINE = 'Answer format: iHub workflow step draft, versi
 const TOP_KINDS = new Set(['find', 'forEach', 'assistant', 'report']);
 const INSIDE_KINDS = new Set(['find', 'assistant']);
 
+/** The kinds of steps the model may use, by where documents can be searched here. */
+function kindLines(places) {
+  const canFind = places.ifinder || places.project;
+  const lines = [`There are ${canFind ? 'four' : 'three'} kinds of steps:`];
+  if (canFind) {
+    lines.push(
+      '- "find": searches for documents. Field "lookFor": search words, as typed into a search box.'
+    );
+  }
+  if (places.ifinder && places.project) {
+    lines.push(
+      '  It searches the documents of the company. Add "where": "project" only when the person wants to search in a project: whoever starts the workflow picks the project.'
+    );
+  } else if (places.project) {
+    lines.push(
+      '  It searches in one project, which whoever starts the workflow picks. There is no search over other documents here: say so when the person asks for one.'
+    );
+  }
+  lines.push(
+    `- "forEach": runs the steps in "inside" once for each result of the nearest list above it (${canFind ? 'documents found, or ' : ''}a list the person enters at the start). Inside it only ${canFind ? '"find" and "assistant"' : '"assistant"'} steps are allowed.`
+  );
+  if (!canFind) {
+    lines.push(
+      'No search for documents is set up here. When the person asks for one, leave it out and say so.'
+    );
+  }
+  return lines;
+}
+
+/** Where a drafted Find documents step searches: a field only for a project. */
+function whereOf(item, places) {
+  return places.project && (item.where === 'project' || !places.ifinder)
+    ? { where: 'project' }
+    : {};
+}
+
+/** Whether a kind can run here: a search needs a place. */
+const isPossible = (kind, places) => kind !== 'find' || places.ifinder || places.project;
+
 /** The instructions of the model. Fixed; the person's words come in the user message. */
-function systemPrompt(language) {
+function systemPrompt(language, places) {
   return [
     'You turn what a person writes into steps of a simple workflow in iHub.',
     'The steps run from top to bottom. Each step sees the results of the steps above it; you never connect them.',
-    'There are four kinds of steps:',
-    '- "find": searches for documents. Field "lookFor": search words, as typed into a search box.',
-    '- "forEach": runs the steps in "inside" once for each result of the nearest list above it (documents found, or a list the person enters at the start). Inside it only "find" and "assistant" steps are allowed.',
+    ...kindLines(places),
     '- "assistant": an AI assistant does a task. Field "task": the instruction, written to the assistant.',
     '- "report": the assistant writes the final report from everything above. Field "task": what the report should contain. Only at the top level, usually last.',
     'Every step has a short "title" in the language of the person.',
@@ -110,16 +151,19 @@ function invalidAnswer(reason) {
  * {@link DRAFT_STEPS_MAX} in all. A step without its instruction is dropped.
  *
  * @param {Object} answer - The parsed JSON of the model.
- * @param {{inside?: boolean}} [where] - Whether the steps go inside a For each.
+ * @param {Object} [options]
+ * @param {boolean} [options.inside=false] - Whether the steps go inside a For each.
+ * @param {{ifinder: boolean, project: boolean}} [options.places] - Where documents can be searched.
  * @returns {{steps: Object[], note: string, dropped: number}}
  */
-export function sanitizeDraft(answer, { inside = false } = {}) {
+export function sanitizeDraft(answer, { inside = false, places = documentPlaces() } = {}) {
   const raw = Array.isArray(answer?.steps) ? answer.steps : [];
   let budget = DRAFT_STEPS_MAX;
   let dropped = 0;
   const one = (step, nested) => {
     const allowed = nested ? INSIDE_KINDS : TOP_KINDS;
-    if (!step || typeof step !== 'object' || !allowed.has(step.kind) || budget <= 0) {
+    const usable = step && typeof step === 'object' && allowed.has(step.kind);
+    if (!usable || !isPossible(step.kind, places) || budget <= 0) {
       dropped += 1;
       return null;
     }
@@ -128,7 +172,7 @@ export function sanitizeDraft(answer, { inside = false } = {}) {
       const lookFor = clean(step.lookFor, TASK_MAX);
       if (!lookFor) return ((dropped += 1), null);
       budget -= 1;
-      return { kind: 'find', title, lookFor };
+      return { kind: 'find', title, lookFor, ...whereOf(step, places) };
     }
     if (step.kind === 'forEach') {
       budget -= 1;
@@ -158,6 +202,7 @@ export function sanitizeDraft(answer, { inside = false } = {}) {
  * @param {AbortSignal} [params.signal]
  * @param {{complete: Function}} [params.llmClient]
  * @param {(user: Object) => Object} [params.pickModel] - Chooses the model (tests pass their own).
+ * @param {{ifinder: boolean, project: boolean}} [params.places] - Where documents can be searched.
  * @returns {Promise<{steps: Object[], note: string}>}
  * @throws {ServiceError} `APP_GENERATOR_NO_MODEL` without a usable model;
  *   `WORKFLOW_DRAFT_INVALID_ANSWER` for an answer without usable steps.
@@ -170,7 +215,8 @@ export async function draftSteps({
   user,
   signal,
   llmClient = defaultLlmClient,
-  pickModel = pickDraftModel
+  pickModel = pickDraftModel,
+  places = documentPlaces()
 }) {
   const loop = parent
     ? (workflow?.steps || []).find(step => step?.id === parent && step.kind === 'for-each')
@@ -187,7 +233,7 @@ export async function draftSteps({
   const inside = Boolean(loop);
   const model = pickModel(user);
   const messages = [
-    { role: 'system', content: systemPrompt(language) },
+    { role: 'system', content: systemPrompt(language, places) },
     {
       role: 'user',
       content: [
@@ -219,7 +265,7 @@ export async function draftSteps({
   });
   const answer = extractJsonObject(result?.content);
   if (!answer) throw invalidAnswer(result?.finishReason === 'length' ? 'truncated' : 'not-json');
-  const draft = sanitizeDraft(answer, { inside });
+  const draft = sanitizeDraft(answer, { inside, places });
   if (!draft.steps.length) throw invalidAnswer('no-steps');
   return { steps: draft.steps, note: draft.note };
 }
@@ -251,13 +297,11 @@ const OUTLINE_BUDGET = 40_000;
 const CUT_MARK = ' […cut]';
 
 /** The instructions of the model for a whole workflow. Fixed; the person's words come as messages. */
-function workflowSystemPrompt(language) {
+function workflowSystemPrompt(language, places) {
   return [
     'You help a person build a simple workflow in iHub, in a conversation.',
     'The steps run from top to bottom. Each step sees the results of the steps above it; you never connect them.',
-    'There are four kinds of steps:',
-    '- "find": searches for documents. Field "lookFor": search words, as typed into a search box.',
-    '- "forEach": runs the steps in "inside" once for each result of the nearest list above it (documents found, or a list the person enters at the start). Inside it only "find" and "assistant" steps are allowed.',
+    ...kindLines(places),
     '- "assistant": an AI assistant does a task. Field "task": the instruction, written to the assistant.',
     '- "report": the assistant writes the final report from everything above. Field "task": what the report should contain. Only at the top level, usually last.',
     'Every step has a short "title" in the language of the person.',
@@ -397,10 +441,12 @@ function cleanWords(item, field) {
 }
 
 /** A new Find documents, Agent or report step of an answer, or null without words. */
-function newSimpleStep(item, title) {
+function newSimpleStep(item, title, places) {
   const field = item.kind === 'find' ? 'lookFor' : 'task';
   const words = cleanWords(item, field);
-  return words ? { kind: item.kind, title, [field]: words } : null;
+  if (!words) return null;
+  const where = item.kind === 'find' ? whereOf(item, places) : {};
+  return { kind: item.kind, title, [field]: words, ...where };
 }
 
 /**
@@ -414,10 +460,11 @@ function newSimpleStep(item, title) {
  *
  * @param {Object} answer - The parsed JSON of the model.
  * @param {Object} workflow - The workflow the answer revises.
+ * @param {{ifinder: boolean, project: boolean}} [places] - Where documents can be searched.
  * @returns {{steps: Object[]|null, name: string, description: string, reply: string}}
  *   `steps` null when the answer keeps the steps as they are.
  */
-export function sanitizeWorkflowDraft(answer, workflow) {
+export function sanitizeWorkflowDraft(answer, workflow, places = documentPlaces()) {
   const all = (Array.isArray(workflow?.steps) ? workflow.steps : []).filter(
     step => step && typeof step === 'object' && typeof step.id === 'string'
   );
@@ -446,7 +493,7 @@ export function sanitizeWorkflowDraft(answer, workflow) {
       return { id: existing.id };
     }
     const allowed = parent ? INSIDE_KINDS : TOP_KINDS;
-    if (!allowed.has(item.kind) || budget <= 0) return null;
+    if (!allowed.has(item.kind) || !isPossible(item.kind, places) || budget <= 0) return null;
     const title = clean(item.title, TITLE_MAX);
     if (item.kind === 'forEach') {
       budget -= 1;
@@ -456,7 +503,7 @@ export function sanitizeWorkflowDraft(answer, workflow) {
         .filter(Boolean);
       return { kind: 'forEach', title, inside };
     }
-    const added = newSimpleStep(item, title);
+    const added = newSimpleStep(item, title, places);
     if (added) budget -= 1;
     return added;
   };
@@ -486,6 +533,7 @@ export function sanitizeWorkflowDraft(answer, workflow) {
  * @param {AbortSignal} [params.signal]
  * @param {{complete: Function}} [params.llmClient]
  * @param {(user: Object) => Object} [params.pickModel]
+ * @param {{ifinder: boolean, project: boolean}} [params.places] - Where documents can be searched.
  * @returns {Promise<{steps: Object[]|null, name: string, description: string, reply: string}>}
  * @throws {ServiceError} `APP_GENERATOR_NO_MODEL` without a usable model;
  *   `WORKFLOW_DRAFT_INVALID_ANSWER` for an answer with neither steps nor a reply.
@@ -497,7 +545,8 @@ export async function draftWorkflow({
   user,
   signal,
   llmClient = defaultLlmClient,
-  pickModel = pickDraftModel
+  pickModel = pickDraftModel,
+  places = documentPlaces()
 }) {
   const model = pickModel(user);
   const earlier = messages.slice(0, -1).map(message => ({
@@ -506,7 +555,7 @@ export async function draftWorkflow({
   }));
   const latest = messages.at(-1);
   const request = [
-    { role: 'system', content: workflowSystemPrompt(language) },
+    { role: 'system', content: workflowSystemPrompt(language, places) },
     ...earlier,
     {
       role: 'user',
@@ -535,7 +584,7 @@ export async function draftWorkflow({
   });
   const answer = extractJsonObject(result?.content);
   if (!answer) throw invalidAnswer(result?.finishReason === 'length' ? 'truncated' : 'not-json');
-  const draft = sanitizeWorkflowDraft(answer, workflow);
+  const draft = sanitizeWorkflowDraft(answer, workflow, places);
   if (!draft.steps && !draft.reply) throw invalidAnswer('no-steps');
   return draft;
 }

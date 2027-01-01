@@ -30,6 +30,24 @@ Start with one supplier, and check each claim before you use a letter.
 
 **Learn more:** [Find overpaid supplier invoices](../../money-finder.md)
 
+## Workflows: start from a form and ask about the result in a chat
+
+**For:** users · admins · **Available:** preview, off by default
+
+You can now fill in the form of a workflow and get its result in a chat. There you go on chatting and ask about the run, for example why a step was skipped or which documents were searched.
+
+- On the **Workflows** page, choose below the form whether the workflow starts in a chat or on its own page.
+- In a chat, type `@` and pick a workflow. If it needs more than a text, its form opens.
+- **Admins** can let an app open with the form of a workflow, under **Start chats with a form**.
+
+Only the person who started a run can ask about its details.
+
+**Turn it on:** **Admin → Features → Workflows**.
+
+![The start form of a workflow, with the choice to start it in a chat or on a run page](../../assets/screenshots/releases/workflow-start-in-chat.png)
+
+**Learn more:** [Start a workflow in a chat](../../workflows.md#start-a-workflow-in-a-chat)
+
 ## Admin: See Which Workflow Runs Wait for an Answer
 
 **For:** admins · **Available:** with **Admin → Features → Workflows** switched on
@@ -877,7 +895,7 @@ one, write a report", and run it whenever you need it.
 
 - **Agents & workflows** lists your workflows and the ones shared with you.
 - **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps; ask for changes, or change the steps yourself. A saved workflow opens with the same conversation, so you can change it later in a sentence. Each step is written in your own words; the steps pass their results down by themselves.
-- **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
+- **Share** gives people or groups **Can use** (run and copy) or **Can edit**. A workflow you shared stays for 30 days when your account is deleted, so that others can copy it.
 - A workflow runs with the rights of the person who starts it.
 - Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.
 - A workflow can work through one of your projects: pick it in **Find documents**, or let **Start** ask for it.
@@ -1005,10 +1023,11 @@ You can now add a skill to every app at once, instead of listing it in each app.
 
 ## Chats Hand Parts of a Task to Sub-Agents (Preview)
 
-**For:** users · **Available:** when your administrator switches on sub-agents for an app
+**For:** users · **Available:** preview, off by default
 
 For research that takes many searches, a chat can now hand parts of the task to sub-agents. Each
-sub-agent reads on its own and writes a report; the answer uses the reports.
+sub-agent reads on its own and writes a report; the answer uses the reports. Your administrator
+switches sub-agents on for an app.
 
 - A line above the answer says what the sub-agents came to: **3 sub-agents · 2 done · 1 running**.
 - Select it to see a row per sub-agent, with its steps. **Report** opens its report beside the chat.
@@ -1022,15 +1041,15 @@ sub-agent reads on its own and writes a report; the answer uses the reports.
 
 ## Sub-Agents: Decide Which Apps Use Them and What They May Cost (Preview)
 
-**For:** admins · **Available:** off; switch on **Admin → Features → Sub-agents**
+**For:** admins · **Available:** preview, off by default
 
-You decide per app how much a chat may hand to sub-agents, and you set the limits.
+Switch on **Admin → Features → Sub-agents**. You then decide per app how much a chat may hand to sub-agents, and you set the limits.
 
 - **Admin → Apps → an app → Knowledge and tools → Tools → Delegation to sub-agents**: **Off**,
   **Normal** or **Extensive**. Only **Chat** and **Web Chat** start at **Normal**.
 - A model can lower the level for its chats, and a group can lower the limits for its members.
-- With the shipped limits, the sub-agents of one answer use at most about 300,000 tokens at
-  **Normal** and 2,000,000 at **Extensive**.
+- With the shipped limits, the sub-agents of one answer have a budget of about 300,000 tokens
+  at **Normal** and 2,000,000 at **Extensive**. The last step of a sub-agent can go over it.
 - **Admin → Runs**, the audit log and four metrics show what sub-agents do. A sub-agent can also go
   on after the answer, when you allow it under **Admin → Platform → Limits & retention**.
 
@@ -1332,6 +1351,21 @@ When you add pages of a website to a project, the list now says how large the we
 - A project takes at most 200 documents from iFinder, whatever its item limit is.
 
 **Learn more:** [Projects → Large websites](../../projects.md#large-websites)
+
+## Projects: a German search finds word forms and compounds
+
+**For:** users · **Available:** on by default
+
+Answers from German project documents miss less. A search for **Steuer** now also finds
+**Umsatzsteuer**, **Haus** finds **Häuser**, and **Buch** finds **Bücher** and **Kinderbuch**. Before,
+iHub mostly found the word only as you wrote it.
+
+- Passages with the word as written still come first.
+- Look-alikes such as **Reis** and **Reise** are kept apart.
+- Long web pages that iHub reads for your question are searched the same way.
+- English documents are searched as before.
+
+**Learn more:** [German word forms and compounds](../../projects.md#german-word-forms-and-compounds)
 
 ## Help for everyone who uses iHub, and a switch to turn it off
 

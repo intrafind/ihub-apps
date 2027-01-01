@@ -17,9 +17,12 @@ first measurements of 5.7.0-RC12 on a laptop are kept below for comparison. The 
 For a company of **1,000 employees** with the usage described below:
 
 - **iHub:** one pod with 8 vCPU, 12 GiB RAM and `WORKERS=6` carries the expected peak with room
-  to spare. Use a second pod for availability.
+  to spare.
 - **10,000 employees:** one pod with 15 vCPU, 24 GiB RAM and `WORKERS=14` carries about 2,000 test
-  users, twice the expected peak of 1,000. Two such pods for availability.
+  users, twice the expected peak of 1,000.
+- **One server only:** never run two pods on the same `contents/` directory. The second one refuses
+  to start (see [One server per contents directory](multi-server-deployment.md#one-server-per-contents-directory)).
+  After a crash, Kubernetes starts the pod again; plan for a short interruption.
 - **Storage:** about 50 GB per month of chats, uploads, run records and evidence records, before
   retention.
 - **GPU:** the GPU is the real limit. One GPU with Qwen3.6-35B-A3B (FP8, vLLM) serves about **30
@@ -165,10 +168,12 @@ above; the small and medium sizes are scaled down from it, not measured on their
   longer fits into the cache is slower.
 - **Set `WORKERS` explicitly** to vCPU − 1. Without it, the server derives the number from the memory
   limit (see [Scaling with Multiple Workers](scaling.md)).
-- **Beyond one pod:** above about 1,400 test users, run several pods behind a load balancer
-  ([Multi-Server Deployment](multi-server-deployment.md)) with routing by chat id, so Stop and
-  re-attaching to a running answer reach the pod that runs it. Several pods were not measured. Two
-  pods also make sense for availability below that size.
+- **Beyond one pod:** one pod is the limit of one installation. The largest one measured carried
+  about 2,000 test users. Give it more vCPU and workers before anything else. A second pod on the same
+  `contents/` directory refuses to start, so it adds neither capacity nor availability (see
+  [One server per contents directory](multi-server-deployment.md#one-server-per-contents-directory)).
+  Above that size, run separate installations, for example one per division. Each has its own data,
+  users and settings: people cannot share chats or projects across them.
 
 ### Storage
 
@@ -218,8 +223,11 @@ first visible word: p95 ≤ 6 s.
 | --------: | ---------------------: | -------------------------------------------------- | ------------------: | ----------------: |
 |       500 |                     50 | 1 pod: 2 workers, 3 vCPU, 4 GiB                    |                 2–3 |             25 GB |
 |     1,000 |                    100 | 1 pod: 2 workers, 3 vCPU, 4 GiB                    |                 4–5 |             50 GB |
-|     5,000 |                    500 | 1 pod: 6 workers, 7 vCPU, 10 GiB, or 2 × small     |               17–18 |            250 GB |
-|    20,000 |                  2,000 | 4 pods: 6 workers, 7 vCPU, 10 GiB each             |                 ~67 |              1 TB |
+|     5,000 |                    500 | 1 pod: 6 workers, 7 vCPU, 10 GiB                   |               17–18 |            250 GB |
+|    20,000 |                  2,000 | 1 pod: 14 workers, 15 vCPU, 24 GiB ²               |                 ~67 |              1 TB |
+
+² Without headroom: 2,000 test users is the most that one pod carried in the measurements. If you
+expect more, or want reserve, split the company into separate installations.
 
 GPU numbers use the 10% rule and count every active user as a busy test user. Measured message
 rates usually bring them down by half: a real user who is active sends one message every one to

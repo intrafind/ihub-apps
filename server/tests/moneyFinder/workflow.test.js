@@ -20,6 +20,7 @@ import {
   createFindDocumentsStep,
   createTextLoader
 } from '../../services/workflow/v2/steps/FindDocumentsStep.js';
+import { CALCULATIONS } from '../../services/moneyFinder/calculations.js';
 import { PERSON, runToEnd, shipped } from '../helpers/shippedStepsRun.js';
 import { buildSample } from './sample/build.mjs';
 
@@ -286,20 +287,30 @@ describe('money-finder', () => {
     assert.ok(!report.includes('Claims not decided'));
   });
 
-  it('says so when the file of a supplier was cut for the model', async () => {
-    const [{ supplier }] = archive.payments.rows;
-    const rows = Array.from(
-      { length: 600 },
-      (_, i) => `01.02.2024;;${supplier};Miete ${i} ${'x'.repeat(700)};1,00;S`
-    );
-    const { state } = await run({
-      input: {
-        payments: [{ fileName: 'zahlungen.csv', content: [PAYMENTS, ...rows].join('\n') }]
-      },
-      answer: { decision: 'reject' }
+  it('says so when the file of a supplier was cut for the model', () => {
+    const found = of => ({ documents: archive.documents.filter(of) });
+    const read = of => ({
+      items: sample('readings')
+        .filter(({ kind }) => of({ kind }))
+        .map(({ doc, title: _title, ...data }) => ({ records: [{ document: { id: doc }, data }] }))
     });
-    const { result } = state.steps.claims.output;
-    assert.equal(result.coverage.cutFiles, 1);
+    const isBill = document => !isAgreement(document);
+    const args = {
+      payments: [{ fileName: 'zahlungen.csv', content: PAYMENTS }],
+      company: archive.company,
+      agreements: found(isAgreement),
+      agreementReadings: read(isAgreement),
+      billing: found(isBill),
+      billingReadings: read(isBill)
+    };
+    const { tasks } = CALCULATIONS['money.open-cases'](args, archive.documents);
+    const records = tasks.map(({ id }) => ({ document: { id }, data: { claims: [] } }));
+    const cutFiles = list =>
+      CALCULATIONS['money.find']({ ...args, proposals: { records: list } }, archive.documents)
+        .coverage.cutFiles;
+    assert.equal(cutFiles(records), 0);
+    const [first, ...others] = records;
+    assert.equal(cutFiles([{ ...first, cut: { read: 400_000, of: 468_180 } }, ...others]), 1);
   });
 
   it('says so when the search finds more than one run reads', async () => {

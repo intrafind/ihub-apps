@@ -21,6 +21,9 @@
  * - `chat_handoff_read`: the conversation a person handed over to an agent
  *   chat (`services/agents/agentHandoff.js`), offered from the chat's first
  *   turn on.
+ * - `chat_workflows_list` / `chat_workflows_read`: the workflow runs behind
+ *   earlier answers, with what each step searched, read and decided
+ *   (`services/workflow/runExplanation.js`). The model saw only the result.
  *
  * Each pair is offered only when the chat has something of its kind
  * ({@link chatContextInventory}), so a new chat pays nothing for them. Like
@@ -52,7 +55,8 @@ export const CHAT_CONTEXT_TOOL_FILES = Object.freeze({
   sources: 'chat_sources',
   files: 'chat_files',
   artifacts: 'chat_artifacts',
-  handoff: 'chat_handoff'
+  handoff: 'chat_handoff',
+  workflows: 'chat_workflows'
 });
 
 const DEFINITIONS = readShippedToolDefinitions(Object.values(CHAT_CONTEXT_TOOL_FILES));
@@ -91,16 +95,29 @@ export function turnsOf(messages) {
 }
 
 /**
+ * The workflow run behind a stored answer, or null. An answer that a workflow
+ * gave keeps how the run ended, failed and stopped runs included.
+ *
+ * @param {Object} message - A stored message.
+ * @returns {string|null}
+ */
+export function workflowRunIdOf(message) {
+  const runId = message?.role === 'assistant' && message.activity?.workflowResult?.executionId;
+  return typeof runId === 'string' && runId ? runId : null;
+}
+
+/**
  * What a stored chat has for the context tools: whether earlier answers
  * found sources, whether files were uploaded, whether the turns produced
- * files, whether a conversation was handed over to it.
+ * files, whether a conversation was handed over to it, whether a workflow ran.
  *
  * @param {Object} params
  * @param {string} params.chatId
  * @param {Object} params.user
  * @param {Object} [params.repository] - The chat repository (tests).
  * @param {Object} [params.artifacts] - The artifact repository (tests).
- * @returns {Promise<{sources: boolean, files: boolean, artifacts: boolean, handoff: boolean}|null>}
+ * @returns {Promise<{sources: boolean, files: boolean, artifacts: boolean, handoff: boolean,
+ *   workflows: boolean}|null>}
  *   null when the chat is not stored or not readable
  */
 export async function chatContextInventory({
@@ -124,7 +141,8 @@ export async function chatContextInventory({
       heldGeneratedFilesFor(user, { chatId }).length > 0 ||
       (await artifacts.list(repository.artifactScope(chatId))).length > 0;
     const handoff = Boolean(readable.chat.handoff?.sourceChatId);
-    return { sources, files, artifacts: hasArtifacts, handoff };
+    const workflows = (messages || []).some(message => workflowRunIdOf(message) !== null);
+    return { sources, files, artifacts: hasArtifacts, handoff, workflows };
   } catch (error) {
     logger.warn('Could not read the chat context inventory', {
       component: 'ChatContextTools',
@@ -139,7 +157,8 @@ export async function chatContextInventory({
  * The chat context tools for one turn: the pairs whose kind the chat has.
  *
  * @param {Object} params
- * @param {{sources?: boolean, files?: boolean, artifacts?: boolean, handoff?: boolean}|null} params.inventory -
+ * @param {{sources?: boolean, files?: boolean, artifacts?: boolean, handoff?: boolean,
+ *   workflows?: boolean}|null} params.inventory -
  *   From {@link chatContextInventory}; null offers nothing.
  * @param {string|null} [params.language] - Language of the descriptions.
  * @returns {Object[]} Localized tool definitions.
