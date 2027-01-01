@@ -71,11 +71,14 @@ test.describe('The sub-agents of an answer', () => {
       await expect(basis.last()).not.toContainText('Model knowledge');
 
       // The activity list of a finished answer starts closed.
+      // Its line carries the count and the states; the list below does not say
+      // them a second time, only the time and tokens of all.
       const activity = transcript(page).getByRole('button', { name: /2 sub-agents/ });
+      await expect(activity).toContainText('2 done');
       await activity.click();
       const group = page.getByTestId('subagent-group').filter({ visible: true });
-      await expect(group).toContainText('2 sub-agents');
-      await expect(group).toContainText('2 done');
+      await expect(group).not.toContainText('2 sub-agents');
+      await expect(group).toContainText('20 tokens');
       const rows = group.getByTestId('subagent-row');
       await expect(rows).toHaveCount(2);
       await expect(rows.first()).toHaveAttribute('data-state', 'done');

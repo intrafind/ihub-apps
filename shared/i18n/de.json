@@ -522,6 +522,8 @@
       "yes": "Ja",
       "no": "Nein",
       "answer": "Ihre Antwort",
+      "searchOptions": "Optionen durchsuchen",
+      "noOptions": "Keine Option passt.",
       "answerRequired": "Geben Sie eine Antwort ein oder überspringen Sie die Frage.",
       "send": "Antwort senden",
       "count": {

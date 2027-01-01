@@ -252,7 +252,13 @@ function ToolActivity({ activity, loading = false, applied = null }) {
             row.type === 'applied' ? (
               <AppliedMessageRow key={`applied-${row.entry.id}`} entry={row.entry} />
             ) : row.type === 'subAgents' ? (
-              <SubAgentGroup key="sub-agents" items={row.items} />
+              <SubAgentGroup
+                key="sub-agents"
+                items={row.items}
+                // Only once the turn ended: while it runs the line above changes
+                // with every step, and the list would lose and get its count each time.
+                counted={!loading && headline.mode === 'summary'}
+              />
             ) : (
               <ActivityItem
                 key={row.item.id}

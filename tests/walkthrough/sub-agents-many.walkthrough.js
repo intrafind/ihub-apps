@@ -98,7 +98,7 @@ defineWalkthrough({
       slug: '01-folded',
       title: 'Seven tasks, two rows to look at',
       description:
-        'The headline says 7 sub-agents: 5 done, 1 failed, 1 not started, and the tokens they used together. Below it, only the failed sub-agent and the task that started none have a row, each with its reason. A line offers to show the 5 done ones.'
+        'The line above the list says 7 sub-agents: 5 done, 1 failed, 1 not started. The list does not repeat that count; its first line says the tokens they used together. Below it, only the failed sub-agent and the task that started none have a row, each with its reason. A line offers to show the 5 done ones.'
     });
 
     // 2 · The done rows open on demand.

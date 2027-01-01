@@ -408,6 +408,37 @@ describe('many sub-agents under one answer', () => {
   const titles = () =>
     screen.getAllByTestId('subagent-row').map(el => el.textContent.match(/Task \d+/)[0]);
 
+  it('says the count once: not again under a line that already counts', () => {
+    const items = [row(1, 'done'), row(2, 'done')];
+    const { unmount } = group(items);
+    expect(screen.getByText('chat.subAgent.count.total|2')).toBeInTheDocument();
+    unmount();
+    render(
+      <ul>
+        <SubAgentGroup items={items} counted />
+      </ul>
+    );
+    expect(screen.queryByText('chat.subAgent.count.total|2')).not.toBeInTheDocument();
+    expect(screen.getByTestId('subagent-total-time')).toBeInTheDocument();
+    expect(screen.getByTestId('subagent-total-tokens')).toBeInTheDocument();
+  });
+
+  it('keeps its count while the turn runs, whatever the line above says', () => {
+    const activity = buildToolActivity(answerRun({ finished: true }));
+    const count = () => within(screen.getByTestId('subagent-group')).queryByText(/count\.total\|3/);
+    // Between two steps the line above counts too: the list keeps its own
+    // count, so its line does not change with every step.
+    const { rerender } = render(<ToolActivity activity={activity} loading />);
+    expect(count()).toBeInTheDocument();
+    rerender(<ToolActivity activity={{ ...activity, answering: true }} loading />);
+    expect(count()).toBeInTheDocument();
+    // The turn ended: the line above says it, once.
+    rerender(<ToolActivity activity={activity} loading={false} />);
+    fireEvent.click(screen.getAllByRole('button')[0]);
+    expect(screen.getByTestId('subagent-group')).toBeInTheDocument();
+    expect(count()).not.toBeInTheDocument();
+  });
+
   it('puts the rows that wait or failed first and folds the done ones', () => {
     group([
       row(1, 'completed'),
