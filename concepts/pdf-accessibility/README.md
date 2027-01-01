@@ -107,8 +107,8 @@ headings.
    A word that only has one or two spaces too much or missing is no wrong word, unless they part a number.
    Nor does a refused wish to silence a text (`would-be-silent`) add one. Both only when the model does not say `misleads`.
 6. **Flags.** A page found right loses `unsure-order` and `unsure-table`, also when it has other reasons. These stay:
-   letters, scans, unsure numbers, pictures without a description. A page with form fields keeps everything: in the
-   tests a look missed too much there.
+   letters, scans, unsure numbers, pictures without a description. On a page with form
+   fields, a field without a sure name (`form-label`) stays, too, whatever the look says of the page.
    The model says what a mistake does to a listener. `misleads` in its last answer always leaves a flag, also when the
    mistake cannot be checked (rule 5) or could be corrected in the end (rule 4). `small` adds no flag, but takes none
    away. It does not count for tables, letters, missing pictures, and pages with a chart, a map or a diagram (a figure

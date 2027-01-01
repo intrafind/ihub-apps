@@ -222,6 +222,47 @@ describe('corrections of a page', () => {
     assert.deepEqual(roleOf('The city'), ['H2', 0]);
   });
 
+  it('counts the levels of a list from its first entry', async () => {
+    for (const [levels, depths] of [
+      [
+        [2, 2, 2],
+        [1, 1, 1]
+      ],
+      [
+        [2, 3, 2],
+        [1, 2, 1]
+      ],
+      [
+        [2, 1, 2],
+        [1, 1, 2]
+      ],
+      [
+        [1, 3, 3],
+        [1, 2, 2]
+      ],
+      [
+        [1, 2, 1],
+        [1, 2, 1]
+      ]
+    ]) {
+      const starts = ['The city', 'Opening', 'All parks'];
+      const made = await corrected(({ numberOf }) => ({
+        roles: starts.map((start, at) => ({
+          id: numberOf(start),
+          role: 'LI',
+          level: levels[at]
+        }))
+      }));
+      assert.equal(made.isComplete, true);
+      const found = starts.map(start => made.entries.find(({ text }) => text.startsWith(start)));
+      assert.deepEqual(
+        found.map(({ role, depth }) => [role, depth]),
+        depths.map(depth => ['LI', depth]),
+        levels.join()
+      );
+    }
+  });
+
   it('lets nothing fall silent but page numbers and heads that repeat', async () => {
     const text = await corrected(({ numberOf }) => ({
       roles: [{ id: numberOf('All parks'), role: 'Artifact', level: 0 }]
@@ -2121,7 +2162,7 @@ describe('the second look in a repair', () => {
     assert.deepEqual([reasons, review.unfounded], [[], 1]);
   });
 
-  it('takes away every doubt about order and tables, nothing else, and never in a form', async () => {
+  it('takes away every doubt about order and tables, nothing else, also in a form', async () => {
     const reasonsAfter = async (reasons, { answer = RIGHT, change = () => {} } = {}) => {
       const { plan, pages } = await plannedPages();
       plan.pages[1].reasons = [...reasons];
@@ -2167,8 +2208,20 @@ describe('the second look in a repair', () => {
     const addField = (_, pages) => {
       pages[1].annotations.push({ index: 0, subtype: 'Widget', box: [60, 100, 200, 120] });
     };
-    for (const reasons of [['unsure-order'], ['unsure-order', 'unsure-table']])
-      assert.deepEqual(await reasonsAfter(reasons, { change: addField }), reasons);
+    const inForm = (reasons, answer) => reasonsAfter(reasons, { change: addField, answer });
+    const both = ['unsure-order', 'unsure-table'];
+    assert.deepEqual(await inForm(both), []);
+    // A field without a sure name stays one, whatever the look says of the page.
+    assert.deepEqual(await inForm([...both, 'form-label']), ['form-label']);
+    for (const answer of [
+      small,
+      { ...RIGHT, harm: 'misleads' },
+      { ...RIGHT, verdict: 'unsure' },
+      { ...RIGHT, problems: ['tables'] }
+    ]) {
+      const left = await inForm([...both, 'form-label'], answer);
+      for (const reason of [...both, 'form-label']) assert.ok(left.includes(reason), reason);
+    }
   });
 
   it('always flags a page that misleads in the last look, whatever else is said of it', async () => {

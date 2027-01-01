@@ -234,7 +234,8 @@ The model gets a picture of the whole page and a list of its texts. Use a model 
 - **Small last wishes are applied.** When only headings, lists or paragraphs are left to correct after the
   second look, iHub corrects them, and does not put the page on your list for it. Order, tables, pictures and letters put it there, and so does a mistake that misleads a listener.
 - **It can take a page off your list.** This happens when the page was there only because iHub doubted the order
-  or a table, and the model finds it right. Pages with form fields or with another reason stay on your list.
+  or a table, and the model finds it right. Pages with another reason stay on your list, such as a form field without
+  a clear name.
 - **Small mistakes need nobody.** When the model says that a mistake does not mislead a listener, the page is not
   put on your list for it. A page that iHub doubted itself stays there. Mistakes in tables, wrong letters, missing
   pictures and mistakes on pages with a chart always put it there.

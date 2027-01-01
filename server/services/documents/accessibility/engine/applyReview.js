@@ -1123,10 +1123,13 @@ class Correction {
         out.push(node);
         continue;
       }
-      const level = Math.min(depth, open.length + 1);
-      open.length = Math.min(open.length, level);
-      const last = open[level - 1];
-      if (last && !isNew && list && last.source && last.source !== list) open.length = level - 1;
+      // Only how deep entries stand to each other counts: the first one of a run is never below another.
+      while (open.length > 1 && open.at(-2).depth >= depth) open.pop();
+      const last = open.at(-1);
+      const level = last && last.depth < depth ? open.length + 1 : Math.max(open.length, 1);
+      if (last && last.depth > depth) last.depth = depth;
+      const isOther = !isNew && list && last?.source && last.source !== list;
+      if (isOther) open.length = Math.min(open.length, level - 1);
       if (open.length < level) {
         const made = start(list, 'L', { numbering: 'Disc' });
         if (level === 1) out.push(made);
@@ -1141,7 +1144,7 @@ class Correction {
           ];
           delete body.content;
         }
-        open.push({ source: list, node: made });
+        open.push({ source: list, node: made, depth });
       }
       const own = open[level - 1];
       own.source ||= list;

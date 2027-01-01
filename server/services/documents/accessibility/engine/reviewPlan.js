@@ -268,16 +268,13 @@ export async function reviewPlan(plan, pages, reviewPages) {
     const own = plan.pages[page];
     own.reasons = [...new Set(change(own.reasons || []))];
   };
-  const hasFields = page =>
-    pages[page].annotations.some(({ subtype, isHidden }) => subtype === 'Widget' && !isHidden);
   /**
-   * What we doubted ourselves about the order and the tables is settled, but not in forms: there a
-   * look overlooks too much. Every other reason stays.
+   * What we doubted ourselves about the order and the tables is settled. Every other reason stays, such
+   * as a field without a sure name.
    */
   const settle = (page, more = []) => {
-    const isSettled = !hasFields(page);
-    if (isSettled) plan.pages[page].isConfirmed = true;
-    setReasons(page, own => [...own.filter(reason => !isSettled || !DOUBTS.has(reason)), ...more]);
+    plan.pages[page].isConfirmed = true;
+    setReasons(page, own => [...own.filter(reason => !DOUBTS.has(reason)), ...more]);
   };
   /** Nothing new to look at, but only a page that was found right loses what we doubted. */
   const leave = (page, more) => setReasons(page, own => [...own, ...more]);
