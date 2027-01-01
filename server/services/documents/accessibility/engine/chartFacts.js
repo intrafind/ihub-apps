@@ -78,6 +78,8 @@ const BESIDE_ITS_YEAR = 0.4;
 /** Numbers on one axis. More in one line are those of a map. */
 const FEWEST_ON_AXIS = 4;
 const MOST_ON_AXIS = 60;
+/** Of the distance between two numbers of an axis. */
+const ROW_STEP = 0.1;
 /** Share of the steps between the first and the last number of an axis that have a number. */
 const LEAST_ON_AXIS = 0.5;
 /** Labels a model gets of a drawing. A map can have thousands. */
@@ -203,8 +205,46 @@ export function evenNumbers(line, axis) {
   return isAxis ? best.map(({ label }) => label) : [];
 }
 
-/** Marks the numbers of an axis: in one column or row, at the same distance, and counting evenly. */
-function markAxes(labels) {
+/**
+ * `186`, `186`, `189`, `191`, `193`, `195`, `197`, `200`: some values in a row of bars count evenly by
+ * chance. Around the numbers of an axis no others stand, and none go on at the same distance but those
+ * of its other half, `10`, `5`, `0`, `5`, `10`.
+ */
+function isInRowOfValues(found, line, axis, labels) {
+  if (found.length < 2 || found.some(({ text }) => valueOf(text) === 0)) return false;
+  const place = label => middleOf(label.box, axis);
+  const open = line.filter(label => found.includes(label) || !label.isAxis);
+  const [first, final] = [open.indexOf(found[0]), open.indexOf(found.at(-1))];
+  const [from, to] = [Math.min(first, final), Math.max(first, final)];
+  const step = (place(open[to]) - place(open[from])) / (found.length - 1);
+  const goOn = own => {
+    const end = own.findIndex(
+      (label, at) =>
+        at && Math.abs(Math.abs(place(label) - place(own[at - 1])) - step) > ROW_STEP * step
+    );
+    return (end < 0 ? own.length : end) - 1;
+  };
+  const others =
+    to - from + 1 - found.length + goOn(open.slice(to)) + goOn(open.slice(0, from + 1).reverse());
+  if (others < 0.5 * found.length) return false;
+  // The names of the bars stand outside of their values, and nothing outside of an axis.
+  const across = 1 - axis;
+  const [low, high] = [place(open[from]) - step, place(open[to]) + step];
+  const outside = labels.filter(
+    label =>
+      place(label) > low &&
+      place(label) < high &&
+      label.box[across + 2] < found[0].box[across] &&
+      !label.isLegend
+  );
+  return outside.length >= 0.5 * found.length;
+}
+
+/**
+ * Marks the numbers of an axis: in one column or row, at the same distance, and counting evenly.
+ * `all` are the labels of the whole chart, the names of its bars among them.
+ */
+function markAxes(labels, all) {
   const numbers = labels.filter(({ isNumber }) => isNumber);
   for (const axis of [0, 1]) {
     const across = 1 - axis;
@@ -226,6 +266,7 @@ function markAxes(labels) {
           axis
         );
       }
+      if (isInRowOfValues(found, line, axis, all)) continue;
       for (const label of found) label.isAxis = true;
       // `800`, `400`, `0`, `400`, `800`: the other half of an axis that counts to both sides.
       const zero = found.find(({ text }) => valueOf(text) === 0);
@@ -779,7 +820,8 @@ function factsOfOne(figure, page) {
   const keyed = figure.isMap ? legendsOf(labels, near, true).filter(({ isKeys }) => isKeys) : [];
   const isKey = ({ box }) => keyed.some(legend => gapOf(legend.box, box) === 0);
   markAxes(
-    labels.filter(label => !label.isLegend && !categories?.row.includes(label) && !isKey(label))
+    labels.filter(label => !label.isLegend && !categories?.row.includes(label) && !isKey(label)),
+    labels
   );
   // `810`, `815`, `820` in three bars beside each other count evenly too, and are values.
   const isOnBar = ({ box }) =>

@@ -185,6 +185,24 @@ describe('what the file says about a chart', () => {
     );
   });
 
+  it('takes no values in a row of bars for an axis because some of them count evenly', () => {
+    const axisOf = (texts, names = []) => {
+      const page = sheet();
+      const keys = [
+        ...texts.map((text, at) => page.letters(text, 100 + 30 * at, 500)),
+        ...names.map((text, at) => page.letters(text, 100 + 30 * at, 420))
+      ];
+      const chart = page.add('Figure', [80, 400, 500, 640], { content: [{ page: 0, keys }] });
+      return page.facts(chart).labels.filter(({ isAxis }) => isAxis).length;
+    };
+    const values = ['186', '186', '189', '191', '193', '195', '197', '200', '203', '205'];
+    const names = values.map((_, at) => `Ort ${'ABCDEFGHIJ'[at]}`);
+    assert.equal(axisOf(values, names), 0);
+    // Without names below, they are the numbers of an axis, such as years of which some are counted.
+    assert.ok(axisOf(values) > 0);
+    assert.equal(axisOf(['180', '190', '200', '210', '220']), 5);
+  });
+
   it('keeps equal numbers of two bars, and takes one with its unit for a number', () => {
     const page = sheet();
     const keys = [

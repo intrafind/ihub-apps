@@ -334,7 +334,8 @@ or a table beside several small Figures.
   holds become one when at least three numbers stand on them.
 - **A chart nobody took for a picture** (`engine/chartEvidence.js`). Thin lines and plain boxes can pass for a table or for
   loose words. They are a chart when the drawing proves it: an axis whose numbers count evenly, with bars, curves or points
-  beside it, or at least three pieces that are as long as their numbers say. Such a chart becomes a Figure, and a table
+  beside it, or at least three pieces that are as long as their numbers say. Values in a row of bars can count evenly by chance:
+  numbers with others in the same row and with the names of the bars below them are no axis. Such a chart becomes a Figure, and a table
   that only holds its words is opened (`engine/openTables.js`), because a reader would hear the axis but no value.
 - **A diagram of boxes** that stands alone beside a name such as "Abbildung 2" becomes one Figure too
   (`engine/gatherDiagrams.js`).
