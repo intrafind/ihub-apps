@@ -36,22 +36,29 @@ export function promptOf(task) {
   return `${task.prompt}\n\n${task.language === 'de' ? 'Dateien' : 'Files'}: ${names}`;
 }
 
-/** Runs a command in `cwd`; every line of its output that is JSON, its error text and exit code. */
 /**
  * What a command line gets of the environment: what it needs to start, to reach the
  * network and to sign in to its own provider. A task may run any command in it, so no
  * other key of this machine goes along.
  */
 const PASSED_ON =
-  /^(?:PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_.*|TERM|TMPDIR|XDG_.*|(?:https?|no)_proxy|.*_CA_CERTS|SSL_CERT_.*|CLAUDE_CONFIG_DIR|CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_(?:API_KEY|AUTH_TOKEN|BASE_URL))$/i;
-const environment = () =>
-  Object.fromEntries(Object.entries(process.env).filter(([name]) => PASSED_ON.test(name)));
+  /^(?:PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_.*|TERM|TMPDIR|XDG_.*|(?:https?|no)_proxy|.*_CA_CERTS|SSL_CERT_.*)$/i;
+/** Only Claude Code gets these: `agy` signs in with its own files. */
+const ANTHROPIC =
+  /^(?:CLAUDE_CONFIG_DIR|CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_(?:API_KEY|AUTH_TOKEN|BASE_URL))$/i;
+export const environmentOf = (command, from = process.env) =>
+  Object.fromEntries(
+    Object.entries(from).filter(
+      ([name]) => PASSED_ON.test(name) || (command === 'claude' && ANTHROPIC.test(name))
+    )
+  );
 
+/** Runs a command in `cwd`; every line of its output that is JSON, its error text and exit code. */
 function runJsonLines(command, args, { cwd, timeoutMs }) {
   return new Promise(resolve => {
     const child = spawn(command, args, {
       cwd,
-      env: environment(),
+      env: environmentOf(command),
       stdio: ['ignore', 'pipe', 'pipe']
     });
     let out = '';
@@ -449,9 +456,10 @@ export async function runIhub(task, { base, app, fileApp, model, timeoutMs, keep
     files,
     steps,
     usage: {
-      input: Math.max(0, (spent?.inputTokens || 0) - cached),
+      // Not known is not zero: the report leaves it out of its averages.
+      input: spent ? Math.max(0, (spent.inputTokens || 0) - cached) : null,
       cached,
-      output: spent?.outputTokens || 0,
+      output: spent ? spent.outputTokens || 0 : null,
       calls: frames.filter(frame => frame.type === 'step/completed').length
     },
     seconds,

@@ -721,6 +721,9 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
   for (const message of list) {
     if (message?.role !== 'assistant') mapContent(message?.content, reserve);
     mapToolCalls(message?.tool_calls, textOnly(reserve));
+    for (const part of replayedGoogleParts(message)) {
+      if (part?.functionCall?.args) mapArguments(part.functionCall.args, textOnly(reserve));
+    }
   }
   const maskArgument = scalarAware(map);
   // Two keys that would become the same cannot both be sent: refused.
@@ -760,6 +763,15 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
         collided
       );
     }
+    // So do Gemini's own parts, and the message's fields may hold less than they
+    // do: an earlier step is shortened there, not in the parts.
+    if (replayedGoogleParts(message).length > 0) {
+      masked.providerContent = maskGoogleParts(
+        message.providerContent,
+        maskArgument(text => maskText(text, own, map, deps)),
+        collided
+      );
+    }
     return masked;
   });
   if (map.size === 0) {
@@ -782,7 +794,7 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
         textOnly(text => map.markSent(text))
       );
     }
-    if (next.providerContent?.provider === 'google') {
+    if (replayedGoogleParts(next).length > 0) {
       next.providerContent = maskGoogleParts(
         next.providerContent,
         maskArgument(text => map.markSent(map.replaceKnown(text))),
@@ -799,9 +811,14 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
   };
 }
 
-/** Gemini's parts with the known values masked in their text and call arguments. */
+/** The parts of Gemini's own turn a message sends back, or none. */
+function replayedGoogleParts(message) {
+  const { provider, blocks } = message?.providerContent ?? {};
+  return provider === 'google' && Array.isArray(blocks) ? blocks : [];
+}
+
+/** Gemini's parts with `mask` applied to their text and call arguments. */
 function maskGoogleParts(providerContent, mask, onCollision) {
-  if (!Array.isArray(providerContent.blocks)) return providerContent;
   return {
     ...providerContent,
     blocks: providerContent.blocks.map(part => {

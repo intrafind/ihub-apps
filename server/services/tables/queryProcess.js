@@ -43,20 +43,25 @@ function load(database, tables) {
   database.exec('COMMIT');
 }
 
-function select(database, sql, maxRows) {
+/** The rows that fit the limits. They are counted here, so nothing huge reaches the server. */
+function select(database, sql, { maxRows, maxChars }) {
   const statement = database.prepare(sql);
   statement.setReturnArrays(true);
   const columns = statement.columns().map(column => column.name);
   const rows = [];
-  let more = false;
-  for (const row of statement.iterate()) {
-    if (rows.length === maxRows) {
-      more = true;
-      break;
+  let chars = 0;
+  for (const values of statement.iterate()) {
+    const row = values.map(shown);
+    chars += JSON.stringify(row).length;
+    if (chars > maxChars && rows.length === 0) {
+      return {
+        error: `One row is longer than ${maxChars} characters. Select fewer columns, or a part of a long text with substr().`
+      };
     }
-    rows.push(row.map(shown));
+    if (rows.length === maxRows || chars > maxChars) return { columns, rows, more: true };
+    rows.push(row);
   }
-  return { columns, rows, more };
+  return { columns, rows, more: false };
 }
 
 /** Sample cells are cut, and the description stays below what the chat cuts off itself. */
@@ -96,10 +101,34 @@ function described(tables) {
     if (names.length <= 20) delete list[i].columnsNotShown;
     size -= before - sizeOf(list[i]);
   }
-  return list;
+  // Then whole column lists, and at last the tables that fit not even by name.
+  for (let i = list.length - 1; i >= 0 && size > MAX_DESCRIPTION_BYTES; i -= 1) {
+    const before = sizeOf(list[i]);
+    list[i] = {
+      table: list[i].table,
+      rows: list[i].rows,
+      columnsNotShown: tables[i].columns.length
+    };
+    size -= before - sizeOf(list[i]);
+  }
+  let notShown = 0;
+  while (size > MAX_DESCRIPTION_BYTES && list.length > 1) {
+    size -= sizeOf(list.pop()) + 1;
+    notShown += 1;
+  }
+  const shortened = notShown > 0 || list.some(table => table.columnsNotShown);
+  return {
+    tables: list,
+    ...(notShown > 0 ? { tablesNotShown: notShown } : {}),
+    ...(shortened
+      ? {
+          more: "Not everything fits. SELECT name FROM sqlite_master lists every table, SELECT sql FROM sqlite_master WHERE name = '<table>' all columns of one."
+        }
+      : {})
+  };
 }
 
-process.once('message', async ({ files, sql, maxRows, xlsxUrl }) => {
+process.once('message', async ({ files, sql, maxRows, maxChars, xlsxUrl }) => {
   let answer;
   let tables = [];
   try {
@@ -107,7 +136,7 @@ process.once('message', async ({ files, sql, maxRows, xlsxUrl }) => {
       const module = await import(xlsxUrl);
       return module.default || module;
     });
-    if (!sql) answer = { tables: described(tables) };
+    if (!sql) answer = described(tables);
     else {
       const database = new DatabaseSync(':memory:');
       database.exec(`PRAGMA hard_heap_limit = ${MEMORY_BYTES}`);
@@ -121,10 +150,10 @@ process.once('message', async ({ files, sql, maxRows, xlsxUrl }) => {
           ? constants.SQLITE_OK
           : constants.SQLITE_DENY
       );
-      answer = select(database, sql, maxRows);
+      answer = select(database, sql, { maxRows, maxChars });
     }
   } catch (error) {
-    answer = { error: error.message, tables: described(tables) };
+    answer = { error: error.message, ...described(tables) };
   }
   process.send(answer, () => process.exit(0));
 });

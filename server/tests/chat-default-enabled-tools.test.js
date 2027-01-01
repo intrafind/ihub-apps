@@ -39,9 +39,16 @@ const mockApps = [
     name: { en: 'Open to all' },
     system: { en: 'You are a helpful assistant.' },
     skills: ['docx'],
+    skillSettings: { enabled: true },
     websearch: { enabled: true, enabledByDefault: true, allowModelsWithoutTools: true }
   }
 ];
+mockApps.push({
+  id: 'no-file-tools',
+  name: { en: 'No file tools' },
+  system: { en: 'You are a helpful assistant.' },
+  toolApproval: { rules: { deny: ['tool:chat_files_*'] } }
+});
 const mockModels = [
   { id: 'm', provider: 'iassistant-conversation', supportsTools: 'auto', default: true },
   { id: 'plain', provider: 'iassistant-conversation', supportsTools: 'none' }
@@ -119,6 +126,48 @@ describe('prepareChatRequest without enabledTools', () => {
     expect(data.model.id).toBe('plain');
     expect(getToolsForApp).not.toHaveBeenCalled();
     expect(data.llmMessages[0].content).toMatch(/cannot search the web/);
+  });
+
+  test('a model without tools gets an app without any skill, global ones included', async () => {
+    let promptApp;
+    await new RequestBuilder().prepareChatRequest(
+      request({
+        appId: 'open-to-all',
+        modelId: 'plain',
+        processMessageTemplates: async (messages, app) => {
+          promptApp = app;
+          return messages;
+        }
+      })
+    );
+    expect(promptApp.skillSettings.enabled).toBe(false);
+    expect(promptApp.skills).toEqual([]);
+  });
+
+  test('shortens a large table only where the app may calculate with it', async () => {
+    const content = `a;b\n${'1;2\n'.repeat(8000)}`;
+    const excerptFor = async appId => {
+      let file;
+      await new RequestBuilder().prepareChatRequest(
+        request({
+          appId,
+          messages: [
+            {
+              role: 'user',
+              content: 'Sum?',
+              fileData: [{ fileId: 'f1', fileName: 'a.csv', content }]
+            }
+          ],
+          processMessageTemplates: async messages => {
+            file = messages[0].fileData[0];
+            return messages;
+          }
+        })
+      );
+      return file.excerpt;
+    };
+    expect(await excerptFor('all-on')).toMatch(/Only the beginning/);
+    expect(await excerptFor('no-file-tools')).toBeUndefined();
   });
 
   test('tells the model that it cannot search when nothing can search', async () => {

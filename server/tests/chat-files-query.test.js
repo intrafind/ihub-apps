@@ -54,7 +54,8 @@ describe('reading tables', () => {
     const german = tableOf('t', [['a'], ['1.234,50 €'], ['-7']]);
     assert.deepEqual(german.rows, [[1234.5], [-7]]);
     const english = tableOf('t', [['a'], ['$1,234.50'], ['12%']]);
-    assert.deepEqual(english.rows, [[1234.5], [12]]);
+    assert.deepEqual(english.rows, [[1234.5], [0.12]]);
+    assert.match(english.columns[0].note, /0\.12 is 12 %/);
   });
 
   it('keeps a column text that can be read both ways, unless another column decides it', () => {
@@ -91,6 +92,30 @@ describe('reading tables', () => {
       table.columns.map(c => c.name),
       ['A', 'a_2', 'column_3']
     );
+  });
+
+  it('loses no row below names that leave columns open', () => {
+    const open = tableOf('t', parseDelimited('id;;\n1;first;10\n2;next;20\n', ';'));
+    assert.deepEqual(
+      open.columns.map(c => c.name),
+      ['id', 'column_2', 'column_3']
+    );
+    assert.equal(open.rows.length, 2);
+    for (const names of [
+      ['Region', '2025', '2026'],
+      ['Region', 1, 2, 3]
+    ]) {
+      const table = tableOf('t', [['Sales in EUR'], names, ['North', 10, 20, 30]]);
+      assert.deepEqual(
+        table.columns.slice(0, 3).map(c => c.name),
+        names.slice(0, 3).map(String)
+      );
+    }
+  });
+
+  it('keeps every digit of a long identifier', () => {
+    const table = tableOf('t', [['id'], ['9007199254740992'], ['9007199254740993']]);
+    assert.deepEqual(table.rows, [['9007199254740992'], ['9007199254740993']]);
   });
 
   it('makes one table of each sheet', async () => {
@@ -189,6 +214,70 @@ describe('running a query', () => {
     assert.ok(Buffer.byteLength(JSON.stringify(tables)) <= 40_000);
     assert.equal(tables[0].columns.length, 60);
     assert.equal(tables[0].firstRows[0][0].length, 101);
+  });
+
+  it('stays within the budget with many sheets, and says how to see the rest', async () => {
+    const head = Array.from({ length: 20 }, (_, i) => `${'long_column_name_'.repeat(5)}${i}`);
+    const table = `${head.join(';')}\n${head.map(() => 1).join(';')}\n`;
+    const many = count => async () =>
+      Array.from({ length: count }, (_, i) => csv(`${'sheet_'.repeat(9)}${i}.csv`, table));
+    const some = await run('', { loadFiles: many(40) });
+    assert.equal(some.tables.length, 40);
+    assert.ok(Buffer.byteLength(JSON.stringify(some.tables)) <= 40_000);
+    assert.match(some.more, /sqlite_master/);
+    const rest = some.tables.at(-1);
+    assert.equal(rest.columnsNotShown, 20);
+    const { rows } = await run(`SELECT sql FROM sqlite_master WHERE name = '${rest.table}'`, {
+      loadFiles: many(40)
+    });
+    assert.ok(rows[0][0].includes(head[19]));
+    const crowd = await run('', { loadFiles: many(600) });
+    assert.ok(Buffer.byteLength(JSON.stringify(crowd.tables)) <= 40_000);
+    assert.equal(crowd.tables.length + crowd.tablesNotShown, 600);
+  });
+
+  it('counts the size of the rows before they leave the process', async () => {
+    const wide = await run("SELECT printf('%.*c', 2000000, 'x')", { maxChars: 1000 });
+    assert.match(wide.error, /One row is longer than 1000/);
+    const some = await run("SELECT printf('%.*c', 600, 'x') FROM sales", { maxChars: 1000 });
+    assert.equal(some.rows.length, 1);
+    assert.equal(some.more, true);
+  });
+
+  it('counts the reading of the files into its time, and keeps the place until it ends', async () => {
+    let release;
+    const slow = new Promise(resolve => (release = () => resolve(files)));
+    const late = { loadFiles: () => slow, timeoutMs: 50 };
+    const [one, two] = await Promise.all([run('SELECT 1', late), run('SELECT 1', late)]);
+    assert.match(one.error, /longer than/);
+    assert.match(two.error, /longer than/);
+    let started = false;
+    const next = run('SELECT 1', {
+      loadFiles: async () => {
+        started = true;
+        return files;
+      }
+    });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(started, false);
+    release();
+    assert.deepEqual((await next).rows, [[1]]);
+
+    const controller = new AbortController();
+    let mayGoOn;
+    const stopped = run('SELECT 1', {
+      signal: controller.signal,
+      loadFiles: async ask => {
+        mayGoOn = ask;
+        await new Promise(resolve => setTimeout(resolve, 30));
+        return files;
+      }
+    });
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(mayGoOn(), true);
+    controller.abort();
+    await assert.rejects(stopped, { name: 'AbortError' });
+    assert.equal(mayGoOn(), false);
   });
 
   it('a stopped turn leaves the queue and never reads its files', async () => {

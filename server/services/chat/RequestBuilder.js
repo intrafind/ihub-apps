@@ -31,6 +31,8 @@ import { applyHistoryFileBudget } from '../../../shared/historyFileBudget.js';
 import { copyKnownTokenParts } from '../../../shared/tokenEstimator.js';
 import { chatContextInventory } from './chatContextTools.js';
 import { excerptTables, hasTableFiles } from '../tables/tableFiles.js';
+import { toolRuleFor } from '../../utils/toolApproval.js';
+import { CHAT_CONTEXT_TOOL_IDS_BY_KIND } from './chatContextToolIds.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { isClearedFor, isRouterId } from '../../../shared/routing/levels.js';
 import { applyProjectTestScope } from '../knowledge/projectTestScope.js';
@@ -303,6 +305,12 @@ export const WEB_SEARCH_FIGURES_GUIDANCE =
 export const WEB_SEARCH_NO_SOURCE_LIST_GUIDANCE =
   'Do not end the answer with a list of sources, references or links (such as "Sources:", ' +
   '"Quellen:" or "References"): the chat lists the cited sources under the answer.';
+
+/** Whether an approval rule keeps the tool that calculates with tables from this app. */
+function isQueryDenied(app) {
+  const [id] = CHAT_CONTEXT_TOOL_IDS_BY_KIND.tables;
+  return toolRuleFor({ id }, app, configCache.getPlatform?.() || null)?.decision === 'deny';
+}
 
 /**
  * The app and the search switch this turn works with. A model whose own web
@@ -787,7 +795,7 @@ class RequestBuilder {
         app.websearch.allowModelsWithoutTools === true &&
         !modelSupportsTools(model);
       if (withoutTools) {
-        app = { ...app, skills: [] };
+        app = { ...app, skills: [], skillSettings: { ...app.skillSettings, enabled: false } };
         websearchEnabled = false;
       }
 
@@ -861,6 +869,10 @@ class RequestBuilder {
       // is in the prompt, but a model that adds up rows itself is slow and wrong.
       if (modelSupportsTools(model) && hasTableFiles(messages)) {
         chatContext = { ...chatContext, tables: true };
+      }
+      // A rule keeps the tool from this app: the model gets the whole table as before.
+      if (chatContext?.tables && isQueryDenied(app)) {
+        chatContext = { ...chatContext, tables: false };
       }
       // The files of earlier turns stay inline within a share of the context
       // window; an older one is a stub the model reads with `chat_files_read`,

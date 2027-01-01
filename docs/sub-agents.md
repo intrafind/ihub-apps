@@ -7,8 +7,8 @@ adminPage: /admin/features
 
 # Sub-agents
 
-> **Preview.** Sub-agents are on in new installations. After an update they stay off until an admin
-> switches on **Admin → Features → Sub-agents** (`subAgents`).
+> **Preview.** Sub-agents are on in new installations. An update leaves your setting as it is: off,
+> unless an admin switched on **Admin → Features → Sub-agents** (`subAgents`).
 
 This page is for admins and operators. What people see and do in the chat is in the
 [User Guide → Sub-agents](user-guide.md#sub-agents).

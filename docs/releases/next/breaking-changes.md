@@ -1178,10 +1178,11 @@ under **Notifications**.
 
 **For:** admins · operators · **Action:** check, only if you set up a new installation
 
-**Affects you if:** you install iHub new. The **Chat** app now searches the web by default, accepts
-uploads, creates Word, Excel, PowerPoint and PDF files, and can hand work to sub-agents. Questions can
-reach the web search of the model's provider or your search engine. An update changes none of this in
-an existing installation.
+**Affects you if:** you install iHub new. The **Chat** app now searches the web by default, if the
+model has its own web search or you installed a search engine. It accepts uploads, creates Word,
+Excel, PowerPoint and PDF files, and can hand work to sub-agents. Questions can reach the web search
+of the model's provider or your search engine. An update changes none of this in an existing
+installation.
 
 **What to do:** if your people must not search the web, open **Admin → Apps → Chat** and switch off
 web search before you invite them. Switch off **Agent Skills** and **Sub-agents** under
@@ -1189,7 +1190,8 @@ web search before you invite them. Switch off **Agent Skills** and **Sub-agents*
 need more tokens per answer. A model that cannot call tools still works in **Chat**, without all of them.
 
 **If you do nothing:** a new installation uses all of them. An existing one stays as it is. To get the
-same there, switch on both features, and web search and uploads in the **Chat** app.
+same there, switch on both features, and web search and uploads in the **Chat** app. Assign the skills
+`docx`, `xlsx`, `pptx` and `pdf` to the app as well.
 
 **Learn more:** [Skills](../../skills.md) · [Sub-agents](../../sub-agents.md) ·
 [Web search](../../web-tools.md)

@@ -274,16 +274,21 @@ export class ChildHost extends HeadlessHost {
 }
 
 /**
- * What a sub-agent gets of a file: its first part, and a note when it goes on. One that
- * does not know its file is cut reports half of it as the whole.
+ * What a sub-agent gets of a file: its first part, and a note when it goes on or when only
+ * its beginning was read at the upload. One that does not know its file is cut reports half
+ * of it as the whole.
  *
- * @param {{text: string, totalChars?: number}} page - the first page of `chat_files_read`
+ * @param {{text: string, totalChars?: number, note?: string}} page - the first page of `chat_files_read`
  * @returns {string}
  */
-export function fileExcerpt({ text, totalChars = text.length }) {
+export function fileExcerpt({ text, totalChars = text.length, note }) {
   const part = text.slice(0, MAX_FILE_CHARS);
-  if (part.length >= totalChars) return part;
-  return `${part}\n\n[The file goes on: you have the first ${part.length} of ${totalChars} characters. Say so in your report.]`;
+  const goesOn =
+    part.length < totalChars
+      ? `The file goes on: you have the first ${part.length} of ${totalChars} characters of its text.`
+      : '';
+  const missing = [goesOn, note].filter(Boolean).join(' ');
+  return missing ? `${part}\n\n[${missing} Say so in your report.]` : part;
 }
 
 /**

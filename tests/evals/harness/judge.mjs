@@ -74,6 +74,9 @@ Reply with one JSON object and nothing else:
 {"winner": "A" | "B" | "tie", "margin": "small" | "clear", "reason": "<one or two sentences, English>", "a_weakness": "<the worst thing about A, or empty>", "b_weakness": "<the worst thing about B, or empty>"}`;
 }
 
+/** The longest single argument Linux starts a program with is 128 KiB. */
+const MAX_ARGUMENT_BYTES = 120_000;
+
 /** Asks the reader. `claude` takes the prompt over standard input; `agy` reads only its argument. */
 function ask(reader, prompt) {
   const [tool, model] = [reader.split(':')[0], reader.split(':').slice(1).join(':')];
@@ -82,6 +85,9 @@ function ask(reader, prompt) {
     agy: ['--no-server', '--sandbox', '--model', model, '-p', prompt]
   };
   if (!commands[tool]) throw new Error(`Unknown reader ${reader}`);
+  if (tool === 'agy' && Buffer.byteLength(prompt) > MAX_ARGUMENT_BYTES) {
+    throw new Error('This task is too long for agy as a reader. Use --reader claude:<model>.');
+  }
   return new Promise((resolve, reject) => {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-judge-'));
     const child = spawn(tool, commands[tool], { cwd });

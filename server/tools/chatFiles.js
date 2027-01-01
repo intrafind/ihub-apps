@@ -166,15 +166,21 @@ async function tableBytes(store, scope, file) {
     : { missing: true };
 }
 
-/** The table files a query reads: the named ones, or the newest of the chat. */
-async function tableFilesOf({ store, scopes }, fileIds) {
+/**
+ * The table files a query reads: the named ones, or the newest of the chat. A file that
+ * does not fit is not even loaded; `mayGoOn` ends the reading between two files.
+ */
+async function tableFilesOf({ store, scopes }, fileIds, mayGoOn) {
   const files = [];
   const notes = [];
   let bytes = 0;
   for (const scope of scopes) {
     for (const file of await store.list(scope)) {
       if (!isTableFile(file.name) || (fileIds.length > 0 && !fileIds.includes(file.id))) continue;
-      const read = files.length < MAX_FILES ? await tableBytes(store, scope, file) : null;
+      if (!mayGoOn()) return { files, notes };
+      const size = (file.hasOriginal === false ? file.textBytes : file.bytes) || 0;
+      const fits = files.length < MAX_FILES && bytes + size <= MAX_BYTES;
+      const read = fits ? await tableBytes(store, scope, file) : null;
       if (read?.missing) {
         notes.push(
           `Only the text of "${file.name}" is stored, so it cannot be calculated with. ${
@@ -201,13 +207,6 @@ async function tableFilesOf({ store, scopes }, fileIds) {
   return { files, notes };
 }
 
-/** The rows that fit into one result. */
-function fittingRows(rows) {
-  let chars = 0;
-  const end = rows.findIndex(row => (chars += JSON.stringify(row).length) > MAX_RESULT_CHARS);
-  return end === -1 ? rows : rows.slice(0, end);
-}
-
 /**
  * `chat_files_query`
  *
@@ -220,13 +219,14 @@ export async function query(params) {
     const fileIds = (Array.isArray(params.fileIds) ? params.fileIds : []).map(String);
     let note = {};
     const answer = await queryTables({
-      loadFiles: async () => {
-        const { files, notes } = await tableFilesOf(chat, fileIds);
+      loadFiles: async mayGoOn => {
+        const { files, notes } = await tableFilesOf(chat, fileIds, mayGoOn);
         if (notes.length > 0) note = { note: notes.join(' ') };
         return files;
       },
       sql: typeof params.sql === 'string' ? params.sql.trim() : '',
       maxRows: MAX_ROWS,
+      maxChars: MAX_RESULT_CHARS,
       signal: params.abortSignal
     });
     if (!answer) {
@@ -240,15 +240,17 @@ export async function query(params) {
     }
     if (answer.error) {
       const tables = (answer.tables || []).map(({ table, columns }) => ({ table, columns }));
-      return { ...chatContextError(answer.error, 'QUERY_FAILED'), tables, ...note };
+      const more = answer.more ? { more: answer.more } : {};
+      return { ...chatContextError(answer.error, 'QUERY_FAILED'), tables, ...more, ...note };
     }
-    if (answer.tables) return { tables: answer.tables, ...note };
-    const rows = fittingRows(answer.rows);
+    if (answer.tables) return { ...answer, ...note };
     return {
       columns: answer.columns,
-      rows,
-      ...(answer.more || rows.length < answer.rows.length
-        ? { truncated: `Only the first ${rows.length} rows. Aggregate or add LIMIT and OFFSET.` }
+      rows: answer.rows,
+      ...(answer.more
+        ? {
+            truncated: `Only the first ${answer.rows.length} rows. Aggregate or add LIMIT and OFFSET.`
+          }
         : {}),
       ...note
     };

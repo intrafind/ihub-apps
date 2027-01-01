@@ -189,6 +189,22 @@ describe('masking completely or not at all', () => {
     assert.equal(mask([other]).messages.at(-1).providerContent, other.providerContent);
   });
 
+  it("finds values that only Gemini's own parts still hold", () => {
+    const shortened = {
+      role: 'assistant',
+      content: 'Done',
+      tool_calls: [{ id: 'c', function: { name: 'send', arguments: '{"to":"[shortened]"}' } }],
+      providerContent: {
+        provider: 'google',
+        blocks: [{ functionCall: { id: 'c', name: 'send', args: { to: EMAIL } } }]
+      }
+    };
+    const { messages } = mask([shortened]);
+    assert.ok(!JSON.stringify(messages).includes(EMAIL));
+    const own = messages.at(-1).providerContent.blocks[0].functionCall;
+    assert.equal(own.args.to, "<pii type='email' id='1'/>");
+  });
+
   it('keeps what the other detectors found when one fails', () => {
     const failing = {
       secrets: () => [],

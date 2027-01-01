@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { environmentOf } from '../../tests/evals/harness/runners.mjs';
 import { importChat } from '../../tests/evals/harness/import-claude.mjs';
 import { combine, judgePrompt } from '../../tests/evals/harness/judge.mjs';
 import { checkOutput, tasksOf } from '../../tests/evals/harness/tasks.mjs';
@@ -15,6 +16,12 @@ describe('the tasks of the harness comparison', () => {
     expect(held.map(task => task.kind)).toEqual(dev.map(task => task.kind));
     dev.forEach((task, i) => expect(held[i].prompt).not.toBe(task.prompt));
     expect(new Set(tasksOf('all').map(task => task.id)).size).toBe(dev.length * 2);
+  });
+
+  it('gives each command line its own sign-in only', () => {
+    const from = { PATH: '/bin', ANTHROPIC_API_KEY: 'a', GEMINI_API_KEY: 'g' };
+    expect(environmentOf('claude', from)).toEqual({ PATH: '/bin', ANTHROPIC_API_KEY: 'a' });
+    expect(environmentOf('agy', from)).toEqual({ PATH: '/bin' });
   });
 
   it('gives the same data on every call', () => {

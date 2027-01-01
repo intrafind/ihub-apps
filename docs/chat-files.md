@@ -24,16 +24,20 @@ must be stored.
 
 - Each text file is one table, and so is each sheet of a workbook.
 - German and English numbers are both read, such as `1.234,56` and `1,234.56`. If a column can be
-  read both ways, it stays text, and the model is told so.
-- Numbers with a leading zero, such as postcodes, stay text.
+  read both ways, iHub takes the form of the table's other columns. If they don't show one, the
+  column stays text, and the model is told so.
+- Percentages become fractions: `12%` is `0.12`, as in Excel. The model is told so.
+- Numbers with a leading zero, such as postcodes, and numbers of more than 15 digits stay text.
 - From 20,000 characters on, the model gets the first rows of the table instead of the whole text. It
   calculates with the tool, and can read the rest. Answers are faster and cost fewer tokens.
 - A query only reads. It runs in a process of its own, without network access, without the server's
-  secrets and with limits: 20 seconds, 30 MB of files and 200 result rows.
+  secrets and with limits: 20 seconds with reading the files, 30 MB of files and
+  200 result rows.
 - Models whose own web search takes no other tools, such as Gemma and Gemini before version 3,
   calculate instead. In a chat with a table they search the web only with an installed search engine.
-- iHub reads the original file. If it is no longer kept, a CSV file is read from its stored text, and
-  an Excel file cannot be calculated with. If your server keeps only the text of uploads
+- iHub reads the original file. If it is no longer kept, a CSV file is read from its stored text. If
+  that text is only the beginning of the file, the model is told that totals are too low. An Excel
+  file cannot be calculated with. If your server keeps only the text of uploads
   (`uploads.storageMode`), use CSV files.
 
 Each call counts in the tool metrics under the tool name `chat_files_query`, with its duration and

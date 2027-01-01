@@ -77,8 +77,37 @@ function packageFolder(url, name) {
   return file.slice(0, file.lastIndexOf(marker) + marker.length);
 }
 
+const timedOut = timeoutMs => ({
+  error: `The query took longer than ${Math.round(timeoutMs / 1000)} seconds and was stopped. Join tables on a column and filter early.`
+});
+
+/**
+ * What `loading` gives, or `undefined` once `deadline` is over; a stopped turn throws. The
+ * read itself may go on until the storage answers.
+ */
+async function loadedInTime(loading, { deadline, signal }) {
+  signal?.throwIfAborted();
+  let timer;
+  let onAbort;
+  try {
+    return await Promise.race([
+      loading,
+      new Promise(resolve => {
+        timer = setTimeout(resolve, Math.max(0, deadline - performance.now()));
+      }),
+      new Promise((_resolve, reject) => {
+        onAbort = () => reject(signal.reason);
+        signal?.addEventListener('abort', onAbort, { once: true });
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
 /** One query in a process of its own. */
-function runQuery({ files, sql, maxRows, timeoutMs, signal }) {
+function runQuery({ files, sql, maxRows, maxChars, timeoutMs, deadline, signal }) {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();
     const xlsxUrl = import.meta.resolve('xlsx');
@@ -109,11 +138,8 @@ function runQuery({ files, sql, maxRows, timeoutMs, signal }) {
     };
     const onAbort = () => end(reject, signal.reason);
     timer = setTimeout(
-      () =>
-        end(resolve, {
-          error: `The query took longer than ${Math.round(timeoutMs / 1000)} seconds and was stopped. Join tables on a column and filter early.`
-        }),
-      timeoutMs
+      () => end(resolve, timedOut(timeoutMs)),
+      Math.max(0, deadline - performance.now())
     );
     signal?.addEventListener('abort', onAbort, { once: true });
     child.once('message', answer => end(resolve, answer));
@@ -121,29 +147,43 @@ function runQuery({ files, sql, maxRows, timeoutMs, signal }) {
     child.once('exit', () =>
       end(resolve, { error: 'The query needed too much memory and was stopped.' })
     );
-    child.send({ files, sql, maxRows, xlsxUrl });
+    child.send({ files, sql, maxRows, maxChars, xlsxUrl });
   });
 }
 
 /**
  * @param {Object} params
- * @param {() => Promise<Array<{name: string, bytes: Uint8Array}>>} params.loadFiles - called once
- *   the query has its place, so waiting queries hold no file in memory
+ * @param {(mayGoOn: () => boolean) => Promise<Array<{name: string, bytes: Uint8Array}>>} params.loadFiles -
+ *   called once the query has its place, so waiting queries hold no file in memory; it asks
+ *   `mayGoOn` before each file and stops reading when the time is over or the turn stopped
  * @param {string} [params.sql] - one SELECT; without it the tables are described
  * @param {number} params.maxRows
- * @param {number} [params.timeoutMs]
+ * @param {number} [params.maxChars] - of all rows together, as JSON
+ * @param {number} [params.timeoutMs] - for the query, reading the files included
  * @param {AbortSignal} [params.signal]
  * @returns {Promise<Object>} `{ columns, rows, more }`, `{ tables }`, `{ error, tables? }`, or
  *   null when there is no file
  */
-export async function queryTables({ loadFiles, timeoutMs = QUERY_TIMEOUT_MS, signal, ...query }) {
+export async function queryTables({
+  loadFiles,
+  maxChars = Infinity,
+  timeoutMs = QUERY_TIMEOUT_MS,
+  signal,
+  ...query
+}) {
   if (!(await place(signal))) {
     return { error: 'Too many table queries are running. Try again in a moment.' };
   }
+  const deadline = performance.now() + timeoutMs;
+  const mayGoOn = () => !signal?.aborted && performance.now() < deadline;
+  const loading = (async () => loadFiles(mayGoOn))();
   try {
-    const files = await loadFiles();
-    return files.length > 0 ? await runQuery({ ...query, files, timeoutMs, signal }) : null;
+    const files = await loadedInTime(loading, { deadline, signal });
+    if (!files || performance.now() >= deadline) return timedOut(timeoutMs);
+    if (files.length === 0) return null;
+    return await runQuery({ ...query, files, maxChars, timeoutMs, deadline, signal });
   } finally {
-    free();
+    // Only a read that has ended gives its place back, or slow reads would pile up.
+    loading.then(free, free);
   }
 }

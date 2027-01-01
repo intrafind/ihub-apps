@@ -1182,7 +1182,9 @@ export class AgentLoop {
           usage: result.usage || undefined,
           finishReason: result.finishReason,
           hasImages: (result.images || []).length > 0,
-          groundingMetadata: result.groundingMetadata || undefined
+          groundingMetadata: result.groundingMetadata || undefined,
+          // Only a turn with calls goes back to the model.
+          providerContent: (toolCalls.length > 0 && result.providerContent) || undefined
         });
         this._ledger(ledgerId, RUN_LOG_EVENTS.BUDGET_CHECKPOINT, {
           step: iteration,

@@ -96,7 +96,7 @@ summary(
 );
 summary(
   'tokens in',
-  r => (r.usage ? (r.usage.input || 0) + (r.usage.cached || 0) : null),
+  r => (Number.isFinite(r.usage?.input) ? r.usage.input + (r.usage.cached || 0) : null),
   value => Math.round(value).toString()
 );
 summary(

@@ -277,6 +277,10 @@ describe('a delegate call that is refused', () => {
       fileExcerpt({ text: 'x'.repeat(20000), totalChars: 50000 }),
       /first 20000 of 50000 characters/
     );
+    assert.match(
+      fileExcerpt({ text: 'start', totalChars: 5, note: 'Only the beginning was extracted.' }),
+      /\[Only the beginning was extracted\. Say so/
+    );
   });
 
   it('refuses a file that is not a readable file of the chat', async () => {

@@ -8,7 +8,8 @@
  * A number column is stored as a real number, so a division never drops its
  * decimals. Numbers are read in the English (1,234.56) and the German form
  * (1.234,56); a column whose form cannot be told stays text and says so,
- * because a wrong guess is wrong by a factor of 1,000.
+ * because a wrong guess is wrong by a factor of 1,000. A percentage becomes a
+ * fraction (12% is 0.12), as a workbook stores it.
  *
  * @module services/tables/readTables
  */
@@ -89,6 +90,9 @@ const GERMAN = /^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/;
 const EITHER = /^[+-]?\d{1,3}[.,]\d{3}$/;
 /** An article number, a postcode or a phone number is no number to calculate with. */
 const CODE = /^(?:\+|0\d)/;
+/** A number this long is an identifier; as a number it would lose its last digits. */
+const isTooLong = value => !Number.isSafeInteger(Number(value));
+const PERCENT = /%\s*$/;
 const GERMAN_DATE = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/;
 
 /** What the filled cells of a text column are. */
@@ -96,7 +100,9 @@ function kindOf(values) {
   if (values.length === 0) return { kind: 'text' };
   if (values.every(value => GERMAN_DATE.test(value.trim()))) return { kind: 'date' };
   const numbers = values.map(bare);
-  if (numbers.some(value => CODE.test(value) && PLAIN.test(value))) return { kind: 'text' };
+  if (numbers.some(value => PLAIN.test(value) && (CODE.test(value) || isTooLong(value)))) {
+    return { kind: 'text' };
+  }
   if (numbers.every(value => PLAIN.test(value))) return { kind: 'number', form: null };
   const english = numbers.every(value => ENGLISH.test(value));
   const german = numbers.every(value => GERMAN.test(value));
@@ -107,8 +113,11 @@ function kindOf(values) {
 
 function numberOf(value, form) {
   const text = bare(value);
-  if (form === 'de') return Number(text.replaceAll('.', '').replace(',', '.'));
-  return Number(text.replaceAll(',', ''));
+  const number =
+    form === 'de'
+      ? Number(text.replaceAll('.', '').replace(',', '.'))
+      : Number(text.replaceAll(',', ''));
+  return PERCENT.test(value) ? number / 100 : number;
 }
 
 const isoDate = value => {
@@ -116,14 +125,34 @@ const isoDate = value => {
   return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
 };
 
-/** The row that names the columns: the first one that fills more than half the width. */
+/**
+ * Whether a row holds values, not names: it has numbers, and they are neither years
+ * nor counted on (1, 2, 3), as the names of month or year columns are.
+ */
+function isDataRow(row) {
+  const numbers = row
+    .filter(value => !isEmpty(value))
+    .map(bare)
+    .filter(value => ENGLISH.test(value) || GERMAN.test(value));
+  if (numbers.length === 0 || numbers.every(value => /^(?:19|20)\d{2}$/.test(value))) return false;
+  return (
+    numbers.length === 1 ||
+    numbers.some((value, i) => i > 0 && Number(value) !== Number(numbers[i - 1]) + 1)
+  );
+}
+
+/**
+ * The row that names the columns: the first one that fills more than half the width. When
+ * that row holds values, the names are in the row above, which leaves columns unnamed.
+ */
 function headerIndex(rows) {
   const filled = rows.slice(0, HEADER_SEARCH_ROWS).map(row => row.filter(v => !isEmpty(v)).length);
   const widest = Math.max(0, ...filled);
-  return Math.max(
+  const at = Math.max(
     0,
     filled.findIndex(count => count > widest / 2)
   );
+  return at > 0 && isDataRow(rows[at]) ? at - 1 : at;
 }
 
 /** Names no two of which are equal to SQLite, which ignores the case. */
@@ -180,7 +209,12 @@ export function tableOf(name, rows) {
         };
       }
     }
-    return { name: column, type: kind };
+    const percent = kind === 'number' && body.some(row => PERCENT.test(String(row[i] ?? '')));
+    return {
+      name: column,
+      type: kind,
+      ...(percent ? { note: 'percentages as fractions: 0.12 is 12 %' } : {})
+    };
   });
   return {
     name,

@@ -1875,7 +1875,7 @@ Gemini can now search the web and use the app's other tools in the same answer. 
 
 **For:** users · **Available:** on by default
 
-Upload a CSV or Excel file and ask for totals, averages, rankings or comparisons. iHub now calculates the result from all rows of your file. Before, the model added up the rows itself, which was slow and could be wrong.
+Upload a CSV or Excel file and ask for totals, averages, rankings or comparisons. iHub now calculates the result from the rows of your file. It tells the model when only the beginning of a file is stored. Before, the model added up the rows itself, which was slow and could be wrong.
 
 - German and English number formats both work.
 - Your file is only read, never changed.

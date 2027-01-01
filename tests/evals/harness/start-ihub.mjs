@@ -41,8 +41,10 @@ const keysFrom = option('keys-from') ? path.resolve(option('keys-from')) : null;
 const systemFrom = option('system') ? path.resolve(option('system')) : null;
 const clean = args.includes('--clean');
 if (!clean && !option('models')) throw new Error('Needs --models <file>');
-// Read first: it may lie in the folder that is deleted below.
+// Read first: they may lie in the folder that is deleted below.
 const models = clean ? [] : JSON.parse(fs.readFileSync(path.resolve(option('models')), 'utf8'));
+const ownSystem =
+  !clean && systemFrom ? JSON.parse(fs.readFileSync(path.resolve(systemFrom), 'utf8')) : null;
 
 /** What an admin can switch on today that gives the model more to work with. */
 const FEATURES = ['skills', 'toolSearch', 'parallelToolCalls', 'subAgents', 'userProjects'];
@@ -81,7 +83,7 @@ if (setup === 'full') {
   const shipped = readJson(at('apps', 'chat.json'));
   const upload = readJson(at('apps', 'file-analysis.json')).upload;
   const web = readJson(at('apps', 'web-chat.json')).websearch;
-  const system = systemFrom ? readJson(systemFrom) : shipped.system;
+  const system = ownSystem ?? shipped.system;
   writeJson(at('apps', 'harness-assistant.json'), {
     ...shipped,
     system,

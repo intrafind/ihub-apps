@@ -82,6 +82,13 @@ describe('wasContentsCreatedFromDefaults', () => {
     await fs.rm(features);
     await performInitialSetup();
     await assert.rejects(fs.stat(features), { code: 'ENOENT' });
+
+    // Apps of an older installation, without a platform.json.
+    await fs.rm(CONTENTS, { recursive: true, force: true });
+    await fs.mkdir(path.join(CONTENTS, 'apps'), { recursive: true });
+    await fs.writeFile(path.join(CONTENTS, 'apps', 'old-app.json'), '{}');
+    await performInitialSetup();
+    await assert.rejects(fs.stat(features), { code: 'ENOENT' });
   });
 
   it('is false on the next start of the same installation', async () => {

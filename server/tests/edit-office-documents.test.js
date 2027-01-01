@@ -406,6 +406,19 @@ describe('what a model can send to the edit tools', () => {
     for (const tool of [EDIT_DOCX_TOOL, EDIT_PPTX_TOOL, EDIT_XLSX_TOOL, EDIT_WEB_SLIDES_TOOL]) {
       assert.deepEqual(undeclared(tool.parameters, tool.id), []);
     }
+    const fieldsOf = tool => Object.keys(tool.parameters.properties.changes.items.properties);
+    const slideFields = ['op', 'slide', 'with', 'set', 'after', 'to'];
+    assert.deepEqual(fieldsOf(EDIT_PPTX_TOOL), slideFields);
+    assert.deepEqual(fieldsOf(EDIT_WEB_SLIDES_TOOL), slideFields);
+    const rowFields = ['cell', 'values', 'rows', 'before', 'row', 'count'];
+    assert.deepEqual(fieldsOf(EDIT_XLSX_TOOL), [
+      'op',
+      'sheet',
+      ...rowFields,
+      'with',
+      'after',
+      'to'
+    ]);
   });
 
   it('reads rows, sheets and settings passed as JSON text, and a sheet number as text', async () => {
