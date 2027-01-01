@@ -104,7 +104,7 @@ this chat** to be asked only once.
 
 1. Open **Admin → Workflows → (workflow) → Edit the steps**.
 2. In **Start**, add an input for files.
-3. Add an **Agent step**. Under **Options → Skills it works with**, tick `translate-document`.
+3. Add an **Agent step**. Under **Skills it works with**, select **Choose skills** and tick `translate-document`.
 4. Write what the step does, for example "Translate the presentation into German".
 
 The person who starts the workflow adds a `.pptx`, `.docx` or `.xlsx` file in the start dialog. The translated file is a

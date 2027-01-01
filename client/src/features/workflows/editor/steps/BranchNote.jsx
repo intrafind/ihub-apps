@@ -13,16 +13,22 @@ import { SMALL_BUTTON_CLASS } from './stepFields';
  * @param {Object[]} props.steps
  * @param {Object} props.step
  * @param {(step: Object) => string} props.nameOf
+ * @param {boolean} [props.quiet=false] - The list already shows which way the step is on: only a
+ *   screen reader gets it in words.
  * @param {(branchId: string, arm: 'ifTrue'|'ifFalse') => void} props.onPick
  */
-function BranchNote({ steps, step, nameOf, onPick }) {
+function BranchNote({ steps, step, nameOf, onPick, quiet = false }) {
   const { t } = useTranslation();
   const { only, either, movable } = branchNotesOf(steps, step);
   const branchName = id => nameOf(steps.find(entry => entry.id === id));
   return (
     <>
       {only.map(({ branch, arm }) => (
-        <p key={branch} className="text-xs text-fg-muted" data-testid={`runs-only-${step.id}`}>
+        <p
+          key={branch}
+          className={quiet ? 'sr-only' : 'text-xs text-fg-muted'}
+          data-testid={`runs-only-${step.id}`}
+        >
           {arm === 'ifTrue'
             ? t('workflows.stepEditor.branch.onlyYes', 'Only when “{{branch}}” is Yes', {
                 branch: branchName(branch)

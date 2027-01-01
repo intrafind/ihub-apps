@@ -356,17 +356,18 @@ export const SIMPLE_FIND_LIMIT = 20;
 export const PICKED_SEARCH_LIMIT = 1000;
 
 /**
- * Adds one simple step at the end of a list and wires the workflow.
+ * Adds one simple step to a list, at its end or at `place`, and wires the workflow.
  *
  * @param {Object} workflow
  * @param {{kind: string, report?: boolean}} choice - One of {@link SIMPLE_CHOICES}.
  * @param {string|null} [parent=null] - The For each whose body gets the step.
  * @param {{ifinder: boolean, project: boolean}|null} [places=null] - Where documents can be
  *   searched here; null while it is not known.
+ * @param {Object} [place] - Where in the list: `before` and `arm` of `addStep`.
  * @returns {{workflow: Object, id: string}|{error: Object}}
  */
-export function addSimpleStep(workflow, choice, parent = null, places = null) {
-  const result = addStep(workflow, choice.kind, parent);
+export function addSimpleStep(workflow, choice, parent = null, places = null, place = {}) {
+  const result = addStep(workflow, choice.kind, parent, place);
   if (result.error) return result;
   let next = result.workflow;
   if (choice.kind === 'find-documents') {
