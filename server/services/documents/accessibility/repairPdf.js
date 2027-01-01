@@ -11,7 +11,12 @@
 import { describeAnnotations, placeAnnotations } from './engine/annotationNodes.js';
 import { arrangeFields } from './engine/arrangeFields.js';
 import { findBlankPages, leaveBlank } from './engine/blankPages.js';
-import { judgeOldStructure, keepOldStructure, takeOverWords } from './engine/chooseStructure.js';
+import {
+  judgeOldStructure,
+  keepOldStructure,
+  takeOverWords,
+  withoutSections
+} from './engine/chooseStructure.js';
 import { findEmptyWords } from './engine/emptyWords.js';
 import { takeFinalLetters } from './engine/finalLetters.js';
 import { repairFonts } from './engine/fontRepair.js';
@@ -26,6 +31,7 @@ import {
   picturesIn,
   placeLostPictures
 } from './engine/lostPictures.js';
+import { freeDataRows } from './engine/dataRows.js';
 import { sayMaps } from './engine/mapWords.js';
 import { normalizePlan } from './engine/normalizePlan.js';
 import { limitedReads } from './engine/extraReads.js';
@@ -268,8 +274,10 @@ export async function repairPdf(bytes, options = {}) {
       const structure = readOldStructure(doc);
       withoutSaid(plan, structure);
       old = judgeOldStructure(plan, structure, pages);
-      if (old.isKept) plan = withoutOurDoubts(keepOldStructure(plan, structure));
-      else {
+      if (old.isKept) {
+        plan = withoutOurDoubts(keepOldStructure(plan, structure));
+        for (const page of old.turned) plan.pages[page]?.reasons.push('unsure-order');
+      } else {
         takeOverWords(plan, structure);
         arrangeFields(plan, pages);
       }
@@ -290,11 +298,13 @@ export async function repairPdf(bytes, options = {}) {
       }
     }
     const pictures = first ? picturesIn(plan) : [];
+    if (first) freeDataRows(plan, pages);
     normalizePlan(plan, pages);
-    // The order of an author who tagged with care is not ours to change.
+    // Also what an author tagged: a tree that looks careful can have a wrong head on every page.
     let review = null;
-    if (reviewPages && first && !old.isKept) {
+    if (reviewPages && first) {
       onProgress({ step: 'review' });
+      if (old.isKept) plan.children = withoutSections(plan.children);
       review = await reviewPlan(plan, pages, reviewPages);
     }
     plan.language ||= options.language || DEFAULT_LANGUAGE;

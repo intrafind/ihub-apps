@@ -106,8 +106,9 @@ class Normalizer {
 
   block(node) {
     if (hasNoSense(node)) return this.blocks(this.partsOf(node));
+    // A part of the document that says something, such as its language.
+    if (!node.role || PLAIN.has(node.role)) node.role = 'Sect';
     const { role } = node;
-    if (PLAIN.has(role)) node.role = 'Sect';
     if (role === 'Table') return this.table(node);
     if (role === 'L') return this.list(node);
     if (role === 'TOC') return this.contents(node);
@@ -332,7 +333,7 @@ class Normalizer {
    * head: a screen reader would say it with every value of the table. The first text of each row
    * is said with that row alone. Only an author can have left out to mark a real head.
    */
-  addNames(lines, width) {
+  addNames(lines, width, { hasNoHead }) {
     const first = lines[0].cells;
     const isValue = cell => {
       const text = wordsOf(cell).trim();
@@ -340,7 +341,7 @@ class Normalizer {
     };
     const isNamed = first.every(cell => !isEmpty(cell));
     const names = lines.flatMap(({ cells }) => cells.filter(cell => !isEmpty(cell)).slice(0, 1));
-    const isHead = this.isOfAuthor && isNamed && !first.slice(1).some(isValue);
+    const isHead = this.isOfAuthor && !hasNoHead && isNamed && !first.slice(1).some(isValue);
     if (width < 2 || isHead || !names.length) {
       for (const cell of first) cell.role = 'TH';
       return;
@@ -351,9 +352,10 @@ class Normalizer {
   /** Every cell needs a head that says what it is. */
   addHead(lines, width, table) {
     const heads = lines.flatMap(({ cells }) => cells.filter(({ role }) => role === 'TH'));
+    // A list of numbers and entries needs no names of its columns.
+    if (table.hasNoHead ? width > 2 : !heads.length) this.oddTables.push(table);
     if (!heads.length) {
-      this.oddTables.push(table);
-      this.addNames(lines, width);
+      this.addNames(lines, width, table);
     }
     const names = groupLinesOf(lines, width);
     lines.forEach((line, at) => {

@@ -39,11 +39,94 @@ function orderOf(nodes) {
 const headingsOf = roles =>
   Object.entries(roles).reduce((sum, [role, count]) => sum + (/^H\d?$/.test(role) ? count : 0), 0);
 
+/** What stands in a text and is no text of its own. */
+const IN_TEXT = /^(?:Span|Link|Quote|Reference|Code|BibEntry|Annot|Form|Lbl)$/;
+/** So many of our blocks in one text are no matter of taste any more. */
+const MANY_BLOCKS = 3;
+const MOST_MELTED = 0.1;
+
+/**
+ * The share of the letters that stand in a text which swallows our headings: whole notices, one after
+ * the other, in one paragraph or loose in a part of the document, so that nobody hears where the next
+ * begins.
+ */
+function meltedShare(plan, old, lengths) {
+  /** Place → what we made of it: `{ id, isHeading }`. */
+  const ours = new Map();
+  const visitOurs = node => {
+    if (/^(?:Table|Figure|TOC)$/.test(node.role)) return;
+    for (const { page, keys = [] } of node.content || []) {
+      const block = { id: node.id, isHeading: /^H\d$/.test(node.role) };
+      for (const key of keys) ours.set(placeOf(page, key), block);
+    }
+    node.children?.forEach(visitOurs);
+  };
+  plan.children.forEach(visitOurs);
+  const texts = new Map();
+  const visitOld = (node, above) => {
+    const own = above && (!node.role || IN_TEXT.test(node.role)) ? above : node;
+    for (const { page, keys = [] } of node.content || []) {
+      for (const key of keys) {
+        if (!texts.has(own)) texts.set(own, { letters: 0, blocks: new Set(), headings: new Set() });
+        const found = texts.get(own);
+        const place = placeOf(page, key);
+        const block = ours.get(place);
+        found.letters += lengths.get(place) || 0;
+        if (block) found.blocks.add(block.id);
+        if (block?.isHeading) found.headings.add(block.id);
+      }
+    }
+    node.children?.forEach(child => visitOld(child, own));
+  };
+  old.children.forEach(node => visitOld(node, null));
+  let melted = 0;
+  let all = 0;
+  for (const { letters, blocks, headings } of texts.values()) {
+    all += letters;
+    if (headings.size && blocks.size >= MANY_BLOCKS) melted += letters;
+  }
+  return all ? melted / all : 0;
+}
+
+/** Share of the texts of a page that stand the other way round before its order is in doubt. */
+const MOST_TURNED = 0.2;
+/** Enough texts of a page to tell, evenly picked. */
+const SAMPLE = 300;
+
+/**
+ * The pages that the author and we read in another order: the right column before the left one, or a
+ * heading after its text. One of the two is wrong, and only somebody who sees the page knows which.
+ */
+function turnedPages(ours, theirs, lengths) {
+  const byPage = new Map();
+  for (const place of ours.keys()) {
+    const length = lengths.get(place);
+    if (!theirs.has(place) || !length) continue;
+    const page = Number(place.slice(0, place.indexOf(':')));
+    if (!byPage.has(page)) byPage.set(page, []);
+    byPage.get(page).push({ at: theirs.get(place), length });
+  }
+  return [...byPage].flatMap(([page, all]) => {
+    const step = Math.max(1, Math.ceil(all.length / SAMPLE));
+    const some = all.filter((_, at) => at % step === 0);
+    let [turned, pairs] = [0, 0];
+    some.forEach((own, at) => {
+      for (const before of some.slice(0, at)) {
+        const weight = own.length * before.length;
+        pairs += weight;
+        if (before.at > own.at) turned += weight;
+      }
+    });
+    return some.length > 5 && turned > MOST_TURNED * pairs ? [page] : [];
+  });
+}
+
 /**
  * @param {Object} plan - Read from the pages.
  * @param {Object|null} old - From `readOldStructure`.
  * @param {Object[]} pages
- * @returns {{ isKept: boolean, coverage?: number, agreement?: number }}
+ * @returns {{ isKept: boolean, coverage?: number, agreement?: number, turned?: number[] }} `turned`: pages
+ *   in another order.
  */
 export function judgeOldStructure(plan, old, pages) {
   if (!old) return { isKept: false };
@@ -80,12 +163,14 @@ export function judgeOldStructure(plan, old, pages) {
     (oldRoles.Table >= 1 && !oldRoles.TH && ourRoles.TH >= 1) ||
     (ourRoles.L >= 3 && !oldRoles.L) ||
     // Every line a paragraph of its own.
-    (oldRoles.P || 0) > 4 * ((ourRoles.P || 0) + (ourRoles.LI || 0) + (ourRoles.TD || 0) + 10);
+    (oldRoles.P || 0) > 4 * ((ourRoles.P || 0) + (ourRoles.LI || 0) + (ourRoles.TD || 0) + 10) ||
+    meltedShare(plan, old, lengths) > MOST_MELTED;
   return {
     isKept: coverage >= LEAST_COVERAGE && agreement >= LEAST_AGREEMENT && !isPoor,
     coverage: Math.round(coverage * 1000) / 1000,
     agreement: Math.round(agreement * 1000) / 1000,
-    isPoor
+    isPoor,
+    turned: turnedPages(ours, theirs, lengths)
   };
 }
 
@@ -222,4 +307,17 @@ export function keepOldStructure(plan, old) {
   };
   old.children.forEach(visit);
   return { ...plan, children: old.children, isOldStructure: true };
+}
+
+/**
+ * The blocks of an author's tree side by side, without the parts and sections around them: nobody
+ * hears those, and whoever looks at a page has to see every block with a number of its own.
+ */
+export function withoutSections(nodes) {
+  return nodes.flatMap(node => {
+    if (node.role !== 'Sect' || node.content?.length) return [node];
+    const inner = withoutSections(node.children || []);
+    if (node.lang) for (const child of inner) child.lang ||= node.lang;
+    return inner;
+  });
 }
