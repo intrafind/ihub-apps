@@ -1,10 +1,19 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-/** Parts that few PDFs have: forms drawn several times, very often or in a circle. */
+/** Parts that few PDFs have: forms drawn very often, attachments, videos and forms of a viewer. */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib';
+import {
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFRef,
+  PDFStream,
+  PDFString,
+  StandardFonts
+} from 'pdf-lib';
 import { contentOf, pageContent } from '../services/documents/accessibility/engine/pdfObjects.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 
@@ -70,6 +79,22 @@ async function repaired(bytes) {
   return { ...result, doc, page, forms };
 }
 
+/** Every dictionary of a file, also those in others. */
+function dictsOf(doc) {
+  const found = new Set();
+  const visit = value => {
+    if (value instanceof PDFRef) return;
+    const dict = value instanceof PDFStream ? value.dict : value;
+    if (dict instanceof PDFArray) dict.asArray().forEach(visit);
+    if (!(dict instanceof PDFDict) || found.has(dict)) return;
+    found.add(dict);
+    dict.values().forEach(visit);
+  };
+  for (const [, object] of doc.context.enumerateIndirectObjects()) visit(object);
+  return [...found];
+}
+
+const textAt = (dict, key) => dict.lookup(name(key))?.decodeText?.() ?? null;
 const SPOT = '0 0 1 rg 0 0 3 3 re f';
 
 describe('forms that are drawn several times', () => {
@@ -132,5 +157,109 @@ describe('forms that are drawn several times', () => {
       forms.map(({ dict }) => dict.has(name('Ref'))),
       [false]
     );
+  });
+});
+
+describe('attached files and videos', () => {
+  const fileIn = (context, entries = {}) => {
+    const stream = context.register(context.stream('hello', { Type: 'EmbeddedFile' }));
+    return { Type: 'Filespec', EF: { F: stream }, ...entries };
+  };
+
+  it('names a file that stands inside another entry', async () => {
+    const { doc } = await repaired(
+      await paper(({ context, catalog }) => {
+        const names = ['a', 'b'].map(text => PDFString.of(text));
+        const files = [fileIn(context), fileIn(context, { DOS: PDFString.of('PLAN.TXT') })];
+        const list = names.flatMap((key, at) => [key, files[at]]);
+        catalog.set(name('Names'), context.obj({ EmbeddedFiles: { Names: list } }));
+      })
+    );
+    const files = dictsOf(doc).filter(dict => dict.has(name('EF')));
+    assert.deepEqual(
+      files.map(dict => [textAt(dict, 'F'), textAt(dict, 'UF')]),
+      [
+        ['file', 'file'],
+        ['PLAN.TXT', 'PLAN.TXT']
+      ]
+    );
+  });
+
+  /** What a repaired file says of its clips, in the order of the file. */
+  const clipsOf = doc =>
+    dictsOf(doc)
+      .filter(dict => dict.lookup(name('S')) === name('MCD'))
+      .map(dict => [
+        textAt(dict, 'CT'),
+        dict
+          .lookup(name('Alt'))
+          .asArray()
+          .map(text => text.decodeText())
+      ]);
+
+  const withClip = (clip, entries = {}) =>
+    paper(({ context, page }) => {
+      const screen = context.obj({ Type: 'Annot', Subtype: 'Screen', Rect: [60, 300, 260, 400] });
+      for (const [key, value] of Object.entries(entries)) screen.set(name(key), value);
+      const media = { S: 'MCD', D: fileIn(context, { F: PDFString.of('tour.MP4') }), ...clip };
+      screen.set(name('A'), context.obj({ S: 'Rendition', OP: 0, R: { S: 'MR', C: media } }));
+      page.node.set(name('Annots'), context.obj([context.register(screen)]));
+    });
+
+  it('says what a video is, in the words of its place on the page', async () => {
+    const { doc } = await repaired(
+      await withClip({}, { Contents: PDFString.of('A tour of the park') })
+    );
+    assert.deepEqual(clipsOf(doc), [['video/mp4', ['', 'A tour of the park']]]);
+  });
+
+  it('keeps the words and the type a video has', async () => {
+    const own = { CT: PDFString.of('video/own'), Alt: [PDFString.of('en'), PDFString.of('Ducks')] };
+    const { doc } = await repaired(await withClip(own));
+    assert.deepEqual(clipsOf(doc), [['video/own', ['en', 'Ducks']]]);
+  });
+
+  it('describes a clip that no annotation plays', async () => {
+    const { doc } = await repaired(
+      await paper(({ context, catalog }) => {
+        const clip = { S: 'MCD', D: fileIn(context, { F: PDFString.of('song.xyz') }) };
+        const list = [PDFString.of('a'), { S: 'MR', C: clip }];
+        catalog.set(name('Names'), context.obj({ Renditions: { Names: list } }));
+      })
+    );
+    const [[type, [language, words]]] = clipsOf(doc);
+    assert.equal(type, 'application/octet-stream');
+    assert.equal(language, '');
+    assert.ok(words);
+  });
+});
+
+describe('forms that a viewer draws itself', () => {
+  const xfa =
+    (text, split) =>
+    ({ context, catalog }) => {
+      const parts = split ? [text.slice(0, split), text.slice(split)] : [text];
+      const refs = parts.map(part => context.register(context.stream(part)));
+      const value = split ? refs.flatMap((ref, at) => [PDFString.of(`part${at}`), ref]) : refs[0];
+      catalog.set(name('AcroForm'), context.obj({ Fields: [], XFA: value }));
+    };
+  const config = value => `<acrobat7><dynamicRender>${value}</dynamicRender></acrobat7>`;
+
+  it('refuses a form whose pages are only a stand-in', async () => {
+    for (const split of [0, 15]) {
+      const { report } = await repaired(await paper(xfa(config('required'), split)));
+      assert.equal(report.refused, 'dynamic-form');
+    }
+  });
+
+  it('repairs a form whose pages are the real ones', async () => {
+    const own = await repaired(await paper(xfa(config('forbidden'))));
+    assert.equal(own.report.refused, null);
+    const notNeeded = await repaired(
+      await paper(({ context, catalog }) => {
+        catalog.set(name('NeedsRendering'), context.obj(false));
+      })
+    );
+    assert.equal(notNeeded.report.refused, null);
   });
 });

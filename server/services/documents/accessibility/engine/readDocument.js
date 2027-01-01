@@ -7,12 +7,12 @@
  * @module services/documents/accessibility/engine/readDocument
  */
 import { PDFiumLibrary } from '@hyzyla/pdfium';
-import { PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFStream } from 'pdf-lib';
 import { readPages } from '../../../translation/engine/pdfPages.js';
 import { RepairRefusal } from '../errors.js';
 import { markHiddenText } from './hiddenText.js';
 import { partJoinedSigns } from './joinedSigns.js';
-import { dictAt, isName, joinBytes, listAt, name, textAt } from './pdfObjects.js';
+import { contentOf, dictAt, isName, joinBytes, listAt, name, textAt } from './pdfObjects.js';
 import { withTracedText } from './tracedText.js';
 
 const REMOVE_SECURITY = 3;
@@ -112,10 +112,29 @@ export async function openPdf(bytes) {
     throw new RepairRefusal('damaged', 'The pages of the PDF are damaged', { cause: error });
   }
   if (isSigned(doc)) throw new RepairRefusal('signed', 'The PDF is signed');
-  if (textAt(doc.catalog, 'NeedsRendering') || doc.catalog.has(name('NeedsRendering'))) {
+  if (isDrawnByViewer(doc)) {
     throw new RepairRefusal('dynamic-form', 'The PDF is an XFA form without pages of its own');
   }
   return { doc, bytes, wasProtected };
+}
+
+/** Whether the pages are only a stand-in, and a viewer is to draw others from the form in the file. */
+function isDrawnByViewer(doc) {
+  if (doc.catalog.lookup(name('NeedsRendering'))?.asBoolean?.()) return true;
+  const form = dictAt(doc.catalog, 'AcroForm')?.lookup(name('XFA'));
+  const parts =
+    form instanceof PDFArray ? form.asArray().map(part => doc.context.lookup(part)) : [form];
+  const text = parts
+    .filter(part => part instanceof PDFStream)
+    .map(part => {
+      try {
+        return new TextDecoder().decode(contentOf(part));
+      } catch {
+        return '';
+      }
+    })
+    .join('');
+  return /<(?:\w+:)?dynamicRender\b[^>]*>\s*required\b/.test(text);
 }
 
 /** An entry of a form field, which can stand at one of its parents. */

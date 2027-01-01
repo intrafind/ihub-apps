@@ -35,6 +35,11 @@ const KINDS = {
   FreeText: ['Textfeld', 'Text box'],
   Popup: ['Kommentar', 'Comment'],
   FileAttachment: ['Angehängte Datei', 'Attached file'],
+  Screen: ['Video oder Ton', 'Video or sound'],
+  Movie: ['Video', 'Video'],
+  Sound: ['Tonaufnahme', 'Sound recording'],
+  RichMedia: ['Video oder Ton', 'Video or sound'],
+  '3D': ['3D-Modell', '3D model'],
   Redact: ['Schwärzung', 'Redaction'],
   Watermark: ['Wasserzeichen', 'Watermark']
 };

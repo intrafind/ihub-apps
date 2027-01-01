@@ -9,6 +9,7 @@
  */
 import { PDFArray, PDFDict, PDFHexString, PDFRef, PDFStream, PDFString } from 'pdf-lib';
 import { instructionsOf } from '../../../translation/engine/pdfContent.js';
+import { describeClip, describePlayed } from './mediaClips.js';
 import { ARCHIVE, UA, keptMetadata } from './oldMetadata.js';
 import { contentOf, dictAt, joinBytes, listAt, name, textAt } from './pdfObjects.js';
 import { namedLanguage } from './structure/language.js';
@@ -152,28 +153,36 @@ function fixLooks({ context }, look, seen) {
   }
 }
 
-/**
- * Every language the file names, also at comments, fields and property lists: what is none goes, and
- * the language of the document holds there.
- */
-function fixLanguages(doc) {
-  const key = name('Lang');
+/** Every dictionary of the file, also those that stand in others. */
+function eachDict(doc, take) {
   const seen = new Set();
   const visit = object => {
     const dict = object instanceof PDFStream ? object.dict : object;
     if (dict instanceof PDFArray) dict.asArray().forEach(visit);
     if (!(dict instanceof PDFDict) || seen.has(dict)) return;
     seen.add(dict);
-    const value = dict.lookup(key);
-    if (value instanceof PDFString || value instanceof PDFHexString) {
-      const given = textAt(dict, 'Lang');
-      const language = languageOf(given);
-      if (!language) dict.delete(key);
-      else if (language !== given) dict.set(key, PDFHexString.fromText(language));
-    }
+    take(dict);
     dict.values().forEach(visit);
   };
   for (const [, object] of doc.context.enumerateIndirectObjects()) visit(object);
+}
+
+/**
+ * A language the file names, also at comments, fields and property lists: what is none goes, and the
+ * language of the document holds there.
+ */
+function fixLanguage(dict) {
+  const key = name('Lang');
+  const value = dict.lookup(key);
+  if (!(value instanceof PDFString || value instanceof PDFHexString)) return;
+  const given = textAt(dict, 'Lang');
+  const language = languageOf(given);
+  if (!language) dict.delete(key);
+  else if (language !== given) dict.set(key, PDFHexString.fromText(language));
+}
+
+/** The marks in what is drawn for comments and fields. */
+function fixAllLooks(doc) {
   const looks = new Set();
   for (const page of doc.getPages()) {
     for (const ref of listAt(page.node, 'Annots')?.asArray() || []) {
@@ -199,14 +208,15 @@ function fixLayers(doc) {
   });
 }
 
+/** Names of a file for one kind of computer, from before there was one for all. */
+const OLD_NAMES = ['DOS', 'Mac', 'Unix'];
+
 /** Attached files need their name in both spellings. */
-function fixAttachments(doc) {
-  for (const [, object] of doc.context.enumerateIndirectObjects()) {
-    if (!(object instanceof PDFDict) || !object.has(name('EF'))) continue;
-    const [plain, unicode] = [textAt(object, 'F'), textAt(object, 'UF')];
-    if (!plain) object.set(name('F'), PDFHexString.fromText(unicode || 'file'));
-    if (!unicode) object.set(name('UF'), PDFHexString.fromText(plain || 'file'));
-  }
+function fixAttachment(dict) {
+  const [plain, unicode] = [textAt(dict, 'F'), textAt(dict, 'UF')];
+  const old = OLD_NAMES.map(key => textAt(dict, key)).find(Boolean);
+  if (!plain) dict.set(name('F'), PDFHexString.fromText(unicode || old || 'file'));
+  if (!unicode) dict.set(name('UF'), PDFHexString.fromText(plain || old || 'file'));
 }
 
 /**
@@ -239,7 +249,12 @@ export function writeMetadata(doc, { title, language }, fixes = []) {
       context.stream(new TextEncoder().encode(xmp), { Type: 'Metadata', Subtype: 'XML' })
     )
   );
-  fixLanguages(doc);
+  describePlayed(doc);
+  eachDict(doc, dict => {
+    describeClip(dict, language);
+    fixLanguage(dict);
+    if (dict.has(name('EF'))) fixAttachment(dict);
+  });
+  fixAllLooks(doc);
   fixLayers(doc);
-  fixAttachments(doc);
 }

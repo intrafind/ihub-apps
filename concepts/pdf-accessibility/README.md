@@ -810,8 +810,27 @@ file of the blind round had one wrong row as the head of 30 pages:
 - `engine/nestedFigures.js`: a `Figure` with tagged parts is one picture, and a model describes it once. A `Figure` in it
   that has words of its own stays. A frame around pictures, of which the author described some, is no picture. The
   texts tagged in a picture that is decoration are still read.
+- A `Figure` or `Formula` without words that is only text becomes a paragraph: in many files a style of paragraphs has
+  the wrong kind. A `Formula` that is drawn becomes a `Figure`, and a model describes it.
 - A language such as `de-DE` with an invisible sign behind it is cleaned everywhere in the file. What is no language
   goes, and the language of the document holds.
+
+### Parts that few files have
+
+veraPDF fails a file for these, or nobody would hear of them:
+
+- **Forms drawn several times.** `StructParents` goes from every form, also from one without marks: a checker takes a form
+  that has it and is drawn twice for content with two places (rule 7.20-2).
+- **Forms drawn very often.** `engine/tagWriter.js` opens 20,000 drawn forms of a page, so that marks can stand in them. Each
+  form after them gets one mark around it and is cleaned once, however often it is drawn. Its texts go to the element
+  of its first text. When they belonged to several, or stand deeper than the page is read, the page gets
+  `unreadable-text`. Forms that draw each other in a circle are cleaned the same way.
+- **Places for pages of another file** (`Ref` of a form) go. Viewers draw the form itself.
+- **Attached files** get both names, also when their entry stands inside another one.
+- **Videos and sounds** (`engine/mediaClips.js`) get their type and words: those of their place on the page, or else
+  `Video or sound`. The page gets `picture-text` when nobody has described them.
+- **XFA forms** whose own settings say that the viewer has to draw them (`dynamicRender` is `required`) are refused as
+  `dynamic-form`. `NeedsRendering` with the value `false` is no reason.
 
 ### Coloured dots in tables
 
