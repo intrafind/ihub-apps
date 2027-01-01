@@ -54,17 +54,8 @@ function placesOf(marks) {
   };
 }
 
-/**
- * @param {Object[]} values - `{ series, category, value, from }`
- * @param {{ curves?: Object }} facts - From `engine/chartFacts.js`.
- * @returns {{ isProven: boolean, wrong: Object[] }} `isProven`: each value that was read by eye stands on its curve,
- *   and the ends, the highest and the lowest point of every curve are said. `wrong`: values far away
- *   from their curve.
- */
-export function againstCurves(values, { curves: drawn }) {
-  const none = { isProven: false, wrong: [] };
-  if (!drawn || !values.length) return none;
-  const { curves, scales, marks } = drawn;
+/** The curves with the values that are said of them, and whether one value has no place on any. */
+function saidOn(values, { curves, marks }) {
   const placeOf = placesOf(marks);
   const own = curves.map(curve => ({ ...curve, said: [] }));
   let isOpen = false;
@@ -86,6 +77,47 @@ export function againstCurves(values, { curves: drawn }) {
     }
     curve.said.push({ value, size, height, x: places[0] });
   }
+  return { own, isOpen };
+}
+
+const highestOf = course => Math.max(...course.map(([, y]) => y));
+
+/**
+ * The curves whose highest point nobody says, although values are given for them.
+ *
+ * @returns {string[]} Their names; empty for a curve without one.
+ */
+export function peaksLeftOut(values, { curves: drawn }) {
+  if (!drawn || !values.length) return [];
+  const entries = values.map(value => ({
+    series: String(value?.series ?? ''),
+    category: String(value?.category ?? ''),
+    value: value?.value === undefined || value.value === '' ? null : String(value.value),
+    from: value?.from
+  }));
+  const perPart = Math.min(
+    ...drawn.scales.map(({ perPoint, low, high }) => Math.abs(perPoint / (high - low)))
+  );
+  return saidOn(entries, drawn)
+    .own.filter(({ said, course }) => {
+      const top = highestOf(course);
+      return said.length && !said.some(({ height }) => (top - height) * perPart < SAME_HEIGHT);
+    })
+    .map(({ series }) => series || '');
+}
+
+/**
+ * @param {Object[]} values - `{ series, category, value, from }`
+ * @param {{ curves?: Object }} facts - From `engine/chartFacts.js`.
+ * @returns {{ isProven: boolean, wrong: Object[] }} `isProven`: each value that was read by eye stands on its curve,
+ *   and the ends, the highest and the lowest point of every curve are said. `wrong`: values far away
+ *   from their curve.
+ */
+export function againstCurves(values, { curves: drawn }) {
+  const none = { isProven: false, wrong: [] };
+  if (!drawn || !values.length) return none;
+  const { scales } = drawn;
+  const { own, isOpen } = saidOn(values, drawn);
   const wrong = [];
   let isProven = !isOpen;
   for (const { said, course } of own) {

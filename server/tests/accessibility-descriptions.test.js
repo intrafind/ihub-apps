@@ -252,6 +252,48 @@ describe('what the file says about a chart', () => {
   });
 });
 
+describe('two charts on one page', () => {
+  /** One above the other. The title of the lower one stands closer to the upper one. */
+  const pair = (role, [first, second]) => {
+    const page = sheet();
+    const figures = [520, 300].map(y => page.add('Figure', [80, y, 400, y + 150]));
+    page.add(role, [80, 674, 300, 684], { text: first });
+    const title = page.add(role, [80, 506, 300, 516], { text: second });
+    const facts = factsOf(figures, { children: page.children });
+    return { facts: figures.map(({ id }) => facts.get(id)), title };
+  };
+
+  it('have a title each, also when that of the lower one stands close to the upper one', () => {
+    const names = ['Gäste im Sommer', 'Gäste im Winter'];
+    const { facts, title } = pair('H3', names);
+    assert.deepEqual(
+      facts.map(own => own.title),
+      names
+    );
+    assert.ok(facts[0].foreign.has(title));
+    assert.ok(!facts[1].foreign.has(title));
+  });
+
+  it('are told apart by their years, also in a plain line above them', () => {
+    const { facts } = pair('P', ['Gäste 2019', 'Gäste 2024']);
+    const say = own => wordsOf(answer([], 'Die Zahl der Gäste steigt.'), { near: '', facts: own });
+    const said = facts.map(own => say({ ...own, labels: [] }).alt);
+    assert.match(said[0], /^„Gäste 2019“\. Die Zahl/);
+    assert.match(said[1], /^„Gäste 2024“\. Die Zahl/);
+    const named = wordsOf(answer([], 'Die Zahl der Gäste steigt 2024.'), {
+      near: '',
+      facts: { ...facts[1], labels: [] }
+    });
+    assert.doesNotMatch(named.alt, /„/);
+    assert.match(requestOf({ near: '', facts: facts[1] }), /Its own title:\n<title>\nGäste 2024/);
+  });
+
+  it('say nothing twice under one heading for both', () => {
+    const { facts } = pair('H3', ['Gäste 2024', 'Gäste 2024']);
+    assert.ok(facts.every(own => !own.isOneOfSeveral));
+  });
+});
+
 describe('an answer about a chart', () => {
   const page = sheet();
   const facts = page.facts(pairedBars(page));

@@ -172,3 +172,58 @@ describe('a picture nobody could describe in the repaired file', async () => {
     assert.equal(pictures[0].isOpen, true);
   });
 });
+
+describe('an answer that leaves out what the picture shows', () => {
+  const has = (legend, numbers, areas) => ({ legend, numbers, areas });
+  const title = answer({
+    description: 'Karte der Lärmschutzzonen.',
+    has: has(true, false, true),
+    sure: true
+  });
+  const facts = { title: 'Lärmschutzzonen', labels: [] };
+  const entry = { group: '', text: 'Zone 1', sign: 'rote Fläche' };
+  const whole = answer({
+    description: 'Karte der Lärmschutzzonen. Zone 1 umgibt den Flughafen im Süden der Stadt.',
+    legend: [entry],
+    has: has(true, false, true),
+    sure: true
+  });
+
+  it('is asked for once more, with what is missing', async () => {
+    const { words, asked } = await wordsAfter([title, whole], facts);
+    assert.equal(asked.length, 2);
+    assert.match(asked[1], /left out: the legend: each .*; which areas or places are marked/);
+    assert.match(words.alt, /Zone 1 umgibt den Flughafen/);
+    assert.match(words.alt, /Legende/);
+  });
+
+  it('goes to a person when the second one is no better', async () => {
+    for (const second of [title, 'nothing', new Error('gone')]) {
+      const { words, asked } = await wordsAfter([title, second], facts);
+      assert.equal(asked.length, 2);
+      assert.match(words.alt, /^Karte der Lärmschutzzonen\./);
+      assert.ok(words.confidence < 0.7);
+    }
+  });
+
+  it('is taken as it is when it says what it has', async () => {
+    assert.equal((await wordsAfter([whole], facts)).asked.length, 1);
+    const plain = answer({ description: 'Ein Foto.', has: has(false, false, false), sure: true });
+    assert.equal((await wordsAfter([plain])).asked.length, 1);
+  });
+
+  it('is a chart without its values, or without the highest one', async () => {
+    const value = (category, size) => ({ series: '', category, value: size, from: 'estimate' });
+    const chart = values =>
+      answer({ kind: 'chart', description: 'Die Zahl der Gäste steigt.', values, sure: true });
+    const none = await wordsAfter([chart([]), chart([value('2020', '5')])]);
+    assert.match(none.asked[1], /left out: all values of the chart/);
+    assert.match(none.words.alt, /2020/);
+    const bars = { isUpright: true, rows: [{ series: '', highest: ['Mai'], lowest: ['Juni'] }] };
+    const labels = [{ text: 'Mai', place: [1, 2] }];
+    const low = chart([value('Juni', '5'), value('Juli', '6')]);
+    const { words, asked } = await wordsAfter([low, low], { bars, labels });
+    assert.match(asked[1], /left out: the value of the highest bar, at "Mai"/);
+    assert.ok(words.confidence < 0.7);
+  });
+});

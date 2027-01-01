@@ -19,7 +19,7 @@ import { mapWords } from './mapAnswer.js';
 
 /** `repairPdf` asks a person below 0.7. */
 const SURE = 0.9;
-const UNSURE = 0.4;
+export const UNSURE = 0.4;
 /** With fewer numbers of its own in the file, a chart is a picture nobody can compare with. */
 const FEWEST_NUMBERS = 3;
 /** Values one description can hold. */
@@ -150,6 +150,7 @@ const WORDS = {
         ? 'Ein weiterer Eintrag der Legende fehlt hier.'
         : `${count} weitere Einträge der Legende fehlen hier.`,
     chart: title => `Diagramm „${title}“.`,
+    ownTitle: title => `„${title}“.`,
     inFrame: (title, list) => `Im Feld „${title}“: ${list}.`,
     underLines: (name, list) => `Unter „${name}“, mit Linien verbunden: ${list}.`,
     inColumn: (name, list) => `Unter „${name}“, in einer Spalte: ${list}.`,
@@ -235,6 +236,7 @@ const WORDS = {
         ? 'One more entry of the legend is missing here.'
         : `${count} more entries of the legend are missing here.`,
     chart: title => `Chart “${title}”.`,
+    ownTitle: title => `“${title}”.`,
     inFrame: (title, list) => `In the field “${title}”: ${list}.`,
     underLines: (name, list) => `Below “${name}”, joined by lines: ${list}.`,
     inColumn: (name, list) => `Below “${name}”, in one column: ${list}.`,
@@ -1083,6 +1085,10 @@ function fromBoxes(alt, { boxes = [], labels = [], isMap }) {
 /** Where the numbers come from, of when they are, and what a remark below says. */
 const SOURCE =
   /^\W*(?:(?:Daten)?quellen?|Datenbasis|Daten|Stand|Grafik|Karte|Kartengrundlage|Kartographie|Bearbeitung|Entwurf|Herausgeber|Anmerkung(?:en)?|Hinweis|Basis|Sources?|Data|Notes?|As of)\s?:|^\s?(?:©|\(c\))|^\*+\)?\s?\p{L}|^\d\)\s\p{L}/iu;
+/** `Abb. 12:` before the title of a picture. */
+const NUMBER_OF_FIGURE =
+  /^\W*(?:Abb(?:ildung)?|Bild|Fig(?:ure)?|Grafik|Graphik|Karte|Diagramm|Chart|Schaubild)\.?\s*\d[\d.\-–/]*\s*[:.–-]?\s*/iu;
+const yearsIn = text => text.match(YEARS) || [];
 /** What the numbers count: `Anteil in %`, `Umsatz (Mio. €)`, `Index 2008 = 100`. */
 const MEASURE =
   /(?<!\p{L})(?:in|je|pro|per)\s(?:%|Prozent|percent|\d[\d.\s]*|T€|EUR|Euro|Tsd|Tausend|Mio|Mrd)|[([](?:in\s)?(?:%|€|EUR|Euro|Tsd|Mio|Mrd|Mill|T€)[^)\]]*[)\]]|(?<!\p{L})(?:Index|Basis)\b.*=\s?100/iu;
@@ -1106,10 +1112,20 @@ function besidesOf(alt, { labels = [], legend = [] }, near) {
     MEASURE.test(text) &&
     (!text.includes('%') || alt.includes('%')) &&
     (text.match(/\p{L}{4,}/gu) || []).every(word => heard.includes(lettersOf(word)));
+  const years = new Set(labels.flatMap(({ text }) => yearsIn(text)));
   const isAbout = ({ text, isNumber, isAxis, series, category }) => {
-    if (isNumber || isAxis || series || category || text.length > LONGEST_BESIDES) return false;
+    if (
+      (isNumber && !YEAR.test(text)) ||
+      isAxis ||
+      series ||
+      category ||
+      text.length > LONGEST_BESIDES
+    )
+      return false;
     if (GARBLED.test(text)) return false;
     if (SOURCE.test(text) || MEASURE.test(text)) return true;
+    // The year of all of it stands alone and is no name of a bar.
+    if (YEAR.test(text)) return years.size === 1;
     const words = text.replace(YEARS, '').match(/\p{L}{3,}/gu) || [];
     return DATED.test(text) && words.join('').length >= FEWEST_LETTERS;
   };
@@ -1232,6 +1248,8 @@ function againstMeasured(values, { bars }) {
  */
 function withLegend(alt, facts, words, near = '') {
   const { legend = [], scale, inside, title } = facts;
+  // Of two charts with one sentence each, nobody hears which one is which year.
+  const own = facts.isOneOfSeveral && title ? tidy(title).replace(NUMBER_OF_FIGURE, '') : '';
   const fromBox = fromBoxes(alt, facts);
   const said = lettersOf(alt);
   // `10`, `15`, `20` are the numbers of a scale.
@@ -1242,8 +1260,14 @@ function withLegend(alt, facts, words, near = '') {
   const missing = legend.filter(entry => isEntry(entry) && !isNamed(entry, said));
   const isAll = missing.length > 0.5 * legend.length;
   const hasTitle = !inside || isNamed(inside, said) || lettersOf(title || '') === lettersOf(inside);
+  const isHeard =
+    !own ||
+    own.length > LONGEST_BESIDES ||
+    (isNamed(own, said) && yearsIn(own).every(year => alt.includes(year)));
+  const isInside = inside && lettersOf(own).includes(lettersOf(inside));
   const parts = [
-    hasTitle ? '' : `${words.title}: ${inside}.`,
+    isHeard ? '' : words.ownTitle(own.replace(/[.:\s]+$/, '')),
+    hasTitle || (!isHeard && isInside) ? '' : `${words.title}: ${inside}.`,
     alt,
     measured(facts, words),
     marksOf(alt, facts, words),

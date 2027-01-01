@@ -53,6 +53,9 @@ const ON_PICTURE = 0.4;
 const FEWEST_IN_BOX = 5;
 /** Points between a title and its picture. */
 const TITLE_GAP = 90;
+/** The same for a line with a year, and its most letters. */
+const DATED_GAP = 60;
+const LONGEST_DATED = 90;
 const SMALLEST_AREA = 5000;
 /** Heights of a letter between a number and its bar. */
 const AT_BAR = 1.3;
@@ -1032,6 +1035,55 @@ function figuresOf(nodes, found = []) {
   return found;
 }
 
+const isTitle = ({ text, role }) =>
+  NAMES_FIGURE.test(text) || (HEADING.test(role) && !NAMES_SOURCE.test(text));
+const isAcross = (one, other) => one[0] < other[2] && one[2] > other[0];
+/** Whether a text stands above a picture, or below it, and near it. */
+const standsAbove = ({ box }, place, room = TITLE_GAP) =>
+  isAcross(box, place) && box[1] > place[3] - 2 && box[1] - place[3] < room;
+const standsBelow = ({ box }, place) =>
+  isAcross(box, place) && box[3] < place[1] + 2 && place[1] - box[3] < TITLE_GAP;
+
+/** `Einwohner 2021` right above one of several charts, in the letters of the text. */
+const isDatedLine = (text, { box }) =>
+  /(?<!\d)(?:19|20)\d\d(?!\d)/.test(text.text) &&
+  text.text.length < LONGEST_DATED &&
+  !/[.;,:]$/.test(text.text) &&
+  !NAMES_SOURCE.test(text.text) &&
+  standsAbove(text, box, DATED_GAP);
+
+/**
+ * Whose title a text between two pictures is. Where the upper one has a title above it, the text
+ * below it is that of the next one, also when it stands closer to the upper one.
+ *
+ * @returns {Map<Object, Object>} Node of the text → figure, for these texts only.
+ */
+function ownersOf(texts, figures) {
+  const owners = new Map();
+  if (figures.length < 2) return owners;
+  const titles = texts.filter(
+    text =>
+      text.text.length < LONG_TEXT &&
+      (isTitle(text) || figures.some(figure => isDatedLine(text, figure)))
+  );
+  for (const title of titles) {
+    const upper = figures.find(({ box }) => standsBelow(title, box));
+    const [lower] = figures
+      .filter(({ box }) => standsAbove(title, box))
+      .sort((a, b) => b.box[3] - a.box[3]);
+    if (!upper || !lower || upper === lower) continue;
+    const isNumbered = NAMES_FIGURE.test(title.text);
+    const hasOwn = titles.some(
+      other =>
+        other !== title &&
+        NAMES_FIGURE.test(other.text) === isNumbered &&
+        standsAbove(other, upper.box)
+    );
+    if (hasOwn) owners.set(title.node, lower);
+  }
+  return owners;
+}
+
 /**
  * @param {Object[]} figures - Nodes of the plan.
  * @param {Object} plan
@@ -1040,6 +1092,7 @@ function figuresOf(nodes, found = []) {
  *   scale?: string, inside?: string, boxes?: string[],
  *   labels: Array<{ text: string, place: number[], isNumber: boolean, isAxis?: boolean,
  *   isSum?: boolean, series?: string, category?: string }> }>}
+ *   `isOneOfSeveral`: another picture stands on the page, and `title` is that of this one alone.
  *   `diagram`: of boxes, from `diagramsIn`, with the texts outside of its boxes as `others`.
  *   `measured`: from `measuredBars`. `signColors`: of a map, the colors of the signs by their entries. `spots`: of a map, the places of its
  *   signs and names. `onPage`: of a map or a picture, all letters of its page. `bars`: which bars are the highest and the lowest, from `extremesOf`. `pyramid`: from `pyramidOf`. `colors`: the legend, when it stands outside of the drawing. `inside`: the title that stands in the drawing. `boxes`: the texts of the page that
@@ -1051,14 +1104,29 @@ export function factsOf(figures, plan, pages = []) {
     ({ box }) => box && widthOf(box) * heightOf(box) > SMALLEST_AREA
   );
   const facts = new Map();
+  const ownersOn = new Map();
   for (const figure of figures) {
     const page = pageOf(figure);
     if (page === undefined || !figure.box) continue;
     const own = texts.filter(text => text.page === page);
     const others = all.filter(other => other !== figure && pageOf(other) === page);
-    const isTitleLike = ({ text, role }) =>
-      NAMES_FIGURE.test(text) || (HEADING.test(role) && !NAMES_SOURCE.test(text));
-    const distanceTo = ({ box }, { box: place }) => gapOf(box, place);
+    const isDated = text => others.length > 0 && isDatedLine(text, figure);
+    const isTitleLike = text => isTitle(text) || isDated(text);
+    if (!ownersOn.has(page)) {
+      ownersOn.set(
+        page,
+        ownersOf(
+          own,
+          all.filter(other => pageOf(other) === page)
+        )
+      );
+    }
+    const owners = ownersOn.get(page);
+    const distanceTo = (text, other) => {
+      const owner = owners.get(text.node);
+      if (owner) return owner === other ? 0 : Infinity;
+      return gapOf(text.box, other.box);
+    };
     const foreign = new Set(
       own
         .filter(
@@ -1094,8 +1162,15 @@ export function factsOf(figures, plan, pages = []) {
       ...(figure.name || title ? { title: figure.name || title.text } : {}),
       ...(boxes.length ? { boxes } : {}),
       foreign,
+      ...(others.length ? { isOneOfSeveral: true } : {}),
       ...(pages[page] ? factsOfOne(figure, pages[page]) : { labels: [] })
     });
+  }
+  // One heading over several pictures tells none of them from the others.
+  for (const [id, own] of facts) {
+    if (!own.isOneOfSeveral) continue;
+    const isShared = [...facts].some(([other, { title }]) => other !== id && title === own.title);
+    if (!own.title || isShared) delete own.isOneOfSeveral;
   }
   return facts;
 }
