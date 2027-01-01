@@ -12,6 +12,7 @@ import { RepairRefusal } from '../errors.js';
 import { closeGaps, readDrawing, withoutMark, writeMarks } from './markContent.js';
 import { readMark } from './oldMarks.js';
 import { contentOf, dictAt, isName, listAt, name, pageContent } from './pdfObjects.js';
+import { markSpaces } from './spaceCodes.js';
 import { splitTexts } from './splitTexts.js';
 
 /** The owner of everything that is not read out. */
@@ -79,6 +80,7 @@ export function readTree(context, bytes, resources, run, prefix = '', depth = 0)
   if (depth > DEEPEST_READ && drawing.atoms.some(({ kind }) => kind === 'text')) {
     run.isPartial = true;
   }
+  markSpaces(bytes, drawing.atoms, resources);
   const forms = new Map();
   for (const atom of drawing.atoms) {
     if (atom.kind !== 'form') continue;

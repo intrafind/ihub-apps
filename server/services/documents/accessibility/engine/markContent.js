@@ -50,6 +50,8 @@ export function readDrawing(bytes, kindOf) {
   const counts = { texts: 0, paths: 0, pictures: 0, shadings: 0, forms: 0 };
   let path = null;
   let depthOfText = 0;
+  let font = null;
+  const saved = [];
   for (const instruction of instructionsOf(bytes)) {
     const { name, start, end, operands } = instruction;
     if (PATH_POINTS[name]) {
@@ -75,7 +77,10 @@ export function readDrawing(bytes, kindOf) {
       path = null;
       continue;
     }
-    if (name === 'BT' || name === 'ET') {
+    if (name === 'Tf') font = operands.at(-2)?.name ?? null;
+    else if (name === 'q') saved.push(font);
+    else if (name === 'Q') font = saved.length ? saved.pop() : font;
+    else if (name === 'BT' || name === 'ET') {
       depthOfText = name === 'BT' ? 1 : 0;
       textEdges.push({ start, end });
     } else if (showsText(instruction)) {
@@ -85,6 +90,8 @@ export function readDrawing(bytes, kindOf) {
         start,
         end,
         isBlank: isBlank(bytes, instruction),
+        font,
+        strings: operands.filter(({ type, isEmpty }) => type === 'string' && !isEmpty),
         isInText: depthOfText > 0
       });
       counts.texts += 1;
