@@ -402,6 +402,8 @@ function hasNoHead(table) {
     );
     return Array.from({ length: columns - 1 }, (_, at) => at + 1).some(at => !named.has(at));
   }
+  // Names of groups and of rows, and one column of values.
+  if (table.isGrouped) return false;
   return columns > 2 && rows > 3 && !headOf(table).rows;
 }
 
@@ -665,7 +667,7 @@ function oddParts(table, start, end) {
       holdsRows(own) ||
       own.some(holdsGap) ||
       holdsLoneValue(own, head) ||
-      holdsText({ cells: own, isDrawn })
+      (!table.isGrouped && holdsText({ cells: own, isDrawn }))
     );
   });
 }

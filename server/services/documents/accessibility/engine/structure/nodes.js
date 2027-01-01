@@ -663,7 +663,8 @@ export function headOf({
     cells.every(cell => cell.column < 2 || !textIn(cell) || isNumeric(textIn(cell)));
   if (isMarked) return { rows: 0, columns: 2 };
   if (isTicked && !headRows) head = 0;
-  if (!head && (isHeadless || isTicked)) return { rows: 0, columns: isNamed ? 1 : 0 };
+  if (!head && (isHeadless || isTicked))
+    return { rows: 0, columns: headColumns ?? (isNamed ? 1 : 0) };
   if (!head && !isTitled && !isGroupRow(0)) {
     const isOnlyNames = columns === 2 && (isStrongColumn || isLabel);
     // `Room 3` above `Room 7` is one more row, not the name of the column.
@@ -730,7 +731,7 @@ export function headOf({
     names.length > 2 &&
     names.length >= 0.9 * (rows - head) &&
     names.every(cell => textIn(cell).length < 160) &&
-    names.filter(cell => textIn(cell).length < 60).length >= 0.8 * names.length &&
+    names.filter(cell => textIn(cell).length < 60).length >= 0.65 * names.length &&
     new Set(names.map(textIn)).size === names.length;
   const hasNames =
     isStrongColumn ||

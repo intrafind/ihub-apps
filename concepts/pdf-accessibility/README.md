@@ -727,6 +727,14 @@ Its name is the word beside the dot of the same colour outside of the table. Wit
 - `engine/fieldsInCells.js`: a field that the author's tags forgot goes into the empty cell of its row, when the fields of
   the other rows stand in that column.
 
+### Budgets and gazettes
+
+- `engine/structure/statuteTables.js`: a row `1 | 2 | 3 | 4 | 5` ends the head, and all lines above it are names of
+  columns. `§ 2` alone in the last row is the title of the next text.
+- `engine/structure/groupedAmounts.js`: amounts with their unit, in groups of two or three behind a name, are a table.
+- `engine/structure/entryPages.js` and `signatures.js`: the page of an entry with several lines comes last, and two
+  people who sign side by side are read one after the other.
+
 ### Words of text recognition
 
 `engine/structure/levelWords.js`: recognition measures each word by its ink, so `Jahr` gets another size and base than

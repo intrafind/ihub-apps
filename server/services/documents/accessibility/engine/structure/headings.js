@@ -182,7 +182,8 @@ function styleOf(block, scale) {
 function couldBe(block, style, body) {
   const { text } = style;
   const { lines } = block;
-  if (block.isAskew || block.isTurned || block.isEntry || block.isNote) return false;
+  if (block.isAskew || block.isTurned || block.isEntry || block.isNote || block.isSignature)
+    return false;
   if (lines.length > 4 || text.length > 220 || (lettersIn(text) < 3 && !PARAGRAPH_ALONE.test(text)))
     return false;
   if (PARAGRAPH_ALONE.test(text)) return !lines[0].drawn[0].isKept;
@@ -322,6 +323,21 @@ function addSiblings(headings, candidates, blocks) {
   return all.sort((a, b) => a.index - b.index);
 }
 
+/** In the size of the letters: so close stands a table below its heading. */
+const TABLE_BELOW = 3.5;
+
+function isOverTable({ page, lines }, tables) {
+  const { base, size, u0, u1 } = last(lines);
+  return tables.some(
+    ({ box, page: own }) =>
+      own === page &&
+      box?.[3] < base + 0.3 * size &&
+      box[3] > base - TABLE_BELOW * size &&
+      box[0] < u1 &&
+      box[2] > u0
+  );
+}
+
 /** How often a style stands for a heading, not for running text. */
 function trustedStyles(entries, body, blocks, tables) {
   const styles = new Map();
@@ -338,7 +354,9 @@ function trustedStyles(entries, body, blocks, tables) {
     const { isBold: bold } = own[0].style;
     const ratio = mostOf(own.map(entry => entry.ratio));
     const isLarger = ratio >= 1.14;
-    const followed = own.filter(({ next }) => next).length / own.length;
+    // A table right below is what a heading names, as a text is.
+    const followed =
+      own.filter(({ next, block }) => next || isOverTable(block, tables)).length / own.length;
     const named = own.filter(({ depth }) => depth !== undefined).length;
     const numbered = own.filter(({ number }) => number).length;
     let isTrusted = named >= Math.max(1, 0.3 * own.length);

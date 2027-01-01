@@ -44,6 +44,9 @@ const firstWord = ({ drawn }) => {
   return (end < 0 ? last(drawn) : drawn[end - 1]).u1 - drawn[0].u0;
 };
 
+/** Whether a name cannot end like this. */
+export const isOpenName = text => OPEN_END.test(text.trim());
+
 /** Whether the lower name is the rest of the upper one. */
 function goesOn(upper, lower, edge) {
   const [above, below] = [last(linesIn(upper)), linesIn(lower)[0]];

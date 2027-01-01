@@ -35,10 +35,12 @@ import {
 } from './glyphs.js';
 import { dropDrawnAgain } from './drawnAgain.js';
 import { cellFinder, cellsOf, compact, isFramed } from './grid.js';
+import { pagesBehindEntries } from './entryPages.js';
 import { noteMark } from './flow.js';
 import { paragraphsOf, readingOrder } from './layout.js';
 import { marksInCells } from './cellMarks.js';
 import { cutFramed } from './framedRows.js';
+import { groupedAmounts } from './groupedAmounts.js';
 import { rowsBeyond } from './chartRows.js';
 import { basesOf, isFullText, isMelted } from './levelRows.js';
 import { levelWords } from './levelWords.js';
@@ -47,10 +49,13 @@ import { joinPieces, outlinedBlocks, outlinedLines, withOutlined } from './outli
 import { partedAtNames, withLevelValues, withRowsInGaps, withRowsOfFields } from './rowGaps.js';
 import { hasNamedColumns, isWhole, partedAtNotes, uprightsBetween } from './piecedRules.js';
 import { ruledTablesOf } from './ruledRows.js';
+import { partSignatures } from './signatures.js';
 import { foldOf, pagesOf } from './spreads.js';
+import { asInStatutes } from './statuteTables.js';
 import { valuesToNames } from './namesOverValues.js';
 import { tickBoxesOf } from './tickBoxes.js';
 import { tickTablesOf } from './tickRows.js';
+import { isOpenName } from './wrappedNames.js';
 import { isNumeric, rowsWithin, spreadNames, TABLE_NAME, textTableOf } from './textTable.js';
 import {
   besideText,
@@ -1689,6 +1694,25 @@ function splitRows(table, walls) {
     const bases = [];
     const isPlain = row.every(({ rowSpan }) => rowSpan === 1);
     const filled = lined.filter(({ lines }) => lines.length);
+    // `Fee for work of the town on` above `public sewers`, with a value beside both: one name.
+    const names = filled[0]?.cell.column === 0 && filled[0].lines.length < 5 ? filled[0].lines : [];
+    const hasValue = ({ base, size }) =>
+      filled
+        .slice(1)
+        .some(({ lines }) =>
+          lines.some(line => isNumeric(line.text) && Math.abs(line.base - base) < 0.4 * size)
+        );
+    const isOneName = names.some(
+      (line, no) =>
+        no && hasValue(line) && hasValue(names[no - 1]) && isOpenName(names[no - 1].text)
+    );
+    if (isPlain && isOneName) {
+      addTo(
+        cells,
+        row.map(cell => ({ ...cell }))
+      );
+      continue;
+    }
     const within =
       isPlain && (filled.length >= 0.4 * lined.length || filled.length > 2)
         ? rowsWithin(lined.map(({ lines }) => lines))
@@ -2465,7 +2489,7 @@ export function layPage(state) {
   };
   let blocks = lay();
   const turnedHeads = (_, read) => withTurned(read, turn);
-  for (const find of [betterTables, withHeads, turnedHeads]) {
+  for (const find of [betterTables, withHeads, turnedHeads, groupedAmounts]) {
     const isBetter = find === betterTables;
     const better = find(
       isBetter ? [...glyphs, ...[...openAtoms.values()].flat()] : glyphs,
@@ -2493,7 +2517,8 @@ export function layPage(state) {
 
   const grids = gridsOf(rules).map(({ box }) => box);
   blocks = blocks.flatMap(cutNotes).flatMap(block => cutFramed(block, grids));
-  blocks = valuesToNames(withoutRepeated(blocks));
+  blocks = pagesBehindEntries(withoutRepeated(blocks));
+  blocks = partSignatures(valuesToNames(blocks)).flatMap(asInStatutes);
   const footNotes = linesOf(readable.filter(({ isFootNote }) => isFootNote)).lines;
   for (const line of footNotes) blocks.push({ kind: 'text', lines: [line], mark: null });
   for (const lines of askewLines(state.askew)) {
