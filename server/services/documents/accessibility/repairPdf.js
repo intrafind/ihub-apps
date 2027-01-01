@@ -36,6 +36,7 @@ import { sayMisreadZeros } from './engine/misreadZeros.js';
 import { sayMixedLetters } from './engine/mixedLetters.js';
 import { sayMaps } from './engine/mapWords.js';
 import { looseCharts } from './engine/looseCharts.js';
+import { namelessRows } from './engine/namelessRows.js';
 import { joinNestedFigures, textsIn } from './engine/nestedFigures.js';
 import { normalizePlan } from './engine/normalizePlan.js';
 import { limitedReads } from './engine/extraReads.js';
@@ -368,6 +369,7 @@ export async function repairPdf(bytes, options = {}) {
     for (const page of unsaid) reasons[page]?.add(UNREADABLE);
     for (const page of [...withLoss, ...looseCharts(plan, pages)])
       reasons[page]?.add('picture-text');
+    for (const page of namelessRows(plan, pages)) reasons[page]?.add('unsure-table');
     for (const figure of withoutWords) reasons[pagesOf(figure)[0]]?.add('picture-text');
     const { incomplete, unmarked, ...marks } = writeTags(doc, plan, pages);
     for (const page of incomplete) reasons[page].add(UNREADABLE);

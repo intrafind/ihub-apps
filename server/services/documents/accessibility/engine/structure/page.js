@@ -50,6 +50,7 @@ import { partedAtNames, withLevelValues, withRowsInGaps, withRowsOfFields } from
 import { hasNamedColumns, isWhole, partedAtNotes, uprightsBetween } from './piecedRules.js';
 import { ruledTablesOf } from './ruledRows.js';
 import { partSignatures } from './signatures.js';
+import { addStrip, isOnlyStrip, stripsOverTables, tableOfStrip } from './stripHeads.js';
 import { foldOf, pagesOf } from './spreads.js';
 import { asInStatutes } from './statuteTables.js';
 import { valuesToNames } from './namesOverValues.js';
@@ -2166,6 +2167,7 @@ export function layPage(state) {
   const heads = [];
   const drawn = state.isScan ? [] : figuresOf(parts, [], glyphs);
   const charts = drawn.filter(({ isChart, isRich }) => isChart || isRich);
+  const nameStrips = state.isScan ? [] : stripsOverTables(glyphs, parts, walls);
   let open = glyphs;
   let known = 0;
   const byArea = grids => grids.sort((a, b) => areaOf(b.box) - areaOf(a.box));
@@ -2178,6 +2180,7 @@ export function layPage(state) {
   for (const grid of [...byArea(pieced), ...byArea(gridsOf(rules))]) {
     if (grid.level.length + grid.upright.length < 4) continue;
     if (tables.some(box => shareInside(grid.box, box) > 0.8)) continue;
+    if (isOnlyStrip(grid.box, nameStrips)) continue;
     if (
       charts.some(
         ({ box, isChart, isPlain }) =>
@@ -2262,6 +2265,12 @@ export function layPage(state) {
       } else tables[at] = table.box;
       if (added.size) glyphs = glyphs.filter(glyph => !added.has(glyph));
       for (const glyph of added) taken.add(glyph);
+      for (const strip of nameStrips) {
+        if (strip.names.flat().some(glyph => taken.has(glyph))) continue;
+        for (const glyph of addStrip(table, strip)) taken.add(glyph);
+        glyphs = glyphs.filter(glyph => !taken.has(glyph));
+        if (at < atoms.length) tables[at] = table.box;
+      }
       splitTwins(table);
       for (const cell of table.cells) {
         cell.blocks ??= cell.glyphs.some(({ isSpace }) => !isSpace)
@@ -2272,14 +2281,17 @@ export function layPage(state) {
   }
   const openAtoms = new Map();
   if (!state.isScan) {
+    const named = nameStrips.map(strip => tableOfStrip(strip, walls));
     const open = [
+      ...named,
       ...bandTablesOf(glyphs, parts),
       ...openTablesOf(glyphs, rules, walls, state),
       ...stripedTablesOf(glyphs, parts, walls, state),
       ...ruledTablesOf(glyphs, parts, walls),
       ...tickTablesOf(glyphs)
     ];
-    for (const { glyphs: own, ...table } of open) {
+    for (const entry of open) {
+      const { glyphs: own, ...table } = entry;
       const isInChart = charts.some(({ box, isChart }) => isChart && isCrossing(box, table.box));
       if (isInChart || own.some(glyph => taken.has(glyph))) continue;
       if (losesTick(table.box, own, glyphs)) continue;
@@ -2287,7 +2299,8 @@ export function layPage(state) {
       for (const glyph of own) taken.add(glyph);
       tables.push(table.box);
       atoms.push(table);
-      openAtoms.set(table, own);
+      // No other way to read it knows more than the names in the strip.
+      if (!named.includes(entry)) openAtoms.set(table, own);
     }
     glyphs = glyphs.filter(glyph => !taken.has(glyph));
     for (const atom of atoms) if (isHeadOnly(atom, glyphs)) openAtoms.set(atom, inCells(atom));
@@ -2300,7 +2313,15 @@ export function layPage(state) {
   addTo(walls, margins);
   context.margins = margins;
 
+  // The shapes of a strip are the grounds of names.
+  const inStrips = new Set(
+    nameStrips
+      .filter(({ names }) => names.flat().every(glyph => taken.has(glyph)))
+      .flatMap(({ shapes }) => shapes)
+  );
   let figures = state.isScan ? [] : figuresOf(parts, tables, glyphs);
+  if (inStrips.size)
+    figures = figures.filter(({ shapes }) => !shapes.every(shape => inStrips.has(shape)));
   const inFigure = new Set();
   const { lines: loose, doubles } = figures.length
     ? linesOf(glyphs, walls)
