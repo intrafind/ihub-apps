@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/engine/annotationNodes
  */
 import { PDFDict, PDFHexString } from 'pdf-lib';
+import { placeInCells } from './fieldsInCells.js';
 import { dictAt, listAt, name } from './pdfObjects.js';
 
 const ROLES = { Link: 'Link', Widget: 'Form' };
@@ -17,8 +18,9 @@ const SILENT = new Set(['Popup', 'PrinterMark', 'TrapNet']);
 const textOf = node =>
   [node.text || '', ...(node.children || []).map(textOf)].filter(Boolean).join(' ').trim();
 
-/** Every annotation the plan has no place for goes to the end of its page. */
+/** Every annotation the plan has no place for goes into its cell, or to the end of its page. */
 export function placeAnnotations(plan, pages) {
+  placeInCells(plan, pages);
   const placed = new Map();
   const lastOnPage = new Map();
   let id = 0;

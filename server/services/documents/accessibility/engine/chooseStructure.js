@@ -9,6 +9,8 @@
  * @module services/documents/accessibility/engine/chooseStructure
  */
 
+import { putSignsIn } from './signsInOld.js';
+
 const LEAST_COVERAGE = 0.97;
 const LEAST_AGREEMENT = 0.85;
 
@@ -246,6 +248,7 @@ function fillGaps(nodes, old) {
 
 /** The old plan, with the texts it has forgotten where they belong. */
 export function keepOldStructure(plan, old) {
+  for (const page of putSignsIn(plan, old)) plan.pages[page]?.reasons.push('silent-text');
   fillGaps(plan.children, old);
   const topOf = new Map();
   const mapTop = (node, top) => {

@@ -716,6 +716,17 @@ file of the blind round had one wrong row as the head of 30 pages:
 Its name is the word beside the dot of the same colour outside of the table. Without one the name is how it looks
 (`Punkt, blau`), and the page gets `unsure-table`.
 
+### Signs that are drawn
+
+- `engine/structure/tickBoxes.js`: a small square with a word beside it is a box to tick. The tags say `angekreuzt:` or
+  `nicht angekreuzt:` in front of the word. It is a sign in the text and no field, since nobody can fill it in.
+- `engine/structure/blackBars.js`: black bars of two columns in at least three rows are names and values that were
+  blacked out, and each is said as `geschwärzt`.
+- `engine/signsInOld.js` puts both into a structure that is kept: into the part with the same texts, and into its empty
+  rows or new ones behind the row before. A sign without a place gives the page `silent-text`.
+- `engine/fieldsInCells.js`: a field that the author's tags forgot goes into the empty cell of its row, when the fields of
+  the other rows stand in that column.
+
 ### Words of text recognition
 
 `engine/structure/levelWords.js`: recognition measures each word by its ink, so `Jahr` gets another size and base than

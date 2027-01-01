@@ -422,7 +422,7 @@ function isPaired(names, values) {
 /** What a program writes at any time: pictures and what has no place in the drawing order. */
 const isPlaced = ({ atom }) => !atom || atom.kind === 'table' || atom.kind === 'group';
 const hasFields = ({ line, atom }) =>
-  atom ? atom.kind === 'form' : line.drawn.some(({ form }) => form);
+  atom ? atom.kind === 'form' : line.drawn.some(({ form }) => form && !form.tick);
 const topOf = ({ line, box }) => (line ? line.base : box[3]);
 
 /**
@@ -1680,8 +1680,12 @@ function answeredBands(bands) {
   const start = edge - 2 * sizeOf(all);
   const left = all.filter(({ box }) => box[0] < start && box[2] < edge);
   const right = all.filter(({ box }) => box[0] >= start);
-  const isList = left.filter(isTick).length > 1 || flowIn(right)?.heads > 0;
+  const own = left.filter(isTick).length;
+  const isList = own > 1 || flowIn(right)?.heads > 0;
   if (isList && areTexts([left, right])) return null;
+  // Questions with their boxes below them, in both columns.
+  const others = [left.length - own, right.filter(item => !isAnswer(item)).length];
+  if (own > 1 && right.filter(isTick).length > 1 && leastOf(others) > 2) return null;
   // A list of boxes above or below the questions has no answers beside it.
   const isOwnList = ({ items }) =>
     items.every(({ box }) => box[0] < edge - 1) && items.some(item => isTick(item));

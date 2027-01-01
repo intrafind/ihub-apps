@@ -8,6 +8,7 @@
  */
 import { around, isBold, last, median, mostOf } from './glyphs.js';
 import { wordsOfMark } from './cellMarks.js';
+import { wordsOfTick } from './tickBoxes.js';
 import { entryOf } from './flow.js';
 import { textOf } from './headings.js';
 import { ownLanguage } from './language.js';
@@ -118,11 +119,22 @@ export function nodeMaker(states, language) {
   }
   const usedAnnotations = new Set();
 
-  const formNode = (form, page) =>
-    node('Form', {
+  const formNode = (form, page) => {
+    if (form.tick) {
+      const words = wordsOfTick(form.tick, language);
+      const keys = form.tick.shapes.map(({ key }) => key);
+      return node('Span', {
+        text: words,
+        actualText: `${words} `,
+        content: [{ page, keys }],
+        isSign: true
+      });
+    }
+    return node('Form', {
       ...(form.label ? { label: form.label } : {}),
       content: [{ page, annotation: form.index }]
     });
+  };
 
   /** A node of some lines, with links and fields as children. */
   function textNode(role, lines, { from = 0, rest = {}, isDropped, isOneLink } = {}) {
@@ -492,6 +504,10 @@ export function headOf({
   const first = row(0);
   const filled = first.filter(cell => textIn(cell));
   const rest = cells.filter(cell => cell.row > 0);
+  // An answer somebody has ticked is no name of a column.
+  const isTicked = linesOf({ blocks: first.flatMap(({ blocks }) => blocks) }).some(
+    ({ drawn = [] }) => drawn.some(({ form }) => form?.tick && !form.tick.isBlackened)
+  );
   const numbers = first.filter(cell => isNumeric(textIn(cell)) && !DATE.test(textIn(cell))).length;
   // A calendar: the days of the week name its columns, and the first day of a week no row.
   const days = first.filter(cell => WEEKDAY.test(textIn(cell))).length;
@@ -646,7 +662,8 @@ export function headOf({
     column(1).every(cell => /\p{L}{3}/u.test(textIn(cell))) &&
     cells.every(cell => cell.column < 2 || !textIn(cell) || isNumeric(textIn(cell)));
   if (isMarked) return { rows: 0, columns: 2 };
-  if (!head && isHeadless) return { rows: 0, columns: isNamed ? 1 : 0 };
+  if (isTicked && !headRows) head = 0;
+  if (!head && (isHeadless || isTicked)) return { rows: 0, columns: isNamed ? 1 : 0 };
   if (!head && !isTitled && !isGroupRow(0)) {
     const isOnlyNames = columns === 2 && (isStrongColumn || isLabel);
     // `Room 3` above `Room 7` is one more row, not the name of the column.

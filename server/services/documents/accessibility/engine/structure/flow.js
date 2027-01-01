@@ -505,7 +505,14 @@ export function joinTables(blocks, onRepeated, headRowsOf) {
     while (at >= 0 && result[at].isNote) at -= 1;
     let before = result[at];
     let places = null;
-    if (block.kind === 'table' && !(before?.kind === 'table' && continues(before, block))) {
+    const isInNextColumn =
+      block.kind === 'table' &&
+      before?.kind === 'table' &&
+      headRowsOf(before) > 0 &&
+      !headRowsOf(block) &&
+      continuesBeside(before, block);
+    const isNextPart = isInNextColumn || (before?.kind === 'table' && continues(before, block));
+    if (block.kind === 'table' && !isNextPart) {
       while (at >= 0 && result.length - at <= MOST_BETWEEN && result[at].kind !== 'table') at -= 1;
       const host = result[at];
       const part =
@@ -533,7 +540,7 @@ export function joinTables(blocks, onRepeated, headRowsOf) {
         if (!places) block.isLoosePart = true;
       }
     }
-    const isPart = before?.kind === 'table' && (places || continues(before, block));
+    const isPart = isNextPart || Boolean(places);
     if (block.kind !== 'table' || !isPart) {
       result.push(block);
       continue;
@@ -618,6 +625,22 @@ function continues(before, block) {
   return x.every(
     (value, at) => !Number.isFinite(value) || !Number.isFinite(y[at]) || Math.abs(value - y[at]) < 8
   );
+}
+
+/** Whether a table without a head stands at the top of the next column, with the columns of the last one. */
+function continuesBeside(before, block) {
+  if (before.columns !== block.columns || !before.isDrawn || !block.isDrawn) return false;
+  if (block.page !== (before.endPage ?? before.page)) return false;
+  const a = before.lastBox || before.box;
+  const b = block.box;
+  const away = b[0] - a[0];
+  if (b[0] < a[2] - 2 || b[3] < a[3] || Math.abs(b[2] - a[2] - away) > 4) return false;
+  const placesOf = ({ cells }) =>
+    Array.from({ length: before.columns }, (_, column) =>
+      leastOf(cells.filter(cell => cell.column === column && cell.box).map(({ box }) => box[0]))
+    );
+  const [x, y] = [placesOf(before), placesOf(block)];
+  return x.every((value, at) => Math.abs(y[at] - value - away) < 4);
 }
 
 /** Whether the mark of an entry can follow another one. */

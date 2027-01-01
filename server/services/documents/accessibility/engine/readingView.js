@@ -114,6 +114,16 @@ const tidy = text =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/** A cross in a box or a bar over a name, as a letter where it stands. */
+const signAt = (box, words) => ({
+  words,
+  box,
+  x: box[0],
+  y: box[1],
+  isDrawn: true,
+  text: { fontSize: box[3] - box[1], matrix: [1, 0, 0, 1, box[0], box[1]] }
+});
+
 /**
  * What finds the text and the place of a node with everything in it.
  *
@@ -130,6 +140,7 @@ export function gathererOf(pages) {
     const words = [];
     const visit = part => {
       const start = letters.length;
+      let drawn = null;
       for (const { page, keys = [], annotation, from = 0, to = Infinity } of part.content || []) {
         if (only !== undefined && page !== only) continue;
         if (annotation !== undefined) {
@@ -143,6 +154,7 @@ export function gathererOf(pages) {
           letters.push(...own);
           for (const { box } of own) boxes.set(page, join(boxes.get(page), box));
           if (found.box) boxes.set(page, join(boxes.get(page), found.box));
+          if (found.box && part.isSign) drawn = join(drawn, found.box);
         }
       }
       part.children?.forEach(visit);
@@ -150,12 +162,13 @@ export function gathererOf(pages) {
       // Its words stand for its letters.
       const [first] = letters.splice(start);
       if (first) letters.push({ ...first, words: part.actualText });
+      else if (drawn) letters.push(signAt(drawn, part.actualText));
       else words.push(part.actualText);
     };
     visit(node);
     const [page, box] = [...boxes][0] || [];
-    // The text of the plan is older than the repair of the fonts.
-    const isChanged = letters.some(({ says }) => says !== undefined);
+    // The text of the plan is older than the repair of the fonts, and knows no drawn signs.
+    const isChanged = letters.some(({ says, isDrawn }) => says !== undefined || isDrawn);
     return {
       page,
       box: box?.map(round),

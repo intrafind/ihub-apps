@@ -10,6 +10,7 @@ import { isInStrips } from '../scanInStrips.js';
 import { rowsBelowNames } from './alignedRows.js';
 import { betterTables, withHeads } from './amounts.js';
 import { bandTablesOf } from './bandRows.js';
+import { blackBarsOf } from './blackBars.js';
 import {
   areaOf,
   around,
@@ -47,6 +48,8 @@ import { partedAtNames, withLevelValues, withRowsInGaps, withRowsOfFields } from
 import { hasNamedColumns, isWhole, partedAtNotes, uprightsBetween } from './piecedRules.js';
 import { ruledTablesOf } from './ruledRows.js';
 import { foldOf, pagesOf } from './spreads.js';
+import { valuesToNames } from './namesOverValues.js';
+import { tickBoxesOf } from './tickBoxes.js';
 import { tickTablesOf } from './tickRows.js';
 import { isNumeric, rowsWithin, spreadNames, TABLE_NAME, textTableOf } from './textTable.js';
 import {
@@ -129,7 +132,8 @@ function addForms(glyphs, forms, turn) {
       box: form.box,
       place: box,
       form,
-      order: NO_ORDER,
+      // A sign that is drawn belongs to the word beside it.
+      order: form.tick?.order ?? NO_ORDER,
       turn: 0,
       text: null
     });
@@ -622,18 +626,26 @@ export function readPage(page, index) {
     glyphs,
     page.shapes.filter(({ isPicture }) => isPicture)
   );
-  const parts = shapesOf(page, turn);
+  const visible = annotations.filter(({ isHidden }) => !isHidden);
+  const fields = visible.filter(({ subtype }) => subtype === 'Widget');
+  // Boxes to tick are signs in the text, like the fields of a form. What a field covers is its frame.
+  const signs =
+    turn === 0 ? [...tickBoxesOf(page.shapes, glyphs), ...blackBarsOf(page.shapes, glyphs)] : [];
+  const ticks = signs.filter(({ box }) => !fields.some(field => shareInside(box, field.box) > 0.3));
+  const inTicks = new Set(ticks.flatMap(({ shapes }) => shapes));
+  const rest = page.shapes.filter(shape => !inTicks.has(shape));
+  const parts = shapesOf(ticks.length ? { ...page, shapes: rest } : page, turn);
   dropWhite(glyphs, parts);
   dropDrawnAgain(glyphs);
-  const visible = annotations.filter(({ isHidden }) => !isHidden);
   const links = addLinks(
     glyphs,
     visible.filter(({ subtype }) => subtype === 'Link'),
     turn
   );
-  const forms = addForms(
+  const forms = addForms(glyphs, fields, turn);
+  addForms(
     glyphs,
-    visible.filter(({ subtype }) => subtype === 'Widget'),
+    ticks.map(tick => ({ fieldType: tick.isBlackened ? 'Bar' : 'Btn', box: tick.box, tick })),
     turn
   );
   const wall = page.shapes.filter(
@@ -1361,6 +1373,12 @@ function startsOf(cells, columns) {
   return starts;
 }
 
+/** A table without the boxes to tick that stand in it has lost what it is about. */
+const losesTick = (box, own, glyphs) =>
+  glyphs.some(
+    glyph => glyph.form?.tick && shareInside(glyph.place, box) > 0.5 && !own.includes(glyph)
+  );
+
 /** A grid as a table with its glyphs, or null when it only frames or parts text. */
 function tableIn(all, glyphs, fields, turn) {
   const grid = withoutEdges(withoutStrikes(all, glyphs), glyphs);
@@ -1526,8 +1544,15 @@ function tableIn(all, glyphs, fields, turn) {
     long.length === columns &&
     !full.some(isUpright) &&
     isFullText(long, basesOf(long));
+  // Questions with their answers to tick from the first line on, in fields of any width.
+  const hasTick = ({ glyphs: own }) => own.some(({ form }) => form?.tick && !form.tick.isBlackened);
+  const isQuestions =
+    full.some(({ colSpan }) => colSpan > 1) &&
+    full.some(cell => cell.row === 0 && hasTick(cell)) &&
+    full.filter(hasTick).length >= 3;
   const isLayout =
     isBoxes ||
+    isQuestions ||
     (isMargin && !isNamed && !isNumbered && !isKey) ||
     isOptions ||
     (longest > 900 && full.length <= 6) ||
@@ -2217,6 +2242,7 @@ export function layPage(state) {
     for (const { glyphs: own, ...table } of open) {
       const isInChart = charts.some(({ box, isChart }) => isChart && isCrossing(box, table.box));
       if (isInChart || own.some(glyph => taken.has(glyph))) continue;
+      if (losesTick(table.box, own, glyphs)) continue;
       table.box = withGrounds(table.box, parts.areas);
       for (const glyph of own) taken.add(glyph);
       tables.push(table.box);
@@ -2445,7 +2471,10 @@ export function layPage(state) {
       isBetter ? [...glyphs, ...[...openAtoms.values()].flat()] : glyphs,
       blocks,
       rules.level
-    ).filter(({ atom }) => !isBarChart(parts.areas, atom.box));
+    ).filter(
+      ({ atom, glyphs: own }) =>
+        !isBarChart(parts.areas, atom.box) && !losesTick(atom.box, own, glyphs)
+    );
     if (!better.length) continue;
     const own = new Set(better.flatMap(table => table.glyphs));
     // A table between lines that the new one takes the place of; what it had besides is text.
@@ -2463,7 +2492,8 @@ export function layPage(state) {
   }
 
   const grids = gridsOf(rules).map(({ box }) => box);
-  blocks = withoutRepeated(blocks.flatMap(cutNotes).flatMap(block => cutFramed(block, grids)));
+  blocks = blocks.flatMap(cutNotes).flatMap(block => cutFramed(block, grids));
+  blocks = valuesToNames(withoutRepeated(blocks));
   const footNotes = linesOf(readable.filter(({ isFootNote }) => isFootNote)).lines;
   for (const line of footNotes) blocks.push({ kind: 'text', lines: [line], mark: null });
   for (const lines of askewLines(state.askew)) {
