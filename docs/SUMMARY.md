@@ -21,6 +21,7 @@
 - [Content Guardrails](guardrails.md)
   - [Evaluate a Guardrail](guardrails-evaluation.md)
   - [Redact a Document](redaction.md)
+- [Investigation Workspace](investigations.md)
 
 # Build apps and agents
 

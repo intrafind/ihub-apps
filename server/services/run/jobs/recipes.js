@@ -28,6 +28,7 @@
  * new workflow engine (`workflow`, `services/workflow/v2/engine.js`).
  * A fifth translates an uploaded file (`translation`, `services/translation/translationJob.js`).
  * A sixth writes an export of chats (`chatExport`, `services/chatExport/chatExportJob.js`).
+ * A seventh works through a case file (`investigation`, `services/investigation/investigationJob.js`).
  * Sub-agents follow.
  *
  * @module services/run/jobs/recipes
@@ -36,6 +37,7 @@ import logger from '../../../utils/logger.js';
 import runLog from '../../loop/RunLog.js';
 import { jobRunIdOf } from '../../scheduler/tasks/taskModel.js';
 import { CHAT_EXPORT_SOURCE } from '../../chatExport/chatExportSettings.js';
+import { INVESTIGATION_SOURCE } from '../../investigation/investigationSettings.js';
 
 const COMPONENT = 'RunRecipes';
 
@@ -345,6 +347,28 @@ export const chatExportHost = Object.freeze({
 });
 
 registerRecipe(CHAT_EXPORT_SOURCE, chatExportHost);
+
+/** The host of a case file's run: `{ source: 'investigation', investigationId, modelId }`. */
+export const investigationHost = Object.freeze({
+  async execute(params) {
+    const { executeInvestigationJob } = await import('../../investigation/investigationJob.js');
+    return executeInvestigationJob(params);
+  },
+
+  async onEnded(head, end) {
+    const { investigationJobEnded } = await import('../../investigation/investigationJob.js');
+    await investigationJobEnded(head, end);
+  },
+
+  async onPaused(head, { code }, executor) {
+    // The person starts it again after signing in.
+    await executor.cancel(head.runId, { by: 'system', code });
+    const { investigationJobEnded } = await import('../../investigation/investigationJob.js');
+    await investigationJobEnded(head, { state: 'cancelled', code });
+  }
+});
+
+registerRecipe(INVESTIGATION_SOURCE, investigationHost);
 
 /**
  * The job of a scheduled run: one per run document, under an id derived from

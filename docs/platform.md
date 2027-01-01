@@ -384,6 +384,11 @@ switch **App Drafts with AI**.
   with a model they may use. A configured model that is missing or disabled is logged as a
   warning on each draft. The draft's answer and its audit entry name the model that was used.
 
+### **investigations**
+Retention, limits and models of the [investigation workspace](investigations.md#settings). Edited
+under **Admin → Platform → Features**, below the switch **Investigation workspace** while it is on.
+Changes on this page apply without a restart.
+
 ### **agents**
 Limits for the personal agents of the feature **Agents** (`features.agents`, **Admin → Features →
 Agents**). Who may create agents is the group permission **Use agents** under **Admin → Groups**.
@@ -670,7 +675,7 @@ section that has its own admin page with its own checks (`ssl`, `ssrf`, `cors`, 
   `localAuth`, `oidcAuth`, `ldapAuth`, `ntlmAuth`, `proxyAuth`, `authorization`, `oauth`,
   `defaultLanguage`, `setup`, `aiDisclosure`, `aiAcknowledgement`, `provenance`, `mcpServer`,
   `telemetry`, `speech`, `globalPromptVariables`, `cookieSettings`, `toolApproval`, `answers`,
-  `appGenerator`); every other
+  `appGenerator`, `investigations`); every other
   key keeps its stored value. The body of a `GET` can be sent back unchanged: it leaves the file as
   it was.
 - **`PATCH`** is a JSON Merge Patch (RFC 7396) over the same sections and changes only the fields

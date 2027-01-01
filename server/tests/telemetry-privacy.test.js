@@ -179,6 +179,17 @@ describe('errors and stops', () => {
     expect(span.events).toHaveLength(0);
   });
 
+  test('a confidential call keeps its message out of an opt-in capture as well', () => {
+    const config = { enabled: true, spans: { enabled: true, includeOptInAttributes: true } };
+    configureSpans(config);
+    const err = new Error('upstream echoed the prompt');
+    call(config, { confidential: true }).fail(err);
+    call(config).fail(err);
+    const [secret, open] = exporter.getFinishedSpans();
+    expect([secret.status.message, secret.events.length]).toEqual([undefined, 0]);
+    expect([open.status.message, open.events.length]).toEqual([err.message, 1]);
+  });
+
   test('a stop is not an error: ihub.aborted, status unset, no metric recorded', () => {
     configureSpans(ON);
     const histograms = fakeMeter();

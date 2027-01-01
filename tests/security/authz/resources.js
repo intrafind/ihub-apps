@@ -1454,6 +1454,32 @@ export const FIXED_IDS = {
  * its parameter, or exercising it needs an external system.
  */
 export const EXEMPT_ROUTES = {
+  'GET /api/investigations/:id':
+    "Behind the preview feature investigations (off here); a case is read for its owner only, another person's id is a 404 (server/tests/investigations.test.js)",
+  'PATCH /api/investigations/:id':
+    "Behind the preview feature investigations (off here); a case is read for its owner only, another person's id is a 404 (server/tests/investigations.test.js)",
+  'DELETE /api/investigations/:id':
+    "Behind the preview feature investigations (off here); a case is read for its owner only, another person's id is a 404 (server/tests/investigations.test.js)",
+  'GET /api/investigations/:id/documents':
+    "Behind the preview feature investigations (off here); a case is read for its owner only, another person's id is a 404 (server/tests/investigations.test.js)",
+  'POST /api/investigations/:id/documents':
+    "Behind the preview feature investigations (off here); a case is read for its owner only, another person's id is a 404 (server/tests/investigations.test.js)",
+  'POST /api/investigations/:id/documents/_import-ifinder':
+    "Behind the preview feature investigations (off here); a case is read for its owner only, another person's id is a 404 (server/tests/investigations.test.js)",
+  'DELETE /api/investigations/:id/documents/:documentId':
+    "Behind the preview feature investigations (off here); a case is read for its owner only, another person's id is a 404 (server/tests/investigations.test.js)",
+  'POST /api/investigations/:id/_run':
+    "Behind the preview feature investigations (off here); a case is read for its owner only, another person's id is a 404 (server/tests/investigations.test.js)",
+  'POST /api/investigations/:id/_stop':
+    "Behind the preview feature investigations (off here); a case is read for its owner only, another person's id is a 404 (server/tests/investigations.test.js)",
+  'GET /api/investigations/:id/result':
+    "Behind the preview feature investigations (off here); a case is read for its owner only, another person's id is a 404 (server/tests/investigations.test.js)",
+  'GET /api/investigations/:id/review':
+    "Behind the preview feature investigations (off here); a case is read for its owner only, another person's id is a 404 (server/tests/investigations.test.js)",
+  'PUT /api/investigations/:id/review':
+    "Behind the preview feature investigations (off here); a case is read for its owner only, another person's id is a 404 (server/tests/investigations.test.js)",
+  'POST /api/investigations/:id/_export':
+    "Behind the preview feature investigations (off here); a case is read for its owner only, another person's id is a 404 (server/tests/investigations.test.js)",
   'POST /api/services/documents/translations/:id/_start':
     "Behind the preview feature documentTranslation (off here); a translation is read for its owner only, another person's id is a 404 (server/tests/translation-service.test.js)",
   'POST /api/services/documents/translations/:id/_duplicate':

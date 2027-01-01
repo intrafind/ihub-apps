@@ -491,7 +491,11 @@ use it; everyone else gets the automatic choice among the models they may use. A
 was later disabled or deleted is marked **(not available)**, and drafts use the automatic choice
 until you pick another one. The setting is saved with **Save Changes**.
 
-The same model answers **Improve with AI** on the instructions and, with the preview switch
+Below the switch **Investigation workspace**, while it is on, are the settings for cases: how long
+they are kept, how many runs work at the same time, and which models may read them. See
+[Investigation workspace](investigations.md#settings).
+
+The model for drafts also answers **Improve with AI** on the instructions and, with the preview switch
 **Change apps in a conversation** on, the conversation view of the app editor (see
 [Build your first app](app-quickstart.md#change-the-app-in-a-conversation-preview)). Each request is
 a model call counted against the usage limit of the person who asked; a person can send 60 such

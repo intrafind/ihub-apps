@@ -1196,6 +1196,9 @@ export class LLMClient {
       // or a scheduled task when the telemetry does not.
       surface: resolveSurface(telemetry, guardrailRunMeta()),
       language,
+      // For the calls to a checking model: they carry the same text.
+      confidential: telemetry.confidential === true,
+      ownModelsOnly: telemetry.ownModelsOnly === true,
       summary: guardrailSummary,
       requestId: llmRequestId,
       // `guardrailMode: 'observe'`: the guardrails record what they find on
@@ -2079,7 +2082,8 @@ export class LLMClient {
    *
    * @param {Object} params - see execute(); plus `telemetry.kind`, `telemetry.user`,
    *   `telemetry.refs`, `telemetry.autoRun` (false disables the envelope),
-   *   `telemetry.confidential` (nothing of the request or of a refusal goes to disk or the log)
+   *   `telemetry.confidential` (nothing of the request or of a refusal goes to disk, the log or a span),
+   *   `telemetry.ownModelsOnly` (no guardrail checks the text with a model outside the organisation)
    * @returns {Promise<Object>} CompletionResult
    */
   async complete(params) {
@@ -2595,6 +2599,7 @@ export class LLMClient {
       const call = instrumentation.startCall({
         operation: resolveOperation(model.provider),
         surface: resolveSurface(telemetry, runMeta),
+        confidential: telemetry.confidential === true,
         model,
         provider: resolveProviderName(model.provider),
         appId: telemetry.appId,

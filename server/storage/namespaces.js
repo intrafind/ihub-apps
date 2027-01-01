@@ -651,6 +651,11 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   translations: 'translations',
   /**
+   * Case files (`services/investigation/`), one document each, filed under the person who made it.
+   * It holds the state and the counts; title and reference are encrypted with the case's own key.
+   */
+  investigations: 'investigations',
+  /**
    * Exports of chats (`services/chatExport/`), one document each, filed under the member of
    * Governance who started it: whose chats, the period, how far it is, and while it is written
    * the password, encrypted. Removed a day after the export ended.
@@ -719,6 +724,11 @@ export const BLOB_NAMESPACES = Object.freeze({
    * texts, their translations and the result. Keyed `<id>__<name>`.
    */
   translationFiles: 'translation-files',
+  /**
+   * What belongs to a case file (`investigations`): page texts, the result, the review and, while
+   * it runs, the model's answers. Keyed `<id>__<name>`, each encrypted with the case's own key.
+   */
+  investigationFiles: 'investigation-files',
   /**
    * The ZIP files of an export of chats (`chat-exports`), encrypted with its password and cut
    * into pieces: `<exportId>__<file>__<number>`. Deleted with the export.
@@ -792,6 +802,8 @@ export const KEY_PREFIX_SEGMENTS = Object.freeze({
   'chat-checkpoint-results': 1,
   'translation-files': 1,
   'chat-export-files': 1,
+  /** `<caseId>__<name>`: what belongs to one case. */
+  'investigation-files': 1,
   /** `<runId>__<epoch>` and `<runId>__stop`: the claims of one job. */
   'run-claims': 1,
   /** `<scope>__<seq>` (scope `q_<hash>`): the versions of one principal's quota record. */

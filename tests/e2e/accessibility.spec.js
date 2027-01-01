@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from './helpers/axe.js';
 import { SHARE_ID, mockSharedChatWithArtifacts } from './helpers/sharedChatWithArtifacts.js';
@@ -1781,4 +1782,139 @@ test.describe('Accessibility — skip links', () => {
       await expect(page.locator(`#${targetId}`)).toBeFocused();
     });
   }
+});
+
+// The investigation workspace (docs/investigations.md): the list of cases, a case with a document,
+// and each view of a finished case. The preview feature ships switched off, so the test switches it
+// on and puts it back. The model stub cannot read a case, so the browser answers for the result.
+test.describe('Accessibility — investigations', () => {
+  const TEXT = 'Interview of Ann Reed, 2 March 2026\n\nThe van left at 21:40.\nIt left at 22:10.\n';
+  const source = quote => {
+    const start = TEXT.indexOf(quote);
+    return { docId: 'D01', page: 1, quote, spans: [[start, start + quote.length]] };
+  };
+  const early = source('The van left at 21:40.');
+  const late = source('It left at 22:10.');
+  const person = (id, value) => ({ id, type: 'person', value, sources: [early] });
+  const RESULT = {
+    documents: [{ id: 'D01', person: 'Ann Reed', role: 'Witness', date: '2026-03-02' }],
+    events: [
+      {
+        id: 'E1',
+        date: '2026-02-27',
+        time: '21:40',
+        kind: 'event',
+        text: 'The van leaves the yard.',
+        sources: [early],
+        accounts: []
+      }
+    ],
+    contradictions: [
+      {
+        id: 'W1',
+        topic: 'Departure of the van',
+        kind: 'time',
+        text: 'The passages give different times.',
+        sides: [
+          { text: '21:40', source: early },
+          { text: '22:10', source: late }
+        ]
+      }
+    ],
+    entities: [person('P1', 'Ann Reed'), person('P2', 'Ben Cole')],
+    links: [
+      {
+        id: 'L1',
+        a: { type: 'person', value: 'Ann Reed' },
+        b: { type: 'person', value: 'Ben Cole' },
+        relation: 'calls',
+        sources: [early]
+      }
+    ],
+    protectedPassages: [],
+    report: {
+      sections: [
+        {
+          id: 'course',
+          title: 'Course of events',
+          sentences: [
+            { id: 'R1', text: 'According to Ann Reed, the van left at 21:40.', sources: [early] },
+            { id: 'R2', text: 'Another passage says 22:10.', sources: [late], conflict: 'W1' }
+          ]
+        },
+        { id: 'conclusion', title: 'Conclusion', human: true, sentences: [] }
+      ]
+    }
+  };
+  let caseId;
+  let title;
+
+  test.beforeEach(async ({ page }) => {
+    await signInAsAdmin(page);
+    await page.addInitScript(() => {
+      window.localStorage.setItem('ihub-disclaimer-acknowledged', 'true');
+    });
+    // Stays on: the browsers of a run share the server, and another one may still need it.
+    await page.request.put('/api/admin/features', { data: { investigations: true } });
+    title = `Accessibility check case ${randomUUID()}`;
+    const created = await page.request.post('/api/investigations', {
+      data: { title, reference: 'A-1', language: 'en' }
+    });
+    expect(created.status(), await created.text()).toBe(201);
+    caseId = (await created.json()).id;
+    const added = await page.request.post(`/api/investigations/${caseId}/documents`, {
+      multipart: {
+        files: { name: 'Interview.txt', mimeType: 'text/plain', buffer: Buffer.from(TEXT) }
+      }
+    });
+    expect(added.status(), await added.text()).toBe(201);
+  });
+
+  test.afterEach(async ({ page }) => {
+    if (caseId) await page.request.delete(`/api/investigations/${caseId}`);
+  });
+
+  test('has no critical or serious violations: the list, the setup and each view of a result', async ({
+    page
+  }) => {
+    test.setTimeout(150_000);
+    await gotoSettled(page, '/investigations');
+    await expect(page.getByText(title)).toBeVisible();
+    await expectNoBlockingViolations(page, 'Investigations — the list');
+
+    await gotoSettled(page, `/investigations/${caseId}`);
+    await expect(page.getByText('Interview', { exact: false }).first()).toBeVisible();
+    await expectNoBlockingViolations(page, 'Investigations — documents and model');
+
+    const path = `/api/investigations/${caseId}`;
+    const record = await (await page.request.get(path)).json();
+    await page.route(`**${path}`, route =>
+      route.fulfill({ json: { ...record, status: 'done', hasResult: true, modelId: 'm' } })
+    );
+    await page.route(`**${path}/result`, route => route.fulfill({ json: RESULT }));
+    await page.route(`**${path}/review`, route =>
+      route.fulfill({
+        json: {
+          revision: 0,
+          review: { sentences: {}, added: [], conflicts: {}, conclusion: { text: '' } }
+        }
+      })
+    );
+    await gotoSettled(page, `/investigations/${caseId}`);
+    const tabs = page.getByRole('tab');
+    await expect(tabs.first()).toBeVisible();
+    for (const tab of await tabs.all()) {
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      await expectNoBlockingViolations(page, `Investigations — ${await tab.innerText()}`);
+    }
+    await page.getByRole('tab', { name: 'Report' }).click();
+    await page
+      .getByRole('tabpanel')
+      .getByRole('button', { name: /Ann Reed/ })
+      .first()
+      .click();
+    await expect(page.locator('mark').first()).toBeVisible();
+    await expectNoBlockingViolations(page, 'Investigations — a sentence and its source');
+  });
 });

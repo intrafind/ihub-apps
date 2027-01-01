@@ -37,6 +37,8 @@ async function createTestApp(rateLimitOverrides) {
   app.post('/api/auth/local/login', (req, res) => res.status(200).json({ ok: true }));
   app.get('/api/inference/v1/models', (req, res) => res.status(200).json({ ok: true }));
 
+  app.post('/api/investigations/c1/documents', (req, res) => res.status(201).json({ ok: true }));
+
   return app;
 }
 
@@ -63,5 +65,14 @@ describe('Auth and inference rate limiters (#1684)', () => {
 
     const blocked = await request(app).get('/api/inference/v1/models');
     expect(blocked.status).toBe(429);
+  });
+
+  test('uploads to a case count against the public limit', async () => {
+    const app = await createTestApp({ publicApi: { limit: 2, windowMs: 60_000 } });
+    const statuses = [];
+    for (let i = 0; i < 3; i++) {
+      statuses.push((await request(app).post('/api/investigations/c1/documents')).status);
+    }
+    expect(statuses).toEqual([201, 201, 429]);
   });
 });

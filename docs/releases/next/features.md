@@ -1859,3 +1859,17 @@ Nobody gets more rights than their own Jira account has.
 ![The Projects card of the Jira integration, with access and content for three projects](../../assets/screenshots/releases/jira-projects.png)
 
 **Learn more:** [Settings per project](../../JIRA_INTEGRATION.md#settings-per-project)
+
+## Investigation Workspace: From Case Documents to a Draft Report
+
+**For:** admins · users · **Available:** preview, off by default: **Admin → Features → Investigation workspace**
+
+People in police, tax and audit offices can put the documents of a case together. iHub proposes a timeline, conflicting statements, links and a draft report.
+
+- Every sentence iHub writes names its document, and the page if the file has pages.
+- iHub rates neither people nor statements. A person checks the sentences and writes the conclusion.
+- Only the owner sees a case. Cases are encrypted and deleted 180 days after the last change.
+- Only models that run in your organization may read a case, unless you allow others.
+- The draft can be exported as a Word file.
+
+**Learn more:** [Investigation workspace](../../investigations.md)

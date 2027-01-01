@@ -787,6 +787,22 @@ describe('the scan after a user deletion', () => {
         { original: Buffer.from('file'), segments: { segments: [] } }
       );
     });
+    defineSeed('investigations', async owner => {
+      const { ensureMasterKey } = await import('../crypto/KeyProvider.js');
+      await ensureMasterKey();
+      const { getInvestigationRepository } =
+        await import('../services/investigation/InvestigationRepository.js');
+      const investigations = getInvestigationRepository();
+      const { id } = await investigations.create(owner, { title: 'Case', language: 'en' });
+      await investigations.addDocuments(id, [
+        {
+          title: 'Note',
+          fileName: 'note.txt',
+          pages: [{ page: 1, text: owner }],
+          pagesKnown: false
+        }
+      ]);
+    });
     defineSeed('chat-exports', async owner => {
       const { getChatExportRepository } =
         await import('../services/chatExport/ChatExportRepository.js');

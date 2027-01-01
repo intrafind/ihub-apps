@@ -70,7 +70,8 @@ export const PATCHABLE_PLATFORM_SECTIONS = Object.freeze([
   'cookieSettings',
   'toolApproval',
   'answers',
-  'appGenerator'
+  'appGenerator',
+  'investigations'
 ]);
 
 /**
@@ -338,14 +339,15 @@ function validatePlatformSections(newConfig) {
     }
   }
 
-  // The draft model is read at run time; a number where an ID belongs would
-  // silently mean "automatic", so the block is checked before it is stored.
-  if (newConfig.appGenerator !== undefined) {
-    const checked = platformConfigSchema.shape.appGenerator.safeParse(newConfig.appGenerator);
+  // Both are read at run time: a value of the wrong type would silently mean the default, so the
+  // blocks are checked before they are stored.
+  for (const section of ['appGenerator', 'investigations']) {
+    if (newConfig[section] === undefined) continue;
+    const checked = platformConfigSchema.shape[section].safeParse(newConfig[section]);
     if (!checked.success) {
       throw new ServiceError(
         'BAD_REQUEST',
-        `appGenerator is invalid: ${checked.error.issues
+        `${section} is invalid: ${checked.error.issues
           .map(issue => `${issue.path.join('.')} ${issue.message}`)
           .join('; ')}`
       );
@@ -514,7 +516,12 @@ function mergePlatformSections(existingConfig, newConfig, { mode = 'replace' } =
     answers: newConfig.answers !== undefined ? newConfig.answers : existingConfig.answers,
     // Admin → Features → "App Drafts with AI": the model that prepares a draft.
     appGenerator:
-      newConfig.appGenerator !== undefined ? newConfig.appGenerator : existingConfig.appGenerator
+      newConfig.appGenerator !== undefined ? newConfig.appGenerator : existingConfig.appGenerator,
+    // Admin → Features → "Investigation workspace": retention, limits and models of cases.
+    investigations:
+      newConfig.investigations !== undefined
+        ? newConfig.investigations
+        : existingConfig.investigations
   };
   if (mode === 'merge' && newConfig.features !== undefined) {
     // Only a PATCH writes `features`, and only the switches it may change
@@ -898,7 +905,7 @@ export default function registerAdminConfigRoutes(app) {
    *       Replaces each section the body names (from a fixed list: auth blocks,
    *       defaultLanguage, setup, aiDisclosure, aiAcknowledgement, provenance,
    *       oauth, mcpServer, telemetry, speech, globalPromptVariables,
-   *       cookieSettings, toolApproval, appGenerator); every other key keeps its
+   *       cookieSettings, toolApproval, appGenerator, investigations); every other key keeps its
    *       stored value.
    *       Redacted secrets (`***REDACTED***`, masked JWKS URLs) and omitted
    *       secret fields keep the stored value; `null` on a secret clears it. A

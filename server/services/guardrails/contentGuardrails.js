@@ -384,6 +384,8 @@ export function createContentGuardrails(deps = {}) {
     appId: call.appId || null,
     modelId: call.model?.id || null,
     user: call.user || null,
+    ...(call.confidential ? { confidential: true } : {}),
+    ...(call.ownModelsOnly ? { ownModelsOnly: true } : {}),
     ...extra
   });
 

@@ -106,6 +106,11 @@ import {
   translationSettings
 } from '../../translation/translationSettings.js';
 import { CHAT_EXPORT_JOB_KIND, CHAT_EXPORT_POOL } from '../../chatExport/chatExportSettings.js';
+import {
+  INVESTIGATION_JOB_KIND,
+  INVESTIGATION_POOL,
+  investigationSettings
+} from '../../investigation/investigationSettings.js';
 import { PICKUP_REASON, pickupVerdict } from './resume.js';
 import {
   BUS_ENDED_WORKERS,
@@ -188,10 +193,11 @@ export class RunAbort extends Error {
   }
 }
 
-/** The pool a job runs in: a person waits for it, or nobody does; translations and exports have their own. */
+/** The pool a job runs in: a person waits for it, or nobody does; translations, exports and case files have their own. */
 export function poolOfHead(head) {
   if (head?.kind === TRANSLATION_JOB_KIND) return TRANSLATION_POOL;
   if (head?.kind === CHAT_EXPORT_JOB_KIND) return CHAT_EXPORT_POOL;
+  if (head?.kind === INVESTIGATION_JOB_KIND) return INVESTIGATION_POOL;
   return head?.origin === 'person' ? 'interactive' : 'unattended';
 }
 
@@ -326,6 +332,16 @@ export class RunExecutor {
         maxWaiting: capOf(resolved.maxWaitingPerUser),
         perUser: 1,
         poolMax: translationSettings(this.platform()).maxConcurrentJobs,
+        perModel: null
+      };
+    }
+    // A case file keeps the model busy for up to hours: few at once, one per person.
+    if (pool === INVESTIGATION_POOL) {
+      return {
+        maxQueued: capOf(resolved.maxQueuedPerUser),
+        maxWaiting: capOf(resolved.maxWaitingPerUser),
+        perUser: 1,
+        poolMax: investigationSettings(this.platform()).maxConcurrentJobs,
         perModel: null
       };
     }

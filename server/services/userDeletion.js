@@ -639,6 +639,25 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // The user's case files with their documents, results and reviews.
+    name: 'investigations',
+    kind: 'content',
+    run: async userId => {
+      const [{ getInvestigationRepository }, { RUNTIME_NAMESPACES }] = await Promise.all([
+        import('./investigation/InvestigationRepository.js'),
+        import('../storage/namespaces.js')
+      ]);
+      const investigations = getInvestigationRepository();
+      if (!investigations.isAvailable()) return { removed: 0 };
+      const removed = await forEachSettled(
+        await keysFiledUnder(RUNTIME_NAMESPACES.investigations, [userId]),
+        id => investigations.remove(id),
+        'case file deletions'
+      );
+      return { removed };
+    }
+  },
+  {
     // The exports of chats the user started, as a member of Governance.
     name: 'chatExports',
     kind: 'content',

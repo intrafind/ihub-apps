@@ -38,6 +38,10 @@ const EXCLUDED_SEGMENTS = new Set([
   'provenance'
 ]);
 
+// Recorded, but without their body at any verbosity: it is text of a case (title, reference, search
+// words, review) that only its owner may read. Also when the request failed.
+const BODYLESS_RESOURCES = new Set(['investigations']);
+
 const SENSITIVE_KEY_RE =
   /pass(word)?|pwd|secret|token|api[-_]?key|client[-_]?secret|credential|priv(ate)?[-_]?key|passphrase|signing|\bpin\b|\botp\b|\bmfa\b|salt|authoriz|cookie|bearer|^keys?$/i;
 
@@ -51,12 +55,19 @@ function getAuditConfig() {
 }
 
 /**
+ * The path the request is routed by. Behind a reverse proxy `originalUrl` still has the forwarded
+ * prefix (`basePathRewriteMiddleware`), and that prefix can itself hold an `api` segment.
+ */
+const routedPath = req =>
+  (req.url ? `${req.baseUrl || ''}${req.url}` : req.originalUrl || '').split('?')[0];
+
+/**
  * Derive a coarse { resource, resourceId } from the request path.
  * e.g. /api/admin/apps/my-app -> { resource: 'apps', resourceId: 'my-app' }
  *      /api/integrations/jira  -> { resource: 'integrations', resourceId: 'jira' }
  */
 export function deriveResource(req) {
-  const path = (req.originalUrl || req.url || '').split('?')[0];
+  const path = routedPath(req);
   const segments = path.split('/').filter(Boolean);
   const apiIdx = segments.indexOf('api');
   const rest = apiIdx >= 0 ? segments.slice(apiIdx + 1) : segments;
@@ -70,7 +81,7 @@ export function deriveResource(req) {
 }
 
 function isExcluded(req) {
-  const path = (req.originalUrl || req.url || '').split('?')[0];
+  const path = routedPath(req);
   // Admin mutations are always audit-worthy; never exclude them (otherwise a
   // shared segment like 'pages' would silently skip /api/admin/pages CRUD).
   if (path.includes('/api/admin/')) return false;
@@ -96,9 +107,12 @@ export function redact(value) {
  * webhook call's body, an upload) are never written: only their size.
  *
  * @param {*} body - `req.body`
+ * @param {string} [resource] - See {@link deriveResource}
  * @returns {string} empty when nothing is kept
  */
-export function auditBodySummary(body) {
+export function auditBodySummary(body, resource = '') {
+  // Express matches paths in any case.
+  if (BODYLESS_RESOURCES.has(resource.toLowerCase())) return '';
   if (Buffer.isBuffer(body)) {
     // byteLength, not .length: the value comes from the request, and only a
     // Buffer reaches this line.
@@ -142,7 +156,7 @@ export function auditLogger() {
 
         let summary = `${req.method} ${path.split('?')[0]} -> ${res.statusCode}`;
         if (verbosity === 'request' || verbosity === 'full') {
-          summary += auditBodySummary(req.body);
+          summary += auditBodySummary(req.body, resource);
         }
 
         logAudit({ req, action, resource, resourceId, summary, result, requestId });

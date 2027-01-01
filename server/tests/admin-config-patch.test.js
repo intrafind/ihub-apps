@@ -527,6 +527,27 @@ describe('PATCH /api/admin/configs/platform: the app-draft model', () => {
   });
 });
 
+describe('PATCH /api/admin/configs/platform: the investigation workspace', () => {
+  test('changes only the named settings; null removes the second model', async () => {
+    await patch({ investigations: { retentionDays: 90, conflictModelId: 'large' } }).expect(200);
+    const { investigations, ...rest } = await readPlatform();
+    expect(investigations).toEqual({ retentionDays: 90, conflictModelId: 'large' });
+    expect(rest).toEqual(PLATFORM);
+
+    await patch({ investigations: { callsPerJob: 4, conflictModelId: null } }).expect(200);
+    expect((await readPlatform()).investigations).toEqual({ retentionDays: 90, callsPerJob: 4 });
+  });
+
+  test('a value out of range is refused with the name of the setting, and nothing is written', async () => {
+    const before = await readText();
+    const response = await patch({ investigations: { maxJobMinutes: 5 } });
+    expect(response.status).toBe(400);
+    expect(response.body.detail).toMatch(/maxJobMinutes/);
+    expect((await patch({ investigations: { allowCloudModels: 'yes' } })).status).toBe(400);
+    expect(await readText()).toBe(before);
+  });
+});
+
 describe('PATCH /api/admin/configs/platform: the POST checks apply', () => {
   test('section validators run on the patched section', async () => {
     const response = await patch({ cookieSettings: { disableSecure: 'yes' } });
