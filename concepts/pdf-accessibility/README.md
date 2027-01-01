@@ -734,6 +734,9 @@ Its name is the word beside the dot of the same colour outside of the table. Wit
 - `engine/structure/groupedAmounts.js`: amounts with their unit, in groups of two or three behind a name, are a table.
 - `engine/structure/entryPages.js` and `signatures.js`: the page of an entry with several lines comes last, and two
   people who sign side by side are read one after the other.
+- `engine/misreadZeros.js`: an O alone among amounts, or before `Euro`, is said as 0. A C, D or Q there can be one as well,
+  but nothing proves it, and the page gets `unsure-numbers`. On more than three pages of a file such a letter stands
+  for something, and no page gets it.
 
 ### Words of text recognition
 

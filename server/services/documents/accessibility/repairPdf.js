@@ -32,6 +32,7 @@ import {
   placeLostPictures
 } from './engine/lostPictures.js';
 import { freeDataRows } from './engine/dataRows.js';
+import { sayMisreadZeros } from './engine/misreadZeros.js';
 import { sayMixedLetters } from './engine/mixedLetters.js';
 import { sayMaps } from './engine/mapWords.js';
 import { normalizePlan } from './engine/normalizePlan.js';
@@ -313,6 +314,7 @@ export async function repairPdf(bytes, options = {}) {
     const unsaid = first ? sayStruckText(plan, pages) : [];
     if (first) sayMixedLetters(plan, pages);
     if (first) sayRaisedNumbers(plan, pages);
+    if (first) sayMisreadZeros(plan, pages);
     onProgress({ step: 'figures' });
     if (old.isKept) findPlaces(plan, pages);
     if (first) findEmptyWords(plan.children);

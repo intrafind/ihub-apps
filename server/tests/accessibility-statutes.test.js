@@ -97,6 +97,39 @@ describe('the table of a budget', () => {
   });
 });
 
+describe('zeros that were read as letters', () => {
+  it('says a zero among amounts and before a currency', async () => {
+    const { tables, words, reasons } = await planOf(tools => {
+      budget(tools, { zero: 'O' });
+      tools.left('The sum of the loans is set to O Euro, and the office O is closed.', 60, 500);
+    });
+    assert.equal(tables[0].find(([name]) => /Other/.test(name))[2], '0');
+    assert.match(words, /set to 0 Euro, and the office O is/);
+    assert.equal(reasons.includes('unsure-numbers'), false);
+  });
+
+  const fees = ({ left, right, no }) => {
+    const town = ['Aldorf', 'Bergen', 'Cella', 'Dornau', 'Elsdorf'][no];
+    left(`Fees of the last years in the town of ${town}`, 60, 760);
+    [`${no + 1}20.000`, `3${no}.500`, 'C', `7${no}.100`, `9${no}.200`].forEach((amount, at) => {
+      left(`${['Water', 'Waste', 'Parks', 'Roads', 'Baths'][at]} in ${town}`, 60, 730 - 16 * at);
+      right(amount, 260, 730 - 16 * at);
+      right(`${no + 1}.${at}00`, 360, 730 - 16 * at);
+    });
+  };
+
+  it('asks a person about another round letter', async () => {
+    const { tables, reasons } = await planOf(fees);
+    assert.equal(tables[0].find(([name]) => /Parks/.test(name))[1], 'C');
+    assert.ok(reasons.includes('unsure-numbers'));
+  });
+
+  it('asks nobody about a letter that stands for something on many pages', async () => {
+    const { reasons } = await planOf(fees, 5);
+    assert.equal(reasons.includes('unsure-numbers'), false);
+  });
+});
+
 describe('a few amounts with the name of their group', () => {
   it('is read row by row', async () => {
     const { tables } = await planOf(({ left, right }) => {
