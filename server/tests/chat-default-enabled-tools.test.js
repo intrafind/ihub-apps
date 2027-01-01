@@ -27,7 +27,8 @@ const mockApps = [
     name: { en: 'All on' },
     system: { en: 'You are a helpful assistant.' },
     integrations: { jira: {}, nextcloud: {} }
-  }
+  },
+  { id: 'searches', websearch: { enabled: true, enabledByDefault: true } }
 ];
 const mockModels = [
   { id: 'm', provider: 'iassistant-conversation', supportsTools: 'auto', default: true }
@@ -87,5 +88,20 @@ describe('prepareChatRequest without enabledTools', () => {
       request({ appId: 'mixed', enabledTools: ['jira'] })
     );
     expect(enabledToolsSeen()).toEqual(['jira']);
+  });
+
+  test('tells the model that it cannot search when nothing can search', async () => {
+    const { data } = await new RequestBuilder().prepareChatRequest(
+      request({
+        appId: 'searches',
+        messages: [
+          { role: 'system', content: 'Help.' },
+          { role: 'user', content: 'hi' }
+        ]
+      })
+    );
+    const system = data.llmMessages.find(message => message.role === 'system').content;
+    expect(system).toMatch(/cannot search the web/);
+    expect(system).not.toMatch(/web search is available/);
   });
 });

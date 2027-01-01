@@ -29,7 +29,74 @@
   "preferredOutputFormat": "markdown",
   "preferredStyle": "normal",
   "sendChatHistory": true,
-  "skills": ["skill-builder"],
+  "upload": {
+    "enabled": true,
+    "imageUpload": {
+      "enabled": true,
+      "resizeImages": true,
+      "maxFileSizeMB": 10,
+      "supportedFormats": [
+        "image/jpeg",
+        "image/jpg",
+        "image/png",
+        "image/gif",
+        "image/webp",
+        "image/tiff",
+        "image/tif"
+      ]
+    },
+    "fileUpload": {
+      "enabled": true,
+      "maxFileSizeMB": 20,
+      "supportedFormats": [
+        "text/plain",
+        "text/markdown",
+        "text/csv",
+        "text/vtt",
+        "application/json",
+        "text/html",
+        "text/css",
+        "text/javascript",
+        "application/javascript",
+        "text/xml",
+        "message/rfc822",
+        "application/pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.ms-excel",
+        "application/vnd.ms-powerpoint",
+        "application/vnd.ms-outlook",
+        "application/vnd.oasis.opendocument.text",
+        "application/vnd.oasis.opendocument.spreadsheet",
+        "application/vnd.oasis.opendocument.presentation",
+        "text/*"
+      ]
+    },
+    "allowMultiple": true,
+    "audioUpload": {
+      "enabled": true,
+      "supportedFormats": [
+        "audio/mpeg",
+        "audio/mp3",
+        "audio/wav",
+        "audio/flac",
+        "audio/ogg",
+        "audio/mp4"
+      ]
+    }
+  },
+  "websearch": {
+    "enabled": true,
+    "provider": "auto",
+    "useNativeSearch": true,
+    "maxResults": 5,
+    "extractContent": true,
+    "contentMaxLength": 3000,
+    "enabledByDefault": true,
+    "maxSearches": 5
+  },
+  "skills": ["skill-builder", "docx", "xlsx", "pdf", "pptx", "files", "web-artifacts"],
   "skillSettings": {
     "enabled": true
   },

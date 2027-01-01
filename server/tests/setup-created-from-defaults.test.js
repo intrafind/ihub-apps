@@ -16,6 +16,10 @@ import assert from 'node:assert/strict';
 const ROOT = fsSync.realpathSync(fsSync.mkdtempSync(path.join(os.tmpdir(), 'ihub-created-')));
 fsSync.mkdirSync(path.join(ROOT, 'server', 'defaults', 'config'), { recursive: true });
 fsSync.writeFileSync(path.join(ROOT, 'server', 'defaults', 'config', 'platform.json'), '{}');
+fsSync.writeFileSync(
+  path.join(ROOT, 'server', 'defaults', 'config', 'features.json'),
+  '{"skills":true}'
+);
 process.env.APP_ROOT_DIR = ROOT;
 process.env.CONTENTS_DIR = 'contents';
 
@@ -68,6 +72,16 @@ describe('wasContentsCreatedFromDefaults', () => {
     await performInitialSetup();
     assert.equal(wasContentsFreshlySeeded(), true);
     assert.equal(wasContentsCreatedFromDefaults(), false);
+  });
+
+  it('switches features on for a new installation only', async () => {
+    const features = path.join(CONTENTS, 'config', 'features.json');
+    await performInitialSetup();
+    assert.equal(await fs.readFile(features, 'utf8'), '{"skills":true}');
+
+    await fs.rm(features);
+    await performInitialSetup();
+    await assert.rejects(fs.stat(features), { code: 'ENOENT' });
   });
 
   it('is false on the next start of the same installation', async () => {

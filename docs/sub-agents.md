@@ -7,12 +7,13 @@ adminPage: /admin/features
 
 # Sub-agents
 
-> **Preview.** Sub-agents are off until an admin switches on **Admin → Features → Sub-agents** (`subAgents`).
+> **Preview.** Sub-agents are on in new installations. After an update they stay off until an admin
+> switches on **Admin → Features → Sub-agents** (`subAgents`).
 
 This page is for admins and operators. What people see and do in the chat is in the
 [User Guide → Sub-agents](user-guide.md#sub-agents).
 
-- **Default:** off. With the feature on, only the shipped apps **Chat** and **Web Chat** use
+- **Default:** on in new installations, unchanged by an update. With the feature on, only the shipped apps **Chat** and **Web Chat** use
   sub-agents; every other app is **Off** until you change it.
 - **Where:** **Admin → Features → Sub-agents** (`subAgents`), then **Delegation to sub-agents** in an
   app (`delegation`). See [Turn it on](#turn-it-on).

@@ -1173,3 +1173,23 @@ system** to **Trusted (company content)** there. Deleting still asks.
 under **Notifications**.
 
 **Learn more:** [When a run asks before it changes something](../../workflows.md#when-a-run-asks-before-it-changes-something)
+
+## New Installations Start with Web Search, Files and Sub-Agents in the Chat App
+
+**For:** admins · operators · **Action:** check, only if you set up a new installation
+
+**Affects you if:** you install iHub new. The **Chat** app now searches the web by default, accepts
+uploads, creates Word, Excel, PowerPoint and PDF files, and can hand work to sub-agents. Questions can
+reach the web search of the model's provider or your search engine. An update changes none of this in
+an existing installation.
+
+**What to do:** if your people must not search the web, open **Admin → Apps → Chat** and switch off
+web search before you invite them. Switch off **Agent Skills** and **Sub-agents** under
+**Admin → Features** if you don't want them, for example with a small model on your own server. Both
+need more tokens per answer.
+
+**If you do nothing:** a new installation uses all of them. An existing one stays as it is. To get the
+same there, switch on both features, and web search and uploads in the **Chat** app.
+
+**Learn more:** [Skills](../../skills.md) · [Sub-agents](../../sub-agents.md) ·
+[Web search](../../web-tools.md)

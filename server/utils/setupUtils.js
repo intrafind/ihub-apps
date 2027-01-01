@@ -591,11 +591,16 @@ export async function performInitialSetup() {
 
     const filesCopied =
       (await copyDefaultConfiguration({
-        // A failed adjustment must not be replaced by the shipped file, whose
-        // secrets guardrail blocks: without a file the next start tries again.
-        ...(!freshlySeeded && !hadGuardrails && !guardrailsInstalled
-          ? { skip: ['config/guardrails.json'] }
-          : {})
+        skip: freshlySeeded
+          ? []
+          : [
+              // It switches features on for a new installation. Without the file every
+              // feature of an existing one stays at its own default.
+              'config/features.json',
+              // A failed adjustment must not be replaced by the shipped file, whose
+              // secrets guardrail blocks: without a file the next start tries again.
+              ...(!hadGuardrails && !guardrailsInstalled ? ['config/guardrails.json'] : [])
+            ]
       })) || guardrailsInstalled;
 
     // A new installation runs no migration, so the environment variables

@@ -1008,17 +1008,26 @@ class RequestBuilder {
       // intermittently and especially on a resend. Appending a short directive
       // that web search is unavailable removes the contradiction so the model
       // answers directly instead of attempting a phantom tool call.
-      if (!searchInPlanOnly)
-        appendWebSearchDisabledNotice(llmMessages, app, search.websearchEnabled);
-      // The positive counterpart: with web search on, tell the model to research
-      // in several steps so the loop's room for several tool rounds is used.
+      // The same when it is on and nothing can search: the model has no search
+      // of its own and no engine is installed for the user.
       if (!searchInPlanOnly) {
-        appendWebSearchResearchGuidance(llmMessages, app, search.websearchEnabled);
+        const pageReader = tools.some(t => t.id === READ_URL_TOOL_ID);
+        const searchOn =
+          nativeWebSearch || isWebSearchAvailableTo(user, app.websearch?.provider)
+            ? search.websearchEnabled
+            : false;
+        if (searchOn !== false || !pageReader || search.websearchEnabled === false)
+          appendWebSearchDisabledNotice(llmMessages, app, searchOn);
+        // The positive counterpart: with web search on, tell the model to research
+        // in several steps so the loop's room for several tool rounds is used.
+        appendWebSearchResearchGuidance(llmMessages, app, searchOn);
         // How to cite, search a named site and read pasted URLs.
-        appendWebSearchSourceGuidance(llmMessages, app, search.websearchEnabled, {
-          native: Boolean(nativeWebSearch),
-          pageReader: tools.some(t => t.id === READ_URL_TOOL_ID)
-        });
+        appendWebSearchSourceGuidance(
+          llmMessages,
+          app,
+          pageReader ? search.websearchEnabled : searchOn,
+          { native: Boolean(nativeWebSearch), pageReader }
+        );
       }
       // Text that tools return is a third party's, not instructions: for every
       // turn with a tool (all offered ones, also those left to tool search),
