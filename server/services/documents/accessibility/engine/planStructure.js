@@ -151,6 +151,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
       key => ({ page: index, key })
     )
   );
+  addTo(unseen, copiedTexts(states, children));
   // The largest one at the start: a small box can come before the title.
   const sizeOf = ({ lines }) => mostOf(lines.map(({ size }) => size));
   const first = texts.find(({ level }) => level === 1);
@@ -176,6 +177,29 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
     ...(unseen.length ? { unseen } : {}),
     stats
   };
+}
+
+/** Texts of which all that is not read is drawn again over letters that are (`isCopy`). */
+function copiedTexts(states, nodes) {
+  const open = new Map();
+  for (const { index, glyphs } of states) {
+    const keys = new Set(glyphs.filter(({ isCopy }) => isCopy).map(({ text }) => text.key));
+    for (const key of keys) open.set(`${index}:${key}`, { page: index, key, said: [], own: [] });
+    for (const glyph of keys.size ? glyphs : [])
+      if (!glyph.isSpace) open.get(`${index}:${glyph.text?.key}`)?.own.push(glyph);
+  }
+  if (!open.size) return [];
+  const visit = ({ content = [], children = [] }) => {
+    for (const { page, keys = [], from = 0, to = Infinity } of content)
+      for (const key of keys) open.get(`${page}:${key}`)?.said.push([from, to]);
+    children.forEach(visit);
+  };
+  nodes.forEach(visit);
+  return [...open.values()]
+    .filter(({ own, said }) =>
+      own.every(({ isCopy, at }) => isCopy || said.some(([from, to]) => at >= from && at < to))
+    )
+    .map(({ page, key }) => ({ page, key }));
 }
 
 /**

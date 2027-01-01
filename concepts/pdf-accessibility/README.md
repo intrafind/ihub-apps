@@ -79,6 +79,10 @@ the page itself shows that there is no doubt.
   heads when its columns stand at the same places. The number of the page below the last row is no row. Days of a
   calendar that close up are parted where the numbers below them stand apart.
 - **Whole sentences side by side** without lines between them are captions or columns of text and no table.
+- **Letters drawn a second time** over the same ones are read once (`structure/drawnAgain.js`): bold made by drawing twice,
+  shadows, and pieces of a line that old programs write again, shifted by less than a letter or from the middle of a
+  word on. Where other letters stand over a line, both are read and the page gets `unsure-order`.
+- **The names of the chapters** side by side at the top of each page are read once and as a whole row.
 - **A title of several lines** that comes back on several pages is read whole or left out whole, never in part.
   A line at the top that is clearly larger than all other text of its page is a title and is read on each page,
   unless most pages of a long text carry it.

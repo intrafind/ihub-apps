@@ -261,10 +261,27 @@ export function markRunning(states) {
     firsts.push(entries[0]);
   }
   // Only now: until all have been left out, each would be found again on the next page.
-  for (const first of firsts) {
+  const isNeedless = first => {
     const letters = first.key.replace(/#/g, '').length;
-    if ((letters < 4 && !DAY.test(first.line.text)) || isElsewhere(first.key, first.page))
-      drop(first);
+    return (letters < 4 && !DAY.test(first.line.text)) || isElsewhere(first.key, first.page);
+  };
+  const needless = new Set(firsts.filter(isNeedless));
+  // The names of the chapters side by side: a row is read as a whole.
+  const isRead = first => {
+    const { page, isTop, at, line } = first;
+    const isWord = entry => /\p{L}{3}/u.test(entry.key);
+    const row = firsts.filter(
+      other =>
+        other.page === page &&
+        other.isTop === isTop &&
+        Math.abs(other.at - at) < 0.3 * line.size &&
+        isWord(other)
+    );
+    const read = row.filter(other => !needless.has(other)).length;
+    return isWord(first) && row.length > 2 && read >= 0.5 * row.length;
+  };
+  for (const first of firsts) {
+    if (needless.has(first) && !isRead(first)) drop(first);
     else for (const glyph of first.line.glyphs) glyph.isKept = true;
   }
   for (const [index, lines] of edges.entries()) keepNear(states[index], lines);

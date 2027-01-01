@@ -296,6 +296,7 @@ function runsOf(glyphs, isParted) {
     glyph.isWord = goesOn
       ? (isNear && gap > -0.1 * size) || gap > (glyph.isAfterGap ? 0.06 : 0.17) * glyph.size
       : false;
+    if (goesOn && glyph.startsWord !== undefined) glyph.isWord = glyph.startsWord;
     if (goesOn) addTo(run.glyphs, spaces);
     spaces = [];
     run.glyphs.push(glyph);
@@ -355,36 +356,6 @@ function joinRaised(runs) {
   return runs.filter(run => !gone.has(run));
 }
 
-/** `.2030` in thin letters below `31.12.2030` in bold ones: a part that is drawn a second time. */
-function partsDrawnTwice(runs) {
-  const parts = new Set();
-  const byBase = Map.groupBy(runs, ({ base, turn }) => `${turn}/${Math.round(base)}`);
-  for (const level of byBase.values()) {
-    if (level.length < 2) continue;
-    for (const run of level) {
-      const { drawn, u0, u1, size } = run;
-      if (drawn.length < 3 || drawn.some(({ form }) => form)) continue;
-      const isAt = (a, b) =>
-        a.char === b.char &&
-        Math.abs(a.u0 - b.u0) < 0.1 * size &&
-        Math.abs(a.u1 - b.u1) < 0.1 * size;
-      const whole = level.find(
-        other =>
-          other !== run &&
-          other.drawn.length > drawn.length &&
-          other.u0 < u0 + 0.1 * size &&
-          other.u1 > u1 - 0.1 * size &&
-          drawn.every(glyph => other.drawn.some(own => isAt(own, glyph)))
-      );
-      if (!whole) continue;
-      parts.add(run);
-      for (const glyph of whole.drawn)
-        if (drawn.some(own => isAt(own, glyph))) glyph.isDouble = true;
-    }
-  }
-  return parts;
-}
-
 /** Bold made by drawing twice: the second one is not read. */
 function withoutDoubles(runs) {
   const kept = [];
@@ -407,9 +378,7 @@ function withoutDoubles(runs) {
     others.push(run);
     byText.set(run.text, others);
   }
-  const parts = partsDrawnTwice(kept);
-  if (!parts.size) return { kept, doubles };
-  return { kept: kept.filter(run => !parts.has(run)), doubles: [...doubles, ...parts] };
+  return { kept, doubles };
 }
 
 /** What stands before the text of a list entry. `\uE000` and up are the signs of Symbol and Wingdings. */
@@ -575,11 +544,11 @@ export function linesOf(glyphs, walls = []) {
       let room = (isNext ? GAP : GAP_BETWEEN) * size;
       if (isMark) room = Infinity;
       else if (isLeader) room = 3 * size;
-      else if (isForm) room = 1.5 * size;
+      else if (isForm || run.drawn[0].startsWord !== undefined) room = 1.5 * size;
       const ratio = run.size / line.size;
       const fits = isMark || (ratio < 1.7 && ratio > 0.58);
       if (gap < room && gap > -1.5 * size && fits && !isParted(last(line.drawn), run.drawn[0])) {
-        run.drawn[0].isWord = gap > 0.12 * size || isForm;
+        run.drawn[0].isWord = run.drawn[0].startsWord ?? (gap > 0.12 * size || isForm);
         line = joined(line, run);
       } else {
         lines.push(line);

@@ -30,6 +30,7 @@ import {
   leastOf,
   mostOf
 } from './glyphs.js';
+import { dropDrawnAgain } from './drawnAgain.js';
 import { cellFinder, cellsOf, compact, isFramed } from './grid.js';
 import { noteMark } from './flow.js';
 import { paragraphsOf, readingOrder } from './layout.js';
@@ -608,6 +609,7 @@ export function readPage(page, index) {
   const { turn, glyphs } = read;
   const parts = shapesOf(page, turn);
   dropWhite(glyphs, parts);
+  dropDrawnAgain(glyphs);
   const visible = annotations.filter(({ isHidden }) => !isHidden);
   const links = addLinks(
     glyphs,
@@ -2357,6 +2359,8 @@ export function layPage(state) {
   notesLast(blocks, body);
   marginLast(blocks, turn);
   footLast(blocks, state.glyphs);
+  // Letters that stand over others: one of the two lines is wrong, or both are cut.
+  if (readable.some(glyph => glyph.isClash && !inFigure.has(glyph))) notes.doubt += 0.3;
   const said = blocks.filter(isNew);
   if (isScattered(said, parts) || isTornText(said) || isBackwards(said)) notes.doubt += 0.3;
   return { blocks, doubt: notes.doubt, isUnsureTable: notes.unsureTable };
