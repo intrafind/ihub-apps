@@ -61,14 +61,25 @@ const SETUP_FIELDS = Object.freeze([
 
 const bytesOf = value => Buffer.byteLength(JSON.stringify(value) ?? '', 'utf8');
 
-/** A value whose texts and lists are cut to `chars` characters and `items` entries. */
-function cutDown(value, chars, items) {
-  if (typeof value === 'string') return value.length > chars ? `${value.slice(0, chars)}…` : value;
-  if (Array.isArray(value)) return value.slice(0, items).map(entry => cutDown(entry, chars, items));
+/** Below the fields of an entry itself, an object keeps at least this many of its fields. */
+const MIN_FIELDS = 4;
+
+/**
+ * A value whose texts and field names are cut to `chars` characters, and its lists and the
+ * objects in it to `items` entries. The fields of the value itself all stay.
+ */
+function cutDown(value, chars, items, nested = false) {
+  const cutText = text => (text.length > chars ? `${text.slice(0, chars)}…` : text);
+  if (typeof value === 'string') return cutText(value);
+  if (Array.isArray(value)) {
+    return value.slice(0, items).map(entry => cutDown(entry, chars, items, true));
+  }
   if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(
-    Object.entries(value).map(([key, entry]) => [key, cutDown(entry, chars, items)])
-  );
+  const fields = Object.entries(value).map(([key, entry]) => [
+    nested ? cutText(key) : key,
+    cutDown(entry, chars, items, true)
+  ]);
+  return Object.fromEntries(nested ? fields.slice(0, Math.max(items, MIN_FIELDS)) : fields);
 }
 
 /** An entry that fits on its own: its fields stay, its long texts and lists are cut. */

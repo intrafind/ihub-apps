@@ -361,18 +361,31 @@ describe('what a step searched', () => {
     assert.ok(Buffer.byteLength(JSON.stringify(step)) < 60_000);
   });
 
-  it('cuts one oversized call instead of letting it through', async () => {
-    const runId = newRunId('workflow');
-    await runLog.startRun({ kind: 'workflow', runId, user: ADA });
-    const args = Object.fromEntries(
-      Array.from({ length: 8 }, (_, n) => [`field${n}`, Array(12).fill('x'.repeat(1_000))])
-    );
-    recordStepCall(runId, { stepId: 'find', toolId: 'crm_lookup', display: {}, args })({});
-    await runLog.flush();
-    const step = await explainStep({ runId, user: ADA, step: 'find' }, deps);
-    assert.equal(step.calls.length, 1);
-    assert.ok(Buffer.byteLength(JSON.stringify(step.calls)) <= 16_100);
-  });
+  const wide = (n, chars) => `${n}${'ࠀ'.repeat(chars)}`;
+  for (const [what, args] of [
+    [
+      'values',
+      Object.fromEntries(
+        Array.from({ length: 8 }, (_, f) => [
+          `field${f}`,
+          Array.from({ length: 12 }, (_, n) => wide(`${f}-${n}-`, 900))
+        ])
+      )
+    ],
+    ['names', Object.fromEntries(Array.from({ length: 20 }, (_, n) => [wide(n, 490), `v${n}`]))]
+  ]) {
+    it(`cuts one call with oversized argument ${what} instead of letting it through`, async () => {
+      const runId = newRunId('workflow');
+      await runLog.startRun({ kind: 'workflow', runId, user: ADA });
+      recordStepCall(runId, { stepId: 'find', toolId: 'crm_lookup', display: {}, args })({});
+      await runLog.flush();
+      const step = await explainStep({ runId, user: ADA, step: 'find' }, deps);
+      assert.equal(step.calls.length, 1);
+      assert.equal(step.calls[0].shortened, true);
+      assert.equal(step.calls[0].status, 'completed');
+      assert.ok(Buffer.byteLength(JSON.stringify(step.calls)) <= 16_100);
+    });
+  }
 
   it('keeps the failure of a step apart from a failed lookup', async () => {
     const failed = {
