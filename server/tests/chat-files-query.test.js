@@ -23,7 +23,8 @@ import {
   runChatContextTool
 } from '../services/chat/chatContextTools.js';
 import { queryTables } from '../services/tables/queryTables.js';
-import { hasTableFiles, isQueryable } from '../services/tables/tableFiles.js';
+import { excerptTables, hasTableFiles, isQueryable } from '../services/tables/tableFiles.js';
+import { renderUserMessage } from '../../shared/promptContext.js';
 import {
   decodeText,
   delimiterOf,
@@ -294,6 +295,30 @@ describe('in a chat', () => {
     const result = await call('chat-tables-3', { sql: 'SELECT 1' });
     assert.equal(result.code, 'FILE_NOT_FOUND');
     assert.match(result.note, /does not help; a CSV file works/);
+  });
+
+  it('goes to the model as its first rows when it is large, with the way to the rest', () => {
+    const row = 'north;12,50;2026-01-02\n';
+    const text = `region;amount;date\n${row.repeat(1500)}`;
+    const large = { fileId: 'file_1', fileName: 'a.csv', content: text };
+    const messages = [{ role: 'user', content: 'Sum?', fileData: [large] }];
+    const [message] = excerptTables(messages);
+    const prompt = renderUserMessage({ content: 'Sum?', files: message.fileData });
+    assert.ok(prompt.length < 4000);
+    assert.match(prompt, /region;amount;date/);
+    assert.match(prompt, new RegExp(`of ${text.length} characters\\. Use chat_files_query`));
+    // Tools that take the file itself still get all of it.
+    assert.equal(message.fileData[0].content, text);
+
+    for (const whole of [
+      { ...large, content: text.slice(0, 5000) },
+      { ...large, fileId: undefined },
+      { ...large, fileName: 'a.txt' },
+      { ...large, omitted: true }
+    ]) {
+      const same = [{ role: 'user', content: 'Sum?', fileData: whole }];
+      assert.equal(excerptTables(same), same);
+    }
   });
 
   it('is offered for a table that comes with this turn, if it is stored', () => {

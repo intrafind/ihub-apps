@@ -26,7 +26,7 @@ import { matchesModelFilter, modelSupportsTools } from '../../../shared/modelCap
 import { applyHistoryFileBudget } from '../../../shared/historyFileBudget.js';
 import { copyKnownTokenParts } from '../../../shared/tokenEstimator.js';
 import { chatContextInventory } from './chatContextTools.js';
-import { hasTableFiles } from '../tables/tableFiles.js';
+import { excerptTables, hasTableFiles } from '../tables/tableFiles.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { isClearedFor, isRouterId } from '../../../shared/routing/levels.js';
 import { applyProjectTestScope } from '../knowledge/projectTestScope.js';
@@ -181,7 +181,8 @@ export const DEFAULT_WEB_SEARCH_RESEARCH_GUIDANCE =
   'answering.\n' +
   '- When the search excerpts are not enough, open the most relevant pages and read them ' +
   'in full.\n' +
-  '- Check key claims against more than one source.\n' +
+  '- Check key claims against more than one source. Prefer the primary source (the maker, ' +
+  'the law, the official documentation or statistics) to blogs, shops and forums.\n' +
   '- Combine the findings into one answer, and cite the source of each statement right ' +
   'after it.\n' +
   '- Stop searching once the question is answered, and do not search for things you ' +
@@ -864,6 +865,13 @@ class RequestBuilder {
             omitted: budgeted.omitted
           });
         }
+      }
+
+      // A large table goes as an excerpt; the file tools are its way back to the whole text.
+      if (chatContext?.tables) {
+        const excerpted = excerptTables(promptMessages);
+        if (excerpted !== promptMessages) chatContext = { ...chatContext, files: true };
+        promptMessages = excerpted;
       }
 
       let llmMessages = await processMessageTemplates(

@@ -26,6 +26,8 @@ must be stored.
 - German and English numbers are both read, such as `1.234,56` and `1,234.56`. If a column can be
   read both ways, it stays text, and the model is told so.
 - Numbers with a leading zero, such as postcodes, stay text.
+- From 20,000 characters on, the model gets the first rows of the table instead of the whole text. It
+  calculates with the tool, and can read the rest. Answers are faster and cost fewer tokens.
 - A query only reads. It runs in a process of its own, without network access, without the server's
   secrets and with limits: 20 seconds, 30 MB of files and 200 result rows.
 - Models whose own web search takes no other tools, such as Gemma and Gemini before version 3,
