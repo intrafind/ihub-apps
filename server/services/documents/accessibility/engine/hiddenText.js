@@ -13,6 +13,7 @@
  * @module services/documents/accessibility/engine/hiddenText
  */
 import { oldLayerOf } from './oldLayer.js';
+import { nearIn } from './touching.js';
 
 const TEXT = 1;
 const FORM = 5;
@@ -55,13 +56,11 @@ const isDrawn = ({ isInvisible, isClipping, alpha }) =>
   !isInvisible && !isClipping && !(alpha < 0.02);
 
 /** Why nobody may see a text, or null. Asks only for places and colors. */
-function reasonOf({ text, letters }, { shapes }) {
+function reasonOf({ text, letters }, groundsNear) {
   if (text.clip && letters.every(({ box }) => isApart(box, text.clip))) return 'cut';
   const centers = letters.map(({ box }) => centerOf(box));
-  const areas = shapes.filter(
-    ({ isPicture, isShading, isFilled, box, clip }) =>
-      (isPicture || isShading || isFilled) &&
-      centers.every(center => holds(box, center) && (!clip || holds(clip, center)))
+  const areas = groundsNear([...centers[0], ...centers[0]]).filter(({ box, clip }) =>
+    centers.every(center => holds(box, center) && (!clip || holds(clip, center)))
   );
   if (areas.some(({ order }) => order > text.order)) return 'covered';
   const ground = areas.at(-1);
@@ -76,11 +75,15 @@ function reasonOf({ text, letters }, { shapes }) {
 function doublesOf(page) {
   const read = new Set(page.characters.map(({ text }) => text));
   const mute = page.texts.filter(text => !read.has(text) && isDrawn(text));
-  return ({ matrix, fontSize }) =>
-    mute.filter(other => {
-      const room = 0.5 * fontSize * Math.hypot(matrix[2], matrix[3]);
-      return [4, 5].every(at => Math.abs(other.matrix[at] - matrix[at]) <= room);
-    });
+  const placeOf = ({ matrix: [, , , , x, y] }) => [x, y, x, y];
+  const muteNear = nearIn(mute, placeOf);
+  return text => {
+    const { matrix, fontSize } = text;
+    const room = 0.5 * fontSize * Math.hypot(matrix[2], matrix[3]);
+    return muteNear(placeOf(text), room).filter(other =>
+      [4, 5].every(at => Math.abs(other.matrix[at] - matrix[at]) <= room)
+    );
+  };
 }
 
 /** The texts of a page that have to be looked at, by what stands at their place. */
@@ -93,8 +96,11 @@ function suspectsOf(page) {
     byText.get(letter.text).push(letter);
   }
   const doubles = doublesOf(page);
+  const groundsNear = nearIn(
+    page.shapes.filter(({ isPicture, isShading, isFilled }) => isPicture || isShading || isFilled)
+  );
   const suspects = [...byText].flatMap(([text, letters]) => {
-    const reason = reasonOf({ text, letters }, page);
+    const reason = reasonOf({ text, letters }, groundsNear);
     if (!reason) return [];
     const box = letters.map(own => own.box).reduce(join);
     // What belongs to a link or a field stays with it.
@@ -122,14 +128,29 @@ function copyFinder({ characters, shapes, pageBox }, suspects) {
     if (!byCode.has(letter.code)) byCode.set(letter.code, []);
     byCode.get(letter.code).push(letter.box);
   }
+  const nearOf = new Map();
+  const twinsNear = (code, ...place) => {
+    if (!nearOf.has(code))
+      nearOf.set(
+        code,
+        nearIn(byCode.get(code) || [], box => box)
+      );
+    return nearOf.get(code)(...place);
+  };
   const hasTwin = ({ code, box }) => {
     const [x, y] = centerOf(box);
     const room = 0.5 * Math.max(box[3] - box[1], box[2] - box[0]);
-    return byCode.get(code)?.some(other => {
+    return twinsNear(code, [x, y, x, y], room).some(other => {
       const [left, low] = centerOf(other);
       return Math.abs(left - x) <= room && Math.abs(low - y) <= room;
     });
   };
+  const drawingsNear = nearIn(
+    shapes.filter(
+      ({ isPicture, isShading, hasCurves, points }) =>
+        isPicture || isShading || hasCurves || points > MANY_POINTS
+    )
+  );
   const sheets = shapes.filter(own => own.isPicture && sizeOf(own.box) >= SHEET * sizeOf(pageBox));
   return ({ text, letters, box, reason, spread }) => {
     // Under the picture of a whole page is what the page says, also where it looks empty.
@@ -140,11 +161,8 @@ function copyFinder({ characters, shapes, pageBox }, suspects) {
     if (reason === 'cut' && windows.has(String(text.clip))) return false;
     if (letters.filter(hasTwin).length >= MOSTLY * letters.length) return false;
     // Words can be a picture, or be drawn as shapes.
-    return shapes.some(
-      shape =>
-        (shape.isPicture || shape.isShading || shape.hasCurves || shape.points > MANY_POINTS) &&
-        !isApart(shape.clip || shape.box, box) &&
-        !isApart(shape.box, box)
+    return drawingsNear(box).some(
+      shape => !isApart(shape.clip || shape.box, box) && !isApart(shape.box, box)
     );
   };
 }

@@ -37,18 +37,12 @@ export function byPlace(items, placesOf) {
 /** Parts of a page along each side. */
 const MOST_CELLS = 128;
 
-/** The shapes nobody has taken yet, by the parts of the page they lie in. */
-class Remaining {
-  constructor(boxes, room) {
-    this.boxes = boxes;
-    this.room = room;
-    this.isTaken = new Uint8Array(boxes.length);
+/** The squares of a page that boxes lie in. */
+class Grid {
+  constructor(boxes) {
     this.area = boxes.reduce(join);
     this.count = Math.max(1, Math.min(MOST_CELLS, Math.ceil(Math.sqrt(boxes.length))));
     this.cells = Array.from({ length: this.count ** 2 }, () => []);
-    boxes.forEach((box, at) => {
-      for (const cell of this.cellsOf(box, 0)) this.cells[cell].push(at);
-    });
   }
 
   cellAt(value, axis) {
@@ -63,6 +57,65 @@ class Remaining {
     for (let y = bottom; y <= top; y += 1) {
       for (let x = left; x <= right; x += 1) yield y * this.count + x;
     }
+  }
+
+  /** How many squares a box lies in. */
+  sizeOf(box, room) {
+    return [0, 1].reduce(
+      (size, axis) =>
+        size * (this.cellAt(box[axis + 2] + room, axis) - this.cellAt(box[axis] - room, axis) + 1),
+      1
+    );
+  }
+}
+
+/** An item in more squares than this is looked at each time. */
+const MOST_OF_ONE = 256;
+
+/**
+ * Items by the place of their boxes.
+ *
+ * @param {Object[]} items
+ * @param {(item: Object) => number[]} [boxOf]
+ * @returns {(box: number[], room?: number) => Object[]} The items that touch a box or come as close as
+ *   `room`, and others near it, in the order of `items`. The caller still has to compare.
+ */
+export function nearIn(items, boxOf = ({ box }) => box) {
+  if (!items.length) return () => items;
+  const boxes = items.map(boxOf);
+  const grid = new Grid(boxes);
+  const everywhere = [];
+  boxes.forEach((box, at) => {
+    if (grid.sizeOf(box, 0) > MOST_OF_ONE) everywhere.push(at);
+    else for (const cell of grid.cellsOf(box, 0)) grid.cells[cell].push(at);
+  });
+  const seenIn = new Uint32Array(items.length);
+  let search = 0;
+  return (box, room = 0) => {
+    if (grid.sizeOf(box, room + 0.01) > items.length) return items;
+    search += 1;
+    const found = [...everywhere];
+    for (const cell of grid.cellsOf(box, room + 0.01)) {
+      for (const at of grid.cells[cell]) {
+        if (seenIn[at] === search) continue;
+        seenIn[at] = search;
+        found.push(at);
+      }
+    }
+    return found.sort((a, b) => a - b).map(at => items[at]);
+  };
+}
+
+/** The shapes nobody has taken yet, by the parts of the page they lie in. */
+class Remaining extends Grid {
+  constructor(boxes, room) {
+    super(boxes);
+    this.boxes = boxes;
+    this.room = room;
+    this.isTaken = new Uint8Array(boxes.length);
+    boxes.forEach((box, at) => {
+      for (const cell of this.cellsOf(box, 0)) this.cells[cell].push(at);
+    });
   }
 
   take(at) {

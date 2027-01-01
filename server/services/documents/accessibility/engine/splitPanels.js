@@ -22,7 +22,7 @@ import {
 } from './boxes.js';
 import { isMapLike } from './gatherMaps.js';
 import { linesOf } from './legends.js';
-import { touchingIn } from './touching.js';
+import { byPlace, nearIn, touchingIn } from './touching.js';
 
 /** Drawings that look the same. Two can be the halves of one. */
 const FEWEST_PANELS = 3;
@@ -96,26 +96,61 @@ function onSameGround(shapes, drawn, pageArea) {
         isLarge(shape) && shape.points <= MOST_CORNERS && areaOf(shape.box) < LARGEST * pageArea
     )
     .sort((a, b) => areaOf(b.box) - areaOf(a.box));
-  const isApart = ({ box }, own) => own.every(other => common(other.box, box) < 0.05 * areaOf(box));
+  const largeNear = nearIn(large);
+  const under = new Map();
+  /** Whether a shape lies over none of a set of others. */
+  const isApart = (shape, others) => {
+    const { box } = shape;
+    if (!under.has(shape))
+      under.set(
+        shape,
+        largeNear(box).filter(other => common(other.box, box) >= 0.05 * areaOf(box))
+      );
+    return !under.get(shape).some(other => others.has(other));
+  };
+  const ofWidth = byPlace(large, ({ box }) => [widthOf(box)]);
+  // Drawings of one size have the same others.
+  const sizes = new Set();
   const found = large
+    .filter(({ box }) => {
+      const size = `${widthOf(box)} ${heightOf(box)}`;
+      return !sizes.has(size) && sizes.add(size);
+    })
     .map(first => {
-      const alike = [];
-      for (const shape of large) {
-        if (isSameSize(first, shape) && isApart(shape, alike)) alike.push(shape);
+      const alike = new Set();
+      const width = widthOf(first.box);
+      const [least, most] = [(1 - SAME) * width, width / (1 - SAME)];
+      for (const shape of ofWidth(least - SAME_POINTS, most + SAME_POINTS)) {
+        if (isSameSize(first, shape) && isApart(shape, alike)) alike.add(shape);
       }
-      return alike;
+      return [...alike];
     })
     .filter(alike => alike.length >= FEWEST_PANELS)
     .sort((a, b) => b.length - a.length);
   const groups = [];
+  const drawnNear = nearIn(drawn);
+  const empty = new Set();
+  const inGroups = new Set();
   for (const alike of found) {
-    if (groups.some(group => alike.some(shape => !isApart(shape, group)))) continue;
-    const group = alike.map(({ box }) => ({ box, shapes: [] }));
-    for (const shape of drawn) {
-      const home = group.find(({ box }) => shareIn(shape.box, box) > 0.6);
-      if (home && areaOf(shape.box) < 0.9 * areaOf(home.box)) home.shapes.push(shape);
+    if (alike.some(shape => empty.has(shape))) continue;
+    if (!alike.every(shape => isApart(shape, inGroups))) continue;
+    // A shape belongs to the first drawing that holds it.
+    const taken = new Set();
+    const group = [];
+    for (const ground of alike) {
+      const { box } = ground;
+      const isHeld = shape => areaOf(shape.box) < 0.9 * areaOf(box);
+      const all = drawnNear(box).filter(shape => shareIn(shape.box, box) > 0.6);
+      if (all.filter(isHeld).length < FEWEST_SHAPES) empty.add(ground);
+      const held = all.filter(shape => !taken.has(shape));
+      held.forEach(shape => taken.add(shape));
+      const own = held.filter(isHeld);
+      if (own.length < FEWEST_SHAPES) break;
+      group.push({ box, shapes: own });
     }
-    if (group.every(({ shapes: own }) => own.length >= FEWEST_SHAPES)) groups.push(group);
+    if (group.length < alike.length) continue;
+    groups.push(group);
+    alike.forEach(shape => inGroups.add(shape));
   }
   return groups;
 }
@@ -129,8 +164,11 @@ const isAligned = (one, other) =>
 /** Lines of one text, one under the other. */
 function blocksOf(lines) {
   const blocks = [];
+  let open = [];
   for (const line of [...lines].sort((a, b) => b.box[3] - a.box[3])) {
-    const block = blocks.find(({ box, size }) => {
+    // The next lines begin further down: what is too far above this one is for them too.
+    open = open.filter(({ box, size }) => gapsOf(box, line.box)[1] < 0.6 * size);
+    const block = open.find(({ box, size }) => {
       const [across, up] = gapsOf(box, line.box);
       return (
         !across &&
@@ -144,7 +182,10 @@ function blocksOf(lines) {
       const space = block.text.endsWith('-') ? '' : ' ';
       block.text = `${isSplit ? block.text.slice(0, -1) : block.text + space}${line.text}`;
       block.box = join(block.box, line.box);
-    } else blocks.push({ ...line });
+    } else {
+      blocks.push({ ...line });
+      open.push(blocks.at(-1));
+    }
   }
   return blocks;
 }

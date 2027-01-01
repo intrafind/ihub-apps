@@ -10,6 +10,7 @@
  */
 import { spell } from './readingView.js';
 import { sayLetters } from './saidLetters.js';
+import { nearIn } from './touching.js';
 
 const SAYS = {
   de: 'gestrichen',
@@ -68,8 +69,9 @@ function struckOn(page) {
   const letters = page.characters.filter(({ code }) => code > 32);
   const lines = linesOf(page);
   if (!lines.length || lines.length > 5000) return struck;
+  const lettersNear = nearIn(letters);
   for (const line of lines) {
-    const near = letters.filter(
+    const near = lettersNear(line, 2).filter(
       ({ box }) =>
         box[0] < line[2] + 2 && box[2] > line[0] - 2 && box[1] < line[3] + 2 && box[3] > line[1] - 2
     );
