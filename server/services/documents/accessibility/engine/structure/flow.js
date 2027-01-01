@@ -252,7 +252,7 @@ function isOpenEnd(block) {
 
 /** Words and signs no title ends with: it goes on in the next line. */
 const GOES_ON =
-  /(?:\s[-–—]|[,&/]|\s(?:und|oder|der|die|das|des|dem|den|von|vom|für|zur|zum|im|in|mit|bei|auf|am|an|über|and|or|of|for|the|to|with))$/iu;
+  /(?:\s[-–—]|[,&/]|\s(?:und|oder|der|die|das|des|dem|den|von|vom|für|zur|zum|im|in|mit|bei|beim|auf|am|an|über|unser|unsere|and|or|of|for|the|to|with|our))$/iu;
 
 /**
  * Headings that go on in the line below: `The new office` and `in the old town`, or `Read and` and
@@ -275,8 +275,8 @@ function isGoingOn(before, block) {
   const step = line.base - next.base;
   const isOneLook =
     Math.abs(line.size - next.size) < 0.02 * line.size &&
-    before.lines.every(isBold) &&
-    block.lines.every(isBold) &&
+    ((before.lines.every(isBold) && block.lines.every(isBold)) ||
+      (before.level === block.level && !before.lines.some(isBold) && !block.lines.some(isBold))) &&
     sharesColor(line, next);
   const middle = ({ u0, u1 }) => (u0 + u1) / 2;
   const isBelow =
@@ -289,6 +289,8 @@ function isGoingOn(before, block) {
   const isSentence = /\p{L}\.$/u.test(last(block.lines).text.trim());
   if (before.lines.length > 3 || block.lines.length > 3 || isSentence) return false;
   if (ENDED.test(line.text.trim())) return false;
+  // `– May 2030 –`: dashes around it, and not behind it.
+  if (/^[-–—]\s.*\s[-–—]$/.test(line.text.trim())) return false;
   return /^\p{Ll}{2}/u.test(next.text) || GOES_ON.test(line.text.trim());
 }
 
@@ -625,12 +627,29 @@ function follows(a, b) {
   return b.value === a.value + 1 || b.value === a.value;
 }
 
+/** `i.` above `ii.` is the number one and not a letter, as `v.` is below `iv.`. */
+function readRomans(blocks) {
+  const marked = blocks.filter(({ kind, mark }) => kind === 'text' && mark);
+  const bare = ({ mark }) => mark.mark.replace(/\W/g, '').toLowerCase();
+  const isRoman = (block, number) => block?.mark.kind === 'roman' && bare(block) === number;
+  marked.forEach((block, at) => {
+    if (block.mark.kind !== 'letter' && block.mark.kind !== 'capital') return;
+    const [before, after] = [marked[at - 1], marked[at + 1]];
+    const isOne =
+      (bare(block) === 'i' && isRoman(after, 'ii')) ||
+      (bare(block) === 'v' && isRoman(before, 'iv')) ||
+      (bare(block) === 'x' && isRoman(before, 'ix'));
+    if (isOne) block.mark = { ...block.mark, kind: 'roman', value: undefined };
+  });
+}
+
 /**
  * Runs of marked texts as lists.
  *
  * @returns {Object[]} The blocks, with `{ kind: 'list', items: [{ block, more: [] }] }` in place of the entries.
  */
 export function gatherLists(blocks) {
+  readRomans(blocks);
   const result = [];
   let open = [];
   const close = () => {

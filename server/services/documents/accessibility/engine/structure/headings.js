@@ -60,6 +60,8 @@ export const textOf = lines =>
       ''
     )
     .replace(/\s+/g, ' ')
+    // Some programs write the Greek sign that looks like a semicolon.
+    .replaceAll('\u037e', ';')
     .trim();
 
 /** Names of a part of a file that are its heading in any look, alone in their line. */
@@ -440,7 +442,7 @@ export function markHeadings(blocks, bookmarks, tables = []) {
     if (ONLY_MONTH.test(style.text) && (!next || block.page === 0)) return false;
     return ratio >= 1.14 || next;
   });
-  const labels = labelsIn(seen, blocks);
+  const labels = new Set([...labelsIn(seen, blocks), ...entriesIn(seen, blocks)]);
   const headings = addSiblings(
     seen.filter(entry => !labels.has(entry)),
     candidates.filter(entry => !labels.has(entry)),
@@ -473,6 +475,30 @@ function labelsIn(headings, blocks) {
       .filter(own => own.length > 5 && own.filter(hasText).length < 0.25 * own.length)
       .flat()
   );
+}
+
+const ENTRY_KINDS = new Set(['letter', 'roman']);
+
+/**
+ * `i. fees;`, `ii. other costs;`, `iii. the sum`: where one of the marked texts that follow each
+ * other goes on behind a `;` or `,`, all of them are entries, in letters of any size.
+ */
+function entriesIn(headings, blocks) {
+  const isEntry = (block, like) =>
+    block?.kind === 'text' &&
+    block.page === like.page &&
+    ENTRY_KINDS.has(block.mark?.kind) &&
+    Math.abs(block.lines[0].size - like.lines[0].size) < 0.02 * like.lines[0].size;
+  const goesOn = ({ lines }) => /[;,]$/.test(textOf(lines));
+  const found = headings.filter(({ block, index, depth }) => {
+    if (depth !== undefined || !ENTRY_KINDS.has(block.mark?.kind)) return false;
+    if (block.lines.every(isBold)) return false;
+    const run = [];
+    for (let at = index - 1; isEntry(blocks[at], block); at -= 1) run.push(blocks[at]);
+    for (let at = index + 1; isEntry(blocks[at], block); at += 1) run.push(blocks[at]);
+    return run.some(goesOn);
+  });
+  return new Set(found);
 }
 
 /** Levels by size, weight and numbering; the first is 1 and none is left out. */
