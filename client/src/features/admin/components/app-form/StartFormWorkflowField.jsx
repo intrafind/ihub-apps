@@ -30,7 +30,7 @@ export default function StartFormWorkflowField({ workflowIds = [], value, onChan
     <div>
       <label
         htmlFor="app-start-form-workflow"
-        className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+        className="block text-sm font-medium text-admin-fg-body dark:text-admin-fg-body-dark"
       >
         {t('admin.apps.edit.startFormSource')}
       </label>

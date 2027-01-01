@@ -26,7 +26,7 @@ export default function StartPlaceField({ apps, place, appId, onChange }) {
         value={value}
         checked={place === value}
         onChange={() => onChange({ place: value, appId })}
-        className="mt-0.5 h-4 w-4 flex-none text-indigo-600 focus:ring-indigo-500"
+        className="mt-0.5 h-4 w-4 flex-none accent-primary focus:ring-focus"
       />
       {label}
     </label>

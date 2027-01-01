@@ -62,7 +62,7 @@ export default function WorkflowStartForm({
         <button
           type="submit"
           disabled={disabled || form.submitting}
-          className="ml-auto rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-focus focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          className="ml-auto rounded-lg bg-primary px-5 py-2 text-sm font-medium text-on-primary hover:bg-primary-hover focus:outline-hidden focus:ring-2 focus:ring-focus focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {getLocalizedContent(submitLabel, i18n.language) ||
             t('pages.appChat.startForm.submit', 'Start')}
