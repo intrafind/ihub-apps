@@ -27,6 +27,14 @@ const LONG_RULE = 0.5;
 /** Of its cells. Between the lines of a chart most places are empty. */
 const MOST_CELLS = 0.6;
 
+/** Points between the foot of a bar and its name, and between the feet of two bars. */
+const TO_NAME = 15;
+const LEVEL = 1.5;
+/** Points a bar is high at least, and of its width: how far its name stands from its middle. */
+const LOWEST_BAR = 20;
+const OFF_MIDDLE = 0.2;
+const FEWEST_BARS = 2;
+
 const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
 export const cellsOf = node =>
   node.role === 'TD' || node.role === 'TH' ? [node] : (node.children || []).flatMap(cellsOf);
@@ -81,6 +89,62 @@ export function textsOf(cell, page, nextId) {
 }
 
 /**
+ * Whether the first row of a table without any number is the names of bars that stand right above
+ * it, one under the middle of each. Below them stand the source and the like.
+ */
+function isUnderBars(table, page) {
+  const letters = page.lettersOf(table).filter(({ code }) => code > 32);
+  if (!letters.length || letters.some(({ code }) => code >= 48 && code <= 57)) return false;
+  const lines = linesOf(letters);
+  const top = Math.max(...lines.map(({ box }) => box[3]));
+  const names = lines.filter(({ box }) => box[3] > top - 0.5 * heightOf(box));
+  if (names.length < FEWEST_BARS || names.length === lines.length) return false;
+  const bars = page.shapes.filter(
+    ({ box, isPicture, isFilled, points = 0 }) =>
+      !isPicture &&
+      isFilled !== false &&
+      points <= 6 &&
+      heightOf(box) > LOWEST_BAR &&
+      box[1] > top - LEVEL &&
+      box[1] < top + TO_NAME &&
+      middleOf(box, 0) > table.box[0] &&
+      middleOf(box, 0) < table.box[2]
+  );
+  const [first] = bars;
+  const isAlike = ({ box }) =>
+    Math.abs(box[1] - first.box[1]) < LEVEL && Math.abs(widthOf(box) - widthOf(first.box)) < LEVEL;
+  return (
+    bars.length === names.length &&
+    bars.every(isAlike) &&
+    bars.every(({ box }) =>
+      names.some(
+        name => Math.abs(middleOf(name.box, 0) - middleOf(box, 0)) < OFF_MIDDLE * widthOf(box)
+      )
+    )
+  );
+}
+
+/** The source and who drew it, side by side below the names: each is read from top to bottom. */
+function inColumns(texts, page) {
+  const top = Math.max(...texts.map(({ box }) => box[3]));
+  const isName = ({ box }) => box[3] > top - 0.5 * heightOf(box);
+  const columns = [];
+  for (const text of texts.filter(own => !isName(own))) {
+    const beside = columns.find(
+      ({ box }) => Math.min(box[2], text.box[2]) > Math.max(box[0], text.box[0])
+    );
+    if (!beside) {
+      columns.push(text);
+      continue;
+    }
+    beside.content = [...beside.content, ...text.content];
+    beside.box = join(beside.box, text.box);
+    beside.text = page.spelled(beside);
+  }
+  return [...texts.filter(isName), ...columns];
+}
+
+/**
  * @param {Object[]} nodes - Of one page.
  * @param {Array<{ box: number[], axis?: number[] }>} charts - From `provenCharts`.
  * @param {Object} page - The `Page` of `gatherCharts`.
@@ -89,11 +153,12 @@ export function textsOf(cell, page, nextId) {
  *   their place.
  */
 export function openTables(nodes, charts, page, nextId) {
-  if (!charts.length) return [];
+  const opened = table => cellsOf(table).flatMap(cell => textsOf(cell, page, nextId));
   return nodes.flatMap(table => {
     if (table.role !== 'Table' || !table.box) return [];
     if (contentOf(table).some(({ page: at, annotation }) => at !== page.index || annotation))
       return [];
+    if (isUnderBars(table, page)) return [{ table, texts: inColumns(opened(table), page) }];
     // Words above and under a chart on a photo came out as the rows of a table around it.
     const isAround = charts.some(
       ({ box, isOnPhoto }) => isOnPhoto && shareIn(box, table.box) > AROUND
@@ -113,6 +178,6 @@ export function openTables(nodes, charts, page, nextId) {
           middleOf(box, 1) < zone[3]
       );
     if (!isAround && letters.filter(isAtChart).length < MOST_LETTERS * letters.length) return [];
-    return [{ table, texts: cellsOf(table).flatMap(cell => textsOf(cell, page, nextId)) }];
+    return [{ table, texts: opened(table) }];
   });
 }

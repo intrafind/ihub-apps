@@ -1119,6 +1119,35 @@ describe('a chart nobody took for a picture', () => {
     assert.equal(keys.filter(key => key.startsWith('p')).length, 6);
   });
 
+  it('has the names under its bars, when they came out as a table with the source', () => {
+    const made = offset => {
+      const page = sheet();
+      const chart = withBars(page);
+      ['0', '20', '40', '60'].forEach((text, at) => page.write(text, 84, 498 + 30 * at));
+      const names = ['Nord', 'West', 'Süd.', 'Ost.'].map((text, at) =>
+        page.write(text, 107 + offset + 50 * at, 488)
+      );
+      const sources = [
+        page.write('Quelle:', 60, 470),
+        page.write('Darstellung:', 290, 470),
+        page.write('Kraftfahrtamt', 60, 460),
+        page.write('Statistikstelle', 290, 460)
+      ];
+      const table = asTable(page, [...names, ...sources], [60, 460, 350, 496]);
+      const { plan } = page.gather();
+      return { plan, chart, table };
+    };
+    const { plan, chart } = made(0);
+    assert.equal(chart.text, '0 20 40 60 Nord West Süd. Ost.');
+    assert.deepEqual(rolesOf(plan).slice(1), [
+      'P Quelle: Kraftfahrtamt',
+      'P Darstellung: Statistikstelle'
+    ]);
+    // Words that stand beside the middle of the bars are the heads of a table.
+    const other = made(-14);
+    assert.ok(other.plan.children.includes(other.table));
+  });
+
   it('stays a table when the numbers stand in no axis, also with colored cells', () => {
     const page = sheet();
     const texts = ['1', '12', '2', '24', '3', '15', '4', '9'].map((text, at) => {

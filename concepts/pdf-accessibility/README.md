@@ -336,7 +336,8 @@ or a table beside several small Figures.
   loose words. They are a chart when the drawing proves it: an axis whose numbers count evenly, with bars, curves or points
   beside it, or at least three pieces that are as long as their numbers say. Values in a row of bars can count evenly by chance:
   numbers with others in the same row and with the names of the bars below them are no axis. Such a chart becomes a Figure, and a table
-  that only holds its words is opened (`engine/openTables.js`), because a reader would hear the axis but no value.
+  that only holds its words is opened (`engine/openTables.js`), because a reader would hear the axis but no value. The names under the bars, in two lines
+  or more, are no table either, and a source below them stays text.
 - **A diagram of boxes** that stands alone beside a name such as "Abbildung 2" becomes one Figure too
   (`engine/gatherDiagrams.js`).
 - **A diagram that its drawing proves**, such as an organisation chart, needs no name (`engine/joinedBoxes.js`). Two kinds count:
