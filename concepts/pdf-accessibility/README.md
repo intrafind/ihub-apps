@@ -516,6 +516,11 @@ number of the file is heard. A map without letters in the file never passes. Of 
 now. Both answers that misled still go to a person. Three of the four rest on a proven curve, on a value that was wrongly called missing, or on
 a unit in brackets. The fourth is a dropped point of the compass, and it assumes that the model saw no north arrow, as the old answers do not say.
 
+**The text of a drawn sheet** (`engine/tracedText.js`, `isSheetFrame` in `engine/structure/page.js`). Some plans draw each letter as lines and
+lay the same words over them without color. That text is proven by the letters below it, so it is read, and the lines are no drawing any more.
+The frame of a sheet with at least ten drawings is no table. Paragraphs, lists and tables stay text, and only loose labels
+belong to a drawing. On one plan, 101 lines of text stood in one picture before.
+
 **Loose numbers of a plan** (`engine/planNumbers.js`). The grave numbers of a cemetery came out as a table of 114 rows. Numbers belong to
 the plan when at least 20 stand in a field of their own each, and the fields are turned: the boxes around them reach into each other.
 Real tables do not have that. In 240 files the rule changed no table. One letter that stands at least 12 times on a drawn map, as the sign of a tree, goes

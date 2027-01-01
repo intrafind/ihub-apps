@@ -192,6 +192,8 @@ iHub compares each value with the numbers in the file:
 
 **Curves.** The description names the first, the last, the highest and the lowest value, and clear peaks and slumps.
 
+**Drawn plans.** Paragraphs, lists, tables and the title block of a plan stay text. Only the loose labels belong to its drawings.
+
 **Maps.** A map is one picture together with the names on it, its scale and its legend. Its description says each entry
 of the legend. When the model leaves out an entry, the scale or the title in the picture, iHub adds it from the file. The same goes for
 the numbers and dates of a text box on the map. Of many numbers on a map, the description says how many there are, the

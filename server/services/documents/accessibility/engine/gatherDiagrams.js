@@ -263,6 +263,8 @@ export function namedDiagrams(nodes, page, nextId) {
     );
     const letters = parts.reduce((sum, node) => sum + page.look(node).count, 0);
     if (!parts.length || letters > MOST_LETTERS) continue;
+    // The entries of a list on a coloured ground, with nothing else there, are read.
+    if (parts.every(({ role }) => role === 'L')) continue;
     parts.forEach(node => taken.add(node));
     const keys = cluster.shapes.map(shape => page.hold(shape));
     const node = {

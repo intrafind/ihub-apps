@@ -13,6 +13,7 @@ import { RepairRefusal } from '../errors.js';
 import { markHiddenText } from './hiddenText.js';
 import { partJoinedSigns } from './joinedSigns.js';
 import { dictAt, isName, joinBytes, listAt, name, textAt } from './pdfObjects.js';
+import { withTracedText } from './tracedText.js';
 
 const REMOVE_SECURITY = 3;
 const PASSWORD_ERROR = 4;
@@ -214,5 +215,5 @@ export async function readDocument(bytes, doc, { onPage } = {}) {
   }
   if (!looksAt.has(doc)) looksAt.set(doc, new Map());
   markHiddenText((await usePdfium()).module, bytes, pages, looksAt.get(doc));
-  return pages;
+  return pages.map(withTracedText);
 }

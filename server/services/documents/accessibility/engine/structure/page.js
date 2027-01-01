@@ -1384,6 +1384,22 @@ const losesTick = (box, own, glyphs) =>
     glyph => glyph.form?.tick && shareInside(glyph.place, box) > 0.5 && !own.includes(glyph)
   );
 
+/** Drawings and photos that make the fields around them the parts of a sheet. */
+const DRAWINGS = 10;
+
+/** The frame of a drawn sheet: few large fields, and drawings or photos with their texts in them. */
+function isSheetFrame({ cells }, grid, figures, sheet) {
+  if (areaOf(grid.box) < 0.75 * areaOf(sheet)) return false;
+  const large = cells.filter(({ box }) => areaOf(box) > 0.05 * areaOf(sheet));
+  const size = large.reduce((sum, { box }) => sum + areaOf(box), 0);
+  if (size < 0.7 * areaOf(grid.box)) return false;
+  const shown = figures.filter(({ box }) => areaOf(box) > 0.002 * areaOf(sheet));
+  const counts = large.map(
+    ({ box }) => shown.filter(own => shareInside(own.box, box) > 0.9).length
+  );
+  return mostOf(counts) > 1 && counts.reduce((sum, count) => sum + count, 0) >= DRAWINGS;
+}
+
 /** A grid as a table with its glyphs, or null when it only frames or parts text. */
 function tableIn(all, glyphs, fields, turn) {
   const grid = withoutEdges(withoutStrikes(all, glyphs), glyphs);
@@ -2148,9 +2164,8 @@ export function layPage(state) {
   let frames = [];
   const taken = new Set();
   const heads = [];
-  const charts = state.isScan
-    ? []
-    : figuresOf(parts, [], glyphs).filter(({ isChart, isRich }) => isChart || isRich);
+  const drawn = state.isScan ? [] : figuresOf(parts, [], glyphs);
+  const charts = drawn.filter(({ isChart, isRich }) => isChart || isRich);
   let open = glyphs;
   let known = 0;
   const byArea = grids => grids.sort((a, b) => areaOf(b.box) - areaOf(a.box));
@@ -2179,6 +2194,7 @@ export function layPage(state) {
     const isPieced = pieced.includes(grid);
     let table = tableIn(withSides(grid, open), open, state.forms, turn);
     if (!table || (isPieced && !(hasNamedColumns(table) && isWhole(grid, words)))) continue;
+    if (table.isTable && isSheetFrame(table, grid, drawn, sheet)) table.isTable = false;
     if (!table.isTable) {
       if (isPieced) continue;
       notes.unsureTable ||= table.isMelted;

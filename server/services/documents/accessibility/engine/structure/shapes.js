@@ -7,6 +7,7 @@
  *
  * @module services/documents/accessibility/engine/structure/shapes
  */
+import { cellsOf } from './grid.js';
 import {
   areaOf,
   around,
@@ -394,6 +395,8 @@ export function figuresOf(parts, taken, glyphs) {
   const isSheet = box => shareInside(sheet, box) > 0.85;
   const figures = [];
   const glyphsIn = finderOf(glyphs);
+  // Found while all the text is there, and known when the tables have taken theirs.
+  const fieldLines = (parts.fieldLines ??= new Set());
 
   // One picture can be stored in stripes.
   const small = pictures.filter(({ box }) => !isSheet(box));
@@ -420,7 +423,9 @@ export function figuresOf(parts, taken, glyphs) {
     ...[...level, ...upright].flatMap(({ shape }) => (shape && !isTaken(shape.box) ? [shape] : []))
   ];
   if (pieces.length) {
-    for (const group of clustersOf(pieces, 4).flatMap(own => withoutLongRules(own, glyphsIn))) {
+    for (const group of clustersOf(pieces, 4)
+      .flatMap(own => withoutLongRules(own, glyphsIn))
+      .flatMap(own => withoutFields(own, glyphsIn, fieldLines))) {
       const box = around(group.map(shape => shape.box));
       const [width, height] = [widthOf(box), heightOf(box)];
       if (width < SMALLEST || height < SMALLEST) continue;
@@ -717,7 +722,10 @@ function barChartsOf(parts, { glyphs, glyphsIn }, level) {
         )
       );
       const sides = bars.map(({ box }) => [box[from], box[to]]).sort((a, b) => a[0] - b[0]);
-      const gaps = sides.slice(1).filter(([start], index) => start - sides[index][1] > 0.08 * wide);
+      const between = sides.slice(1).map(([start], index) => start - sides[index][1]);
+      // Specks in the drawings of a whole page stand on one line by chance.
+      if (mostOf(between) > Math.max(40 * wide, 60)) continue;
+      const gaps = between.filter(gap => gap > 0.08 * wide);
       const isApart = gaps.length >= 0.6 * (sides.length - 1);
       if (!isApart && !standInGroups(bars, from, to, 0.08 * wide)) continue;
       if (places.size < 3 || lengths.size < 3 || wide < 3) continue;
@@ -734,8 +742,8 @@ function barChartsOf(parts, { glyphs, glyphsIn }, level) {
       if (side === 0 && standInRows(bars, box, level)) continue;
       // In and between the bars of a chart stand numbers, hardly any words.
       const named = inside.filter(glyph => !glyph.turn && /\p{L}/u.test(glyph.char));
-      const between = named.filter(glyph => !own.some(shape => isOn(glyph, shape.box)));
-      if (between.length > 45 || named.length > 60) continue;
+      const loose = named.filter(glyph => !own.some(shape => isOn(glyph, shape.box)));
+      if (loose.length > 45 || named.length > 60) continue;
       // Stacked parts and lighter bars behind belong to it.
       const known = new Set(own);
       const rest = parts.filter(shape => !known.has(shape) && shareInside(shape.box, box) > 0.7);
@@ -820,6 +828,16 @@ export function besideText(figure, lines) {
   const shapes = figure.shapes.filter(
     ({ box }) => !lines.some(line => shareInside(line, box) > 0.5)
   );
+  // A drawing of many strokes can reach up to the last line above it, or down to the first below.
+  const isSketch = (group, [l, b, r, t]) => {
+    const on = lines.filter(line => shareInside(line, [l, b, r, t]) > 0.5);
+    const room = 0.2 * (t - b);
+    return (
+      on.length === 1 &&
+      on.every(line => line[1] > t - room || line[3] < b + room) &&
+      group.filter(shape => !['rule', 'area'].includes(kindOf(shape))).length > 200
+    );
+  };
   const parts = clustersOf(shapes, 2)
     .map(group => ({ ...figure, shapes: group, box: around(group.map(({ box }) => box)) }))
     .filter(
@@ -827,7 +845,7 @@ export function besideText(figure, lines) {
         widthOf(box) > 30 &&
         heightOf(box) > 30 &&
         group.length > 3 &&
-        !lines.some(line => shareInside(line, box) > 0.5)
+        (isSketch(group, box) || !lines.some(line => shareInside(line, box) > 0.5))
     );
   // A map with its title beside it on the same ground stays one drawing.
   const curves = figure.shapes.filter(
@@ -955,6 +973,45 @@ function withoutLongRules(group, glyphsIn) {
     group.filter(shape => !long.has(shape)),
     4
   );
+}
+
+/** Letters that make a field one with text. */
+const FEWEST_WRITTEN = 6;
+
+/**
+ * The drawings in a group without the lines of the fields around them, as the coat of arms in the
+ * title block of a plan. Most fields hold text and no drawing.
+ */
+function withoutFields(all, glyphsIn, known) {
+  const group = all.filter(shape => !known.has(shape));
+  if (group.length < all.length)
+    return clustersOf(group, 4).flatMap(own => withoutFields(own, glyphsIn, known));
+  const isRule = shape => kindOf(shape) === 'rule';
+  const box = around(group.map(shape => shape.box));
+  const sides = [widthOf(box), heightOf(box)];
+  const isLong = ({ box: own }) => widthOf(own) > 0.3 * sides[0] || heightOf(own) > 0.3 * sides[1];
+  const lines = group.filter(shape => isRule(shape) && isLong(shape));
+  if (lines.length < 4 || lines.length === group.length) return [group];
+  const asRule = ({ box: [l, b, r, t] }) =>
+    r - l > t - b
+      ? { isLevel: true, at: (b + t) / 2, from: l, to: r }
+      : { isLevel: false, at: (l + r) / 2, from: b, to: t };
+  const [level, upright] = [true, false].map(isLevel =>
+    mergedRules(lines.map(asRule).filter(rule => rule.isLevel === isLevel))
+  );
+  const cells = cellsOf({ level, upright, box })?.cells || [];
+  const rest = group.filter(shape => !isRule(shape));
+  const odd = rest.filter(shape => kindOf(shape) === 'drawing');
+  if (odd.length < 4) return [group];
+  const middles = rest.map(({ box: [l, b, r, t] }) => [(l + r) / 2, (b + t) / 2]);
+  const isDrawnIn = cell => middles.some(([x, y]) => isInside(cell, x, y));
+  const isWritten = cell =>
+    glyphsIn(cell).filter(({ char }) => /\p{L}/u.test(char)).length >= FEWEST_WRITTEN;
+  const written = cells.filter(cell => isWritten(cell.box));
+  const free = written.filter(cell => !isDrawnIn(cell.box));
+  if (free.length < 5 || free.length < 0.6 * written.length) return [group];
+  for (const line of lines) known.add(line);
+  return withoutFields(group, glyphsIn, known);
 }
 
 /** A drawing on a picture, a picture in a drawing, or pictures that lap over are one figure. */
