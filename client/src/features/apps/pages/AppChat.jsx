@@ -1518,9 +1518,14 @@ function AppChat({
       ?.items || []
   ).filter(item => item.kind === 'delegate' && item.child?.state === 'background').length;
   // Sub-agents that work in the background (#3196): only in a stored chat that is kept.
+  // A chat nobody wrote in yet is not stored, the server does not know it.
   const backgroundSubAgents = useChatBackgroundSubAgents({
     chatId,
-    enabled: featureFlags.isEnabled('subAgents', false) && chatPersistence && !chatTemporary,
+    enabled:
+      featureFlags.isEnabled('subAgents', false) &&
+      chatPersistence &&
+      !chatTemporary &&
+      messages.some(message => !message.isGreeting),
     processing,
     started: backgroundStarted
   });
