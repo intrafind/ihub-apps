@@ -10,7 +10,7 @@
  *
  * @module services/documents/accessibility/engine/joinedBoxes
  */
-import { labelsAt, pointsTo, targetsOf, TO_BOX } from './arrows.js';
+import { aimedAt, labelsAt, pointsTo, targetsOf, TO_BOX } from './arrows.js';
 import { areaOf, common, gapsOf, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
 import { touchingIn } from './touching.js';
 
@@ -55,6 +55,11 @@ const MOST_FILLED = 0.3;
 const FEW_FILLED = 3;
 /** Of the lines of text in a diagram: so many stand in its boxes. */
 const IN_BOXES = 0.75;
+/** Arrows from box to box prove a diagram: then more of its words can stand beside the boxes. */
+const FEWEST_ARROWS = 4;
+const IN_BOXES_WITH_ARROWS = 0.35;
+/** In heights of a letter: between two parts of one diagram, each with arrows of its own. */
+const NEXT_PART = 8;
 /** Of a letter: lines that differ by less are of one size. */
 const SAME_SIZE = 0.2;
 /** Groups of boxes with a title each. */
@@ -263,6 +268,13 @@ function jointsOf({ boxes, frames }, lines, shapes) {
       const side = pieces.map(piece => sideAt(piece, box)).find(Boolean);
       return side ? [{ box, side }] : [];
     });
+    // A tip can end well before the box it points at.
+    for (const piece of ends.length < 2 && pieces.length > 1 ? pieces : []) {
+      const aimed = aimedAt(piece, boxes, lines);
+      const own = aimed && ends.find(({ box }) => box === aimed.box);
+      if (own) own.isAimedAt = true;
+      else if (aimed) ends.push({ ...aimed, isAimedAt: true });
+    }
     if (ends.length < 2) return [];
     // A line down from the corner of a box, with the others at its side.
     const [, , , top] = pieces.map(({ box }) => box).reduce(join);
@@ -315,6 +327,29 @@ function tiedIn(joints) {
     const pieces = own.reduce((sum, { shapes }) => sum + shapes.length, 0);
     return boxes.size >= FEWEST_BOXES && pieces <= MOST_PIECES * (boxes.size + own.length);
   });
+}
+
+const arrowsIn = joints => joints.filter(joint => targetsOf(joint).length).length;
+
+/** Boxes that arrows join, and others with arrows right over or beside them, are one diagram. */
+function besideEachOther(groups, size) {
+  const boxOf = ({ boxes }) => [...boxes].map(({ box }) => box).reduce(join);
+  const found = [];
+  for (const group of groups) {
+    const box = boxOf(group);
+    const other = found.find(own => {
+      const [across, up] = gapsOf(boxOf(own), box);
+      const isNext = Math.min(across, up) === 0 && Math.max(across, up) < NEXT_PART * size;
+      return isNext && arrowsIn(own.joints) && arrowsIn(group.joints);
+    });
+    const isProven = other && arrowsIn(other.joints) + arrowsIn(group.joints) >= FEWEST_ARROWS;
+    if (!isProven) found.push(group);
+    else {
+      group.boxes.forEach(own => other.boxes.add(own));
+      other.joints.push(...group.joints);
+    }
+  }
+  return found;
 }
 
 const inside = (lines, box) => lines.filter(line => shareIn(line.box, box) > 0.9);
@@ -473,7 +508,10 @@ export function diagramsIn(lines, shapes, pageBox) {
   const { boxes, size } = parts;
   const known = wordsIn(lines);
   const found = [];
-  for (const { boxes: tied, joints } of tiedIn(jointsOf(parts, lines, shapes))) {
+  for (const { boxes: tied, joints } of besideEachOther(
+    tiedIn(jointsOf(parts, lines, shapes)),
+    size
+  )) {
     const pieces = joints.flatMap(joint => joint.shapes);
     const box = [...tied, ...pieces].map(part => part.box).reduce(join);
     const whole = grown({ box, boxes: [...tied], joints, groups: [] }, boxes, size);
@@ -488,7 +526,8 @@ export function diagramsIn(lines, shapes, pageBox) {
       named.add(at);
     }
     const own = inside(lines, whole.box).filter(line => !atLines.has(line));
-    if (own.filter(isHeldBy(parts.all)).length < IN_BOXES * own.length) continue;
+    const least = arrowsIn(joints) >= FEWEST_ARROWS ? IN_BOXES_WITH_ARROWS : IN_BOXES;
+    if (own.filter(isHeldBy(parts.all)).length < least * own.length) continue;
     found.push(whole);
   }
   const grouped = groupsIn(parts, lines);

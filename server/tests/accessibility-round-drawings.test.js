@@ -291,3 +291,34 @@ describe('a name that stands for several areas', () => {
     assert.doesNotMatch(alt, /less than 10 euros: Northam/);
   });
 });
+
+describe('arrows that end before their box', () => {
+  const BLACK = rgb(0, 0, 0);
+  const tip = (page, x, y, to) =>
+    page.drawSvgPath(`M 0 0 L ${-6 * to} 5 L ${-6 * to} -5 Z`, { x, y, color: BLACK });
+  const box = ({ page, write }, text, x, y) => {
+    page.drawRectangle({ x, y, width: 110, height: 40, borderWidth: 0.7, borderColor: BLACK });
+    write(text, x + 8, y + 17);
+  };
+  const arrow = (page, x, toX, y) => {
+    page.drawLine({ start: { x: x + 5, y }, end: { x: toX - 5, y }, thickness: 1, color: BLACK });
+    tip(page, x, y, -1);
+    tip(page, toX, y, 1);
+  };
+  const way =
+    (more = () => {}) =>
+    tools => {
+      ['Applicant', 'Town office', 'County'].forEach((text, at) =>
+        box(tools, text, 60 + 170 * at, 600)
+      );
+      arrow(tools.page, 172, 228, 620);
+      // Its right tip ends 16 points before the third box.
+      arrow(tools.page, 342, 384, 620);
+      more(tools);
+    };
+
+  it('lead to the first box on their way', async () => {
+    const { say } = await pictureOf(way());
+    assert.match(say().alt, /points both ways: “Town office”, “County”/);
+  });
+});

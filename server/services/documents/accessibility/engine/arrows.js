@@ -7,7 +7,7 @@
  *
  * @module services/documents/accessibility/engine/arrows
  */
-import { gapsOf, middleOf } from './boxes.js';
+import { common, gapsOf, middleOf, shareIn } from './boxes.js';
 
 /** Corners of a tip, and of a wide arrow. */
 const [FEWEST_CORNERS, MOST_CORNERS] = [3, 8];
@@ -17,6 +17,8 @@ const OFF_MIDDLE = 0.2;
 /** Points: how far a tip may end from its box, or reach under it. */
 export const TO_BOX = 10;
 const UNDER_BOX = 14;
+/** The same for a tip that points straight at a box, with nothing on its way. */
+const FAR = 20;
 /** In heights of a letter: between a line and the words at it, and how much closer than to others. */
 const AT_LINE = 1.1;
 const CLOSER = 0.6;
@@ -73,19 +75,46 @@ function restTo(tip, { box }, side) {
 }
 
 /**
+ * The box a tip points at from further away: the first one on its way, with no words before it.
+ *
+ * @param {{ box: number[], corners?: number[][] }} tip
+ * @param {Array<{ box: number[] }>} boxes
+ * @param {Array<{ box: number[] }>} lines - Of text.
+ * @returns {{ box: Object, side: string }|null}
+ */
+export function aimedAt(tip, boxes, lines) {
+  const to = pointsTo(tip);
+  if (!to) return null;
+  const side = Object.keys(INTO).find(own => INTO[own] === to);
+  const [next] = boxes
+    .map(box => ({ box, side, rest: restTo(tip, box, side) }))
+    .filter(({ rest }) => rest > -1 && rest < FAR)
+    .sort((a, b) => a.rest - b.rest);
+  if (!next) return null;
+  const along = to === 'up' || to === 'down' ? 1 : 0;
+  const way = [...tip.box];
+  if (to === 'up' || to === 'right') way[along + 2] += next.rest;
+  else way[along] -= next.rest;
+  const isBetween = ({ box }) => common(box, way) > 0 && shareIn(box, next.box.box) < 0.5;
+  return lines.some(isBetween) ? null : { box: next.box, side };
+}
+
+/**
  * The ends of a line that an arrow points to.
  *
- * @param {{ shapes: Object[], ends: Array<{ box: Object, side: string }> }} joint - Of `joinedBoxes`.
+ * @param {{ shapes: Object[], ends: Array<{ box: Object, side: string, isAimedAt?: boolean }> }} joint - Of `joinedBoxes`.
  * @returns {Object[]} The boxes, or none when nothing shows a direction.
  */
 export function targetsOf({ shapes, ends }) {
   const tips = shapes.map(shape => ({ ...shape, to: pointsTo(shape) })).filter(({ to }) => to);
   return ends
-    .filter(({ box, side }) =>
-      tips.some(tip => {
-        const rest = tip.to === INTO[side] ? restTo(tip, box, side) : Infinity;
-        return rest < TO_BOX && rest > -UNDER_BOX;
-      })
+    .filter(
+      ({ box, side, isAimedAt }) =>
+        isAimedAt ||
+        tips.some(tip => {
+          const rest = tip.to === INTO[side] ? restTo(tip, box, side) : Infinity;
+          return rest < TO_BOX && rest > -UNDER_BOX;
+        })
     )
     .map(({ box }) => box);
 }
