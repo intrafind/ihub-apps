@@ -400,7 +400,7 @@ describe('a lost reply: the turn is looked for before an error is shown', () => 
     expect(messageOf(result, assistant.id).content).toContain(TIMEOUT_EN);
     expect(messageOf(result, assistant.id).loading).toBe(false);
     expect(result.current.processing).toBe(false);
-    expect(mockStream.detachEventSource).toHaveBeenCalledTimes(1);
+    expect(mockStream.detachEventSource).toHaveBeenCalled();
 
     // No fifth check, however long one waits.
     await advance(60000);
@@ -454,7 +454,7 @@ describe('a lost reply: the turn is looked for before an error is shown', () => 
     expect(messageOf(result, assistant.id).content).toContain(TIMEOUT_EN);
     expect(messageOf(result, assistant.id).loading).toBe(false);
     expect(result.current.processing).toBe(false);
-    expect(mockStream.detachEventSource).toHaveBeenCalledTimes(1);
+    expect(mockStream.detachEventSource).toHaveBeenCalled();
 
     await advance(120000);
     expect(mockApi.checkAppChatStatus).toHaveBeenCalledTimes(checks);

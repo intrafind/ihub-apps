@@ -56,7 +56,9 @@ without reverse-engineering the codebase.
 
 The canonical user record is built in `server/utils/userManager.js` and contains
 `id`, `username`, `email`, `name`, `internalGroups`, `active`, `lastActiveDate`,
-plus per-provider authentication metadata. Source depends on the configured
+plus per-provider authentication metadata. When somebody signs in through an identity provider and
+nothing on their record changed, only the day is stored, under `contents/data/user-activity/`; the
+last active day of a user is the later of that one and `lastActiveDate` in the record. Source depends on the configured
 auth mode:
 
 | Auth mode | Where the PII originates |
@@ -470,11 +472,12 @@ waiting to start or to continue, scheduled tasks), then what the user made.
 | `run-evidence` | Evidence of the user's runs without a chat | Until retention |
 | `user-prompts`, `user-prompt-versions`, `user-prompt-shares`, `prompt-preferences` | The user's prompts with their versions, favorites and recents; the user is taken off prompts others shared with them | Always |
 | `ai-acknowledgements` | The user's AI-use acknowledgements | Always |
+| `user-activity` | The last day the user was active | Always |
 | `integration-preferences` | What the user's new chats start with | Always |
 | `user-projects`, `user-project-shares`, `project-chats`, `project-files` | Projects the user owns, with their files; the user is taken off projects of others, and their chats are no longer listed there | Always |
 | `user-apps`, `user-app-shares`, `user-app-revisions` | Personal apps the user owns, with their stored versions; the user is taken off apps of others | Always |
 | `user-skills`, `user-skill-versions`, `user-skill-shares` | The user's skills with their versions; the user is taken off skills others shared with them | Always |
-| `user-workflows`, `user-workflow-versions`, `user-workflow-shares` | Personal workflows the user owns, with their versions; the user is taken off workflows others shared with them | Always |
+| `user-workflows`, `user-workflow-versions`, `user-workflow-shares` | Personal workflows the user owns, with their versions; the user is taken off workflows others shared with them. A workflow they shared stays for 30 days without them, see below | Always |
 | `user-agents`, `agent-versions`, `agent-chats`, `agent-chats-by-person`, `agent-memory`, `agent-chat-text` | The agents the user created: name, goal, instructions, tools, every version of them, the list of their chats (titles, results, open items, also kept per chat owner), the text of their newest messages for the search of earlier chats, and their memory. The chats themselves go with the user's chats. An agent they shared stays for 30 days without them, see below. Provided agents stay; the user's name and id as publisher or editor are removed from them and their versions | Always |
 | `agent-directory` | The name, owner and tools of the agents the user created, for the list of all agents under **Admin → Agents** | Always |
 | `agent-health` | Which problems the agents the user created have: ids of runs and scheduled tasks, codes and times, no person | Always |
@@ -492,6 +495,9 @@ What stays:
 - **Provenance records**: filed under the hash of an output, not under a user, and kept until
   `provenance.retentionDays` ends, without the deleted user's name
   ([Provenance Records](provenance.md#who-a-record-names)).
+- **Workflows the user shared**: kept without an owner for 30 days, so that the people they were
+  shared with can copy them. They do not run. Name, description and steps stay; people can have
+  written personal data into them. The user's name and id and the older versions are removed.
 - **Agents the user shared**: kept without an owner, paused, for 30 days, or longer when an admin
   gives them to somebody. Name, description, goal, instructions and settings stay; people can have
   written personal data into them. Everything else of the user is removed: their name and id, their

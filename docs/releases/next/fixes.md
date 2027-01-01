@@ -1,5 +1,17 @@
 # Fixes — Unreleased
 
+## Projects: no search for documents the model already has
+
+**For:** users · admins
+
+When all documents of a chat's projects fit into the request, iHub still offered the model the
+tools that search them. The model then often searched text it already had, which took longer and
+used more tokens. Now it answers directly. The answer names the project it is based on, but no
+longer lists single passages, because nothing was searched. Projects that do not fit are searched
+as before.
+
+**Learn more:** [Projects → The knowledge tools](../../projects.md#the-knowledge-tools)
+
 ## Chat: the first message after "New Chat" is no longer lost
 
 **For:** users
@@ -407,6 +419,24 @@ every click counts, and the question stays open until you answer it.
 With many features on, the collapsed sidebar was taller than the window and did not scroll. You could
 not reach your account menu. Now the icons scroll, and the language, theme and account buttons stay
 at the bottom. **Prompts** also appeared twice there and now appears once.
+
+## Chat: an answer goes on after the connection was lost
+
+**For:** users
+
+When the server restarted during an answer, the page wrote "Stream reading error" into it and
+stopped. You had to reload to see the rest. Now the text stays and the page reconnects by itself. It
+then shows the rest, or how the answer ended. If your message was not saved, you can send it again
+with one click.
+
+## Sign-in: fast with many accounts, also when everybody starts at once
+
+**For:** operators
+
+With thousands of accounts, signing in through an identity provider could take many seconds when
+many people started work at the same time. iHub rewrote the whole user file for each person's first
+sign-in of the day. Now it stores only the day, in a small file of its own, and new accounts that
+arrive together share a write. The **Last Active** dates in **Admin → Users** stay as they were.
 
 ## Workflows: a Jira action that fails stops its step
 

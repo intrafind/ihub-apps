@@ -4,6 +4,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
+import { isReloadHeld } from '../utils/reloadGuard';
 
 function WifiOffIcon({ className }) {
   return (
@@ -44,7 +45,8 @@ export default function OfflineOverlay() {
       const timer = setTimeout(() => {
         setShowReconnected(false);
         setWasOffline(false);
-        window.location.reload();
+        // Not over text the person typed, or an answer that reconnects by itself.
+        if (!isReloadHeld()) window.location.reload();
       }, 1500);
       return () => clearTimeout(timer);
     }

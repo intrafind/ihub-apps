@@ -56,6 +56,7 @@ import {
   ownerSnapshotNeedsRefresh,
   userAppOwnerSnapshot
 } from '../services/userApps/userAppAccess.js';
+import { documentPlaces } from '../services/userWorkflows/documentPlaces.js';
 import {
   getUserWorkflowRepository,
   isUserWorkflowId,
@@ -66,6 +67,7 @@ import {
   lookupUserWorkflowOwner,
   mayCreateUserWorkflows,
   ownerLookupFromRequest,
+  userWorkflowDeletionTime,
   userWorkflowPermissions
 } from '../services/userWorkflows/userWorkflowAccess.js';
 import {
@@ -246,6 +248,7 @@ function view(record, permissions, { includeWorkflow = false } = {}) {
     updatedBy: record.updatedBy,
     ...(permissions.canShare || permissions.isOwner ? { shares: record.shares || [] } : {}),
     permissions,
+    ...(record.ownerLeft ? { deletesAt: userWorkflowDeletionTime(record) } : {}),
     ...(includeWorkflow ? { workflow: engineWorkflowOf(record.id, record) } : {})
   };
 }
@@ -1082,7 +1085,8 @@ export default function registerUserWorkflowRoutes(
       ...userWorkflowsClientSettings(deps.settings),
       canCreate: mayCreateUserWorkflows(req.user),
       canShare: req.user.permissions?.userWorkflowSharing === true,
-      canSetTriggers: maySetTriggers(req.user)
+      canSetTriggers: maySetTriggers(req.user),
+      documentPlaces: documentPlaces()
     });
   });
 

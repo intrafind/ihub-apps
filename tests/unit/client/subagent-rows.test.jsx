@@ -6,7 +6,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { createStreamState, getRun, reduceRunEvents } from '../../../shared/run/runReducer.js';
 import { buildToolActivity } from '../../../shared/run/toolActivity.js';
 import ToolActivity from '../../../client/src/features/chat/components/ToolActivity';
-import { SubAgentRow } from '../../../client/src/features/chat/components/SubAgentRow';
+import {
+  SubAgentGroup,
+  SubAgentRow,
+  subAgentTotals
+} from '../../../client/src/features/chat/components/SubAgentRow';
 import {
   activeSubAgentCount,
   subAgentStateOf,
@@ -96,7 +100,8 @@ function answerRun({ finished = false, refusalReason = null } = {}) {
     completed(5, 'c1', 'Find the 2025 travel policy', {
       state: 'completed',
       report: { id: 'artifact-1', name: 'Sub-agent report', mimeType: 'text/markdown' },
-      openQuestions: 2
+      openQuestions: 2,
+      unanswered: 1
     }),
     completed(6, 'c3', 'x', {
       state: 'refused',
@@ -127,6 +132,7 @@ describe('the run reducer and the activity rows', () => {
       mimeType: 'text/markdown'
     });
     expect(rows[0].child.openQuestions).toBe(2);
+    expect(rows[0].child.unanswered).toBe(1);
     expect(rows[2].child.refusal.code).toBe('DELEGATION_BRIEF_REJECTED');
   });
 
@@ -184,6 +190,9 @@ describe('the sub-agent rows', () => {
     // The refused call says why, by its code, with the server's title as fallback.
     expect(within(rows[2]).getByText('The task was too short.')).toBeInTheDocument();
     expect(within(rows[0]).getByText('chat.subAgent.openQuestions|2')).toBeInTheDocument();
+    // A question the person did not answer in time is said on the row.
+    expect(within(rows[0]).getByTestId('subagent-unanswered')).toBeInTheDocument();
+    expect(within(rows[1]).queryByTestId('subagent-unanswered')).not.toBeInTheDocument();
   });
 
   it("says why a sub-agent did not start, in the server's word", () => {
@@ -277,7 +286,7 @@ describe('the sub-agent rows', () => {
       nextCursor: null
     });
     renderRows();
-    const button = screen.getByRole('button', { name: 'Find the 2025 travel policy' });
+    const button = screen.getByRole('button', { name: /^Find the 2025 travel policy, / });
     expect(button).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
@@ -290,7 +299,7 @@ describe('the sub-agent rows', () => {
     fetchRunEvents.mockRejectedValueOnce(new Error('down'));
     fetchRunEvents.mockResolvedValueOnce({ items: [], nextCursor: null });
     renderRows();
-    fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Find the 2025 travel policy, / }));
     expect(await screen.findByText('The steps could not be loaded.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('chat.subAgent.steps.none')).toBeInTheDocument();
@@ -301,14 +310,14 @@ describe('the sub-agent rows', () => {
       Object.assign(new Error('gone'), { code: 'JOURNAL_NOT_KEPT' })
     );
     renderRows();
-    fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Find the 2025 travel policy, / }));
     await waitFor(() => expect(screen.getByText('chat.subAgent.steps.gone')).toBeInTheDocument());
   });
 
   it('says the same once the run log deleted the sub-agent run', async () => {
     fetchRunEvents.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'NOT_FOUND' }));
     renderRows();
-    fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Find the 2025 travel policy, / }));
     await waitFor(() => expect(screen.getByText('chat.subAgent.steps.gone')).toBeInTheDocument());
   });
 
@@ -347,7 +356,7 @@ describe('the sub-agent rows', () => {
       </ul>
     );
     const { rerender } = render(row('running'));
-    fireEvent.click(screen.getByRole('button', { name: 'Task' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Task, / }));
     expect(await screen.findByText('chat.subAgent.steps.empty')).toBeInTheDocument();
     rerender(row('completed'));
     expect(await screen.findByText('Look up a record')).toBeInTheDocument();
@@ -369,9 +378,103 @@ describe('the sub-agent rows', () => {
       nextCursor: null
     });
     renderRows();
-    fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Find the 2025 travel policy, / }));
     expect(await screen.findByText('Look up a record')).toBeInTheDocument();
     expect(fetchRunEvents).toHaveBeenLastCalledWith('sub-c1', { view: 'sse', cursor: 'c1' });
+  });
+});
+
+describe('many sub-agents under one answer', () => {
+  const row = (n, state, extra = {}) => ({
+    id: `call-${n}`,
+    kind: 'delegate',
+    name: `Task ${n}`,
+    durationMs: 20_000,
+    child: {
+      runId: `child-${n}`,
+      title: `Task ${n}`,
+      state,
+      startedAt: `2026-12-14T10:00:${String(n).padStart(2, '0')}.000Z`,
+      tokens: { inputTokens: 1000, outputTokens: 500 },
+      ...extra
+    }
+  });
+  const group = items =>
+    render(
+      <ul>
+        <SubAgentGroup items={items} />
+      </ul>
+    );
+  const titles = () =>
+    screen.getAllByTestId('subagent-row').map(el => el.textContent.match(/Task \d+/)[0]);
+
+  it('says the count once: not again under a line that already counts', () => {
+    const items = [row(1, 'done'), row(2, 'done')];
+    const { unmount } = group(items);
+    expect(screen.getByText('chat.subAgent.count.total|2')).toBeInTheDocument();
+    unmount();
+    render(
+      <ul>
+        <SubAgentGroup items={items} counted />
+      </ul>
+    );
+    expect(screen.queryByText('chat.subAgent.count.total|2')).not.toBeInTheDocument();
+    expect(screen.getByTestId('subagent-total-time')).toBeInTheDocument();
+    expect(screen.getByTestId('subagent-total-tokens')).toBeInTheDocument();
+  });
+
+  it('keeps its count while the turn runs, whatever the line above says', () => {
+    const activity = buildToolActivity(answerRun({ finished: true }));
+    const count = () => within(screen.getByTestId('subagent-group')).queryByText(/count\.total\|3/);
+    // Between two steps the line above counts too: the list keeps its own
+    // count, so its line does not change with every step.
+    const { rerender } = render(<ToolActivity activity={activity} loading />);
+    expect(count()).toBeInTheDocument();
+    rerender(<ToolActivity activity={{ ...activity, answering: true }} loading />);
+    expect(count()).toBeInTheDocument();
+    // The turn ended: the line above says it, once.
+    rerender(<ToolActivity activity={activity} loading={false} />);
+    fireEvent.click(screen.getAllByRole('button')[0]);
+    expect(screen.getByTestId('subagent-group')).toBeInTheDocument();
+    expect(count()).not.toBeInTheDocument();
+  });
+
+  it('puts the rows that wait or failed first and folds the done ones', () => {
+    group([
+      row(1, 'completed'),
+      row(2, 'completed'),
+      row(3, 'running'),
+      row(4, 'failed'),
+      row(5, 'completed'),
+      row(6, 'running', { waiting: true })
+    ]);
+    expect(titles()).toEqual(['Task 4', 'Task 6', 'Task 3']);
+    const toggle = screen.getByTestId('subagent-done-toggle');
+    expect(toggle).toHaveTextContent('Show 3 done');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(titles()).toEqual(['Task 4', 'Task 6', 'Task 3', 'Task 1', 'Task 2', 'Task 5']);
+    // While one works, the headline has no totals.
+    expect(screen.queryByTestId('subagent-total-time')).not.toBeInTheDocument();
+  });
+
+  it('folds nothing with a few sub-agents', () => {
+    group([row(1, 'completed'), row(2, 'completed'), row(3, 'failed')]);
+    expect(titles()).toEqual(['Task 3', 'Task 1', 'Task 2']);
+    expect(screen.queryByTestId('subagent-done-toggle')).not.toBeInTheDocument();
+  });
+
+  it('says how long they took together and what they used, once none works', () => {
+    const items = [row(1, 'completed'), row(2, 'completed'), row(11, 'failed')];
+    // Side by side: from the first start to the last end, not the sum.
+    expect(subAgentTotals(items)).toEqual({ elapsedMs: 30_000, tokens: 4500 });
+    group(items);
+    expect(screen.getByTestId('subagent-total-time')).toHaveTextContent(
+      'chat.subAgent.elapsedSeconds|30'
+    );
+    expect(screen.getByTestId('subagent-total-tokens')).toHaveTextContent('chat.subAgent.tokens');
+    expect(subAgentTotals([...items, row(4, 'running')])).toBeNull();
   });
 });
 

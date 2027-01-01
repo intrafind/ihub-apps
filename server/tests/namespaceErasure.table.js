@@ -53,6 +53,8 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'user-prompt-shares': { filedUnder: 'user', step: 'userPrompts' },
   'prompt-preferences': { filedUnder: 'user', step: 'userPrompts' },
   'ai-acknowledgements': { filedUnder: 'user', step: 'aiAcknowledgements' },
+  // The last active days, spread over a fixed number of documents by user.
+  'user-activity': { filedUnder: 'user', step: 'userActivity' },
   'user-skills': { filedUnder: 'user', step: 'userSkills' },
   'user-skill-versions': { filedUnder: 'user-skills', step: 'userSkills' },
   'user-skill-shares': { filedUnder: 'user', step: 'userSkills' },

@@ -496,6 +496,46 @@ describe('the step list editor', () => {
     });
   });
 
+  it('says which steps run for one way of a Branch only, and makes one of the others run so', () => {
+    let current;
+    function Host() {
+      const [workflow, setWorkflow] = useState(() =>
+        normalizeStepWorkflow(
+          {
+            ...createStepWorkflowStarter({ id: 'arms' }),
+            steps: [
+              { id: 'start', kind: 'start' },
+              {
+                id: 'route',
+                kind: 'branch',
+                title: { en: 'Approved?' },
+                when: { exists: 'input.x' },
+                ifTrue: ['a']
+              },
+              { id: 'a', kind: 'agent-step', instructions: 'a' },
+              { id: 'send', kind: 'agent-step', title: { en: 'Send' }, instructions: 'b' }
+            ]
+          },
+          { chain: true }
+        )
+      );
+      current = workflow;
+      return (
+        <AnnouncerProvider>
+          <StepListEditor workflow={workflow} onChange={setWorkflow} />
+        </AnnouncerProvider>
+      );
+    }
+    render(<Host />);
+    expect(screen.getByTestId('runs-only-a')).toHaveTextContent('Only when “Approved?” is Yes');
+    const note = screen.getByTestId('runs-either-send');
+    expect(note).toHaveTextContent('Runs whichever way “Approved?” goes');
+    fireEvent.click(within(note).getByRole('button', { name: 'Run only for Yes' }));
+    expect(screen.getByTestId('runs-only-send')).toHaveTextContent('Only when “Approved?” is Yes');
+    expect(screen.queryByTestId('runs-either-send')).not.toBeInTheDocument();
+    expect(current.steps.find(step => step.id === 'route').ifTrue).toEqual(['a', 'send']);
+  });
+
   it('returns the focus to Add step when Escape closes its list', () => {
     render(<Harness initial={threeSteps()} />);
     const toggle = screen.getAllByRole('button', { name: 'Add step' }).at(-1);

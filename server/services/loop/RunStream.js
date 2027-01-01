@@ -717,7 +717,8 @@ export function projectLedgerEvent(ev) {
         wrap(SSE_V2_EVENTS.RUN_RESUMED, {
           ...(d.interactionId !== undefined ? { interactionId: d.interactionId } : {}),
           ...(Number.isInteger(d.attempt) ? { attempt: d.attempt } : {}),
-          ...(d.reason !== undefined ? { reason: d.reason } : {})
+          ...(d.reason !== undefined ? { reason: d.reason } : {}),
+          ...(d.unanswered === true ? { unanswered: true } : {})
         })
       ];
     case RUN_LOG_EVENTS.MESSAGE_USER:

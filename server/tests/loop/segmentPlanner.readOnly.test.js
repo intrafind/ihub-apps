@@ -291,3 +291,85 @@ test('the policy contract knows the mode and defaults to targets', () => {
   assert.equal(toolPoliciesSchema.parse({ parallelMode: 'readOnly' }).parallelMode, 'readOnly');
   assert.throws(() => toolPoliciesSchema.parse({ parallelMode: 'everything' }));
 });
+
+// ── a tool whose calls always work side by side (#4670) ──────────────────────
+
+const delegate = stamped({ id: 'delegate', sideEffect: 'read' });
+const SERIAL_BUT_DELEGATE = { parallel: false, alwaysParallel: { delegate: 3 } };
+
+test('a round of one always-parallel tool shares batches although the policy is serial', () => {
+  assert.deepEqual(ids(planToolBatches(round(delegate, delegate, delegate), SERIAL_BUT_DELEGATE)), [
+    ['call_0', 'call_1', 'call_2']
+  ]);
+  // More calls than the tool's size: groups of that size, in call order.
+  assert.deepEqual(
+    ids(planToolBatches(round(delegate, delegate, delegate, delegate), SERIAL_BUT_DELEGATE)),
+    [['call_0', 'call_1', 'call_2'], ['call_3']]
+  );
+});
+
+test('another call in the round keeps a serial policy serial', () => {
+  for (const other of [search, write, undeclared, null]) {
+    assert.deepEqual(ids(planToolBatches(round(delegate, other, delegate), SERIAL_BUT_DELEGATE)), [
+      ['call_0'],
+      ['call_1'],
+      ['call_2']
+    ]);
+  }
+});
+
+test('an always-parallel tool that is no trusted read, or may be taken over, runs one at a time', () => {
+  const writing = stamped({ id: 'delegate', sideEffect: 'write' });
+  assert.deepEqual(ids(planToolBatches(round(writing, writing), SERIAL_BUT_DELEGATE)), [
+    ['call_0'],
+    ['call_1']
+  ]);
+  const asking = stamped({ id: 'delegate', sideEffect: 'read', requiresUserInput: true });
+  assert.deepEqual(ids(planToolBatches(round(asking, asking), SERIAL_BUT_DELEGATE)), [
+    ['call_0'],
+    ['call_1']
+  ]);
+  assert.deepEqual(
+    ids(
+      planToolBatches(round(delegate, delegate), SERIAL_BUT_DELEGATE, { mayTakeOver: () => true })
+    ),
+    [['call_0'], ['call_1']]
+  );
+});
+
+test('with reads side by side, a round of the always-parallel tool uses its own size', () => {
+  const policy = { ...READ_ONLY, maxParallel: 2, alwaysParallel: { delegate: 3 } };
+  assert.deepEqual(ids(planToolBatches(round(delegate, delegate, delegate), policy)), [
+    ['call_0', 'call_1', 'call_2']
+  ]);
+  // A mixed round of reads keeps the size of the reads.
+  assert.deepEqual(ids(planToolBatches(round(delegate, search, delegate), policy)), [
+    ['call_0', 'call_1'],
+    ['call_2']
+  ]);
+});
+
+test('a size that is no whole number of two or more changes nothing', () => {
+  for (const size of [1, 0, -2, 2.5, '3', null]) {
+    const policy = { parallel: false, alwaysParallel: { delegate: size } };
+    assert.deepEqual(ids(planToolBatches(round(delegate, delegate), policy)), [
+      ['call_0'],
+      ['call_1']
+    ]);
+  }
+  // A tool id every object has is not a tool somebody named.
+  const inherited = stamped({ id: 'constructor', sideEffect: 'read' });
+  assert.deepEqual(
+    ids(planToolBatches(round(inherited, inherited), { parallel: false, alwaysParallel: {} })),
+    [['call_0'], ['call_1']]
+  );
+});
+
+test('the policy contract keeps the always-parallel tools and bounds their size', () => {
+  assert.equal(toolPoliciesSchema.parse({}).alwaysParallel, undefined);
+  assert.deepEqual(toolPoliciesSchema.parse({ alwaysParallel: { delegate: 5 } }).alwaysParallel, {
+    delegate: 5
+  });
+  assert.throws(() => toolPoliciesSchema.parse({ alwaysParallel: { delegate: 1 } }));
+  assert.throws(() => toolPoliciesSchema.parse({ alwaysParallel: { delegate: 11 } }));
+});

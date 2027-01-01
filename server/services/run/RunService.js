@@ -56,6 +56,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { startControllerRun } from './controllerRun.js';
 import configCache from '../../configCache.js';
 import { checkCallClearance } from '../routing/apiClearance.js';
+import { buildFailoverPlan, failoverNeeds } from '../routing/failover.js';
+import { routingModeFor } from '../routing/routingPolicy.js';
 import logger from '../../utils/logger.js';
 import { userLogFields } from '../../telemetry/identity.js';
 import { canUserAccessResource } from '../../utils/authorization.js';
@@ -333,6 +335,50 @@ function clearanceCheckOf({ principal, app }) {
       models: configCache.getModels()?.data || [],
       messages
     });
+}
+
+/**
+ * The failover plan of a sub-agent (#4670): when its model is busy or down
+ * before it wrote anything, a model on that model's failover list takes over,
+ * under the rules of a chat turn (`routing/failover.js`: never a model trusted
+ * less, only one the person may use and the app allows). A sub-agent can ask
+ * nobody, so the mode `ask` switches on its own, as for a run nobody started.
+ *
+ * None where failover is off for the app, and none in enforce mode: there the
+ * chat turn holds a level the sub-agent does not know, and an approval never
+ * extends to a backup.
+ *
+ * @param {Object} params
+ * @returns {Object|null}
+ */
+function subAgentFailoverPlan({ app, principal, model, messages, tools, runId }) {
+  let policy = null;
+  let models = [];
+  try {
+    policy = configCache.getModelRouting?.() || null;
+    models = configCache.getModels?.()?.data || [];
+  } catch {
+    return null;
+  }
+  if (routingModeFor(policy, app?.id || null) === 'enforce') return null;
+  return buildFailoverPlan({
+    policy,
+    models,
+    app,
+    user: principal,
+    model,
+    needs: failoverNeeds({ messages, tools: Array.isArray(tools) && tools.length > 0 }),
+    autoForChat: true,
+    onSwitch: ({ to, reason }) => {
+      logger.info('A sub-agent moved to another model', {
+        component: 'RunService',
+        runId,
+        requestedModel: model?.id,
+        model: to?.id,
+        reason
+      });
+    }
+  });
 }
 
 function runScopeOf({ runId, kind, context, chatId, model }) {
@@ -857,6 +903,17 @@ export class RunService {
     // The gauge names the model as the inference metrics do: the id sent to
     // the provider, or the config id for a model without one.
     const release = trackActiveRun('subagent', model?.modelId || model?.id);
+    const subAgentFailover =
+      spec.kind === 'brief'
+        ? subAgentFailoverPlan({
+            app,
+            principal,
+            model,
+            messages: llmMessages,
+            tools,
+            runId
+          })
+        : null;
     const result = await withRunScopes(
       runScopeOf({ runId, kind: 'subagent', context, chatId, model }),
       run,
@@ -866,6 +923,8 @@ export class RunService {
           kind: 'subagent',
           ...(segment ? { segment, purpose: 'workflow-step' } : {}),
           model,
+          // A sub-agent whose model is busy or down moves to a backup (#4670).
+          ...(subAgentFailover ? { failover: subAgentFailover } : {}),
           // A step goes on after its person answered: its own transcript, and the held call.
           messages: spec.resume?.messages ?? llmMessages,
           ...(spec.resume

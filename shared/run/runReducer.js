@@ -93,6 +93,8 @@ export function createRunState(runId, init = {}) {
     model: init.model || null,
     // Why the run got its model under "Automatisch" (`run/started.routing`), or null.
     routing: init.routing || null,
+    // What woke the chat when no message started the run (`run/started.wake`), or null.
+    wake: init.wake || null,
     // Another model answered because the run's was busy or down (`run/ended.failover`).
     failover: null,
     parentRunId: init.parentRunId || null,
@@ -438,6 +440,9 @@ function childOf(child) {
     ...(textOrNull(child.reason) ? { reason: textOrNull(child.reason) } : {}),
     ...(report ? { report } : {}),
     ...(Number.isInteger(child.openQuestions) ? { openQuestions: child.openQuestions } : {}),
+    ...(Number.isInteger(child.unanswered) && child.unanswered > 0
+      ? { unanswered: child.unanswered }
+      : {}),
     ...(refusal ? { refusal } : {}),
     ...(tokens ? { tokens } : {})
   };
@@ -836,6 +841,7 @@ export function reduceRunEvent(state, envelope) {
           refs: data.refs,
           model: data.model,
           routing: data.routing,
+          wake: data.wake,
           parentRunId: data.parentRunId,
           startedAt: ts
         }
@@ -853,6 +859,7 @@ export function reduceRunEvent(state, envelope) {
         refs: { ...run.refs, ...data.refs },
         model: data.model || run.model,
         routing: data.routing || run.routing,
+        wake: data.wake || run.wake,
         parentRunId: data.parentRunId || run.parentRunId,
         startedAt: run.startedAt || ts,
         lastLifecycleAt: ts,
@@ -929,7 +936,11 @@ export function reduceRunEvent(state, envelope) {
       const interactions = { ...run.interactions };
       const id = data.interactionId || run.pendingInteractionId;
       if (id && interactions[id] && interactions[id].status === 'pending') {
-        interactions[id] = { ...interactions[id], status: 'answered' };
+        // A sub-agent that went on without the person: its card ran out of time.
+        interactions[id] = {
+          ...interactions[id],
+          status: data.unanswered === true ? 'expired' : 'answered'
+        };
       }
       run = {
         ...run,

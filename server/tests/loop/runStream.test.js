@@ -144,6 +144,17 @@ test('run/resumed of a takeover keeps its reason, live and on a re-sync', t => {
   assert.deepEqual(resynced.data, { attempt: 2, reason: 'takeover' });
 });
 
+test('run/resumed of a question nobody answered in time keeps that on a re-sync', () => {
+  const [resynced] = projectLedgerEvent({
+    seq: 4,
+    runId: 'subagent-resumed-unanswered',
+    ts: '2026-01-01T00:00:00.000Z',
+    type: RUN_LOG_EVENTS.RUN_RESUMED,
+    data: { interactionId: 'i-1', unanswered: true }
+  });
+  assert.deepEqual(resynced.data, { interactionId: 'i-1', unanswered: true });
+});
+
 test('run/resumed after a restart keeps attempt and reason, live and on a re-sync; the client clears the text', t => {
   const s = freshStream(t, 'resumed');
   const runId = 'chat-run-resumed';

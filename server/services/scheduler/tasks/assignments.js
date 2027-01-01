@@ -36,6 +36,7 @@ import { ServiceError } from '../../../utils/ServiceError.js';
 import { enhanceUserGroups } from '../../../utils/authorization.js';
 import { isUserActive } from '../../../utils/userManager.js';
 import runLog from '../../loop/RunLog.js';
+import { laterDay, loadActivityDays } from '../../userActivity.js';
 import { resolvePrincipal } from '../../loop/runIdentity.js';
 import { describeSchedule } from '../schedule.js';
 import { getScheduledTaskRepository, newTaskId } from './ScheduledTaskRepository.js';
@@ -132,8 +133,11 @@ export function parseUserIds(value) {
 }
 
 /** `capturedAt` for a user of an identity provider: their last day of activity. */
-function lastSeenAt(record, now) {
-  const day = typeof record?.lastActiveDate === 'string' ? record.lastActiveDate : null;
+function lastSeenAt(record, now, activeDay) {
+  const day = laterDay(
+    typeof record?.lastActiveDate === 'string' ? record.lastActiveDate : null,
+    activeDay
+  );
   if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
     const at = Date.parse(`${day}T00:00:00.000Z`);
     if (Number.isFinite(at)) return new Date(Math.min(at, now)).toISOString();
@@ -157,12 +161,13 @@ function lastSeenAt(record, now) {
  * @param {Object} options.platform
  * @param {string} options.identityMode
  * @param {number} options.now
+ * @param {string} [options.activeDay] - Their day in `userActivity`, when it has one
  * @param {Function} [options.lookupUser]
  * @returns {{ok: true, owner: Object} | {ok: false, code: string, message: string}}
  */
 export function targetOwnerSnapshot(
   userId,
-  { platform, identityMode, now, lookupUser = findUserRecord }
+  { platform, identityMode, now, activeDay, lookupUser = findUserRecord }
 ) {
   const lookup = lookupUser(userId, platform);
   if (lookup.error) {
@@ -205,7 +210,7 @@ export function targetOwnerSnapshot(
       provider: provider ? String(provider) : null,
       identityMode,
       recorded: true,
-      capturedAt: local ? new Date(now).toISOString() : lastSeenAt(record, now)
+      capturedAt: local ? new Date(now).toISOString() : lastSeenAt(record, now, activeDay)
     }
   };
 }
@@ -344,12 +349,14 @@ async function identityOf(userId) {
 async function newTargets(userIds, { platform, now, lookupUser, previous = null }) {
   const targets = [];
   const issues = [];
+  const activityDays = userIds.length > 0 ? await loadActivityDays() : new Map();
   for (const userId of userIds) {
     const identity = await identityOf(userId);
     const snapshot = targetOwnerSnapshot(userId, {
       platform,
       identityMode: identity.mode,
       now,
+      activeDay: activityDays.get(userId),
       lookupUser
     });
     if (!snapshot.ok) {

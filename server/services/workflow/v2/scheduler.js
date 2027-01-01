@@ -18,6 +18,10 @@
  * in `after` orders and is never read, so a step after a skipped one still
  * runs (the join after a Branch).
  *
+ * A step that reads steps of both arms of a Branch joins them: one of them is
+ * always skipped, so it runs with what the other one gave, and the skipped one
+ * reads as missing. It is skipped only when no step it reads from the arms ran.
+ *
  * A Branch says which arm it took in its output: `{ arm: 'ifTrue' | 'ifFalse' }`.
  *
  * A For each also depends on the top-level steps its body steps read or
@@ -29,12 +33,14 @@
  *
  * @module services/workflow/v2/scheduler
  */
+import {
+  BRANCH_ARMS,
+  excludeEachOther,
+  stepConditions
+} from '../../../../shared/workflowBranches.js';
 import { dependenciesOfStep, referencesOfStep } from '../../../validators/workflowStepSchemaV2.js';
 import { parseReference } from './references.js';
 import { STEP_STATUS, branchMapOf } from './plan.js';
-
-/** The arms of a Branch, as its output names the one it took. */
-export const BRANCH_ARMS = Object.freeze(['ifTrue', 'ifFalse']);
 
 /** Statuses after which a step that depends on this one may run. */
 const SETTLED = new Set([STEP_STATUS.COMPLETED, STEP_STATUS.SKIPPED]);
@@ -133,8 +139,9 @@ function armOf(branch, stepId) {
 
 /**
  * The steps that are skipped now: pending steps in an arm that was not taken
- * (or of a Branch that was skipped), or that read a skipped step. Skipping is
- * applied until nothing more changes, so a chain of readers is skipped at once.
+ * (or of a Branch that was skipped), or that read a skipped step without
+ * reading one of the other arm that was not skipped. Skipping is applied until
+ * nothing more changes, so a chain of readers is skipped at once.
  *
  * @param {Object} definition
  * @param {Object<string, Object>} steps - The state entry of each step.
@@ -156,15 +163,22 @@ export function skippedSteps(definition, steps = {}) {
 export function skippedAmong(list, steps = {}, deps = dependencyMapAmong(list)) {
   const byId = new Map(list.map(step => [step.id, step]));
   const status = id => steps[id]?.status ?? STEP_STATUS.PENDING;
+  const conditionsOf = stepConditions(list, id => deps.get(id)?.reads ?? []);
   const skipped = new Set();
   const isSkipped = id => skipped.has(id) || status(id) === STEP_STATUS.SKIPPED;
+  // A skipped step leaves a gap, unless a step of the other arm fills it.
+  const leavesGap = (id, reads) =>
+    isSkipped(id) &&
+    ![...reads].some(
+      other => !isSkipped(other) && excludeEachOther(conditionsOf(id), conditionsOf(other))
+    );
   let changed = true;
   while (changed) {
     changed = false;
     for (const step of list) {
       if (skipped.has(step.id) || !isPending(steps[step.id])) continue;
       const { reads, branch } = deps.get(step.id);
-      let skip = [...reads].some(isSkipped);
+      let skip = [...reads].some(id => leavesGap(id, reads));
       if (!skip && branch) {
         if (isSkipped(branch)) skip = true;
         else if (status(branch) === STEP_STATUS.COMPLETED) {

@@ -48,6 +48,8 @@ const { startAgentProcedure, tryHandleMentionWorkflow } =
   await import('../services/workflow/mentionWorkflow.js');
 const { getUserWorkflowRepository } =
   await import('../services/userWorkflows/UserWorkflowRepository.js');
+const { leaveUserWorkflows, sweepOwnerlessUserWorkflows } =
+  await import('../services/userWorkflows/userWorkflowOwnership.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { flushAuditLog } = await import('../services/AuditLogService.js');
 const { getExecutionRegistry } = await import('../services/workflow/ExecutionRegistry.js');
@@ -305,6 +307,83 @@ beforeEach(() => {
   setSettings();
   setFeatures({ workflows: true, userWorkflows: true });
   setGroups();
+});
+
+describe('when the account of an owner is deleted', () => {
+  const EVA = { id: 'user-eva', name: 'Eva Gone', groups: ['authenticated'] };
+  const LATER = Date.now() + 31 * 24 * 60 * 60 * 1000;
+
+  it('deletes what only they used and keeps what they shared, without them, to copy', async () => {
+    const own = await create(EVA);
+    const shared = await create(EVA);
+    await share(EVA, shared.id, [{ type: 'user', id: GRACE.id, permission: 'use' }]);
+    const repository = getUserWorkflowRepository();
+    assert.deepEqual(await leaveUserWorkflows(EVA.id), { removed: 1, leftWithoutOwner: 1 });
+    // A cleanup that is repeated finds nothing more to do.
+    assert.deepEqual(await leaveUserWorkflows(EVA.id), { removed: 0, leftWithoutOwner: 0 });
+    assert.equal(await repository.get(own.id), null);
+
+    const stored = await repository.get(shared.id);
+    const versions = await repository.listVersions(shared.id);
+    assert.equal(versions.length, 1);
+    assert.ok(!JSON.stringify([stored, versions]).includes(EVA.id), 'the id is gone');
+    assert.ok(!JSON.stringify([stored, versions]).includes(EVA.name), 'the name is gone');
+
+    const seen = await drive(route.get, { user: GRACE, params: { workflowId: shared.id } });
+    assert.equal(seen.body.permissions.suspended, 'ownerGone');
+    assert.equal(seen.body.permissions.canRun, false);
+    assert.ok(Date.parse(seen.body.deletesAt) > Date.now());
+    const run = await drive(route.run, {
+      user: GRACE,
+      params: { workflowId: shared.id },
+      body: { initialData: { topic: 'x' } }
+    });
+    assert.equal(run.statusCode, 403);
+
+    const copy = await drive(route.duplicate, { user: GRACE, params: { workflowId: shared.id } });
+    assert.equal(copy.statusCode, 201, JSON.stringify(copy.body));
+    assert.equal(copy.body.ownerId, GRACE.id);
+    const stranger = await drive(route.duplicate, {
+      user: CAROL,
+      params: { workflowId: shared.id }
+    });
+    assert.equal(stranger.statusCode, 404);
+  });
+
+  it('runs again for a new owner an admin gives it to, and goes after 30 days without one', async () => {
+    const kept = await create(EVA);
+    const lost = await create(EVA);
+    for (const { id } of [kept, lost]) {
+      await share(EVA, id, [{ type: 'user', id: GRACE.id, permission: 'use' }]);
+    }
+    await leaveUserWorkflows(EVA.id);
+    const given = await drive(route.owner, {
+      user: ROOT,
+      params: { workflowId: kept.id },
+      body: { ownerId: CAROL.id }
+    });
+    assert.equal(given.statusCode, 200, JSON.stringify(given.body));
+    assert.equal(given.body.deletesAt, undefined);
+
+    const repository = getUserWorkflowRepository();
+    assert.equal((await sweepOwnerlessUserWorkflows()).deleted, 0);
+    assert.ok((await sweepOwnerlessUserWorkflows({ now: LATER })).deleted >= 1);
+    assert.equal(await repository.get(lost.id), null);
+    assert.equal((await repository.get(kept.id)).ownerId, CAROL.id);
+
+    // Given away between the list and the delete: kept, and no failure.
+    const stale = { id: kept.id, ownerId: lost.ownerId, ownerLeft: { at: '2020-01-01T00:00:00Z' } };
+    const late = {
+      listOwned: async () => [stale],
+      delete: (id, options) => repository.delete(id, options)
+    };
+    assert.deepEqual(await sweepOwnerlessUserWorkflows({ now: Date.now(), repository: late }), {
+      ownerless: 1,
+      deleted: 0,
+      failed: 0
+    });
+    assert.ok(await repository.get(kept.id));
+  });
 });
 
 describe('who may hold personal workflows', () => {

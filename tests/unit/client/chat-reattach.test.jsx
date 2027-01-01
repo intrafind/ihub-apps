@@ -481,7 +481,9 @@ describe('the heartbeat backstop for a turn nobody is running', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(result.current.processing).toBe(false);
+    // The page looks for the run again; it never stops it by itself.
+    const answer = () => result.current.messages.find(m => m.role === 'assistant');
+    expect(answer().connection).toEqual({ state: 'reconnecting' });
     expect(stopAppChatStream).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -489,6 +491,8 @@ describe('the heartbeat backstop for a turn nobody is running', () => {
     });
     expect(stopAppChatStream).toHaveBeenCalledTimes(1);
     expect(stopAppChatStream).toHaveBeenCalledWith('acme', 'chat-abc', { source: 'clear-chat' });
+    expect(result.current.processing).toBe(false);
+    expect(answer().connection).toBeUndefined();
 
     // The stop is sent once; clearing again finds nothing to stop.
     await act(async () => {

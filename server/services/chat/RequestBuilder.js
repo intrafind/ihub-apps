@@ -24,6 +24,8 @@ import { chatContextInventory } from './chatContextTools.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { isClearedFor, isRouterId } from '../../../shared/routing/levels.js';
 import { applyProjectTestScope } from '../knowledge/projectTestScope.js';
+import { isKnowledgeInPrompt } from '../knowledge/KnowledgeScopePlanner.js';
+import PromptService from '../PromptService.js';
 import {
   isVoiceTurn,
   resolveVoiceInstruction,
@@ -366,21 +368,24 @@ export const UNTRUSTED_CONTENT_GUIDANCE =
 /**
  * Append {@link UNTRUSTED_CONTENT_GUIDANCE} when the turn offers any tool or
  * provider-run web search, whatever the tool: a new MCP server or integration
- * gets it without a flag. Creates the system message when there is none; no-op
- * when the rule is already there.
+ * gets it without a flag. A turn whose prompt holds its projects' documents
+ * needs it too, although it is offered no knowledge tools. Creates the system
+ * message when there is none; no-op when the rule is already there.
  *
  * @param {Array} llmMessages - Prepared messages (mutated in place)
  * @param {Object} options
  * @param {Array} [options.tools] - The tools offered this turn
  * @param {boolean} [options.nativeWebSearch] - Provider-run search is on
+ * @param {boolean} [options.knowledgeInPrompt] - The prompt holds the projects' documents
  * @returns {boolean} true when the rule was appended
  */
 export function appendUntrustedContentGuidance(
   llmMessages,
-  { tools = [], nativeWebSearch = false } = {}
+  { tools = [], nativeWebSearch = false, knowledgeInPrompt = false } = {}
 ) {
   if (!Array.isArray(llmMessages)) return false;
-  if (!(Array.isArray(tools) && tools.length > 0) && !nativeWebSearch) return false;
+  const hasTools = Array.isArray(tools) && tools.length > 0;
+  if (!hasTools && !nativeWebSearch && !knowledgeInPrompt) return false;
   const systemMessage = llmMessages.find(m => m.role === 'system');
   if (!systemMessage) {
     llmMessages.unshift({ role: 'system', content: UNTRUSTED_CONTENT_GUIDANCE });
@@ -894,6 +899,11 @@ class RequestBuilder {
         websearchEnabled,
         activeSkills,
         chatContext,
+        // The prompt already holds all the projects give the model: the
+        // knowledge tools would only find the same text again.
+        knowledgeInPrompt: isKnowledgeInPrompt(
+          PromptService.peekKnowledgeScope(preparationId)?.projects
+        ),
         offersDelegation: offersDelegation === true,
         offersFollowUps: offersFollowUps === true,
         offersNotify: offersFollowUps === true && offersNotify === true
@@ -959,11 +969,13 @@ class RequestBuilder {
         });
       }
       // Text that tools return is a third party's, not instructions: for every
-      // turn with a tool (all offered ones, also those left to tool search) or
-      // provider-run search, whatever the app's web search setting.
+      // turn with a tool (all offered ones, also those left to tool search),
+      // provider-run search or project documents in the prompt, whatever the
+      // app's web search setting.
       appendUntrustedContentGuidance(llmMessages, {
         tools: offeredTools,
-        nativeWebSearch: Boolean(nativeWebSearch)
+        nativeWebSearch: Boolean(nativeWebSearch),
+        knowledgeInPrompt: context.knowledgeInPrompt
       });
 
       // A spoken turn: the answer is read aloud, so it is short and plain, and

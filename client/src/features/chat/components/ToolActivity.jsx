@@ -33,7 +33,7 @@ import {
 } from '../activityHeadline.js';
 import { isStalled } from '../activityTiming.js';
 import { ActivityHint, ArgumentProgress, BusyIcon, RowChip, useNow } from './ActivityProgress';
-import { SubAgentGroup } from './SubAgentRow';
+import { SubAgentGroup, useSubAgentAnnouncements } from './SubAgentRow';
 import AppliedMessages, {
   AppliedMessageRow,
   placeAppliedMessages,
@@ -124,6 +124,7 @@ function ToolActivity({ activity, loading = false, applied = null }) {
 
   // One row per distinct skill, whatever stored or live data repeats.
   const items = settledSubAgents(foldSkillItems(activity?.items || []), loading);
+  useSubAgentAnnouncements(items.filter(item => item.kind === 'delegate'));
   // The silence of a model call belongs to a turn that is still going.
   const idle = loading ? activity?.idle || null : null;
   const anyActive = items.some(item => isActiveItem(item)) || Boolean(idle);
@@ -251,7 +252,13 @@ function ToolActivity({ activity, loading = false, applied = null }) {
             row.type === 'applied' ? (
               <AppliedMessageRow key={`applied-${row.entry.id}`} entry={row.entry} />
             ) : row.type === 'subAgents' ? (
-              <SubAgentGroup key="sub-agents" items={row.items} />
+              <SubAgentGroup
+                key="sub-agents"
+                items={row.items}
+                // Only once the turn ended: while it runs the line above changes
+                // with every step, and the list would lose and get its count each time.
+                counted={!loading && headline.mode === 'summary'}
+              />
             ) : (
               <ActivityItem
                 key={row.item.id}

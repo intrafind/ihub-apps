@@ -103,6 +103,7 @@ Open **Admin → Workflows → New workflow** to build a workflow from steps. It
 - **Stop after this many seconds** and **Longest answer, in tokens** limit an **Agent step**, **Extract data** or **Check**. A step that takes longer fails.
 - **Text shown while it runs** appears below the step on the page of the run, for example "This can take a few minutes."
 - **Condition** of a **Branch** compares a result with a value. Where the possible values are known, you pick one. **Add another condition** joins several: all of them must hold, or at least one.
+- A step below a **Branch** says when it runs: **Only when “Approved?” is Yes**, or **Runs whichever way “Approved?” goes, Yes or No**. Select **Run only for Yes** or **Run only for No** to change the second.
 - Every **Write result** step at the top level is a result of the workflow: the run returns its file.
 - **Workflow** at the top sets the name, the description and **Sub-agents**: how much the Agent steps may hand to sub-agents (`delegation`).
 
@@ -369,6 +370,19 @@ An **Ask a person** step stops its item and asks you. The run's page shows **You
 A version 2 workflow has no edges. A step runs once every step it reads from has finished, and every step comes after **Start**. A step listed in `after` waits for those steps too, without reading them. Steps that do not depend on each other may run in either order.
 
 A **Branch** step chooses an arm: the steps of the other arm, and every step that reads from them, are skipped. The run page shows them as **Skipped**.
+
+- **A step that reads from both arms runs.** It gets the result of the arm that ran; the other value is empty.
+- **A step that only comes after the arms runs whichever way the Branch goes**, also after a rejected approval. Put it into an arm if it should not.
+
+### The time limit of a run
+
+A run has no time limit unless you set one. Open the workflow under **Admin → Workflows**, edit its settings and fill in **Longest time a run may take (seconds)** (`config.maxExecutionTime`, in milliseconds). An empty field means no limit. A chat that starts such a workflow still waits 5 minutes for it.
+
+- Only the time the steps work counts. The time a run waits for a person does not count.
+- A run over the limit stops and fails. The page of the run says so.
+- A failed run that continues gets the whole time again.
+- A step that may have changed another system, such as a mail that was being sent, is not repeated by itself. The run asks its owner what to do.
+- Some workflows iHub ships have a limit of 30 to 60 minutes.
 
 ### Runs that wait for an answer
 

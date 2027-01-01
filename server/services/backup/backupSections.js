@@ -27,7 +27,7 @@ import { resolveFilesystemBaseDir } from '../../storage/providers/filesystem/Fil
 export const BACKUP_SECTIONS = Object.freeze([
   /** Settings, groups, apps, models, prompts, pages, skills, workflows, looks. */
   'configuration',
-  /** The user accounts: names, groups, password hashes. */
+  /** The user accounts: names, groups, password hashes, last active days. */
   'users',
   /** The encryption key, the sign-in keys and the key behind pseudonyms. */
   'keys',
@@ -51,6 +51,9 @@ const LOG_ENTRIES = new Set([
   'usage-events',
   'usage-monthly'
 ]);
+
+/** Entries of the data directory that go with the accounts: when each was last active. */
+const USER_ENTRIES = new Set([RUNTIME_NAMESPACES.userActivity]);
 
 /** Entries of the data directory that belong to the installation itself. */
 const CONFIGURATION_ENTRIES = new Set([
@@ -137,6 +140,7 @@ export function sectionOf(
     // The files of all stores are in one folder, with one folder below it per store.
     const entry = first === BLOB_DIR ? `${first}/${second}` : first;
     if (LOG_ENTRIES.has(entry)) return 'logs';
+    if (USER_ENTRIES.has(entry)) return 'users';
     return CONFIGURATION_ENTRIES.has(entry) ? 'configuration' : 'content';
   }
   const [top, ...below] = relativePath.split('/');

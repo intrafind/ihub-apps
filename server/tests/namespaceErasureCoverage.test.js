@@ -516,6 +516,10 @@ describe('the scan after a user deletion', () => {
         });
       }
     });
+    defineSeed('user-activity', async owner => {
+      const { noteUserActivity } = await import('../services/userActivity.js');
+      await noteUserActivity(owner, '2026-12-24');
+    });
     defineSeed('ai-acknowledgements', async owner => {
       const { getAiAcknowledgementRepository } =
         await import('../services/aiAcknowledgement/AiAcknowledgementRepository.js');
