@@ -458,7 +458,7 @@ replaces the earlier one.
 
 `run/ended.knowledgeSources` stays the list of the ledger and analytics:
 `websearch`, `ifinder`, `project`, `sources`, `iassistant`, `grounding`,
-`email`, `file`, `audio` — or `llm` when the model answered from none of them.
+`email`, `file`, `audio`, `workflowRun` — or `llm` when the model answered from none of them.
 `project` is the chat's project knowledge, in the prompt or found by a
 `knowledge_*` call; `sources` is what an admin configured.
 `tool/completed.knowledgeSource` and `step/completed.sources` are per-tool and

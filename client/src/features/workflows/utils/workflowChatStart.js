@@ -41,11 +41,15 @@ export function needsForm(workflow) {
  */
 export function appsForWorkflow(apps, workflow, personal) {
   if (!workflow || (!personal && workflow.chatIntegration?.enabled !== true)) return [];
+  // Ids are compared without their case, as the server does.
+  const id = String(workflow.id).toLowerCase();
   return apps.filter(
     app =>
       (!app.type || app.type === 'chat') &&
       Array.isArray(app.workflows) &&
-      (personal ? app.workflows.length > 0 : app.workflows.includes(workflow.id))
+      (personal
+        ? app.workflows.length > 0
+        : app.workflows.some(listed => String(listed).toLowerCase() === id))
   );
 }
 
@@ -114,16 +118,16 @@ export function chatStartOf(workflow, inputs, language, t) {
 }
 
 /**
- * The form of a message that is sent again, when this page still has its
- * answers. A stored message only names the workflow: the server then takes the
- * answers of the earlier run.
+ * The form of a message that is sent again, or null for a message that was not
+ * one. Only this page has its answers (`inputs`); a stored message only names
+ * the workflow, and the server then takes the answers of the earlier run.
  *
  * @param {Array<Object>} messages
  * @param {string} messageId - The question, or the answer to it.
- * @returns {{workflowId: string, inputs: Object}|null}
+ * @returns {{workflowId: string, inputs?: Object}|null}
  */
 export function resentFormOf(messages, messageId) {
   const index = messages.findIndex(message => message.id === messageId);
   const question = messages.slice(0, index + 1).findLast(message => message.role === 'user');
-  return question?.workflowStart?.inputs ? question.workflowStart : null;
+  return question?.workflowStart?.workflowId ? question.workflowStart : null;
 }

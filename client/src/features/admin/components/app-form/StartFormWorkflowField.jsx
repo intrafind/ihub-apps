@@ -17,7 +17,7 @@ import { HELP_CLASS, INPUT_CLASS } from '../formStyles';
  */
 export default function StartFormWorkflowField({ workflowIds = [], value, onChange }) {
   const { t, i18n } = useTranslation();
-  const { workflows } = useWorkflowList();
+  const { workflows, error, refetch } = useWorkflowList();
   // The chosen workflow always stays visible: while the list loads, and when the
   // app no longer lists it, so that the admin sees it and can choose another form.
   const ids = workflowIds.filter(id => {
@@ -56,6 +56,14 @@ export default function StartFormWorkflowField({ workflowIds = [], value, onChan
           </option>
         ))}
       </select>
+      {error && (
+        <p className="mt-1 text-sm text-danger">
+          {t('admin.apps.edit.startFormWorkflowsFailed')}{' '}
+          <button type="button" onClick={() => void refetch()} className="font-medium underline">
+            {t('common.retry', 'Retry')}
+          </button>
+        </p>
+      )}
       <p id="app-start-form-workflow-help" className={HELP_CLASS}>
         {t('admin.apps.edit.startFormSourceHelp')}
       </p>

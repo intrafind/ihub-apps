@@ -892,7 +892,11 @@ The form can also be the one of a workflow. A new chat then asks for what the wo
 - A workflow that the app does not list counts as not set: the app's own input fields show.
 - In compare mode, in the Outlook add-in and in the browser extension, the app opens with the message box.
 
+##### Where the form shows
+
 A new chat, or clearing the chat, shows the form again. Starter prompts and `autoStart` do not apply while an app starts with a form.
+
+For a form with the app's own input fields:
 
 - **Compare mode**: one form below the panels' model pickers, so the form has no model selector of its own; sending it sends the message to every panel.
 - **Outlook add-in and browser extension**: the task pane and the side panel open the app with the same form; the email or page stays in view and goes along with the message.

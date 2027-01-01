@@ -961,6 +961,9 @@
         "message": "Nachricht",
         "attachments": "Anhänge",
         "dropZone": "Dateien hierher ziehen oder zum Auswählen klicken",
+        "needsChatModel": "Dieser Workflow braucht ein Chat-Modell. Das ausgewählte Modell transkribiert nur Audio. Ihre Angaben bleiben erhalten.",
+        "notStarted": "Der Workflow wurde noch nicht gestartet. Ihre Angaben bleiben erhalten.",
+        "discard": "Verwerfen",
         "workflowUnavailable": "Das Formular dieser App ist für Sie gerade nicht verfügbar. Sie können trotzdem eine Nachricht schreiben."
       },
       "variablesPanel": {
@@ -5489,6 +5492,7 @@
         "startFormSource": "Formular",
         "startFormOwn": "Die Eingabefelder dieser App",
         "startFormWorkflow": "Workflow: {{name}}",
+        "startFormWorkflowsFailed": "Die Workflows konnten nicht geladen werden.",
         "startFormWorkflowDetached": "Workflow: {{name}} (nicht mit dieser App verknüpft)",
         "startFormSourceHelp": "Mit einem Workflow fragt das Formular ab, was der Workflow braucht. Beim Absenden startet der Workflow im Chat, und dort kann man Fragen zum Ergebnis stellen. Um einen Workflow zu wählen, verknüpfen Sie ihn zuerst mit dieser App."
       },

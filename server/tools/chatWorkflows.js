@@ -120,8 +120,8 @@ export async function read(params) {
         steps: told.steps
       };
     }
-    // `error` of a step that failed is an object; a refusal is one of the codes.
-    if (typeof told.error === 'string') {
+    // What made the step itself fail is `stepError`.
+    if (told.error) {
       return chatContextError(UNAVAILABLE[told.error] || UNAVAILABLE.GONE, 'RUN_UNAVAILABLE');
     }
     return { run: run.runId, turn: run.turn, ...told };

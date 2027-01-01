@@ -1332,7 +1332,9 @@ function ChatInput({
               setShowWorkflowSearch(false);
               const formOpened = (await onOpenWorkflowForm?.(workflow)) === true;
               // Replace the @partial at the end of value with @workflowId, or
-              // take it out where the workflow asks for its inputs in a form.
+              // take it out where the workflow asks for its inputs in a form. What
+              // was typed while the workflow loaded stays as it is.
+              if (latestValueRef.current !== value) return;
               const newValue = value.replace(/@[\w.-]*$/, formOpened ? '' : `@${workflowId} `);
               onChange({ target: { value: newValue } });
               if (!formOpened) setTimeout(() => focusInputAtEnd(), 0);

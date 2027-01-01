@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 
 /**
  * Form-based start (issue #2581), driven through the real `AppChat`.
@@ -837,5 +837,86 @@ describe('AppChat with the form of a workflow', () => {
     await waitFor(() => expect(mockStream.opened).toBe(1));
     await answerTurn('run-1');
     expect(requestMessages(0)[0]).toMatchObject(STARTED);
+  });
+
+  describe('a form filled in on the Workflows page', () => {
+    const PLAIN = { ...APP, startForm: undefined, workflows: ['research'] };
+    const models = mockSettings.models;
+    beforeEach(() => {
+      const { content: text, workflowStart } = STARTED;
+      consumePendingChatStart.mockReturnValueOnce({
+        appId: 'acme',
+        workflow: { text, workflowStart }
+      });
+      mockSettings.models = [{ ...models[0], modelType: 'transcription' }];
+    });
+    afterEach(() => {
+      mockSettings.models = models;
+    });
+
+    const page = url => (
+      <MemoryRouter initialEntries={[url]}>
+        <Link to="/apps/acme/c/chat-other">Other chat</Link>
+        <Routes>
+          <Route path="/apps/:appId" element={<AppChat preloadedApp={PLAIN} />} />
+          <Route path="/apps/:appId/c/:chatId" element={<AppChat preloadedApp={PLAIN} />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    test('waits for a chat model and then goes out with its answers', async () => {
+      const view = render(page('/apps/acme'));
+      expect((await screen.findAllByTestId('waiting-workflow'))[0]).toHaveTextContent(
+        'needsChatModel'
+      );
+      expect(mockStream.opened).toBe(0);
+      mockSettings.models = models;
+      view.rerender(page('/apps/acme'));
+      await waitFor(() => expect(mockStream.opened).toBe(1));
+      await answerTurn('run-1');
+      expect(requestMessages(0)[0]).toMatchObject(STARTED);
+      expect(screen.queryByTestId('waiting-workflow')).toBeNull();
+    });
+
+    test('never goes to another chat', async () => {
+      const view = render(page('/apps/acme'));
+      await screen.findAllByTestId('waiting-workflow');
+      await act(async () => fireEvent.click(screen.getByText('Other chat')));
+      mockSettings.models = models;
+      view.rerender(page('/apps/acme'));
+      await act(async () => {});
+      expect(mockStream.opened).toBe(0);
+      expect(screen.queryByTestId('waiting-workflow')).toBeNull();
+    });
+  });
+
+  test('a form of a reopened chat goes out again without asking for the app variables', async () => {
+    mockPersistence.on = true;
+    fetchChat.mockResolvedValue({
+      chat: { id: 'chat-stored' },
+      messages: [
+        {
+          id: 'q1',
+          role: 'user',
+          content: STARTED.content,
+          metadata: { workflowStart: { workflowId: 'research' } }
+        },
+        { id: 'a1', role: 'assistant', content: 'Done.' }
+      ]
+    });
+    renderApp(
+      { ...APP, startForm: undefined, workflows: ['research'] },
+      '/apps/acme/c/chat-stored'
+    );
+    await waitFor(() => expect(mockMessageList.props?.messages).toHaveLength(2));
+    await act(async () => mockMessageList.props.onResend(mockMessageList.props.messages[0].id));
+    await waitFor(() => expect(mockStream.opened).toBe(1));
+    await answerTurn('run-2');
+    expect(requestMessages(0)[0]).toMatchObject({
+      content: STARTED.content,
+      promptTemplate: null
+    });
+    // The server takes the answers from the earlier run.
+    expect(requestMessages(0)[0]).not.toHaveProperty('workflowStart');
   });
 });

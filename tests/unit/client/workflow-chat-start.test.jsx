@@ -103,11 +103,12 @@ describe('resentFormOf', () => {
     { id: 'q2', role: 'user' },
     { id: 'q3', role: 'user', workflowStart: { workflowId: 'review' } }
   ];
-  it('finds the form of the question or of its answer, when its answers are here', () => {
+  it('finds the form of the question or of its answer', () => {
     expect(resentFormOf(messages, 'q1')).toBe(form);
     expect(resentFormOf(messages, 'a1')).toBe(form);
     expect(resentFormOf(messages, 'q2')).toBeNull();
-    expect(resentFormOf(messages, 'q3')).toBeNull();
+    // Stored: the server has the answers.
+    expect(resentFormOf(messages, 'q3')).toEqual({ workflowId: 'review' });
   });
 });
 
@@ -122,6 +123,9 @@ describe('where a workflow starts', () => {
 
   it('takes the apps that list a company workflow that starts in chats', () => {
     expect(ids(appsForWorkflow(APPS, workflow({}), false))).toEqual(['chat', 'legal']);
+    expect(ids(appsForWorkflow([{ id: 'x', workflows: ['REVIEW'] }], workflow({}), false))).toEqual(
+      ['x']
+    );
     expect(appsForWorkflow(APPS, workflow({}, { chatIntegration: undefined }), false)).toEqual([]);
   });
 

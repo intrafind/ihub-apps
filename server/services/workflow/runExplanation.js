@@ -61,11 +61,33 @@ const SETUP_FIELDS = Object.freeze([
 
 const bytesOf = value => Buffer.byteLength(JSON.stringify(value) ?? '', 'utf8');
 
+/** A value whose texts and lists are cut to `chars` characters and `items` entries. */
+function cutDown(value, chars, items) {
+  if (typeof value === 'string') return value.length > chars ? `${value.slice(0, chars)}…` : value;
+  if (Array.isArray(value)) return value.slice(0, items).map(entry => cutDown(entry, chars, items));
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, cutDown(entry, chars, items)])
+  );
+}
+
+/** An entry that fits on its own: its fields stay, its long texts and lists are cut. */
+function fittingEntry(entry, maxBytes) {
+  let fitted = entry;
+  for (let chars = 1_000, items = 20; bytesOf(fitted) > maxBytes && chars >= 1;) {
+    fitted = { ...cutDown(entry, chars, items), shortened: true };
+    chars = Math.floor(chars / 2);
+    items = Math.max(1, Math.floor(items / 2));
+  }
+  return fitted;
+}
+
 /** Entries of a list as long as they fit, and how many were left out. */
 function fitting(entries, maxBytes) {
   const kept = [];
   let used = 0;
-  for (const entry of entries) {
+  for (const whole of entries) {
+    const entry = fittingEntry(whole, maxBytes);
     used += bytesOf(entry);
     if (used > maxBytes && kept.length > 0) break;
     kept.push(entry);
@@ -332,7 +354,10 @@ export async function explainStep(
     inputs: inputs.kept,
     ...(calls.kept.length ? { calls: calls.kept } : {}),
     ...(moreCalls > 0 ? { moreCalls } : {}),
+    // The record of a For each does not say which item a call was made for.
+    ...(planned.parent && calls.kept.length ? { callsCoverAllItems: true } : {}),
     ...(values.output ? { output: fittingValue(values.output, PART_BYTES.output) } : {}),
-    ...(values.error ? { error: values.error } : {})
+    // Not `error`: that would say the lookup itself failed.
+    ...(values.error ? { stepError: values.error } : {})
   };
 }

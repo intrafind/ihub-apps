@@ -1159,10 +1159,17 @@ under **Notifications**.
 
 **For:** admins · **Action:** none — behaviour changes
 
-**Affects you if:** you attached workflows to an app. Until now, a workflow started from the **Workflows** page always opened on its own run page. Now its form offers a chat of that app first. Users can choose **On its own run page** instead, and iHub keeps their last choice.
+**Affects you if:** you attached workflows to an app. Until now, a workflow started from the
+**Workflows** page always opened on its own run page. Now its form offers a chat of that app first.
+Users can choose **On its own run page** instead, and iHub keeps their last choice.
 
-**What to do:** tell your users that they can ask about the result in this chat. To keep a workflow out of chats, switch off its **Chat integration** under **Admin → Workflows**. It then no longer works with `@` or as a tool of an app either.
+**What to do:**
 
-**If you do nothing:** workflows that no app lists start as before. For the others, the chat is preselected.
+1. Tell your users that they can ask about the result in this chat.
+2. To keep a workflow out of chats, switch off its **Chat integration** under **Admin → Workflows**.
+   It then no longer works with `@` or as a tool of an app either.
+
+**If you do nothing:** workflows that no app lists start as before. For the others, the chat is
+preselected.
 
 **Learn more:** [Start a workflow in a chat](../../workflows.md#start-a-workflow-in-a-chat)

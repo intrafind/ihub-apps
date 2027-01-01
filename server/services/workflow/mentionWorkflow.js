@@ -27,6 +27,7 @@ import { materializeAssistantTurn, settleUserTurn } from '../chat/chatMaterializ
 import { discardRunActivity, recordRunActivity } from '../chat/runActivity.js';
 import { emitFailedRun } from '../chat/failedRun.js';
 import { mentionAccess } from './workflowAccess.js';
+import { withoutReadSource } from './v2/inputSources.js';
 import { startInputsOf } from './v2/runInputs.js';
 import { getArtifactRepository } from '../artifacts/ArtifactRepository.js';
 import { authorizeRun } from '../loop/runAccess.js';
@@ -596,7 +597,11 @@ async function formInputsOfRun(runId, user) {
   if (access?.ok !== true) return null;
   const { getWorkflowEngineV2 } = await import('./v2/engine.js');
   const state = await getWorkflowEngineV2().getState(runId);
-  return state ? await startInputsOf(state, getArtifactRepository()) : null;
+  if (!state) return null;
+  const inputs = await startInputsOf(state, getArtifactRepository());
+  return Object.fromEntries(
+    Object.entries(inputs || {}).map(([name, value]) => [name, withoutReadSource(value)])
+  );
 }
 
 /**

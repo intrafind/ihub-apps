@@ -649,8 +649,9 @@ A message can also carry the **filled-in form** of a workflow, as
 `workflowStart: { workflowId, inputs }` beside its `content`. The workflow then
 starts with exactly these inputs, by input name; the text only repeats them for
 the reader. Who may start which workflow follows the same rule, but a workflow
-the caller may not run is refused with `400` instead of being read as text. The
-chat is named after the workflow. The stored question keeps
+the caller may not run is refused instead of being read as text: with the error
+`WORKFLOW_UNAVAILABLE` on the stream when the chat is connected to one, and with
+`400` when it is not. The chat is named after the workflow. The stored question keeps
 `metadata.workflowStart.workflowId`, without the answers: regenerating it takes
 them from the earlier run, as long as that run is kept.
 
@@ -677,8 +678,10 @@ kinds the chat has:
   stored, and a headless `agent:` chat get no tools.
 - An app with `sendChatHistory: false`, and a turn sent without history, get
   no tools either.
-- What a workflow run read and returned is for the person the run belongs to
-  only. In a shared chat, other people get the name and the state of the run.
+- Through the workflow tools, what a run read and returned is for the person the
+  run belongs to only. In a shared chat, other people get the name and the state
+  of the run. The messages of a shared chat are shared as they are, with the
+  form's answers in the question and the workflow's result in the answer.
 - The tools are read-only: no approval prompt.
 - **The answer's basis counts a recalled source as what it was when it was
   found.** An answer that reads an earlier web page with `chat_sources_read`

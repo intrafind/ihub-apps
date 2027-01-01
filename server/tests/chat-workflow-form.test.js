@@ -361,6 +361,36 @@ describe('what a step searched', () => {
     assert.ok(Buffer.byteLength(JSON.stringify(step)) < 60_000);
   });
 
+  it('cuts one oversized call instead of letting it through', async () => {
+    const runId = newRunId('workflow');
+    await runLog.startRun({ kind: 'workflow', runId, user: ADA });
+    const args = Object.fromEntries(
+      Array.from({ length: 8 }, (_, n) => [`field${n}`, Array(12).fill('x'.repeat(1_000))])
+    );
+    recordStepCall(runId, { stepId: 'find', toolId: 'crm_lookup', display: {}, args })({});
+    await runLog.flush();
+    const step = await explainStep({ runId, user: ADA, step: 'find' }, deps);
+    assert.equal(step.calls.length, 1);
+    assert.ok(Buffer.byteLength(JSON.stringify(step.calls)) <= 16_100);
+  });
+
+  it('keeps the failure of a step apart from a failed lookup', async () => {
+    const failed = {
+      ...state,
+      status: 'failed',
+      steps: {
+        ...state.steps,
+        find: { status: 'failed', error: { code: 'SOURCE_DOWN', message: 'No answer' } }
+      }
+    };
+    const step = await explainStep(
+      { runId: RUN, user: ADA, step: 'find' },
+      { ...deps, engine: { getState: async () => failed } }
+    );
+    assert.equal(step.error, undefined);
+    assert.equal(step.stepError.message, 'No answer');
+  });
+
   it('says so when the run is no longer kept', async () => {
     assert.deepEqual(
       await explainRun(
