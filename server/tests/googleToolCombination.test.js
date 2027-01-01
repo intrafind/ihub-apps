@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import GoogleAdapter from '../adapters/google.js';
 import { googleSearchTakesTools } from '../adapters/toolCalling/googleToolCombination.js';
 import { convertGoogleResponseToGeneric } from '../adapters/toolCalling/GoogleConverter.js';
-import { pausedTurnTranscript } from '../services/chat/chatToolApproval.js';
+import { pausedTurnTranscript, withCallArguments } from '../services/chat/chatToolApproval.js';
 import { microcompactMessages, shrinkFailedToolCalls } from '../services/loop/contextCompaction.js';
 import { ResultAccumulator, normalizeChunk } from '../services/loop/LLMClient.js';
 import { isNativeWebSearchRejection } from '../services/loop/nativeWebSearchFallback.js';
@@ -222,6 +222,14 @@ describe('a searched turn that is shortened or kept for later', () => {
     const result = microcompactMessages(messages, { keepRecent: 2 });
     assert.equal(result.freedChars, 0);
     assert.equal(result.messages[1], messages[1]);
+  });
+
+  it('sends the arguments the person approved, not the ones they replaced', async () => {
+    const edited = withCallArguments(turns(), 'f1', { name: 'new.xlsx' });
+    const { parts } = (await bodyOf(edited, { tools, nativeWebSearch })).contents[1];
+    assert.deepEqual(parts[3].functionCall.args, { name: 'new.xlsx' });
+    assert.equal(parts[3].thoughtSignature, 'c');
+    assert.equal(parts[2].text, long);
   });
 
   it('waits for an approval with every part, or not at all', () => {

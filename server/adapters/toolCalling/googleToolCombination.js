@@ -82,33 +82,34 @@ export function replayedTurnParts(message) {
 }
 
 /**
- * A message whose text or call arguments were shortened to free context, with
- * the same change made in the parts that are sent back: those go out instead
- * of the message's own fields. Every part stays, with its id and signature.
+ * A message whose text or call arguments were changed (shortened to free
+ * context, edited by the person who approved the call), with the same change
+ * made in the parts that are sent back: those go out instead of the message's
+ * own fields. Every part stays, with its id and signature.
  *
  * @param {Object} message - the message as it was
- * @param {Object} shortened - the same message with shorter `content` or `tool_calls`
- * @returns {Object|null} null when its parts cannot be shortened (another provider's)
+ * @param {Object} changed - the same message with other `content` or `tool_calls`
+ * @returns {Object|null} null when its parts cannot be changed (another provider's)
  */
-export function shortenedTurn(message, shortened) {
-  if (!message.providerContent) return shortened;
+export function changedTurn(message, changed) {
+  if (!message.providerContent) return changed;
   const blocks = replayedTurnParts(message);
-  if (!blocks) return message.providerContent.provider === 'google' ? shortened : null;
-  const textChanged = shortened.content !== message.content;
+  if (!blocks) return message.providerContent.provider === 'google' ? changed : null;
+  const textChanged = changed.content !== message.content;
   let textAt = 0;
   let callAt = 0;
   const parts = blocks.map(part => {
     if (part.functionCall) {
       const at = callAt++;
-      const args = shortened.tool_calls[at]?.function?.arguments;
+      const args = changed.tool_calls[at]?.function?.arguments;
       if (args === message.tool_calls[at]?.function?.arguments) return part;
       return { ...part, functionCall: { ...part.functionCall, args: JSON.parse(args) } };
     }
     if (!textChanged || typeof part.text !== 'string' || part.thought) return part;
-    return { ...part, text: textAt++ === 0 ? shortened.content : '' };
+    return { ...part, text: textAt++ === 0 ? changed.content : '' };
   });
   return {
-    ...shortened,
+    ...changed,
     providerContent: {
       ...message.providerContent,
       // A text part that is empty now and carries no signature says nothing.

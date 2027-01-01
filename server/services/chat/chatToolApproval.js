@@ -47,6 +47,7 @@ import { isCondensedContent } from '../loop/findingsDigest.js';
 import { cutBeforeSecrets, installationSecretsOrNone } from '../guardrails/detectors/secrets.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../loop/nudges.js';
 import logger from '../../utils/logger.js';
+import { changedTurn } from '../../adapters/toolCalling/googleToolCombination.js';
 import defaultInteractionService from '../loop/InteractionService.js';
 import { authorizeInteraction as defaultAuthorizeInteraction } from '../loop/runAccess.js';
 import {
@@ -304,7 +305,7 @@ export function withCallArguments(transcript, toolCallId, args) {
   return (Array.isArray(transcript) ? transcript : []).map(message => {
     if (message?.role !== 'assistant' || !Array.isArray(message.tool_calls)) return message;
     if (!message.tool_calls.some(call => call?.id === toolCallId)) return message;
-    return {
+    const edited = {
       ...message,
       tool_calls: message.tool_calls.map(call =>
         call?.id === toolCallId
@@ -312,6 +313,7 @@ export function withCallArguments(transcript, toolCallId, args) {
           : call
       )
     };
+    return changedTurn(message, edited) ?? edited;
   });
 }
 

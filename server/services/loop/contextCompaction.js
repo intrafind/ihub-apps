@@ -21,7 +21,7 @@
  *
  * @module services/loop/contextCompaction
  */
-import { shortenedTurn } from '../../adapters/toolCalling/googleToolCombination.js';
+import { changedTurn } from '../../adapters/toolCalling/googleToolCombination.js';
 import { estimateTokens } from '../../../shared/tokenEstimator.js';
 import { estimateTranscriptTokens } from './contextTracker.js';
 import { isLLMError } from './contracts/errors.js';
@@ -46,7 +46,7 @@ export function microcompactMessages(messages, opts = {}) {
     const isCompactable = msg.role === 'tool' || msg.role === 'assistant';
     if (!isCompactable || msg.content.length <= maxChars) return msg;
     const head = msg.content.slice(0, 200).replace(/\s+/g, ' ');
-    const shortened = shortenedTurn(msg, {
+    const shortened = changedTurn(msg, {
       ...msg,
       content: `[older ${msg.role} output elided to save context — ${msg.content.length} chars. Preview: ${head}…]`
     });
@@ -121,7 +121,7 @@ export function shrinkFailedToolCalls(messages, opts = {}) {
       count += 1;
       return { ...call, function: { ...call.function, arguments: replacement } };
     });
-    const shorter = count > 0 ? shortenedTurn(message, { ...message, tool_calls: calls }) : null;
+    const shorter = count > 0 ? changedTurn(message, { ...message, tool_calls: calls }) : null;
     if (!shorter) return message;
     freedChars += freed;
     shortened += count;
