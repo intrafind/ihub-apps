@@ -42,6 +42,7 @@ import { joinPieces, outlinedBlocks, outlinedLines, withOutlined } from './outli
 import { partedAtNames, withLevelValues, withRowsInGaps, withRowsOfFields } from './rowGaps.js';
 import { hasNamedColumns, isWhole, partedAtNotes, uprightsBetween } from './piecedRules.js';
 import { ruledTablesOf } from './ruledRows.js';
+import { foldOf, pagesOf } from './spreads.js';
 import { tickTablesOf } from './tickRows.js';
 import { isNumeric, rowsWithin, spreadNames, TABLE_NAME, textTableOf } from './textTable.js';
 import {
@@ -1868,7 +1869,9 @@ function inOrder(items, state, context, notes) {
   });
   const own = { ...context, count: placed.length };
   const blocks = joinTitles(
-    readingOrder(placed, own, notes).flatMap(group => paragraphsOf(group, own)),
+    pagesOf(placed, context.isCell ? null : state.fold)
+      .flatMap(part => readingOrder(part, own, notes))
+      .flatMap(group => paragraphsOf(group, own)),
     own
   );
   for (const { atom, on } of behind) {
@@ -1960,6 +1963,7 @@ export function layPage(state) {
   const { parts, turn } = state;
   const { sheet } = parts;
   const readable = state.glyphs.filter(({ isRunning, isExtra }) => !isRunning && !isExtra);
+  state.fold = state.isScan ? null : foldOf(state.glyphs, state.parts.sheet);
   let glyphs = readable.filter(({ isFootNote }) => !isFootNote);
   const notes = { doubt: 0, unsureTable: false };
   const letters = glyphs.filter(({ isSpace, form, turn: own }) => !isSpace && !form && own === 0);

@@ -1059,11 +1059,17 @@ function insetIn(items, size) {
     const middle = (left + right) / 2;
     const base = around(inset.map(({ box }) => box))[1];
     // Whose words they are stands right below, in small letters. More lines are a column.
-    const below = usual.filter(
-      ({ box }) =>
-        box[0] < middle && box[2] > middle && box[3] < base + size && box[3] > base - 5 * size
-    );
     const isInside = ({ box }) => box[0] > left - size && box[2] < right + size;
+    // The columns can close again right below a picture and its name.
+    const isPicture = inset.every(({ atom }) => atom?.kind === 'figure');
+    const below = usual.filter(
+      item =>
+        item.box[0] < middle &&
+        item.box[2] > middle &&
+        item.box[3] < base + size &&
+        item.box[3] > base - 5 * size &&
+        (!isPicture || isInside(item))
+    );
     if (below.length > 2 || !below.every(isInside)) continue;
     addTo(inset, below);
     const [, low, , high] = around(inset.map(({ box }) => box));
@@ -1071,14 +1077,29 @@ function insetIn(items, size) {
     const beside = usual.filter(
       item => item.box[1] < high && item.box[3] > low && !inset.includes(item)
     );
-    const before = beside.filter(({ box }) => box[2] < middle);
-    const after = beside.filter(({ box }) => box[0] > middle);
+    const sides = [
+      beside.filter(({ box }) => box[2] < middle),
+      beside.filter(({ box }) => box[0] > middle)
+    ];
+    if (sides[0].length + sides[1].length < beside.length) continue;
+    // Further columns have nothing to do with it.
+    const isLevel = (a, b) => a.box[1] < b.box[3] && a.box[3] > b.box[1];
+    const isNext = (item, at, own) =>
+      !own.some(
+        other =>
+          other !== item &&
+          isLevel(item, other) &&
+          Math.abs((other.box[0] + other.box[2]) / 2 - middle) <
+            Math.abs((item.box[0] + item.box[2]) / 2 - middle)
+      );
+    const [before, after] = sides.map(own => own.filter(isNext));
     if (Math.min(before.length, after.length) < 3) continue;
-    if (before.length + after.length < beside.length) continue;
     // Above or below it the two columns come closer to each other than it is wide.
     const near = usual.filter(({ box }) => box[1] > low - 20 * size && box[3] < high + 20 * size);
-    const wider = near.filter(({ box }) => box[2] > left + size && box[2] < middle + size);
-    const further = near.filter(({ box }) => box[0] < right - size && box[0] > middle - size);
+    // A picture can reach further into one of the columns than into the other one.
+    const [most, least] = isPicture ? [right, left] : [middle + size, middle - size];
+    const wider = near.filter(({ box }) => box[2] > left + size && box[2] < most);
+    const further = near.filter(({ box }) => box[0] < right - size && box[0] > least);
     const starts = leastOf(before.map(({ box }) => box[0]));
     const ends = mostOf(after.map(({ box }) => box[2]));
     const columns = [
@@ -1086,7 +1107,12 @@ function insetIn(items, size) {
       further.filter(({ box }) => Math.abs(box[2] - ends) < 2)
     ];
     const isText = own => own.length > 2 && median(own.map(({ line }) => line.text.length)) > 21;
-    if (columns.every(isText)) return inset;
+    if (!columns.every(isText)) continue;
+    const [end, start] = [
+      mostOf(columns[0].map(({ box }) => box[2])),
+      leastOf(columns[1].map(({ box }) => box[0]))
+    ];
+    if (end < start) return inset;
   }
   return [];
 }
