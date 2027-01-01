@@ -378,7 +378,7 @@ export function addSimpleStep(workflow, choice, parent = null, places = null) {
       )
     };
     if (searchesInProject(places)) {
-      next = inProjectOfStart(next, result.id, PICKED_SEARCH_LIMIT);
+      next = inProjectOfStart(next, result.id);
     }
   }
   if (choice.report) {
@@ -437,10 +437,9 @@ function projectInputOf(steps) {
  *
  * @param {Object} workflow
  * @param {string} id - The Find documents step.
- * @param {number} limit - At most this many documents.
  * @returns {Object} The workflow
  */
-function inProjectOfStart(workflow, id, limit) {
+function inProjectOfStart(workflow, id) {
   const steps = workflow.steps || [];
   let name = projectInputOf(steps);
   const asks = name !== null;
@@ -458,7 +457,7 @@ function inProjectOfStart(workflow, id, limit) {
           ...rest,
           source: 'project',
           project: { ref: `input.${name}` },
-          limit
+          limit: PICKED_SEARCH_LIMIT
         };
       }
       if (step.kind !== 'start' || asks) return step;
@@ -503,7 +502,7 @@ export function applyDraftSteps(workflow, drafts, parent = null, language = 'en'
       )
     };
     if (draft.where === 'project') {
-      next = inProjectOfStart(next, result.id, SIMPLE_FIND_LIMIT);
+      next = inProjectOfStart(next, result.id);
     }
     ids.push(result.id);
     if (draft.kind === 'forEach') {
@@ -724,10 +723,11 @@ export function applyWorkflowDraft(
     if (!placed.has(id)) push(byId.get(id));
   }
   const removed = all.filter(step => !placed.has(step.id)).length;
-  const placedInProjects = inProject.reduce(
-    (current, id) => inProjectOfStart(current, id, SIMPLE_FIND_LIMIT),
-    { ...base, steps: withoutLostArms(out), results }
-  );
+  const placedInProjects = inProject.reduce((current, id) => inProjectOfStart(current, id), {
+    ...base,
+    steps: withoutLostArms(out),
+    results
+  });
   const normalized = normalizeStepWorkflow(placedInProjects, {
     keepAfter: false,
     chain: true

@@ -2263,6 +2263,22 @@ export class WorkflowEngineV2 {
   }
 
   /**
+   * End a run stopped by its time limit as "needs attention" when it cut off a
+   * step that may have changed something.
+   * @private
+   * @returns {Promise<boolean>} Whether it did.
+   */
+  async _cutOffUnknown(ctx, state, record, current) {
+    const repeatable = await this._repeatable(record, current);
+    const { steps, unknown, cutOff } = recoverSteps(record.definition, current, repeatable);
+    if (unknown.length === 0) return false;
+    await this._saveSteps(ctx, steps, { currentNodes: [] });
+    this._auditUnknown(ctx, state, unknown, cutOff);
+    await this._needsAttention(ctx, await this.stateManager.get(ctx.executionId), unknown);
+    return true;
+  }
+
+  /**
    * The run's signal aborted between two steps: a shutdown puts the job back
    * (the next process continues it), a run that took too long fails, a stop
    * cancels the execution.
@@ -2273,9 +2289,14 @@ export class WorkflowEngineV2 {
     if (reason?.code === TIME_LIMIT_CODE) {
       const late = await this.stateManager.get(ctx.executionId);
       if (late && !TERMINAL.has(late.status)) {
-        // It fails at the step it cut off, so a resume goes on there.
         const steps = ctx.steps || late.steps || {};
         const record = await this.definitions.get(ctx.executionId).catch(() => null);
+        // A step that may have changed something has an unknown outcome: its
+        // owner decides, as after a stop of the server.
+        if (record && (await this._cutOffUnknown(ctx, late, record, steps))) {
+          return outcomeOfState(await this.stateManager.get(ctx.executionId));
+        }
+        // It fails at the step it cut off, so a resume goes on there.
         const cutOff = record?.definition?.steps?.find(
           step => steps[step.id]?.status === STEP_STATUS.RUNNING
         );
@@ -3568,7 +3589,7 @@ export class WorkflowEngineV2 {
     const { executionId } = ctx;
     await this._check(ctx, 'runEnd');
     const message =
-      'The server stopped while a step that may change something was in progress. Whether it took effect is not known, so it was not repeated.';
+      'The run stopped while a step that may change something was in progress. Whether it took effect is not known, so it was not repeated.';
     const completedAt = new Date().toISOString();
     const attention = { code: UNKNOWN_OUTCOME, needs };
     const stored = await this._commitEndOrRetry(

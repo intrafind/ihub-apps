@@ -106,6 +106,37 @@ describe('the time limit of a run', () => {
     });
   });
 
+  it('leaves an action it cut off to the owner, at the top and in a For each', async () => {
+    const mail = { id: 'mail', kind: 'action', action: 'mail:send', with: {} };
+    for (const [steps, key] of [
+      [[mail], 'mail'],
+      [
+        [
+          { id: 'each', kind: 'for-each', items: 'input.names' },
+          { ...mail, parent: 'each' }
+        ],
+        'each'
+      ]
+    ]) {
+      await withEngine({ action: working(10_000) }, async (engine, repository) => {
+        const definition = workflow(steps);
+        definition.steps[0].inputs = { names: { type: 'lines' } };
+        const { executionId } = await engine.start(
+          definition,
+          { names: ['a', 'b'] },
+          { user: USER }
+        );
+        await engine.settled(executionId);
+        const end = await repository.read(executionId);
+        assert.equal(end.status, WorkflowStatus.FAILED);
+        assert.equal(end.attention?.code, 'UNKNOWN_OUTCOME', JSON.stringify(end.errors));
+        const entry = end.steps[key];
+        const last = key === 'mail' ? entry : entry.items['0'].steps.mail;
+        assert.equal(last.status, 'unknown');
+      });
+    }
+  });
+
   it('does not count the time a run waits for a person, but the work before it', async () => {
     const executors = {
       'write-result': working(600),

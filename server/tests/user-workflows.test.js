@@ -370,6 +370,19 @@ describe('when the account of an owner is deleted', () => {
     assert.ok((await sweepOwnerlessUserWorkflows({ now: LATER })).deleted >= 1);
     assert.equal(await repository.get(lost.id), null);
     assert.equal((await repository.get(kept.id)).ownerId, CAROL.id);
+
+    // Given away between the list and the delete: kept, and no failure.
+    const stale = { id: kept.id, ownerId: lost.ownerId, ownerLeft: { at: '2020-01-01T00:00:00Z' } };
+    const late = {
+      listOwned: async () => [stale],
+      delete: (id, options) => repository.delete(id, options)
+    };
+    assert.deepEqual(await sweepOwnerlessUserWorkflows({ now: Date.now(), repository: late }), {
+      ownerless: 1,
+      deleted: 0,
+      failed: 0
+    });
+    assert.ok(await repository.get(kept.id));
   });
 });
 

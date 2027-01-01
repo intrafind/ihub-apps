@@ -19,7 +19,11 @@ import { isStorageReady } from '../../storage/bootstrap.js';
 import { recordRetentionDeleted } from '../../telemetry/metrics.js';
 import { withSpan } from '../../telemetry/spans.js';
 import { logAudit } from '../AuditLogService.js';
-import { NO_OWNER_ID, getUserWorkflowRepository } from './UserWorkflowRepository.js';
+import {
+  ACCESS_CHANGED,
+  NO_OWNER_ID,
+  getUserWorkflowRepository
+} from './UserWorkflowRepository.js';
 import { userWorkflowDeletionTime } from './userWorkflowAccess.js';
 
 const COMPONENT = 'UserWorkflowOwnership';
@@ -83,7 +87,7 @@ export async function sweepOwnerlessUserWorkflows({
     result.ownerless += 1;
     if (!isDue(workflow)) continue;
     try {
-      // Checked again under the lock: given to somebody meanwhile, it stays.
+      // Checked again under the lock.
       if (!(await repository.delete(workflow.id, { authorize: isDue }))) continue;
       result.deleted += 1;
       logAudit({
@@ -95,6 +99,8 @@ export async function sweepOwnerlessUserWorkflows({
         summary: `Deleted personal workflow ${workflow.id}: it had no owner since ${workflow.ownerLeft.at}`
       });
     } catch (error) {
+      // Given to somebody meanwhile: it stays.
+      if (error?.code === ACCESS_CHANGED) continue;
       result.failed += 1;
       logger.warn('A personal workflow without an owner was not deleted', {
         component: COMPONENT,

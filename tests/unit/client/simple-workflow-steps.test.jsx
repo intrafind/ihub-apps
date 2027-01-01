@@ -12,6 +12,7 @@ import {
   applyDraftSteps,
   applyWorkflowDraft,
   isReportStep,
+  PICKED_SEARCH_LIMIT,
   SIMPLE_CHOICES,
   duplicateSimpleStep,
   unwireSimpleSteps,
@@ -215,7 +216,11 @@ describe('simple workflow steps', () => {
       applyWorkflowDraft(starter(), { steps: [drafted] })
     ]) {
       const step = workflow.steps.find(entry => entry.kind === 'find-documents');
-      expect(step).toMatchObject({ project: { ref: 'input.project' }, queries: ['risks'] });
+      expect(step).toMatchObject({
+        project: { ref: 'input.project' },
+        queries: ['risks'],
+        limit: PICKED_SEARCH_LIMIT
+      });
       const parsed = workflowConfigSchema.safeParse(workflow);
       expect(parsed.error?.issues ?? []).toEqual([]);
     }
