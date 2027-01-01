@@ -208,9 +208,11 @@ highest and the lowest.
 - When the color of a place is not clear, the description names the place and says that it could not be matched for
   sure. The page is on your list.
 - When the map is a plain image, iHub cannot compare its places with the file. The description is then a proposal, and the
-  page is always on your list. The same goes for a chart whose values can only be read by eye.
+  page is always on your list. The same goes for a chart whose values can only be read by eye,
+  unless its curves in the file prove them.
 - The description says "at the top" or "on the left". It names north or south only when the map has a north arrow that
-  points up, or when the document says so. When a sentence was left out for this reason, the page is on your list.
+  points up, or when the document says so. When iHub leaves out a sentence for
+  this reason, the page is on your list, unless the rest still says every name and number of the picture.
 
 **Organisation charts and other diagrams of boxes.** A diagram is one picture together with the words in its boxes. iHub takes
 the words from the file, and follows the lines in the drawing to say which box belongs under which.

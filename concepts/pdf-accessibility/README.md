@@ -506,6 +506,16 @@ Numbers on bars beside each other, such as `810`, `815`, `820`, are no axis any 
 the description nor the page around it says them. So are the numbers on a map that have a sign or a unit and no place, and then a person looks
 at them. A value nobody could read is called "without a readable number" when each number of the file is said.
 
+**Estimates that the curve proves** (`service/curveCheck.js`). Values read by eye are compared with the curves of the file. They count as
+proven when each is within 3 % of the axis, the first, last, highest and lowest value are said, and no turn of more than 15 % is missing.
+Then the page needs no person for them. A value that is more than 10 % off sends the page to a person.
+
+**When a dropped point of the compass needs no person.** The guess is gone, so the page is not flagged when all of this holds: the
+model was sure, at least 60 % of the description is left, the picture has three names of its own in the file, and every label and
+number of the file is heard. A map without letters in the file never passes. Of 237 saved answers, 99 went to a person and 95 do
+now. Both answers that misled still go to a person. Three of the four rest on a proven curve, on a value that was wrongly called missing, or on
+a unit in brackets. The fourth is a dropped point of the compass, and it assumes that the model saw no north arrow, as the old answers do not say.
+
 **Age pyramids** (`engine/pyramid.js`). Nobody can read a hundred thin bars by eye, so no value of a model is said here. The
 server measures the bars instead: on each side the age with the longest bar, up to three ages with clearly shorter bars than
 before and after, and the age where a second part such as `Überschuss männl.` is longest. The ages come from the written ones,
@@ -591,13 +601,13 @@ leaves it open.
 | An entry of a legend, or a place, that does not stand in the file | It is left out, the description says how many entries are missing, and the page goes to a person. An entry is compared with the whole page, also in a font whose letters are all shifted by the same step. A map without letters of its own cannot be compared |
 | A place whose entry the model is not sure of, or that is no entry of the legend | It is named under "Nicht sicher zuzuordnen", never with a guess. The page goes to a person |
 | A chart whose numbers are no letters in the file | Nothing to compare with: the page always goes to a person |
-| A chart whose values are all read off the axis, with no bar measured | They are said as estimates, and the page always goes to a person |
+| A chart whose values are all read off the axis, with no bar measured | They are said as estimates, and the page goes to a person, unless the curves of the file prove them |
 | A map whose places are no letters in the file, as in a scan | No color can be measured at a name. The text is a proposal, and the page always goes to a person |
 | A picture with letters that the answer leaves out | The letters are added as "Text in the picture", unless they are only names. Of a map, only its sentences are added. Numbers of a grid and loose signs are never quoted |
 | A description of at most three letters, such as `LG`, or of one word that others usually follow, such as `und` | It is said as `Schriftzug „LG“`. So short a description counts as none, and `und` alone is no sentence that breaks off |
 | Estimated values with another highest or lowest bar than the one measured | The values of that series are dropped, what was measured is said, and the page goes to a person |
 | `1.000` or `500 km` with a sign in the legend, which is drawn and no letter in the file | It is said, and the page goes to a person |
-| A point of the compass without a north arrow that points up | The sentence is dropped, unless the document says the word itself. The page goes to a person |
+| A point of the compass without a north arrow that points up | The sentence is dropped, unless the document says the word itself. The page goes to a person, unless all names and numbers are still said |
 | A number with a unit of length or area, in a picture without letters in the file | It is said, and the page goes to a person. A scale bar does not count: of 52 such pictures, two are left |
 | An average with one value at a name of its own, such as `1951–2023` | It is no series with a gap |
 | A label such as `Unternehmen in %` that the sentence does not say | It becomes the unit of the list of values |

@@ -20,7 +20,7 @@ import {
   widthOf,
   within
 } from './boxes.js';
-import { namesAtCurves } from './curveNames.js';
+import { curveFacts, namesAtCurves } from './curveNames.js';
 import { isSolid } from './drawnBars.js';
 import { isSign, signOf } from './gatherCharts.js';
 import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
@@ -800,6 +800,7 @@ function factsOfOne(figure, page) {
     const category = categories && categoryAt(found.bar.box, categories);
     if (category) label.category = category.text;
   }
+  let drawnCurves = null;
   if (!figure.isMap) {
     const isValue = label =>
       label.isNumber &&
@@ -818,6 +819,7 @@ function factsOfOne(figure, page) {
     ].sort((a, b) => b.length - a.length);
     const found = namesAtCurves(open, others, drawnOn, names, columns[0] || [], valueOf);
     for (const [label, name] of found) Object.assign(label, { series: name, isAtCurve: true });
+    drawnCurves = curveFacts(labels, drawnOn, names, columns, valueOf);
   }
   const ring = figure.isMap
     ? null
@@ -880,6 +882,9 @@ function factsOfOne(figure, page) {
           seriesOf: ({ color }) => (colors.size > 1 ? names.get(String(color)) : '')
         })
       : [];
+  // A line without a name among bars can be a border or an average.
+  const hasCurves =
+    drawnCurves && (single.length < 3 || drawnCurves.curves.every(({ series }) => series));
   const ownLegends = legendsOf(labels, near, isMap || figure.isPicture);
   const entries = [...new Set(ownLegends.flatMap(own => own.entries))];
   const signColors = new Map(
@@ -917,6 +922,7 @@ function factsOfOne(figure, page) {
     ...(pyramid ? { pyramid } : {}),
     ...(openShares.length ? { openShares } : {}),
     ...(measured.length && !isMap ? { measured } : {}),
+    ...(hasCurves && !isMap ? { curves: drawnCurves } : {}),
     labels: labels.map(({ text, box, isNumber, series, category, isAxis, isSum, isAtCurve }) => ({
       text,
       place: placeIn(box, figure.box),

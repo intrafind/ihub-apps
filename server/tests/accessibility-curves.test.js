@@ -4,7 +4,11 @@
 /** Numbers at the curves of a chart, and what is said of a picture beside its values. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { namesAtCurves } from '../services/documents/accessibility/engine/curveNames.js';
+import {
+  curveFacts,
+  namesAtCurves
+} from '../services/documents/accessibility/engine/curveNames.js';
+import { againstCurves } from '../services/documents/accessibility/service/curveCheck.js';
 import { wordsOf } from '../services/documents/accessibility/service/pictureAnswer.js';
 
 const valueIn = text => Number(text.replace(/[^\d,-]/g, '').replace(',', '.'));
@@ -74,6 +78,52 @@ describe('numbers at curves', () => {
       ['107', 'Town'],
       ['111', 'State']
     ]);
+  });
+});
+
+describe('values that were read by eye', () => {
+  const curves = curveFacts([...axis, ...years], shapes, NAMES, [axis], valueIn);
+  const read = (series, category, value) => ({ series, category, value, from: 'estimate' });
+  const right = [
+    read('Town', '2015', '100'),
+    read('Town', '2019', '112,8'),
+    read('State', '2015', '100'),
+    read('State', '2019', '111')
+  ];
+
+  it('are proven by the curves when each of them is right and no turn is missing', () => {
+    assert.equal(againstCurves(right, { curves }).isProven, true);
+    assert.equal(againstCurves(right.slice(0, 3), { curves }).isProven, false);
+    const [turned] = curveFacts(
+      [...axis, ...years],
+      [curve([100, 101, 117, 102, 103], RED)],
+      NAMES,
+      [axis],
+      valueIn
+    ).curves;
+    const ends = [read('Town', '2015', '100'), read('Town', '2019', '103')];
+    assert.equal(againstCurves(ends, { curves: { ...curves, curves: [turned] } }).isProven, false);
+  });
+
+  it('are wrong when they belong to another curve', () => {
+    const wrong = [...right.slice(0, 3), read('State', '2017', '119')];
+    assert.deepEqual(
+      againstCurves(wrong, { curves }).wrong.map(({ value }) => value),
+      ['119']
+    );
+  });
+
+  it('send the page to a person only when nothing proves them', () => {
+    const labels = [...axis.map(own => ({ ...own, isAxis: true })), ...years];
+    const answer = {
+      kind: 'chart',
+      description: 'Line chart of the town and the state.',
+      values: right,
+      sure: true
+    };
+    const facts = { labels, legend: ['Town', 'State'] };
+    assert.ok(wordsOf(answer, { facts, language: 'en' }).confidence < 0.7);
+    assert.ok(wordsOf(answer, { facts: { ...facts, curves }, language: 'en' }).confidence > 0.7);
   });
 });
 
@@ -153,5 +203,27 @@ describe('what the file says of a picture', () => {
     const said = wordsOf(answer, { facts: { labels, isMap: true }, language: 'en' });
     assert.match(said.alt, /Numbers whose place is not certain: \+25 %; -3 %; \+8 %; -12 %/);
     assert.ok(said.confidence < 0.7);
+  });
+});
+
+describe('a description without its guess about north', () => {
+  const answer = {
+    kind: 'content',
+    description:
+      'Plan of the school yard with the gym, the pond and the gate, and with all of its paths. The pond lies south of the gym.',
+    north: 'none',
+    sure: true
+  };
+  const labels = ['Gym', 'Pond', 'Gate'].map(text => ({ text, isNumber: false }));
+  const say = own => wordsOf(answer, { facts: { labels: own }, language: 'en' });
+
+  it('needs no person when each word in the picture is said', () => {
+    assert.ok(say(labels).confidence > 0.7);
+    assert.doesNotMatch(say(labels).alt, /south/);
+  });
+
+  it('needs one when a word is missing, or when the file has no letters to compare', () => {
+    assert.ok(say([...labels, { text: 'Bus stop', isNumber: false }]).confidence < 0.7);
+    assert.ok(say([]).confidence < 0.7);
   });
 });

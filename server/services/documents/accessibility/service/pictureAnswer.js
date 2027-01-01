@@ -12,6 +12,8 @@
 import { MAX_ALT_LENGTH } from '../../../../../shared/pdfAccessibility/repair.js';
 import { extractJson } from '../../../loop/extractJson.js';
 import { valueOf } from '../engine/chartFacts.js';
+import { SCALE_BAR } from '../engine/gatherMaps.js';
+import { againstCurves } from './curveCheck.js';
 import { measuredDiagram, seenDiagram } from './diagramAnswer.js';
 import { mapWords } from './mapAnswer.js';
 
@@ -609,9 +611,13 @@ function gapsIn(values, { legend = [] }, { open }) {
   if (rows.has('') || most < FEWEST_IN_SERIES) return [];
   const isAllWritten = !open.length && values.every(({ from }) => from === 'label');
   const own = legend.filter(name => [...rows.keys()].some(series => isSameName(series, name)));
-  // The entries of a legend can also be the names on the axis.
+  // The entries of a legend can also be the names on the axis, and `Umsatz` is `Umsatz (Mio. €)`.
   const isKnown = name =>
-    values.some(value => [value.series, value.category].some(said => isSameName(said, name)));
+    values.some(value =>
+      [value.series, value.category].some(
+        said => isSameName(said, name) || isSameName(said.replace(/\s\([^)]*\)$/, ''), name)
+      )
+    );
   const without = own.length
     ? legend.filter(name => lettersOf(name) && !AMOUNT.test(name) && !isKnown(name))
     : [];
@@ -1008,8 +1014,14 @@ function chartWords(answer, { near = '', facts = {}, taken = 0 }, usual) {
     list = list.filter(value => !left.has(value));
   }
   const isAll = said.isWhole && !unproven && list.length === values.length;
-  // The axis only shows that such values can be right.
-  const isByEye = !facts.bars && list.length > 0 && list.every(({ from }) => from === 'estimate');
+  const atCurves = againstCurves(list, facts);
+  // The axis only shows that such values can be right. The curves prove it.
+  const isByEye =
+    atCurves.wrong.length > 0 ||
+    (!facts.bars &&
+      !atCurves.isProven &&
+      list.length > 0 &&
+      list.every(({ from }) => from === 'estimate'));
   // What was measured says enough of bars nobody wrote a number at, and so does that it is open.
   return {
     alt,
@@ -1116,6 +1128,29 @@ function looseNumbers(
   );
   const own = [...new Set(loose.map(({ text }) => tidy(text)))];
   return own.length >= MANY_MARKS / 2 ? own : [];
+}
+
+/** A word or a number of a label. */
+const SAID = /\p{L}+|\d[\d.,]*\d|\d/gu;
+
+/**
+ * Whether each label and each number that stands in the picture as text is heard, but for the axis and
+ * the scale. Without letters in the file nobody can tell.
+ */
+function isAllSaid(alt, { labels = [] }, near) {
+  const own = labels.filter(
+    ({ text, isAxis }) => !isAxis && lettersOf(text) && !SCALE_BAR.test(text)
+  );
+  if (!own.length) return false;
+  const text = `${alt} ${near}`;
+  const letters = lettersOf(text);
+  const words = new Set((text.toLowerCase().match(SAID) || []).map(lettersOf));
+  return own.every(({ text: label }) => {
+    const parts = (label.toLowerCase().match(SAID) || []).map(lettersOf);
+    // `Durchschnitts-` is a part of a word. `SP` must be heard as it is.
+    const isPart = /\p{L}{4}/u.test(label) && letters.includes(lettersOf(label));
+    return isPart || (parts.length > 0 && parts.every(part => words.has(part)));
+  });
 }
 
 /** Numbers that count up from one are the keys of a legend. */
@@ -1256,6 +1291,10 @@ const LINK =
   /(?<!\p{L})(?:häng(?:t|en)|untersteh(?:t|en)|unterstellt|verbunden|verbinde[nt]|berichte[nt]|ohne (?:Verbindungs)?linien?|führ(?:t|en)(?=.*(?:Linie|Pfeil))|linked|connected|joined|reports? to|hangs? (?:on|from)|(?:lines?|arrows?) (?:leads?|runs?|goe?s?))(?!\p{L})/iu;
 /** `Organigramm des Amtes` is enough to say what a diagram is. */
 const FEWEST_IN_TITLE = 2;
+/** Names on a map or a plan. */
+const FEWEST_OWN = 3;
+/** Of a description: what must be left of it without the sentences that were a guess. */
+const MOST_OF_IT = 0.6;
 /** Letters that the legend and the signs beside a text take. */
 const ROOM_FOR_LEGEND = 100;
 
@@ -1288,7 +1327,9 @@ function withoutCompass({ description, north }, { near, facts }) {
   const text = tidy(description);
   if (north === 'up' || !sentencesOf(text).some(isGuess)) return { description, isSure: true };
   const kept = north === undefined ? '' : withoutSentences(text, isGuess);
-  return { description: kept || description, isSure: false };
+  // With most of its sentences gone, a picture is hardly described any more.
+  const isCut = kept.length >= MOST_OF_IT * text.length;
+  return { description: kept || description, isSure: false, isCut };
 }
 
 /**
@@ -1302,11 +1343,25 @@ const withoutLinks = text =>
     FEWEST_IN_TITLE
   );
 
+/** Names beside the legend, the title and the scale. Without them only the model saw the places. */
+function hasOwnNames({ labels = [], legend = [], inside = '', title = '' }) {
+  const known = lettersOf([...legend, inside, title].join(' '));
+  const names = labels.filter(
+    ({ text, isNumber }) => !isNumber && lettersOf(text) && !known.includes(lettersOf(text))
+  );
+  return names.length >= FEWEST_OWN;
+}
+
 function contentWords(given, { near = '', facts = {}, taken = 0 }, words) {
   const compass = withoutCompass(given, { near, facts });
   const answer = { ...given, description: compass.description };
   const said = placedWords(answer, { near, facts, taken }, words);
-  return { ...said, isSure: said.isSure && compass.isSure };
+  return {
+    ...said,
+    isSure: said.isSure && compass.isSure,
+    // What was a guess is not said any more.
+    isSureWhenAllSaid: said.isSure && Boolean(compass.isCut) && !said.isQuoted && hasOwnNames(facts)
+  };
 }
 
 function placedWords(answer, { near, facts, taken = 0 }, words) {
@@ -1361,6 +1416,7 @@ function quotedWords(answer, facts, words) {
   return {
     alt: `${said} ${words.text}: „${found.text}“`,
     isSure: true,
+    isQuoted: true,
     room: MAX_ALT_LENGTH
   };
 }
@@ -1443,6 +1499,7 @@ export function wordsOf(content, picture = {}) {
       alt: said,
       isSure,
       isMeasured = false,
+      isSureWhenAllSaid = false,
       room = USUAL_LENGTH
     } = say({ ...answer, description: whole }, { near, facts, taken }, words);
     const { text: alt, isOpen } = said
@@ -1450,7 +1507,7 @@ export function wordsOf(content, picture = {}) {
       : { text: said, isOpen: false };
     return {
       said,
-      isSure: !isOpen && isSure,
+      isSure: !isOpen && (isSure || (isSureWhenAllSaid && isAllSaid(alt, facts, near))),
       isMeasured,
       room,
       alt

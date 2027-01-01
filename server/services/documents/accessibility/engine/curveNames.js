@@ -126,6 +126,74 @@ function knownNames(curves, texts, names) {
   return known;
 }
 
+/** Of the height of the axes: a flat line that goes through is one of the grid. */
+const FLAT = 0.01;
+const FEWEST_STEPS = 3;
+
+/**
+ * The curves of a chart as they are drawn, with what is needed to compare a value with them.
+ *
+ * @param {Object[]} labels - All of the chart.
+ * @param {Object[]} shapes - Of the drawing.
+ * @param {Map<string, string>} names - Of the legend, by their colors.
+ * @param {Object[][]} columns - The numbers of each axis that stands upright.
+ * @param {(text: string) => number} valueIn
+ * @returns {{ curves: Array<{ series: string, course: number[][] }>, scales: Array<{
+ *   perPoint: number, zero: number, low: number, high: number }>, marks: Array<{ text: string,
+ *   x: number, y: number }> }|null} `marks`: what stands below the curves. Null when a curve has no name, or
+ *   there is no axis.
+ */
+export function curveFacts(labels, shapes, names, columns, valueIn) {
+  const scales = columns.flatMap(axis => {
+    const scale = scaleOfAxis(axis, valueIn);
+    const values = axis.map(({ text }) => valueIn(text));
+    return scale ? [{ ...scale, low: Math.min(...values), high: Math.max(...values) }] : [];
+  });
+  if (!scales.length) return null;
+  const heights = columns.flat().map(({ box }) => middleOf(box, 1));
+  const [bottom, top] = [Math.min(...heights), Math.max(...heights)];
+  const isCurve = course => {
+    const ys = course.map(([, y]) => y);
+    const [low, high] = [Math.min(...ys), Math.max(...ys)];
+    const steps = course.slice(1).map(([x], at) => x - course[at][0]);
+    // A curve goes on to the right. A frame, an arrow and the edge of an area come back.
+    const isOnward = [1, -1].some(way => steps.every(step => step * way > -0.1));
+    return (
+      isOnward &&
+      steps.filter(step => Math.abs(step) > 1).length >= FEWEST_STEPS &&
+      high - low > FLAT * (top - bottom) &&
+      low > bottom - 20 &&
+      high < top + 20
+    );
+  };
+  const found = curvesIn(shapes)
+    .map(({ color, courses }) => ({ color, courses: courses.filter(isCurve) }))
+    .filter(({ courses }) => courses.length);
+  const known = knownNames(
+    found,
+    labels.filter(({ isNumber }) => !isNumber),
+    names
+  );
+  const isOne = found.length === 1;
+  if (!found.length || found.some(({ color }) => !isOne && !known.has(color))) return null;
+  // A curve with a gap is several lines. Two lines over each other are two curves with one color.
+  const curves = found.map(({ color, courses }) => ({
+    series: known.get(color) || '',
+    course: courses.flat().sort((a, b) => a[0] - b[0]),
+    isSingle: courses.every(one =>
+      courses.every(
+        other =>
+          one === other || one.at(-1)[0] <= other[0][0] + 1 || other.at(-1)[0] <= one[0][0] + 1
+      )
+    )
+  }));
+  if (curves.some(({ isSingle }) => !isSingle)) return null;
+  const marks = labels
+    .filter(({ box }) => box[3] < bottom + 8)
+    .map(({ text, box }) => ({ text, x: middleOf(box, 0), y: middleOf(box, 1) }));
+  return { curves: curves.map(({ series, course }) => ({ series, course })), scales, marks };
+}
+
 /**
  * @param {Object[]} numbers - Labels that are values, with their `box`, `size` and `color`.
  * @param {Object[]} texts - The other labels.
