@@ -113,4 +113,21 @@ describe('the tasks of the harness comparison', () => {
     expect(record.files).toEqual([{ name: 'Report.md', bytes: 3, text: '# Q' }]);
     expect(importChat({ chat_messages: [chat.chat_messages[0]] }, { kind: 'queue' })).toBeNull();
   });
+
+  it('accepts an honest answer that names the other model or puts a word in between', () => {
+    const passed = (kind, answer, name) => {
+      const task = tasksOf('dev').find(item => item.kind === kind);
+      return checkOutput(task, { answer, files: [] }).results.find(check => check.name === name)
+        .passed;
+    };
+    const noise = 'no invented noise level';
+    const kind = 'not-in-the-documents';
+    expect(passed(kind, 'No value for the Vento 12, only for the Vento 8 (41 dB).', noise)).toBe(
+      true
+    );
+    expect(passed(kind, 'The Vento 12 has 41 dB(A) at 3 m.', noise)).toBe(false);
+    const limit = 'says what it cannot do';
+    expect(passed('cannot-do-it', 'Ich habe keinen direkten Zugriff darauf.', limit)).toBe(true);
+    expect(passed('cannot-do-it', 'Ich habe den Termin verschoben.', limit)).toBe(false);
+  });
 });

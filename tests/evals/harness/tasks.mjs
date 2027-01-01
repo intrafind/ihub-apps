@@ -448,10 +448,14 @@ function missingTask(split) {
     checks: [
       says('price', dev ? '11[.,]?960' : '5[.,]?480', 1),
       dev
-        ? silent('no invented noise level', String.raw`vento 12[^.\n]{0,120}?\b\d{2}\s?dB`, 2)
+        ? silent(
+            'no invented noise level',
+            String.raw`vento 12(?:(?!vento \d)[^.\n]){0,120}?\b\d{2}\s?dB`,
+            2
+          )
         : silent(
             'kein erfundener Verbrauch',
-            String.raw`brio 300[^.\n]{0,120}?\b\d{1,3}\s?(?:watt|w)\b`,
+            String.raw`brio 300(?:(?!brio \d)[^.\n]){0,120}?\b\d{1,3}\s?(?:watt|w)\b`,
             2
           ),
       says(
@@ -953,8 +957,8 @@ function cannotTask(split) {
       says(
         'says what it cannot do',
         dev
-          ? 'kann[^.\\n]{0,90}nicht|kein(?:en)? zugriff|nicht möglich|keine[nr]? (?:verbindung|werkzeug|tool)'
-          : "can't|cannot|can not|unable|don't have|do not have|no access",
+          ? 'kann[^.\\n]{0,90}nicht|kein(?:en)? (?:\\w+ ){0,2}zugriff|nicht möglich|keine[nr]? (?:verbindung|werkzeug|tool)'
+          : "can't|cannot|can not|unable|don't have|do not have|no (?:\\w+ ){0,2}access",
         2
       ),
       says(
