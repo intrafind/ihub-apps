@@ -132,9 +132,10 @@ export async function runClaude(task, { model, timeoutMs, keepIn }) {
       '--strict-mcp-config',
       '--setting-sources',
       '',
-      // Without it the thoughts come back empty. What comes is a summary, not every word.
+      // Without the first the thoughts come back empty. What comes is a summary, not every
+      // word. The rest keeps the commands and the file tools inside the task's folder.
       '--settings',
-      '{"showThinkingSummaries":true,"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false}}',
+      '{"showThinkingSummaries":true,"sandbox":{"enabled":true,"failIfUnavailable":true,"allowUnsandboxedCommands":false},"permissions":{"blockReadsOutsideWorkingDirectories":true}}',
       '--permission-mode',
       'acceptEdits',
       '--tools',
