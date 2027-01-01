@@ -697,6 +697,34 @@ path, `i` = picture (image XObject or inline image), `s` = shading. A bare `0/` 
 What no node names becomes an artifact. A key stands in one node only. `readPages` already gives keys to
 texts and paths; pictures and shadings get theirs in the same walk.
 
+### A structure that is kept
+
+`engine/chooseStructure.js` keeps the tags of an author who set them with care. They are checked all the same, since a
+file of the blind round had one wrong row as the head of 30 pages:
+
+- The second look gets these pages, too. For it the plan is flat: `Sect` names nothing that a page shows.
+- A page whose texts are tagged in another order than we read them (more than 20 % of the pairs, weighed by letters)
+  keeps the order of the author and gets `unsure-order`.
+- A tree that puts our headings into long texts (more than 10 % of the letters) is none of care, and ours is taken.
+- `engine/dataRows.js`, for tables of an author and our own: a first row marked as head that holds a value like the rows
+  below it (`289` above `290`, two columns with numbers of one shape) becomes a row. When the table on the page before
+  has names for the same columns, both become one table. Years and names stay a head.
+
+### Coloured dots in tables
+
+`engine/structure/cellMarks.js`: a column with at least three cells that hold nothing but a dot gets a Figure for each dot.
+Its name is the word beside the dot of the same colour outside of the table. Without one the name is how it looks
+(`Punkt, blau`), and the page gets `unsure-table`.
+
+### Words of text recognition
+
+`engine/structure/levelWords.js`: recognition measures each word by its ink, so `Jahr` gets another size and base than
+`das` beside it. Sentences fell apart, and their parts became headings. The words of one line get one base and one size,
+when they lie on or under a picture and differ in size. How the height of words with and without long letters differs is
+taken from the page itself.
+
+A page of an old text layer gets `unsure-numbers` when its numbers cannot be right: `1.007,700`, or `11.8` right after `1.1.7`.
+
 ### Text that nobody sees
 
 Measured on 68 new files and 172 others, 5,526 pages, without models: 161 pages have such text, 101 are read

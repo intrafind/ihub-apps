@@ -7,6 +7,7 @@
  * @module services/documents/accessibility/engine/structure/nodes
  */
 import { around, isBold, last, median, mostOf } from './glyphs.js';
+import { wordsOfMark } from './cellMarks.js';
 import { entryOf } from './flow.js';
 import { textOf } from './headings.js';
 import { ownLanguage } from './language.js';
@@ -238,13 +239,13 @@ export function nodeMaker(states, language) {
   }
 
   function figureNode(block) {
-    const { page, pageBox, shapes, glyphs = [], links = [], isPicture, outlined } = block;
+    const { page, pageBox, shapes, glyphs = [], links = [], isPicture, outlined, mark } = block;
     const text = glyphs.length ? textIn(glyphs.map(glyph => ({ glyph }))) : '';
     const own = drawing(
       'Figure',
       glyphs.map(glyph => ({ glyph, page })),
       {
-        alt: '',
+        alt: mark ? wordsOfMark(mark, language) : '',
         box: pageBox || around(shapes.map(shape => shape.pageBox)),
         isPicture,
         ...(outlined ? { isOutlined: true } : {}),
@@ -650,11 +651,22 @@ export function headOf({
     const isOnlyNames = columns === 2 && (isStrongColumn || isLabel);
     // `Room 3` above `Room 7` is one more row, not the name of the column.
     const shapeOf = cell => textIn(cell).replace(/\d+/g, '#');
+    // `School Street 6` above `Mill Lane 29` and `Market 11`: an address, as in the rows below.
+    const isEntry = text => /\p{L}{3}.*\s\d{1,3}\s?[a-z]?\b/u.test(text) && text.length < 80;
+    const isLikeMost = cell => {
+      if (!cell.column || !isEntry(textIn(cell))) return false;
+      const below = rest.filter(other => other.column === cell.column && textIn(other));
+      return (
+        below.length > 2 &&
+        below.filter(other => isEntry(textIn(other))).length >= 0.75 * below.length
+      );
+    };
     const isOneMore = filled.some(
       cell =>
         /\p{L}{2}.*\d/u.test(textIn(cell)) &&
         !isData(cell) &&
-        rest.some(other => other.column === cell.column && shapeOf(other) === shapeOf(cell))
+        (rest.some(other => other.column === cell.column && shapeOf(other) === shapeOf(cell)) ||
+          isLikeMost(cell))
     );
     const looksSo =
       filled.length >= 0.7 * first.filter(cell => cell.column > 0 || textIn(cell)).length &&

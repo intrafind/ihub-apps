@@ -10,7 +10,7 @@
  *
  * @module services/documents/accessibility/engine/structure/wrappedNames
  */
-import { isBold, last, mostOf } from './glyphs.js';
+import { isBold, last, lineOf, median, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { SOURCE_NOTE } from './piecedRules.js';
 import { isNumeric } from './textTable.js';
@@ -67,12 +67,120 @@ function goesOn(upper, lower, edge) {
   return isFull && (/^\p{Ll}/u.test(rest) || NO_NOUN.test(name));
 }
 
+/** `1.2.1 Stalls`, `3. Fees`: an entry with its number, as it stands in the first column. */
+const NUMBERED = /^\d{1,2}(?:\.\d{1,3})*\.?$/;
+/** The lines of one entry stand this much closer than two entries. */
+const CLOSER = 1.25;
+
+/** The number of an entry and where its text begins, or null. */
+function numberedLine(cell) {
+  const line = linesIn(cell)[0];
+  if (!line || line.turn) return null;
+  const at = line.drawn.findIndex(({ isWord }, index) => index > 0 && isWord);
+  if (at < 1) return null;
+  const isGap = line.drawn[at].u0 - line.drawn[at - 1].u1 > 0.5 * line.size;
+  return isGap && NUMBERED.test(textOf([lineOf(line.drawn.slice(0, at))]).trim())
+    ? { line, from: line.drawn[at].u0 }
+    : null;
+}
+
+/** Where the second part of a line begins behind a gap: `Stalls for   per year and metre`. */
+function partsAt(line) {
+  return line.drawn.flatMap(({ u0 }, at) =>
+    at > 1 && u0 - line.drawn[at - 1].u1 > 0.8 * line.size ? [u0] : []
+  );
+}
+
+/** The pieces of one line as one, or null for several lines. */
+function wholeLine(lines) {
+  const [first] = lines;
+  if (lines.length === 1) return first;
+  return lines.every(({ base }) => Math.abs(base - first.base) < 0.2 * first.size)
+    ? { ...first, ...lineOf(lines.flatMap(({ glyphs }) => glyphs)) }
+    : null;
+}
+
+/** A part of a line, from one place to another. */
+const lineFrom = (line, start, end) => ({
+  ...line,
+  ...lineOf(line.glyphs.filter(({ u0 }) => u0 >= start && u0 < end))
+});
+
+/** Which rows go on with the numbered entry above them, by where they begin and how close they stand. */
+function restsOf(names) {
+  const entries = names.map(numberedLine);
+  const numbered = entries.filter(Boolean);
+  if (numbered.length < 3) return [];
+  const from = median(numbered.map(entry => entry.from));
+  const size = median(numbered.map(({ line }) => line.size));
+  if (numbered.some(entry => Math.abs(entry.from - from) > 0.5 * size)) return [];
+  const isRest = names.map((cell, at) => {
+    const line = linesIn(cell)[0];
+    return !entries[at] && Boolean(line) && Math.abs(line.u0 - from) < 0.3 * line.size;
+  });
+  const [inside, between] = [[], []];
+  names.forEach((cell, at) => {
+    const [above, own] = [at ? last(linesIn(names[at - 1])) : null, linesIn(cell)[0]];
+    if (above && own && (isRest[at] || entries[at]))
+      (isRest[at] ? inside : between).push(above.base - own.base);
+  });
+  if (!inside.length || !between.length) return [];
+  return mostOf(inside) * CLOSER < Math.min(...between) ? isRest : [];
+}
+
+/**
+ * Entries with a number whose text goes on below it: `1.2.1 Stalls for / two days a week`, each line
+ * with a price of its own behind. The numbers stand out to the left, and the lines of one entry closer
+ * than two entries, so nothing has to be guessed from the words.
+ */
+function joinEntries(table, rules) {
+  const rowOf = at => table.cells.filter(cell => cell.row === at);
+  const names = Array.from({ length: table.rows }, (_, at) =>
+    rowOf(at).find(({ column }) => !column)
+  );
+  const isText = cell => cell?.rowSpan === 1 && cell.blocks.every(({ kind }) => kind === 'text');
+  if (!names.every(isText)) return;
+  const isRest = restsOf(names);
+  for (let row = table.rows - 1; row > 0; row -= 1) {
+    const [upper, lower] = [names[row - 1], names[row]];
+    const [above, below] = [linesIn(upper), linesIn(lower)];
+    if (!isRest[row] || !above.length || isParted(upper, lower, rules)) continue;
+    if (!rowOf(row).some(cell => cell !== lower && cell.blocks.length)) {
+      below[0].drawn[0].isWord = true;
+      upper.blocks = [{ ...upper.blocks[0], lines: [...above, ...below] }];
+      table.cells = table.cells.filter(cell => cell.row !== row);
+      for (const cell of table.cells) if (cell.row > row) cell.row -= 1;
+      table.rows -= 1;
+      continue;
+    }
+    // Both lines have a price: the first part goes on, and the second says what the price is for.
+    const [one, two] = [above, below].map(wholeLine);
+    if (!one || !two || isRest[row - 1]) continue;
+    const pairs = partsAt(one).flatMap(left =>
+      partsAt(two).flatMap(right =>
+        Math.abs(left - right) < 0.3 * one.size ? [[left, right]] : []
+      )
+    );
+    if (pairs.length !== 1) continue;
+    const [[left, right]] = pairs;
+    const lines = [
+      lineFrom(one, -Infinity, left),
+      lineFrom(two, -Infinity, right),
+      lineFrom(one, left, Infinity)
+    ];
+    for (const line of lines.slice(1)) line.drawn[0].isWord = true;
+    upper.blocks = [{ ...upper.blocks[0], lines }];
+    lower.blocks = [{ ...lower.blocks[0], lines: [lineFrom(two, right, Infinity)] }];
+  }
+}
+
 /**
  * @param {Object} table - Its rows are put together where they are one.
  * @param {Object[]} rules - The level lines of the page: a line between two rows parts them.
  */
 export function joinNames(table, rules = []) {
   if (table.columns < 2 || table.rows < 3) return;
+  joinEntries(table, rules);
   const rowOf = at => table.cells.filter(cell => cell.row === at);
   const nameOf = own => own.find(({ column }) => !column);
   const filled = own => own.filter(cell => cell.column > 0 && cell.blocks.length);
