@@ -23,7 +23,7 @@ import {
 import { isSolid } from './drawnBars.js';
 import { isSign, signOf } from './gatherCharts.js';
 import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
-import { diagramsIn, looseBoxesIn } from './joinedBoxes.js';
+import { blocksIn, diagramsIn, looseBoxesIn, partedBy } from './joinedBoxes.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
 import { placesIn } from './mapTexts.js';
 import { measuredBars } from './measuredBars.js';
@@ -668,14 +668,15 @@ const letterSigns = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 /** The boxes of a diagram and what was measured between them, from `diagramsIn`. */
 function diagramOf({ box }, { characters, shapes, pageBox }) {
-  const lines = linesOf(characters.filter(({ text }) => !text.isHidden && !text.isInvisible));
+  const letters = characters.filter(({ text }) => !text.isHidden && !text.isInvisible);
   const placed = shapes.map(shape => ({
     ...shape,
     box: shape.clip ? within(shape.box, shape.clip) : shape.box
   }));
   return (
-    diagramsIn(lines, placed, pageBox).find(({ box: own }) => insideOf(own, box) > 0.9) ||
-    looseBoxesIn(lines, placed, pageBox, box)
+    diagramsIn(linesOf(letters), placed, pageBox).find(
+      ({ box: own }) => insideOf(own, box) > 0.9
+    ) || looseBoxesIn(linesOf(letters, undefined, partedBy(placed)), placed, pageBox, box)
   );
 }
 
@@ -699,11 +700,13 @@ function factsOfOne(figure, page) {
     const diagram = diagramOf(figure, page);
     if (diagram) {
       const titles = letterSigns(diagram.groups.map(({ title }) => title).join(' '));
-      const others = labelsOf(
-        letters.filter(letter => !diagram.boxes.some(({ box }) => insideOf(letter.box, box) > 0.5))
-      )
-        .map(({ text }) => text)
-        .filter(text => letterSigns(text) && !titles.includes(letterSigns(text)));
+      const others = blocksIn(
+        labelsOf(
+          letters.filter(
+            letter => !diagram.boxes.some(({ box }) => insideOf(letter.box, box) > 0.5)
+          )
+        )
+      ).filter(text => letterSigns(text) && !titles.includes(letterSigns(text)));
       return {
         ...withPlaces(labels, figure),
         diagram: { ...diagram, others },

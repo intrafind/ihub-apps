@@ -332,7 +332,11 @@ or a table beside several small Figures.
   table stays a table. So does a page with fields to fill in, and boxes of a layout have no lines. Of 1,263 pages with boxes in the 240
   open files the rule finds nine, and all nine are diagrams.
 - **Who belongs to whom** is measured too: which box stands above at a line, which boxes stand in one column below it, and
-  which share a frame. Where lines cross, or cannot be told apart as in a dense network, nothing is claimed.
+  which share a frame. Where lines of one drawing step cross, nothing is claimed.
+- **Lines of a dense network** are measured one by one. A line with a round end at two boxes, or drawn in one go from box to
+  box, joins these two, whatever crosses it. A straight line joins the boxes it runs through, unless it meets another line
+  outside of them. Boxes side by side at one line are only "joined". They are said under the box above when the model puts
+  all of them there. In the picture of a scan no line is followed, and every link stays "not certain".
 - **Names at the lines of a drawing** belong to it, when at least two of them stand where a bent line ends. In a legend the
   lines are straight, so it stays as it is.
 - **Said once.** The name of an axis, its unit, an average and the legend are part of the Figure and no text beside it.
@@ -541,11 +545,13 @@ leaves it open.
 | A map with a text box on it, whose numbers and dates the answer leaves out | They are added from the file, each with its word: `Ende 2017; circa 9.500 Wohnungen`. The text box also stays a paragraph of its own |
 | A number at a place of a map that the file ties to another place | The file is right. The number of the answer is not said |
 | A map with at least eight numbers at its marks, of which the answer names a few | How many there are, the highest and the lowest are added. When the answer names none, they can be numbers of houses, and nothing is added |
-| A diagram of boxes | The words of the boxes come from the file, and what belongs together from the lines (`service/diagramAnswer.js`). What only the model saw is said as "Nicht sicher, aber wohl unter …", and boxes without a link are listed as not certain. In both cases the page goes to a person |
+| A diagram of boxes | The words of the boxes come from the file, and what belongs together from the lines (`service/diagramAnswer.js`). A box is named by its whole heading. What the summary says about links is left out, because it has no such proof. What only the model saw is said as "Nicht sicher, aber wohl unter …", and boxes without a link are listed as not certain. In both cases the page goes to a person |
 | A title, a scale or an entry of the legend in the picture that the answer leaves out | It is added from the file |
 
-A description has room for 2,000 characters, and for 4,000 (`MAX_ALT_LENGTH`) when the numbers of the chart stand in the file, or when it quotes the words of a picture.
-An organisation chart with more than about 40 boxes does not fit. Its text ends with "Weitere Angaben fehlen hier.", and the page goes to a person.
+A description has room for 2,000 characters, and for 12,000 (`MAX_ALT_LENGTH`) when the words or numbers stand in the file, or when it quotes the words of a picture.
+The limit is ours: a text in a PDF/A file can have 32,767 bytes, which are about 16,000 characters. The longest chart we know, with 94 boxes, needs 8,900.
+A longer diagram loses its phone and room numbers first, then all but the names of its boxes. Only then are boxes left out, and
+the text says how many and where: "10 weitere Felder unter „Abteilung 5“ sind hier nicht genannt." In all three cases the page goes to a person.
 Of 64 real answers, four had lost 85 of their 222 values to the limit, among them the clear outliers. Now all 700 values of
 the 64 are said, and the longest text has about 1,850 characters.
 

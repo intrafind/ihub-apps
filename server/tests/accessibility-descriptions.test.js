@@ -425,11 +425,16 @@ describe('an answer about a chart', () => {
     assert.doesNotMatch(twice.alt, /fehl/);
     assert.ok(isSure(twice));
     const long = Array.from({ length: 160 }, (_, at) =>
-      entry('Mieter', `${at}. Woche mit einem langen Namen`, '12', 'estimate')
+      entry(
+        'Mieter',
+        `${at}. Woche mit einem langen Namen${' und mehr'.repeat(8)}`,
+        '12',
+        'estimate'
+      )
     );
     const cut = say(long);
     // The numbers of this chart stand in the file, so it gets more room.
-    assert.ok(cut.alt.length > 3500 && cut.alt.length <= MAX_ALT_LENGTH);
+    assert.ok(cut.alt.length > 11000 && cut.alt.length <= MAX_ALT_LENGTH);
     assert.match(cut.alt, /Eigentümer: 2008 24; .* Einige weitere Werte fehlen hier\.$/);
   });
 

@@ -207,8 +207,8 @@ the words from the file, and follows the lines in the drawing to say which box b
 
 - What only the model saw in the picture starts with "Nicht sicher" (not certain). Boxes without a clear line are listed
   for themselves. In both cases the page is on your list.
-- A chart with more than about 40 boxes can be too long for one description. Then the page is on your list. Consider a
-  list with the same content in the document.
+- A very large chart can be too long for one description, which holds 12,000 characters. Phone and room numbers are left out
+  first. When boxes are missing, the description says how many, and the page is on your list.
 
 **Long descriptions** always end with a whole sentence. When something had to be left out, the page is on your list.
 

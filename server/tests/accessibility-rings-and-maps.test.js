@@ -12,6 +12,7 @@ import { factsOf } from '../services/documents/accessibility/engine/chartFacts.j
 import { gatherCharts } from '../services/documents/accessibility/engine/gatherCharts.js';
 import { placesIn, textsOfMap } from '../services/documents/accessibility/engine/mapTexts.js';
 import { silentLabels } from '../services/documents/accessibility/engine/silentLabels.js';
+import { MAX_ALT_LENGTH } from '../../shared/pdfAccessibility/repair.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import { valuesOn } from '../services/documents/accessibility/service/mapValues.js';
 import { wordsOf } from '../services/documents/accessibility/service/describePictures.js';
@@ -426,8 +427,8 @@ describe('the words for a map with many places', () => {
     const said = say(given, { values: values(70) }).alt;
     assert.match(said, /die zweite steht jeweils in Klammern: Oberneudorf 0: 0\.500 und 0; /);
     assert.match(say(given, { values: values(5) }).alt, /0\.500, in Klammern 0/);
-    const long = say(given, { values: values(200) });
-    assert.ok(long.alt.length > 3800 && long.alt.length <= 4000, String(long.alt.length));
+    const long = say(given, { values: values(500) });
+    assert.ok(long.alt.length > 11000 && long.alt.length <= MAX_ALT_LENGTH);
     assert.match(long.alt, /\d+ und \d+\. Weitere Angaben fehlen hier\.$/);
     assert.equal(isSure(long), false);
   });

@@ -155,7 +155,13 @@ const WORDS = {
       `Linien kreuzen sich, nicht sicher ist, was sie verbinden: ${names.join(', ')}.`,
     maybeUnder: (name, list) => `Nicht sicher, aber wohl unter „${name}“: ${list}.`,
     openBoxes: list => `Felder, deren Verbindung nicht sicher ist: ${list}.`,
-    otherTexts: list => `Weitere Texte im Bild: ${list}.`
+    otherTexts: list => `Weitere Texte im Bild: ${list}.`,
+    notNamed: (count, name) => {
+      const where = name ? ` unter „${name}“` : '';
+      return count === 1
+        ? `Ein weiteres Feld${where} ist hier nicht genannt.`
+        : `${count} weitere Felder${where} sind hier nicht genannt.`;
+    }
   },
   en: {
     legend: 'Legend',
@@ -225,7 +231,13 @@ const WORDS = {
     crossedLines: names => `Lines cross, and what they join is not certain: ${names.join(', ')}.`,
     maybeUnder: (name, list) => `Not certain, but probably below “${name}”: ${list}.`,
     openBoxes: list => `Boxes whose connection is not certain: ${list}.`,
-    otherTexts: list => `More text in the picture: ${list}.`
+    otherTexts: list => `More text in the picture: ${list}.`,
+    notNamed: (count, name) => {
+      const where = name ? ` below “${name}”` : '';
+      return count === 1
+        ? `One more box${where} is not named here.`
+        : `${count} more boxes${where} are not named here.`;
+    }
   }
 };
 const wordsIn = language => WORDS[String(language).slice(0, 2).toLowerCase()] || WORDS.en;
@@ -1117,6 +1129,30 @@ const FEWEST_BEFORE = 4;
 const COMPASS =
   /(?<!\p{L})(?:(?:nord|süd)(?:öst|west)?lich|(?:öst|west)lich|north|south|east|west|(?:Nord|Süd)(?:en|osten|westen)|Osten|Westen)/u;
 
+/** `hängen an`, `mit Linien verbunden`, `führt die Linie zu`: who belongs to whom in a diagram. */
+const LINK =
+  /(?<!\p{L})(?:häng(?:t|en)|untersteh(?:t|en)|unterstellt|verbunden|verbinde[nt]|berichte[nt]|ohne (?:Verbindungs)?linien?|führ(?:t|en)(?=.*(?:Linie|Pfeil))|linked|connected|joined|reports? to|hangs? (?:on|from)|(?:lines?|arrows?) (?:leads?|runs?|goe?s?))(?!\p{L})/iu;
+/** `Organigramm des Amtes` is enough to say what a diagram is. */
+const FEWEST_IN_TITLE = 2;
+/** Letters that the legend and the signs beside a text take. */
+const ROOM_FOR_LEGEND = 100;
+
+/**
+ * The sentences that are no guess, and the start of one that becomes a guess behind a colon:
+ * `Karte der Landkreise: Zunahmen vor allem im Süden` still says what it is about.
+ */
+function withoutSentences(text, isGuess, fewest = FEWEST_BEFORE) {
+  const beforeGuess = sentence => {
+    const parts = sentence.split(/(?<=[:;])\s+(?=[^„“"]*(?:„[^“]*“[^„“"]*)*$)/u);
+    const at = parts.findIndex(isGuess);
+    const start = parts.slice(0, at).join(' ').replace(/[:;]$/, '');
+    return start.split(/\s+/).length >= fewest ? [`${start}.`] : [];
+  };
+  return sentencesOf(text)
+    .flatMap(sentence => (isGuess(sentence) ? beforeGuess(sentence) : [sentence]))
+    .join(' ');
+}
+
 /**
  * Without the sentences that say where north is, when no arrow points up. The words around the
  * picture can say it, and a sentence that stands alone is kept for a person to look at.
@@ -1127,40 +1163,49 @@ function withoutCompass({ description, north }, { near, facts }) {
     const [word] = sentence.replace(/„[^“]*“|"[^"]*"/gu, '').match(COMPASS) || [];
     return Boolean(word) && !known.toLowerCase().includes(word.toLowerCase());
   };
-  const sentences = sentencesOf(tidy(description));
-  if (north === 'up' || !sentences.some(isGuess)) return { description, isSure: true };
-  // `Karte der Landkreise: Zunahmen vor allem im Süden` still says what it is about.
-  const beforeGuess = sentence => {
-    const parts = sentence.split(/(?<=[:;])\s+(?=[^„“"]*(?:„[^“]*“[^„“"]*)*$)/u);
-    const at = parts.findIndex(isGuess);
-    const start = parts.slice(0, at).join(' ').replace(/[:;]$/, '');
-    return start.split(/\s+/).length >= FEWEST_BEFORE ? [`${start}.`] : [];
-  };
-  const kept =
-    north === undefined
-      ? []
-      : sentences.flatMap(sentence => (isGuess(sentence) ? beforeGuess(sentence) : [sentence]));
-  return { description: kept.length ? kept.join(' ') : description, isSure: false };
+  const text = tidy(description);
+  if (north === 'up' || !sentencesOf(text).some(isGuess)) return { description, isSure: true };
+  const kept = north === undefined ? '' : withoutSentences(text, isGuess);
+  return { description: kept || description, isSure: false };
 }
 
-function contentWords(given, { near = '', facts = {} }, words) {
+/**
+ * The summary of a diagram without what it says about links: these are said from the lines in the
+ * drawing, each with its proof.
+ */
+const withoutLinks = text =>
+  withoutSentences(
+    text,
+    sentence => LINK.test(sentence.replace(/„[^“]*“|"[^"]*"/gu, '')),
+    FEWEST_IN_TITLE
+  );
+
+function contentWords(given, { near = '', facts = {}, taken = 0 }, words) {
   const compass = withoutCompass(given, { near, facts });
   const answer = { ...given, description: compass.description };
-  const said = placedWords(answer, { near, facts }, words);
+  const said = placedWords(answer, { near, facts, taken }, words);
   return { ...said, isSure: said.isSure && compass.isSure };
 }
 
-function placedWords(answer, { near, facts }, words) {
+function placedWords(answer, { near, facts, taken = 0 }, words) {
   if (facts.diagram) {
-    const { text, isSure } = measuredDiagram(answer, facts.diagram, words);
-    const alt = [tidy(answer.description), text].filter(Boolean).join(' ');
-    return { alt, isSure, room: MAX_ALT_LENGTH };
+    const summary = withoutLinks(tidy(answer.description));
+    const left = MAX_ALT_LENGTH - summary.length - ROOM_FOR_LEGEND - taken;
+    const { text, isSure } = measuredDiagram(answer, facts.diagram, words, left);
+    return {
+      alt: [summary, text].filter(Boolean).join(' '),
+      // What is left of a summary that only said what hangs on what.
+      isSure: isSure && Boolean(summary),
+      room: MAX_ALT_LENGTH
+    };
   }
   const map = mapWords(answer, { facts, near }, words);
   if (!map) {
     const seen = facts.isMap ? null : seenDiagram(answer, facts, words);
     if (!seen) return quotedWords(answer, facts, words);
-    const description = [tidy(answer.description), seen.text].filter(Boolean).join(' ');
+    const description = [withoutLinks(tidy(answer.description)), seen.text]
+      .filter(Boolean)
+      .join(' ');
     return {
       ...quotedWords({ ...answer, description }, facts, words),
       isSure: false,

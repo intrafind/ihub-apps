@@ -74,6 +74,9 @@ export const PAGE_REASONS = Object.freeze([
 
 export const LANGUAGE_TAG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
 
-/** The longest description of a picture. */
-export const MAX_ALT_LENGTH = 4000;
+/**
+ * The longest description of a picture: room for an organisation chart with a hundred boxes. A text
+ * in a PDF/A file can have 32,767 bytes, which are about 16,000 characters.
+ */
+export const MAX_ALT_LENGTH = 12000;
 export const MAX_TITLE_LENGTH = 500;

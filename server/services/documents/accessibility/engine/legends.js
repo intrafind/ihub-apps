@@ -62,9 +62,10 @@ const charOf = ({ code, says }) =>
  *
  * @param {Object[]} letters - Of `readDocument`, in the order they are read.
  * @param {number} [widest] - Between two letters of one line, in heights of a letter.
- * @returns {Array<{ text: string, box: number[], size: number, isTurned?: boolean }>}
+ * @param {(one: Object, next: Object) => boolean} [isParted] - Whether a line ends between two letters.
+ * @returns {Array<{ text: string, box: number[], size: number, font?: string, isTurned?: boolean }>}
  */
-export function linesOf(letters, widest = 0.8) {
+export function linesOf(letters, widest = 0.8, isParted = () => false) {
   const lines = [];
   let last = null;
   for (const letter of letters) {
@@ -101,21 +102,23 @@ export function linesOf(letters, widest = 0.8) {
         if (gap > 0 && cos > 0.99) gap = Math.min(gap, letter.box[0] - last.box[2]);
       }
     }
-    if (gap < widest * size) {
+    if (gap < widest * size && !isParted(last.letter, letter)) {
       last.text += (last.isSpaced || gap > 0.2 * size ? ' ' : '') + char;
       last.box = join(last.box, letter.box);
       last.letter = letter;
       last.isSpaced = false;
     } else {
       last = { text: char, box: [...letter.box], size, letter, isSpaced: false };
+      last.font = letter.text.font?.name;
       if (Math.abs(sin) > 0.2) last.isTurned = true;
       lines.push(last);
     }
   }
-  return lines.map(({ text, box, size, isTurned }) => ({
+  return lines.map(({ text, box, size, font, isTurned }) => ({
     text,
     box,
     size,
+    ...(font ? { font } : {}),
     ...(isTurned ? { isTurned } : {})
   }));
 }

@@ -8,7 +8,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { joinedLines } from '../services/documents/accessibility/engine/joinedBoxes.js';
+import {
+  blocksIn,
+  joinedLines,
+  looseBoxesIn
+} from '../services/documents/accessibility/engine/joinedBoxes.js';
 import { linesOf } from '../services/documents/accessibility/engine/legends.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import {
@@ -140,12 +144,70 @@ describe('a diagram of boxes that lines join', () => {
       const seen = say({ boxes: [{ ...own, sure: true }] });
       assert.match(
         seen.alt,
-        /Not certain, but probably below “Head of office”: Staff council Ben Hill\.$/
+        /Not certain, but probably below “Head of office Ada Moss”: Staff council Ben Hill\.$/
       );
       assert.ok(seen.confidence < 0.7);
       assert.equal(say({ boxes: [{ ...own, sure: false }] }).alt, open.alt);
     }
     assert.equal(say({ boxes: [{ box: '6', under: '77', sure: true }] }).alt, open.alt);
+  });
+
+  it('names a box by its whole heading and says no link from the summary', () => {
+    const box = (lines, more) => ({ box: [0, 0, 9, 9], lines, ...more });
+    const diagram = {
+      boxes: [
+        box(['Water quality/', 'River care', 'Ann Lee'], { heading: 2 }),
+        box(['Digital tools and', 'Press', 'Tim Ode'], { heading: 2 }),
+        box(['Ona Ray'])
+      ],
+      joints: [
+        { over: [0], under: [1] },
+        { over: [1], under: [2] }
+      ],
+      columns: [],
+      groups: []
+    };
+    const { alt } = wordsOf(
+      answerOf({
+        description:
+          'Organisation chart: Press hangs on the river care. It shows a small office with two levels.'
+      }),
+      { near: '', facts: { labels: [], diagram }, language: 'en' }
+    );
+    assert.equal(
+      alt,
+      'Organisation chart. It shows a small office with two levels. ' +
+        'Below “Water quality/ River care Ann Lee”, joined by lines: Digital tools and Press Tim Ode. ' +
+        'Below “Digital tools and Press”, joined by lines: Ona Ray.'
+    );
+  });
+
+  it('leaves out phone numbers before it leaves out boxes, and counts those', () => {
+    const many = (count, phone) => ({
+      boxes: [
+        { box: [0, 9, 9, 18], lines: ['Department 5'] },
+        ...Array.from({ length: count }, (_, at) => ({
+          box: [0, 0, 9, 8],
+          lines: [`Unit ${at + 100}`, 'Roads, bridges and all signs along them', ...phone]
+        }))
+      ],
+      joints: [{ over: [0], under: Array.from({ length: count }, (_, at) => at + 1) }],
+      columns: [],
+      groups: []
+    });
+    const tell = diagram =>
+      wordsOf(answerOf(), { near: '', facts: { labels: [], diagram }, language: 'en' });
+    const phone = ['Tel. 0123 456-789, Room 12'];
+    assert.match(tell(many(100, phone)).alt, /Unit 199 .* Tel\. 0123 456-789, Room 12\.$/);
+    const shorter = tell(many(180, phone));
+    assert.match(shorter.alt, /Unit 279 Roads, bridges and all signs along them\.$/);
+    assert.doesNotMatch(shorter.alt, /Tel|Room/);
+    const names = tell(many(700, phone));
+    assert.match(names.alt, /Unit 799\.$/);
+    assert.ok(names.confidence < 0.7);
+    const cut = tell(many(899 * 2, phone));
+    assert.match(cut.alt, /; Unit \d+\. \d+ more boxes below “Department 5” are not named here\.$/);
+    assert.ok(cut.alt.length <= 12000);
   });
 
   it('says the words of a picture without letters as not certain', () => {
@@ -246,9 +308,86 @@ describe('lines of a box', () => {
     );
   });
 
+  it('are one name when they stand close below each other', () => {
+    const line = (text, x, y, width) => ({
+      text,
+      box: [x, y, x + width, y + 9],
+      size: 9,
+      font: 'a'
+    });
+    const lines = [
+      line('Staff care/', 100, 100, 60),
+      line('Equal rights', 200, 100, 60),
+      line('Health', 115, 90, 30),
+      line('Advice', 100, 60, 40)
+    ];
+    assert.deepEqual(blocksIn(lines), ['Staff care/ Health', 'Equal rights', 'Advice']);
+  });
+
+  it('in capitals lose a hyphen only when a word proves it', () => {
+    const line = (text, at) => ({ text, box: [0, 90 - 10 * at, 50, 99 - 10 * at], size: 9 });
+    const told = (...texts) => blocksIn([...texts.map(line)]);
+    assert.deepEqual(told('FORSCHUNGSBEAUF-', 'TRAGTER/FORSCHUNGS-', 'BEAUFTRAGTE'), [
+      'FORSCHUNGSBEAUFTRAGTER/FORSCHUNGSBEAUFTRAGTE'
+    ]);
+    assert.deepEqual(told('NORDRHEIN-', 'WESTFALEN'), ['NORDRHEIN-WESTFALEN']);
+  });
+
   it('become one text, with words that go on in the next line', () => {
     assert.equal(joinedLines(['For-', 'schung']), 'Forschung');
     assert.equal(joinedLines(['IT-', 'Umsetzung']), 'IT-Umsetzung');
     assert.equal(joinedLines(['Arten-', 'und Biotopschutz', '______']), 'Arten- und Biotopschutz');
+  });
+});
+
+describe('lines from box to box in a drawing', () => {
+  const fill = (box, more = {}) => ({
+    box,
+    isFilled: true,
+    points: 5,
+    color: [9, 9, 9],
+    ...more
+  });
+  const names = ['Aa', 'Bb', 'Cc', 'Dd'];
+  const placeOf = at => [
+    100 * (at % 4),
+    200 - 60 * (at >> 2),
+    100 * (at % 4) + 50,
+    220 - 60 * (at >> 2)
+  ];
+  const boxes = Array.from({ length: 12 }, (_, at) => fill(placeOf(at)));
+  const lines = boxes.map(({ box }, at) => ({
+    text: `${names[at % 4]}${at >> 2}`,
+    box: [box[0] + 5, box[1] + 5, box[0] + 30, box[1] + 15],
+    size: 10
+  }));
+  const page = [0, 0, 600, 600];
+  const chainsOf = shapes =>
+    looseBoxesIn(lines, [...boxes, ...shapes], page, [0, 0, 350, 220]).chains;
+  const dot = (x, y, color = [1, 2, 3]) =>
+    fill([x - 2, y - 2, x + 2, y + 2], { points: 13, hasCurves: true, color });
+  const stroke = box => ({ box, isLine: true, isFilled: false, points: 2 });
+
+  it('is measured at its two round ends, also where others cross it', () => {
+    const curve = (box, color = [1, 2, 3]) => fill(box, { points: 60, hasCurves: true, color });
+    const shapes = [
+      ...[curve([25, 160, 225, 200]), dot(25, 200), dot(225, 160)],
+      ...[curve([25, 160, 225, 200], [4, 5, 6]), dot(225, 200, [4, 5, 6]), dot(25, 160, [4, 5, 6])]
+    ];
+    assert.deepEqual(chainsOf(shapes), [
+      [0, 6],
+      [2, 4]
+    ]);
+    // Ends of another color belong to something else.
+    assert.deepEqual(
+      chainsOf([curve([25, 160, 225, 200]), dot(25, 200), dot(225, 160, [7, 7, 7])]),
+      []
+    );
+  });
+
+  it('is followed when it is straight, and not where it meets another one', () => {
+    const down = stroke([24.5, 90, 25.5, 205]);
+    assert.deepEqual(chainsOf([down]), [[0, 4, 8]]);
+    assert.deepEqual(chainsOf([down, stroke([25, 179.5, 300, 180.5])]), []);
   });
 });

@@ -12,7 +12,7 @@
  * @module services/documents/accessibility/engine/gatherDiagrams
  */
 import { areaOf, common, gapsOf, heightOf, join, shareIn, widthOf } from './boxes.js';
-import { diagramsIn, looseBoxesIn } from './joinedBoxes.js';
+import { diagramsIn, looseBoxesIn, partedBy } from './joinedBoxes.js';
 import { linesOf } from './legends.js';
 import { touchingIn } from './touching.js';
 
@@ -185,9 +185,11 @@ export function drawnDiagrams(nodes, page, nextId) {
     found.push({ node, before: parts[0], parts });
   }
   const taken = new Set(found.flatMap(({ parts }) => parts));
+  let parted;
   for (const figure of nodes) {
     if (figure.role !== 'Figure' || figure.isPicture || taken.has(figure) || !figure.box) continue;
-    const loose = looseBoxesIn(lines, page.shapes, page.pageBox, figure.box);
+    parted ??= linesOf(letters, undefined, partedBy(page.shapes));
+    const loose = looseBoxesIn(parted, page.shapes, page.pageBox, figure.box);
     if (!loose) continue;
     figure.isDiagram = true;
     const parts = nodes.filter(node => {

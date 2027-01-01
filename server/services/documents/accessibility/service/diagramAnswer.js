@@ -13,8 +13,18 @@
 import { joinedLines } from '../engine/joinedBoxes.js';
 
 /** Letters of the name of a box that was said in full before. */
-const SHORT_NAME = 60;
+const SHORT_NAME = 90;
 const MOST_BOXES = 300;
+/** Letters for the sentence that says what is left out. */
+const ROOM_FOR_REST = 160;
+/** `Referat 11`, `Abteilung T 1`, `N 5`: the sign of an office, which needs no more words. */
+const OFFICE = /^(?:\p{L}{3,}\s)?\p{L}{0,2}\s?\d{1,3}$/u;
+/** A name does not end here: `Gewässerqualität/`, `Digitalisierung und`, `FORSCHUNGS-`. */
+const GOES_ON = /[-/&+,\u00AD]$|(?<!\p{L})(?:und|oder|für|der|des|die|and|or|of|for|the)$/iu;
+/** What is left out first of a text that is too long. */
+const PHONE =
+  /[,;]?\s*(?:Tel(?:efon)?|Fon|Fax|Phone|Raum|Zimmer|Zi|Room)\b[.:]*\s*\+?[\d(][\d\s()/–-]*/giu;
+const ONLY_NUMBER = /^[\d\s()/–-]{4,}$/;
 
 const tidy = text =>
   typeof text === 'string' ? text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim() : '';
@@ -27,17 +37,87 @@ const joined = lines => tidy(joinedLines(lines));
 function namesOf(boxes) {
   const full = boxes.map(({ lines }) => withoutPoint(joined(lines)));
   const startOf = ({ lines }, count) => withoutPoint(joined(lines.slice(0, count)));
+  const starts = boxes.map(
+    box => new Set(box.lines.map((_, count) => lettersOf(startOf(box, count + 1))))
+  );
   const short = boxes.map((box, at) => {
-    for (let count = 1; count < box.lines.length; count += 1) {
+    const { lines } = box;
+    // Nothing shows where the name ends when all lines look the same.
+    const isOpenEnd = box.heading === lines.length && full[at].length > SHORT_NAME;
+    const heading = isOpenEnd ? 1 : box.heading || 1;
+    for (let count = 1; count < lines.length; count += 1) {
       const name = startOf(box, count);
       if (name.length > SHORT_NAME) break;
-      const isBroken = /-$/.test(box.lines[count - 1]);
-      const isOwn = boxes.every((other, place) => place === at || !full[place].startsWith(name));
-      if (!isBroken && isOwn && /\p{L}{2}/u.test(name)) return name;
+      const isOpen = GOES_ON.test(lines[count - 1].trim()) || /^\p{Ll}/u.test(lines[count]);
+      const isWhole = count >= heading || OFFICE.test(name);
+      const isOwn = starts.every((own, place) => place === at || !own.has(lettersOf(name)));
+      if (!isOpen && isWhole && isOwn && /\p{L}{2}|\p{L}\d/u.test(name)) return name;
     }
     return full[at];
   });
-  return { full, short };
+  const withoutPhone = boxes.map(
+    ({ lines }, at) =>
+      withoutPoint(joined(lines.filter(line => !ONLY_NUMBER.test(line))).replace(PHONE, ' ')) ||
+      full[at]
+  );
+  return { full, short, withoutPhone, starts };
+}
+
+const isLower = (one, other) => one.box[3] < (other.box[1] + other.box[3]) / 2;
+
+/**
+ * What lines drawn from box to box say. A box is under another one when it stands lower at the same
+ * line. Boxes side by side at one line are only joined, unless the model puts all of them under the
+ * box above one of them: then the drawing and the model say the same.
+ *
+ * @param {Object} diagram
+ * @param {Map<number, Set<number>>} [seen] - By the model: the boxes that each one hangs on.
+ * @returns {Object[]} More `joints`.
+ */
+function ledJoints({ boxes, chains = [] }, seen = new Map()) {
+  const under = new Map();
+  const add = (over, at) => under.set(over, new Set([...(under.get(over) || []), at]));
+  const isSeen = (at, over) => seen.get(at)?.has(over) === true;
+  const areUnder = (own, over) =>
+    own.length > 0 && own.every(at => isSeen(at, over) && isLower(boxes[at], boxes[over]));
+  const pairs = chains.flatMap(chain => chain.slice(1).map((at, place) => [chain[place], at]));
+  const isRow = chain =>
+    chain.slice(1).every((at, place) => {
+      const [one, other] = [boxes[chain[place]], boxes[at]];
+      return !isLower(one, other) && !isLower(other, one);
+    });
+  const taken = new Set();
+  for (const chain of chains) {
+    if (chain.length < 3 || isRow(chain)) continue;
+    // All boxes of a column below its first one.
+    const [over, ...own] = chain;
+    if (!areUnder(own, over)) continue;
+    own.forEach(at => add(over, at));
+    taken.add(chain);
+  }
+  for (const [one, other] of pairs) {
+    const [over, at] = isLower(boxes[other], boxes[one]) ? [one, other] : [other, one];
+    if (!isLower(boxes[at], boxes[over])) continue;
+    const isSaid = chains.some(
+      chain => taken.has(chain) && chain.includes(one) && chain.includes(other)
+    );
+    if (!isSaid) add(over, at);
+  }
+  const rows = chains.filter(isRow);
+  for (const row of rows) {
+    // A line between two boxes alone is a link of its own.
+    if (row.length < 3) continue;
+    const over = [...under.keys()].find(
+      place => row.some(at => under.get(place).has(at)) && areUnder(row, place)
+    );
+    if (over === undefined) continue;
+    row.forEach(at => add(over, at));
+    taken.add(row);
+  }
+  return [
+    ...[...under].map(([over, own]) => ({ over: [over], under: [...own].sort((a, b) => a - b) })),
+    ...rows.filter(row => !taken.has(row)).map(row => ({ over: [], under: row }))
+  ];
 }
 
 /** The boxes under each box: from the lines, and from the columns. */
@@ -66,7 +146,14 @@ function measuredLinks({ boxes, joints, columns }) {
   const beside = joints
     .filter(({ over, under: ends }) => over.length !== 1 && ends.length > 1)
     .map(({ under: ends, isCrossed = false }) => ({ ends, isCrossed }));
-  return { under, below, beside, parent };
+  // A box can hang on several others: `parent` knows the last one only.
+  const tied = new Set([
+    ...[under, below].flatMap(lists =>
+      lists.flatMap((own, at) => (own.length ? [at, ...own] : []))
+    ),
+    ...beside.flatMap(({ ends }) => ends)
+  ]);
+  return { under, below, beside, parent, tied };
 }
 
 /** `1.2` before `1.10`, and frames without numbers from the top of the page. */
@@ -101,14 +188,17 @@ function framesOf(groups) {
 }
 
 /** The place of a box that the model names by its number or its words, or -1. */
-function placeOf(named, { full, short }) {
+function placeOf(named, { full, short, starts }) {
   const text = tidy(named);
   const number = /^\[?(\d{1,3})\]?$/.exec(text);
   if (number) return full[number[1] - 1] ? number[1] - 1 : -1;
   const letters = lettersOf(text);
   if (!letters) return -1;
   const same = [full, short].map(list => list.findIndex(own => lettersOf(own) === letters));
-  return same.find(at => at >= 0) ?? -1;
+  const found = same.find(at => at >= 0);
+  if (found !== undefined) return found;
+  const begun = starts.flatMap((own, at) => (own.has(letters) ? [at] : []));
+  return begun.length === 1 ? begun[0] : -1;
 }
 
 const entriesOf = ({ boxes }) =>
@@ -117,14 +207,65 @@ const entriesOf = ({ boxes }) =>
     .slice(0, MOST_BOXES);
 
 /**
+ * The parts of a text in the room there is. What has no room is counted: whole boxes are left out
+ * only when their names alone are too long.
+ */
+function inRoom(parts, room, words) {
+  const whole = parts.map(({ entries, say }) => say(entries)).join(' ');
+  if (whole.length <= room) return whole;
+  const said = [];
+  let left = room - ROOM_FOR_REST;
+  let rest = 0;
+  for (const { entries, say, name } of parts) {
+    let count = rest ? 0 : entries.length;
+    const sizeOf = own => say(entries.slice(0, own)).length + 1;
+    while (count && sizeOf(count) > left) count -= 1;
+    if (count) {
+      said.push(say(entries.slice(0, count)));
+      left -= sizeOf(count);
+    }
+    if (count === entries.length) continue;
+    const missing = entries.length - count;
+    if (!rest && name) said.push(words.notNamed(missing, name));
+    else rest += missing;
+    // What follows is only counted, so that the gap is one.
+    if (!rest) left = 0;
+  }
+  if (rest) said.push(words.notNamed(rest));
+  return said.join(' ');
+}
+
+/**
  * @param {Object} answer - Of the model: `boxes: [{ box, under, sure }]`.
- * @param {Object} diagram - Of the facts, from `diagramsIn`.
+ * @param {Object} given - Of the facts, from `diagramsIn`.
  * @param {Object} words - In the language of the document.
+ * @param {number} [room] - Letters. A longer text loses its phone numbers first, then all but the
+ *   names of the boxes.
  * @returns {{ text: string, isSure: boolean }}
  */
-export function measuredDiagram(answer, diagram, words) {
-  const { boxes, joints, groups, others = [] } = diagram;
-  const names = namesOf(boxes);
+export function measuredDiagram(answer, given, words, room = Infinity) {
+  const names = namesOf(given.boxes);
+  const claims = entriesOf(answer)
+    .filter(({ sure }) => sure === true)
+    .map(({ box, under }) => [placeOf(box, names), placeOf(under, names)])
+    .filter(([at, over]) => at >= 0 && over >= 0 && at !== over);
+  const seen = new Map();
+  for (const [at, over] of claims) seen.set(at, new Set([...(seen.get(at) || []), over]));
+  const diagram = { ...given, joints: [...given.joints, ...ledJoints(given, seen)] };
+  const told = [names.full, names.withoutPhone, names.short].map(full =>
+    partsOf(diagram, claims, { full, short: names.short }, words)
+  );
+  const fitting = told.find(({ parts }) => {
+    const text = parts.map(({ entries, say }) => say(entries)).join(' ');
+    return text.length <= room;
+  });
+  const { parts, isSure } = fitting || told.at(-1);
+  return { text: inRoom(parts, room, words), isSure: isSure && fitting === told[0] };
+}
+
+/** What is said, as lists: `{ entries, say, name }`. `say` makes a sentence of the entries. */
+function partsOf(diagram, claims, names, words) {
+  const { boxes, joints, groups, chains = [], others = [] } = diagram;
   const links = measuredLinks(diagram);
   const frames = framesOf(groups);
   const said = new Set();
@@ -134,33 +275,31 @@ export function measuredDiagram(answer, diagram, words) {
     said.add(at);
     return names.full[at];
   };
-  const listOf = places => places.map(say).join('; ');
-  const parts = frames
-    .filter(({ titles, boxes: own }) => titles.length || own.length)
-    .map(({ title, titles, boxes: own }) =>
-      words.inFrame(title, [...titles.map(words.quoted), ...own.map(say)].join('; '))
-    );
+  const parts = [];
+  const tell = (sentence, name, entries) =>
+    parts.push({ entries, name, say: own => sentence(name, own.join('; ')) });
+  const tellAll = (sentence, entries) =>
+    parts.push({ entries, say: own => sentence(own.join('; ')) });
+  for (const { title, titles, boxes: own } of frames) {
+    if (titles.length || own.length)
+      tell(words.inFrame, title, [...titles.map(words.quoted), ...own.map(say)]);
+  }
 
-  const tied = new Set([
-    ...links.parent.keys(),
-    ...links.parent.values(),
-    ...links.beside.flatMap(({ ends }) => ends),
-    ...frames.flatMap(({ boxes: own }) => own)
-  ]);
+  const tied = new Set([...links.tied, ...frames.flatMap(({ boxes: own }) => own)]);
   const visited = new Set();
   const visit = at => {
     if (visited.has(at)) return;
     visited.add(at);
     const [under, below] = [links.under[at], links.below[at]];
     // A line leads to the top of a column: all of it stands under this box.
-    const column = under.length === 1 ? links.below[under[0]] : [];
+    const column = under.length === 1 && !chains.length ? links.below[under[0]] : [];
     if (column.length) {
-      parts.push(words.inColumn(say(at), listOf([...under, ...column])));
+      tell(words.inColumn, say(at), [...under, ...column].map(say));
       visited.add(under[0]);
       const own = links.under[under[0]];
-      if (own.length) parts.push(words.underLines(say(under[0]), listOf(own)));
-    } else if (under.length) parts.push(words.underLines(say(at), listOf(under)));
-    if (below.length) parts.push(words.rightBelow(say(at), listOf(below)));
+      if (own.length) tell(words.underLines, say(under[0]), own.map(say));
+    } else if (under.length) tell(words.underLines, say(at), under.map(say));
+    if (below.length) tell(words.rightBelow, say(at), below.map(say));
     [...under, ...column, ...below].forEach(visit);
   };
   const roots = boxes
@@ -173,37 +312,29 @@ export function measuredDiagram(answer, diagram, words) {
   boxes.forEach((_, at) => links.parent.has(at) && visit(at));
   for (const { ends, isCrossed } of links.beside) {
     const own = ends.map(at => words.quoted(say(at)));
-    parts.push(isCrossed ? words.crossedLines(own) : words.joinedBoxes(own));
+    parts.push({ entries: own, say: isCrossed ? words.crossedLines : words.joinedBoxes });
   }
 
   // What the model saw, where nothing was measured: single boxes, and the tops of further trees.
   const isOpen = at =>
     !tied.has(at) || (joints.length > 0 && roots.length > 1 && roots.includes(at));
+  const areLed = (at, over) => chains.some(chain => chain.includes(at) && chain.includes(over));
   const guessed = new Map();
   const placed = new Set();
-  for (const { box, under, sure } of entriesOf(answer)) {
-    if (sure !== true) continue;
-    const [at, over] = [placeOf(box, names), placeOf(under, names)];
-    if (at < 0 || over < 0 || at === over || !isOpen(at) || placed.has(at)) continue;
+  for (const [at, over] of claims) {
+    if (!isOpen(at) || placed.has(at) || areLed(at, over)) continue;
     // Not in a circle.
     if (links.parent.get(over) === at) continue;
     placed.add(at);
     guessed.set(over, [...(guessed.get(over) || []), at]);
   }
-  for (const [over, own] of guessed) parts.push(words.maybeUnder(say(over), listOf(own)));
+  for (const [over, own] of guessed) tell(words.maybeUnder, say(over), own.map(say));
   const left = boxes.map((_, at) => at).filter(at => !tied.has(at) && !said.has(at));
-  if (left.length) parts.push(words.openBoxes(listOf(left)));
-  const more = others
-    .reduce((list, text) => {
-      // A word that goes on in the next line.
-      const isBroken = /\p{L}-$/u.test(list.at(-1) || '') && /^\p{Ll}/u.test(text);
-      return isBroken ? [...list.slice(0, -1), joined([list.at(-1), text])] : [...list, text];
-    }, [])
-    .map(text => withoutPoint(tidy(text)))
-    .filter(Boolean);
-  if (more.length) parts.push(words.otherTexts(more.join('; ')));
+  if (left.length) tellAll(words.openBoxes, left.map(say));
+  const more = others.map(text => withoutPoint(tidy(text))).filter(Boolean);
+  if (more.length) tellAll(words.otherTexts, more);
   return {
-    text: parts.join(' '),
+    parts,
     isSure: !guessed.size && !left.length && !links.beside.some(({ isCrossed }) => isCrossed)
   };
 }
@@ -245,8 +376,10 @@ export function seenDiagram(answer, { labels = [] }, words) {
 const isSameBox = (one, other) => lettersOf(one) === lettersOf(other);
 
 /** What the model reads about the boxes: their numbers and words, and what was measured. */
-export function diagramText({ boxes, joints, columns, groups, others = [] }) {
-  const links = measuredLinks({ boxes, joints, columns });
+export function diagramText(diagram) {
+  const { boxes, groups, others = [] } = diagram;
+  const joints = [...diagram.joints, ...ledJoints(diagram)];
+  const links = measuredLinks({ ...diagram, joints });
   const numbers = own => own.map(at => at + 1).join(', ');
   const perBox = (lists, say) =>
     lists.flatMap((own, at) => (own.length ? [say(at + 1, numbers(own))] : []));
@@ -261,12 +394,7 @@ export function diagramText({ boxes, joints, columns, groups, others = [] }) {
       isCrossed ? `lines that cross join some of ${numbers(ends)}` : `a line joins ${numbers(ends)}`
     )
   ];
-  const tied = new Set([
-    ...links.parent.keys(),
-    ...links.parent.values(),
-    ...links.beside.flatMap(({ ends }) => ends),
-    ...groups.flatMap(({ boxes: own }) => own)
-  ]);
+  const tied = new Set([...links.tied, ...groups.flatMap(({ boxes: own }) => own)]);
   const open = boxes.map((_, at) => at).filter(at => !tied.has(at));
   return [
     'A diagram of boxes. Its boxes with their numbers:',

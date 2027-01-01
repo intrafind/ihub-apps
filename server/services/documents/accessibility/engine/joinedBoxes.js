@@ -60,9 +60,33 @@ const FEWEST_IN_GROUPS = 12;
 /** Boxes at one line that runs through between them. */
 const MOST_AT_LINE = 3;
 const WORD = /\p{L}{2}/u;
+/** In a drawing that is known to be a diagram `G4C` is a name too. */
+const SIGNS = /\p{L}[\p{L}\d]/u;
+/** Of a line of text in such a drawing: so much of it stands in its box, also when it is turned. */
+const IN_BOX = 0.6;
+/** So much larger than a box can a second frame around it be. */
+const SECOND_FRAME = 2;
+/** In heights of a letter: between the boxes of a column with a small picture between them. */
+const NEXT_WITH_PICTURE = 5;
+/** Two round ends of a line are of one size, and so are their two sides. */
+const SAME_ROUND = 0.1;
+/** In heights of a letter: between two lines of one name, and between their edges or their middles. */
+const CLOSE = 0.35;
+const SAME_EDGE = 0.3;
+/** In heights of a letter: a wide space in a line, and between two columns of one list. */
+const WIDE_SPACE = 1.5;
+const BESIDE = 6;
+/** Letters of a word that proves that a hyphen at the end of a line in capitals parts a word. */
+const PROOF_LETTERS = 6;
+/** `FORSCHUNGS-` and `BEAUFTRAGTE`: after these endings German joins words without a hyphen. */
+const JOINING_S = /(?:UNGS|HEITS|KEITS|SCHAFTS|TÄTS|IONS)-$/u;
+const SOFT_HYPHEN = '\u00AD';
 
 const byReading = (a, b) => b.box[3] - a.box[3] || a.box[0] - b.box[0];
-const wordsOf = ({ lines }) => [...lines].sort(byReading).map(({ text }) => text);
+/** Lines of a box from the top. Turned ones, as in the corners around a name, come after the others. */
+const sortedLines = lines =>
+  [...lines].sort((a, b) => Boolean(a.isTurned) - Boolean(b.isTurned) || byReading(a, b));
+const wordsOf = ({ lines }) => sortedLines(lines).map(({ text }) => text);
 
 /** Boxes row by row, those of one row from the left. Their edges are not drawn at the same height. */
 function inRows(boxes, size) {
@@ -75,16 +99,49 @@ function inRows(boxes, size) {
   return rows.flatMap(row => row.sort((a, b) => a.box[0] - b.box[0]));
 }
 
-/** `For-` and `schung` on two lines are one word; `E-Mail-` and `Adresse` keep the hyphen. */
+/**
+ * `For-` and `schung` on two lines are one word; `E-Mail-` and `Adresse` keep the hyphen. In
+ * capitals `wholeWords` has marked the hyphens that go away.
+ */
 export const joinedLines = lines =>
   lines
     .filter(text => !/^[\s_=–—-]+$/u.test(text))
     .reduce((text, line) => {
+      if (text.endsWith(SOFT_HYPHEN)) return text.slice(0, -1) + line;
       if (!/\p{L}-$/u.test(text) || /^(?:und|oder|and|or)(?!\p{L})/u.test(line))
         return `${text} ${line}`;
       return (/^\p{Ll}/u.test(line) ? text.slice(0, -1) : text) + line;
     }, '')
     .trim();
+
+/** Words of a page in small letters, whole ones only. */
+const wordsIn = lines =>
+  new Set(
+    lines.flatMap(({ text }) =>
+      (text.match(/\p{L}+(?!\p{L}|[-\u00AD]$)/gu) || [])
+        .filter(word => word.length >= PROOF_LETTERS)
+        .map(word => word.toLowerCase())
+    )
+  );
+
+/**
+ * `BEAUF-` and `TRAGTER`: in capitals nothing shows whether the hyphen belongs to the word. It goes
+ * away when a word of the page runs over the break, or after the `s` that joins two German words.
+ */
+function wholeWords(texts, known) {
+  return texts.map((text, at) => {
+    const [before] = /\p{Lu}{2,}-$/u.exec(text) || [];
+    const [after] = /^\p{Lu}{2,}(?!\p{Ll})/u.exec(texts[at + 1] || '') || [];
+    if (!before || !after || /^(?:UND|ODER|AND|OR)$/.test(after)) return text;
+    const word = (before.slice(0, -1) + after).toLowerCase();
+    const cut = before.length - 1;
+    const isProven = [...known].some(own => {
+      const start = word.indexOf(own);
+      return start >= 0 && start < cut && start + own.length > cut;
+    });
+    return isProven || JOINING_S.test(text) ? text.slice(0, -1) + SOFT_HYPHEN : text;
+  });
+}
 
 const isThin = ({ box }) => Math.min(widthOf(box), heightOf(box)) < THIN;
 const lettersIn = lines => lines.reduce((sum, { text }) => sum + text.replace(/\s/g, '').length, 0);
@@ -92,7 +149,7 @@ const sizeOf = ({ lines }) => Math.max(...lines.map(({ size }) => size));
 const gapOf = (a, b) => Math.max(...gapsOf(a, b));
 
 /** Boxes with words, each once, and the frames around several of them. */
-function boxesOf(lines, shapes, area, pageBox) {
+function boxesOf(lines, shapes, area, pageBox, inBox = 0.9) {
   const held = shapes
     .filter(
       ({ isPicture, points = 0, hasCurves, rects }) =>
@@ -107,7 +164,7 @@ function boxesOf(lines, shapes, area, pageBox) {
         // The other half of a sheet, which this page does not show.
         shareIn(box, pageBox) > 0.5
     )
-    .map(part => ({ ...part, lines: lines.filter(({ box }) => shareIn(box, part.box) > 0.9) }))
+    .map(part => ({ ...part, lines: lines.filter(({ box }) => shareIn(box, part.box) > inBox) }))
     .filter(part => part.lines.length)
     .sort((a, b) => areaOf(a.box) - areaOf(b.box));
   const boxes = [];
@@ -121,8 +178,11 @@ function boxesOf(lines, shapes, area, pageBox) {
       over.length === 1 &&
       shareIn(first.box, part.box) > 0.9 &&
       part.lines.length <= first.lines.length
-    )
+    ) {
       first.shapes.push(...part.shapes);
+      if (areaOf(part.box) < SECOND_FRAME * areaOf(first.box))
+        first.outer = join(first.outer || first.box, part.box);
+    }
     // A box with a head that has a ground of its own.
     else if (
       over.length === 1 &&
@@ -319,7 +379,7 @@ function grown(diagram, boxes, size) {
  * Which box stands right under which: `[upper, lower]`, for boxes no line ends at. Where a column has
  * a larger gap, something else begins.
  */
-function columnsIn(boxes, joints, pieces, size) {
+function columnsIn(boxes, joints, pieces, size, next = NEXT) {
   const tied = new Set(joints.flatMap(({ ends }) => ends.map(({ box }) => box)));
   const isLed = box => pieces.some(piece => sideAt(piece, box) && !isEdgeOf(piece, box));
   const gap = (upper, lower) => upper.box[1] - lower.box[3];
@@ -331,7 +391,7 @@ function columnsIn(boxes, joints, pieces, size) {
         ({ box }) =>
           box[1] > lower.box[3] - OVERLAP * heightOf(lower.box) - 0.5 * size &&
           box[3] > lower.box[3] &&
-          box[1] - lower.box[3] < NEXT * size &&
+          box[1] - lower.box[3] < next * size &&
           Math.abs(middleOf(box, 0) - middleOf(lower.box, 0)) < size &&
           Math.abs(widthOf(box) - widthOf(lower.box)) < 3 * size
       )
@@ -355,19 +415,39 @@ function upperOf({ shapes, ends }) {
 }
 
 /** The boxes of a page with the height of its letters, or null when it has too few or too many shapes. */
-function partsOf(lines, shapes, pageBox) {
+function partsOf(lines, shapes, pageBox, word = WORD, inBox) {
   if (shapes.length > MOST_SHAPES || lines.length > MOST_LINES || lines.length < FEWEST_BOXES)
     return null;
   const sizes = lines.map(({ size }) => size).sort((a, b) => a - b);
-  const parts = boxesOf(lines, shapes, areaOf(pageBox), pageBox);
+  const parts = boxesOf(lines, shapes, areaOf(pageBox), pageBox, inBox);
   const boxes = parts.boxes.filter(
-    ({ lines: own }) => lettersIn(own) <= MOST_LETTERS && own.some(({ text }) => WORD.test(text))
+    ({ lines: own }) => lettersIn(own) <= MOST_LETTERS && own.some(({ text }) => word.test(text))
   );
   if (boxes.length < FEWEST_BOXES) return null;
   return { ...parts, boxes, all: parts.boxes, size: sizes[sizes.length >> 1] || LEAST_WIDE };
 }
 
-const saidOf = ({ box, lines }) => ({ box, lines: wordsOf({ lines }) });
+/** How many lines at the top of a box are its heading: those in the letters of the first one. */
+function headingOf(lines) {
+  const sorted = sortedLines(lines);
+  const [first] = sorted;
+  const end = sorted.findIndex(
+    ({ size, font }) => font !== first.font || Math.abs(size - first.size) > SAME_SIZE * first.size
+  );
+  return end < 0 ? sorted.length : end;
+}
+
+/** `heading`: how many of the lines are the name of the box, when it is more than the first one. */
+const saidOf =
+  known =>
+  ({ box, lines }) => {
+    const heading = headingOf(lines);
+    return {
+      box,
+      lines: wholeWords(wordsOf({ lines }), known),
+      ...(heading > 1 ? { heading } : {})
+    };
+  };
 
 /**
  * @param {Object[]} lines - From `linesOf`.
@@ -384,6 +464,7 @@ export function diagramsIn(lines, shapes, pageBox) {
   const parts = partsOf(lines, shapes, pageBox);
   if (!parts) return [];
   const { boxes, size } = parts;
+  const known = wordsIn(lines);
   const found = [];
   for (const { boxes: tied, joints } of tiedIn(jointsOf(parts, lines, shapes))) {
     const pieces = joints.flatMap(joint => joint.shapes);
@@ -426,7 +507,7 @@ export function diagramsIn(lines, shapes, pageBox) {
     return {
       box,
       shapes: [...new Set(pieces)],
-      boxes: sorted.map(saidOf),
+      boxes: sorted.map(saidOf(known)),
       joints: joints.map(joint => {
         const first = upperOf(joint);
         const isRow = new Set(joint.ends.map(({ side }) => side)).size === 1;
@@ -454,23 +535,214 @@ export function diagramsIn(lines, shapes, pageBox) {
   });
 }
 
+const isOnLine = (one, other) =>
+  !one.isTurned && !other.isTurned && Math.abs(one.box[1] - other.box[1]) < SAME_SIZE * one.size;
+
+/** Lines from the top; words with a wide space between them, as in `15. Dezember`, are one line. */
+function rowsIn(lines) {
+  const rows = [];
+  for (const line of inRows(lines, 0)) {
+    const row = rows.find(
+      own =>
+        isOnLine(own, line) &&
+        line.box[0] > own.box[2] &&
+        line.box[0] - own.box[2] < WIDE_SPACE * line.size
+    );
+    if (row) {
+      row.text += ` ${line.text}`;
+      row.box = join(row.box, line.box);
+    } else rows.push({ ...line });
+  }
+  return rows;
+}
+
 /**
- * The boxes of a drawing whose lines cannot be told apart, as those of a dense network: many boxes
- * that stand apart and hold nearly all of its words.
+ * Lines of text that stand close below each other, as one text: a name on two lines.
  *
+ * @param {Object[]} lines - From `linesOf`.
+ * @returns {string[]}
+ */
+export function blocksIn(lines) {
+  const known = wordsIn(lines);
+  const rows = rowsIn(lines);
+  const blocks = [];
+  // Words with others close beside them are entries of a list with columns.
+  const hasBeside = line =>
+    rows.some(
+      other =>
+        other !== line &&
+        isOnLine(other, line) &&
+        Math.max(other.box[0] - line.box[2], line.box[0] - other.box[2]) < BESIDE * line.size
+    );
+  const alone = new Set(rows.filter(line => !hasBeside(line)));
+  for (const line of rows) {
+    const isNext = block => {
+      const upper = block.at(-1);
+      const [gap, size] = [upper.box[1] - line.box[3], upper.size];
+      const starts = Math.abs(upper.box[0] - line.box[0]);
+      const middles = Math.abs(middleOf(upper.box, 0) - middleOf(line.box, 0));
+      // Lines of different widths around one middle are a name, also beside others.
+      const isCentred = middles < 0.5 * SAME_EDGE * size && starts > SAME_EDGE * size;
+      return (
+        (isCentred || (alone.has(upper) && alone.has(line))) &&
+        !upper.isTurned &&
+        !line.isTurned &&
+        Math.abs(line.size - size) < SAME_SIZE * size &&
+        line.font === upper.font &&
+        Math.abs(gap) < CLOSE * size &&
+        Math.min(starts, middles) < SAME_EDGE * size
+      );
+    };
+    const block = blocks.find(isNext);
+    if (block) block.push(line);
+    else blocks.push([line]);
+  }
+  return blocks.map(block =>
+    joinedLines(
+      wholeWords(
+        block.map(({ text }) => text),
+        known
+      )
+    )
+  );
+}
+
+/** Whether a line of text ends between two letters, because each stands in a box of its own. */
+export function partedBy(shapes) {
+  const boxes = shapes
+    .filter(
+      ({ isPicture, isFilled, points, box }) =>
+        !isPicture && isFilled && points <= BOX_CORNERS && heightOf(box) > LEAST_HIGH
+    )
+    .map(({ box }) => box);
+  const isIn = (letter, box) => shareIn(letter.box, box) > 0.5;
+  return (one, next) =>
+    boxes.some(box => isIn(one, box) && !isIn(next, box)) &&
+    boxes.some(box => isIn(next, box) && !isIn(one, box));
+}
+
+const placeOf = ({ outer, box }) => outer || box;
+const pointAt = ([x, y]) => [x, y, x, y];
+
+/** The one box that a line ends at, or none when two are as close. */
+function boxAt(point, boxes, room) {
+  const near = boxes.filter(box => gapOf(pointAt(point), placeOf(box)) < room);
+  return near.length === 1 ? near[0] : null;
+}
+
+/** A small round shape, as at the end of a line. */
+const isRound = ({ box, hasCurves, isFilled, isPicture }, size) => {
+  const [wide, high] = [widthOf(box), heightOf(box)];
+  return (
+    !isPicture && hasCurves && isFilled && wide < size && Math.abs(wide - high) < SAME_ROUND * wide
+  );
+};
+
+/** Lines with a round end at two boxes each: the line is drawn first, and its two ends right after it. */
+function roundEnded(shapes, boxes, size) {
+  return shapes.flatMap((line, at) => {
+    const ends = shapes.slice(at + 1, at + 3);
+    if (line.isPicture || ends.length < 2 || !ends.every(end => isRound(end, size))) return [];
+    const [one, other] = ends;
+    const color = String(line.isFilled ? line.color : line.lineColor);
+    const isSame =
+      ends.every(end => String(end.color) === color && gapOf(end.box, line.box) < 1) &&
+      Math.abs(widthOf(one.box) - widthOf(other.box)) < SAME_ROUND * widthOf(one.box);
+    if (!isSame || isRound(line, size)) return [];
+    const tied = ends.map(({ box }) =>
+      boxAt([middleOf(box, 0), middleOf(box, 1)], boxes, widthOf(box))
+    );
+    return tied.every(Boolean) && tied[0] !== tied[1] ? [tied] : [];
+  });
+}
+
+/** Lines with corners that were drawn in one go from one box to another. */
+function drawnThrough(shapes, boxes) {
+  return shapes.flatMap(({ ends, isPicture }) => {
+    if (isPicture || !ends) return [];
+    const tied = ends.map(end => boxAt(end, boxes, TOUCH));
+    return tied.every(Boolean) && tied[0] !== tied[1] ? [tied] : [];
+  });
+}
+
+/**
+ * The boxes along each straight line, in their order. A line that meets another one outside of the
+ * boxes says nothing: it can go on there, or only cross it.
+ */
+function alongLines(shapes, boxes) {
+  const lines = shapes.filter(
+    shape =>
+      !shape.isPicture &&
+      (shape.isLine || (shape.isFilled && shape.points <= BOX_CORNERS)) &&
+      isThin(shape) &&
+      Math.max(widthOf(shape.box), heightOf(shape.box)) > TOUCH
+  );
+  const isHeld = place => boxes.some(box => shareIn(place, placeOf(box)) > 0.99);
+  const meets = (one, other) => {
+    if (one === other || gapOf(one.box, other.box) > JOINED) return false;
+    if (one.box.every((value, at) => Math.abs(value - other.box[at]) < 0.1)) return false;
+    const place = [0, 1, 2, 3].map(at =>
+      (at < 2 ? Math.max : Math.min)(one.box[at], other.box[at])
+    );
+    const [x, y] = [0, 1].map(axis => middleOf(place, axis));
+    return !isHeld([x - 0.1, y - 0.1, x + 0.1, y + 0.1]);
+  };
+  return lines.flatMap(line => {
+    if (line.points > (line.isFilled ? BOX_CORNERS : 2)) return [];
+    const axis = widthOf(line.box) > heightOf(line.box) ? 0 : 1;
+    const across = middleOf(line.box, 1 - axis);
+    const own = boxes.filter(box => {
+      const place = placeOf(box);
+      const room = CORNER * (place[3 - axis] - place[1 - axis]);
+      return (
+        across > place[1 - axis] + room &&
+        across < place[3 - axis] - room &&
+        gapOf(line.box, place) < TOUCH
+      );
+    });
+    if (own.length < 2 || lines.some(other => meets(line, other))) return [];
+    const order = own.sort((a, b) => a.box[axis] - b.box[axis]);
+    return [axis ? order.reverse() : order];
+  });
+}
+
+/**
+ * The boxes of a drawing that is a diagram already, such as a dense network: many boxes that stand
+ * apart and hold nearly all of its words.
+ *
+ * @param {Object[]} lines - From `linesOf`, with `partedBy`.
  * @param {number[]} place - Of the drawing.
- * @returns {Object|null} As one of `diagramsIn`, without joints.
+ * @returns {Object|null} As one of `diagramsIn`, without joints. `chains`: the places of the boxes
+ *   that one line leads to, in their order along it.
  */
 export function looseBoxesIn(lines, shapes, pageBox, place) {
-  const own = inside(lines, place);
-  const near = shapes.filter(({ box }) => common(box, place) > 0);
-  const parts = own.length < FEWEST_IN_GROUPS ? null : partsOf(own, near, pageBox);
+  const own = lines.filter(({ box }) => shareIn(box, place) > 0.5);
+  const near = shapes.filter(({ box }) => common(box, place) > 0 || shareIn(box, place) > 0.5);
+  const parts = own.length < FEWEST_IN_GROUPS ? null : partsOf(own, near, pageBox, SIGNS, IN_BOX);
   if (!parts) return null;
   const { boxes, all, size } = parts;
   const isApart = box =>
     boxes.every(other => other === box || gapOf(other.box, box.box) > APART * size);
   if (boxes.filter(isApart).length < FEWEST_IN_GROUPS) return null;
   if (own.filter(isHeldBy(all)).length < IN_BOXES * own.length) return null;
-  const sorted = inRows(boxes, size).map(saidOf);
-  return { box: place, shapes: [], boxes: sorted, joints: [], columns: [], groups: [] };
+  const sorted = inRows(boxes, size);
+  const at = box => sorted.indexOf(box);
+  const found = [
+    ...roundEnded(shapes, sorted, size),
+    ...drawnThrough(near, sorted),
+    ...alongLines(near, sorted)
+  ];
+  const keyOf = chain => chain.map(at).sort().join();
+  const chains = [...new Map(found.map(chain => [keyOf(chain), chain])).values()];
+  const tied = chains.map(chain => ({ ends: chain.map(box => ({ box })) }));
+  const columns = chains.length ? columnsIn(sorted, tied, [], size, NEXT_WITH_PICTURE) : [];
+  return {
+    box: place,
+    shapes: [],
+    boxes: sorted.map(saidOf(wordsIn(lines))),
+    joints: [],
+    chains: chains.map(chain => chain.map(at)),
+    columns: columns.map(pair => pair.map(at)),
+    groups: []
+  };
 }
