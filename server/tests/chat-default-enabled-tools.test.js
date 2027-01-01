@@ -28,10 +28,23 @@ const mockApps = [
     system: { en: 'You are a helpful assistant.' },
     integrations: { jira: {}, nextcloud: {} }
   },
-  { id: 'searches', websearch: { enabled: true, enabledByDefault: true } }
+  {
+    id: 'searches',
+    name: { en: 'Searches' },
+    system: { en: 'You are a helpful assistant.' },
+    websearch: { enabled: true, enabledByDefault: true }
+  },
+  {
+    id: 'open-to-all',
+    name: { en: 'Open to all' },
+    system: { en: 'You are a helpful assistant.' },
+    skills: ['docx'],
+    websearch: { enabled: true, enabledByDefault: true, allowModelsWithoutTools: true }
+  }
 ];
 const mockModels = [
-  { id: 'm', provider: 'iassistant-conversation', supportsTools: 'auto', default: true }
+  { id: 'm', provider: 'iassistant-conversation', supportsTools: 'auto', default: true },
+  { id: 'plain', provider: 'iassistant-conversation', supportsTools: 'none' }
 ];
 
 const getToolsForApp = jest.fn(async () => []);
@@ -40,7 +53,8 @@ jest.unstable_mockModule('../configCache.js', () => ({
   default: {
     getApps: () => ({ data: mockApps }),
     getModels: () => ({ data: mockModels }),
-    getPlatform: () => ({ data: {} })
+    getPlatform: () => ({ data: {} }),
+    getFeatures: () => ({})
   }
 }));
 jest.unstable_mockModule('../adapters/index.js', () => ({
@@ -63,7 +77,7 @@ const request = overrides => ({
   res: null,
   clientRes: null,
   chatId: 'chat-test',
-  user: { id: 'u', groups: [], permissions: { models: new Set(['m']) } },
+  user: { id: 'u', groups: [], permissions: { models: new Set(['m', 'plain']) } },
   ...overrides
 });
 
@@ -90,16 +104,34 @@ describe('prepareChatRequest without enabledTools', () => {
     expect(enabledToolsSeen()).toEqual(['jira']);
   });
 
-  test('tells the model that it cannot search when nothing can search', async () => {
-    const { data } = await new RequestBuilder().prepareChatRequest(
+  test('a model without tools answers without them where the app allows it', async () => {
+    const { data, error } = await new RequestBuilder().prepareChatRequest(
       request({
-        appId: 'searches',
-        messages: [
+        appId: 'open-to-all',
+        modelId: 'plain',
+        processMessageTemplates: async messages => [
           { role: 'system', content: 'Help.' },
-          { role: 'user', content: 'hi' }
+          ...messages
         ]
       })
     );
+    expect(error).toBeUndefined();
+    expect(data.model.id).toBe('plain');
+    expect(getToolsForApp).not.toHaveBeenCalled();
+    expect(data.llmMessages[0].content).toMatch(/cannot search the web/);
+  });
+
+  test('tells the model that it cannot search when nothing can search', async () => {
+    const { data, error } = await new RequestBuilder().prepareChatRequest(
+      request({
+        appId: 'searches',
+        processMessageTemplates: async messages => [
+          { role: 'system', content: 'Help.' },
+          ...messages
+        ]
+      })
+    );
+    expect(error).toBeUndefined();
     const system = data.llmMessages.find(message => message.role === 'system').content;
     expect(system).toMatch(/cannot search the web/);
     expect(system).not.toMatch(/web search is available/);

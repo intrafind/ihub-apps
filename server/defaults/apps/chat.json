@@ -94,6 +94,7 @@
     "extractContent": true,
     "contentMaxLength": 3000,
     "enabledByDefault": true,
+    "allowModelsWithoutTools": true,
     "maxSearches": 5
   },
   "skills": ["skill-builder", "docx", "xlsx", "pdf", "pptx", "files", "web-artifacts"],

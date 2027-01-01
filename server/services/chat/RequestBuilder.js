@@ -22,7 +22,11 @@ import { normalizeFiles } from '../../../shared/promptContext.js';
 import { getScopeProvider } from '../integrations/scopes/index.js';
 import { appDefaultEnabledTools, appHasToolBindings } from '../integrations/appIntegrationRefs.js';
 import { resolveMaxOutputTokens } from '../../../shared/outputTokens.js';
-import { matchesModelFilter, modelSupportsTools } from '../../../shared/modelCapabilities.js';
+import {
+  matchesModelFilter,
+  modelSupportsTools,
+  webSearchNeedsToolModel
+} from '../../../shared/modelCapabilities.js';
 import { applyHistoryFileBudget } from '../../../shared/historyFileBudget.js';
 import { copyKnownTokenParts } from '../../../shared/tokenEstimator.js';
 import { chatContextInventory } from './chatContextTools.js';
@@ -447,8 +451,8 @@ export function filterModelsForApp(models, app) {
   }
 
   // Filter by tools requirement (a bound integration or websearch config both
-  // require tool support).
-  if (appHasToolBindings(app) || app?.websearch?.enabled) {
+  // require tool support, unless the web search allows models without).
+  if (appHasToolBindings(app) || webSearchNeedsToolModel(app)) {
     availableModels = availableModels.filter(modelSupportsTools);
   }
 
@@ -776,6 +780,17 @@ class RequestBuilder {
         return { success: false, error };
       }
 
+      // The app lets a model without tools answer: it does so without web
+      // search, skills and every other tool, and its prompt names none.
+      const withoutTools =
+        app.websearch?.enabled &&
+        app.websearch.allowModelsWithoutTools === true &&
+        !modelSupportsTools(model);
+      if (withoutTools) {
+        app = { ...app, skills: [] };
+        websearchEnabled = false;
+      }
+
       // Get model name for global prompt variables
       const modelName = model?.name || model?.id || resolvedModelId;
       // The id, not the (localized) display name: the knowledge planner
@@ -961,7 +976,7 @@ class RequestBuilder {
       };
       const offeredTools = applyIntegrationScopes(
         llmMessages,
-        await getToolsForApp(search.app, language, context),
+        withoutTools ? [] : await getToolsForApp(search.app, language, context),
         integrationScopes,
         integrationSearches
       );

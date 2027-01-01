@@ -1186,7 +1186,7 @@ an existing installation.
 **What to do:** if your people must not search the web, open **Admin → Apps → Chat** and switch off
 web search before you invite them. Switch off **Agent Skills** and **Sub-agents** under
 **Admin → Features** if you don't want them, for example with a small model on your own server. Both
-need more tokens per answer.
+need more tokens per answer. A model that cannot call tools still works in **Chat**, without all of them.
 
 **If you do nothing:** a new installation uses all of them. An existing one stays as it is. To get the
 same there, switch on both features, and web search and uploads in the **Chat** app.
