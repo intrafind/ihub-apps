@@ -143,11 +143,16 @@ export function mainLanguage(text) {
   return isClear ? language : null;
 }
 
-/** A language as a file names it, or null when that is no language. */
-function namedLanguage(value) {
-  if (typeof value !== 'string' || !/^[a-z]{2,3}([-_]|$)/i.test(value.trim())) return null;
+/**
+ * A language as a file names it, or null when that is no language. Some programs write signs behind it
+ * that nobody sees, such as a zero.
+ */
+export function namedLanguage(value) {
+  if (typeof value !== 'string') return null;
+  const tag = value.replace(/[\p{C}\p{Z}]+/gu, '').replaceAll('_', '-');
+  if (!/^[a-z]{2,3}(-|$)/i.test(tag)) return null;
   try {
-    const [own] = Intl.getCanonicalLocales(value.trim().replaceAll('_', '-'));
+    const [own] = Intl.getCanonicalLocales(tag);
     return /^(und|zxx|mul|mis)\b/.test(own) ? null : own;
   } catch {
     return null;

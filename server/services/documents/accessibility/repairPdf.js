@@ -52,6 +52,7 @@ import { sideBySide } from './engine/sideBySide.js';
 import { silentLabels } from './engine/silentLabels.js';
 import { silentLines } from './engine/silentText.js';
 import { sayStruckText } from './engine/struckText.js';
+import { namedLanguage } from './engine/structure/language.js';
 import { writeTags } from './engine/tagWriter.js';
 import { tellFieldsApart } from './engine/tellFieldsApart.js';
 import { partTables } from './engine/twoTables.js';
@@ -314,7 +315,7 @@ export async function repairPdf(bytes, options = {}) {
       if (old.isKept) plan.children = withoutSections(plan.children);
       review = await reviewPlan(plan, pages, reviewPages);
     }
-    plan.language ||= options.language || DEFAULT_LANGUAGE;
+    plan.language = namedLanguage(plan.language) || options.language || DEFAULT_LANGUAGE;
     plan.title ||= options.title || options.fileName?.replace(/\.pdf$/i, '') || 'Dokument';
     const unsaid = first ? sayStruckText(plan, pages) : [];
     if (first) sayMixedLetters(plan, pages);

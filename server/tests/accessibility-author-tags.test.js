@@ -5,6 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDict, PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib';
+import { contentOf } from '../services/documents/accessibility/engine/pdfObjects.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 
 const name = text => PDFName.of(text);
@@ -163,5 +164,64 @@ describe('pictures of an author with tagged parts', () => {
       reading.some(({ role }) => role === 'Figure'),
       false
     );
+  });
+});
+
+describe('languages an author has given', () => {
+  const LANGUAGE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+  const quote =
+    lang =>
+    ({ show }) => [{ role: 'P', lang, draw: show('Les parcs de la ville sont ouverts.', 60, 380) }];
+  const langs = ({ elements }) => elements.flatMap(({ lang }) => lang ?? []);
+
+  it('loses the signs behind it that nobody sees', async () => {
+    const result = await repaired(await tagged(quote('fr-FR\0'), { language: 'en-GB\0' }));
+    assert.equal(result.report.old.isKept, true);
+    assert.deepEqual(langs(result), ['fr-FR']);
+    assert.equal(result.textAt(result.doc.catalog, 'Lang'), 'en-GB');
+  });
+
+  it('goes when it is none', async () => {
+    const result = await repaired(await tagged(quote('(French) 1')));
+    assert.deepEqual(langs(result), []);
+  });
+
+  const inLook = lang => `/Span <</Lang (${lang})>> BDC 0 0 9 9 re f EMC`;
+
+  it('is mended at fields, comments and lists of properties as well', async () => {
+    const { doc, annotations } = await repaired(
+      await tagged([], {
+        change: ({ page, context }) => {
+          const properties = context.obj({ MC0: { Lang: PDFString.of('de-DE\0') } });
+          const look = context.stream(`/Span /MC0 BDC 0 0 80 20 re f EMC ${inLook('de\\000')}`, {
+            Type: 'XObject',
+            Subtype: 'Form',
+            BBox: [0, 0, 80, 20],
+            Resources: { Properties: properties }
+          });
+          const note = context.obj({ Type: 'Annot', Subtype: 'Square', F: 4 });
+          note.set(name('Rect'), context.obj([300, 300, 380, 320]));
+          note.set(name('AP'), context.obj({ N: context.register(look) }));
+          note.set(name('Lang'), PDFString.of('english language'));
+          page.node.set(name('Annots'), context.obj([context.register(note)]));
+        }
+      })
+    );
+    const found = [];
+    const visit = dict => {
+      for (const [key, value] of dict.entries()) {
+        if (key === name('Lang')) found.push(value.decodeText());
+        else if (value instanceof PDFDict) visit(value);
+      }
+    };
+    for (const [, object] of doc.context.enumerateIndirectObjects())
+      if (object instanceof PDFDict || object.dict)
+        visit(object.dict instanceof PDFDict ? object.dict : object);
+    assert.ok(found.includes('de-DE'));
+    const [comment] = annotations;
+    const look = comment.lookup(name('AP')).lookup(name('N'));
+    const drawn = new TextDecoder().decode(contentOf(look));
+    assert.ok(drawn.endsWith(inLook('de')));
+    assert.ok(found.every(lang => LANGUAGE.test(lang)));
   });
 });

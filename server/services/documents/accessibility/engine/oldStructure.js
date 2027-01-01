@@ -10,6 +10,7 @@
 import { PDFArray, PDFDict, PDFName, PDFNumber, PDFRef } from 'pdf-lib';
 import { readMark } from './oldMarks.js';
 import { dictAt, listAt, name, pageContent, textAt } from './pdfObjects.js';
+import { namedLanguage } from './structure/language.js';
 import { readTree } from './tagWriter.js';
 
 const DEEPEST = 100;
@@ -124,7 +125,7 @@ export function readOldStructure(doc) {
     const node = { id: (id += 1), role: roleOf(element), children: [] };
     const alt = textAt(element, 'Alt').trim();
     const words = textAt(element, 'ActualText');
-    const lang = textAt(element, 'Lang').trim();
+    const lang = namedLanguage(textAt(element, 'Lang'));
     if (alt) node.alt = alt;
     if (words) node.actualText = words;
     if (lang) node.lang = lang;
@@ -171,5 +172,5 @@ export function readOldStructure(doc) {
   const children = (top instanceof PDFArray ? top.asArray() : [root.get(name('K'))])
     .map(ref => read(ref, undefined, 0))
     .filter(Boolean);
-  return { children, keys, language: textAt(doc.catalog, 'Lang').trim() };
+  return { children, keys, language: namedLanguage(textAt(doc.catalog, 'Lang')) || '' };
 }

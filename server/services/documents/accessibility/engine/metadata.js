@@ -7,9 +7,11 @@
  *
  * @module services/documents/accessibility/engine/metadata
  */
-import { PDFDict, PDFHexString, PDFStream } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFHexString, PDFRef, PDFStream, PDFString } from 'pdf-lib';
+import { instructionsOf } from '../../../translation/engine/pdfContent.js';
 import { ARCHIVE, UA, keptMetadata } from './oldMetadata.js';
-import { contentOf, dictAt, listAt, name, textAt } from './pdfObjects.js';
+import { contentOf, dictAt, joinBytes, listAt, name, textAt } from './pdfObjects.js';
+import { namedLanguage } from './structure/language.js';
 
 const DUBLIN = 'http://purl.org/dc/elements/1.1/';
 const PDF = 'http://ns.adobe.com/pdf/1.3/';
@@ -62,6 +64,9 @@ const UA_SCHEMA = `<rdf:li rdf:parseType="Resource"><pdfaSchema:schema>PDF/UA id
 const explained = schemas =>
   `<rdf:Description rdf:about="" xmlns:pdfaExtension="http://www.aiim.org/pdfa/ns/extension/" xmlns:pdfaSchema="http://www.aiim.org/pdfa/ns/schema#" xmlns:pdfaProperty="http://www.aiim.org/pdfa/ns/property#"><pdfaExtension:schemas><rdf:Bag>${schemas.join('')}</rdf:Bag></pdfaExtension:schemas></rdf:Description>`;
 
+/** What PDF/UA takes for the name of a language. */
+const TAG = /^[a-z]{1,8}(?:-[a-z0-9]{1,8})*$/i;
+
 /** Which entries the packet below has; the rest of the old ones stays. */
 const isWritten = info => (space, local) =>
   space === UA ||
@@ -100,6 +105,83 @@ ${
 ${kept.blocks.join('\n')}
 </rdf:RDF></x:xmpmeta>
 <?xpacket end="w"?>`;
+}
+
+/** The name of a language as PDF/UA takes it, or null when it is none. */
+const languageOf = given => (TAG.test(given) ? given : namedLanguage(given));
+
+const LANG = /\/Lang\s*(?:\(((?:\\[^]|[^\\)])*)\)|<([\da-f\s]*)>)/gi;
+
+/** The same instructions with good languages at their marks. */
+function withGoodMarks(bytes) {
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder('latin1');
+  const parts = [];
+  let copied = 0;
+  for (const { name: operator, start, end } of instructionsOf(bytes)) {
+    if (operator !== 'BDC') continue;
+    const mark = decoder.decode(bytes.subarray(start, end));
+    const better = mark.replace(LANG, (whole, text, hex = '') => {
+      const value = text === undefined ? PDFHexString.of(hex) : PDFString.of(text);
+      const given = value.decodeText();
+      const language = languageOf(given);
+      return language === given ? whole : language ? `/Lang (${language})` : '';
+    });
+    if (better === mark) continue;
+    parts.push(bytes.subarray(copied, start), encoder.encode(better));
+    copied = end;
+  }
+  return copied ? joinBytes([...parts, bytes.subarray(copied)]) : null;
+}
+
+/** What is drawn for a comment or a field keeps its own marks: they are no part of the structure. */
+function fixLooks({ context }, look, seen) {
+  const object = context.lookup(look);
+  if (!object || seen.has(object)) return;
+  seen.add(object);
+  if (object instanceof PDFDict) {
+    for (const value of object.values()) fixLooks({ context }, value, seen);
+  } else if (object instanceof PDFStream && look instanceof PDFRef) {
+    const better = withGoodMarks(contentOf(object));
+    if (!better) return;
+    const copy = context.flateStream(better);
+    for (const [key, value] of object.dict.entries())
+      if (!['Length', 'Filter', 'DecodeParms'].includes(key.decodeText()))
+        copy.dict.set(key, value);
+    context.assign(look, copy);
+  }
+}
+
+/**
+ * Every language the file names, also at comments, fields and property lists: what is none goes, and
+ * the language of the document holds there.
+ */
+function fixLanguages(doc) {
+  const key = name('Lang');
+  const seen = new Set();
+  const visit = object => {
+    const dict = object instanceof PDFStream ? object.dict : object;
+    if (dict instanceof PDFArray) dict.asArray().forEach(visit);
+    if (!(dict instanceof PDFDict) || seen.has(dict)) return;
+    seen.add(dict);
+    const value = dict.lookup(key);
+    if (value instanceof PDFString || value instanceof PDFHexString) {
+      const given = textAt(dict, 'Lang');
+      const language = languageOf(given);
+      if (!language) dict.delete(key);
+      else if (language !== given) dict.set(key, PDFHexString.fromText(language));
+    }
+    dict.values().forEach(visit);
+  };
+  for (const [, object] of doc.context.enumerateIndirectObjects()) visit(object);
+  const looks = new Set();
+  for (const page of doc.getPages()) {
+    for (const ref of listAt(page.node, 'Annots')?.asArray() || []) {
+      const annotation = doc.context.lookup(ref);
+      if (annotation instanceof PDFDict && annotation.has(name('AP')))
+        fixLooks(doc, annotation.get(name('AP')), looks);
+    }
+  }
 }
 
 /** Layers need a name, and must not switch by themselves. */
@@ -157,6 +239,7 @@ export function writeMetadata(doc, { title, language }, fixes = []) {
       context.stream(new TextEncoder().encode(xmp), { Type: 'Metadata', Subtype: 'XML' })
     )
   );
+  fixLanguages(doc);
   fixLayers(doc);
   fixAttachments(doc);
 }
