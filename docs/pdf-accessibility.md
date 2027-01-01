@@ -212,7 +212,7 @@ highest and the lowest.
 - When the map is a plain image, iHub cannot compare its places with the file. The description is then a proposal, and the
   page is always on your list. The same goes for a chart whose values can only be read by eye,
   unless its curves in the file prove them.
-- When nobody and no model has described a map, iHub still says the entries of its legend and its scale. The page stays on your
+- When nobody and no model has described a map, iHub still says the entries of its legend, under their headings, and its scale. The page stays on your
   list.
 - The description says "at the top" or "on the left". It names north or south only when the map has a north arrow that
   points up, or when the document says so. When iHub leaves out a sentence for

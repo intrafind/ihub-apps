@@ -175,6 +175,33 @@ describe('the legend of a map', () => {
     assert.equal(map.alt, 'Legende im Bild: Gräber; Rasen; Hecken; Kapelle. Maßstab: 1:200.');
   });
 
+  it('is said with the headings over its entries', () => {
+    const page = sheet();
+    const first = page.write('Gesetzlich geschützt', 60, 212, { role: 'H2' });
+    const texts = [
+      ['Bäume', 200],
+      ['Hecken', 186],
+      ['Wiesen', 146],
+      ['Wege', 132]
+    ].flatMap(([text, y], at) => {
+      const { content } = page.write(text, 80, y);
+      const sign = page.draw([60, y - 1, 74, y + 7], { color: [10 * at, 90, 50 * at] });
+      return [...content[0].keys, sign];
+    });
+    page.children.splice(1);
+    const second = page.write('Nicht geschützt', 60, 158, { role: 'H2' });
+    const other = page.write('Karte des Parks', 60, 300, { role: 'H1' });
+    const map = page.figure([50, 100, 400, 400], texts, { isMap: true });
+    sayMaps([map], page.plan, page.pages);
+    assert.equal(
+      map.alt,
+      'Legende im Bild: Gesetzlich geschützt: Bäume; Hecken. Nicht geschützt: Wiesen; Wege.'
+    );
+    assert.deepEqual(page.plan.children, [map, other]);
+    const keys = map.content.flatMap(part => part.keys);
+    for (const { content } of [first, second]) assert.ok(keys.includes(content[0].keys[0]));
+  });
+
   it('does not replace the words of a description', () => {
     const page = sheet();
     const map = Object.assign(withLegend(page), { alt: 'Plan des Friedhofs' });

@@ -528,6 +528,7 @@ into the map too. On a plan that lies on its side, remarks in boxes stay text, a
 
 **The legend of a map that nobody described** (`engine/mapWords.js`) is said from the file, with the scale: "Legende im Bild: …". It is no
 description, and the page stays with a person. In 240 files 36 pictures get it. Every second one was read, and each entry was in the picture.
+When at least two headings stand over the signs of the legend, each is said with its own entries: "Radwege: Dhünnweg; …".
 
 **Large plans.** What looks for neighbors asks `nearIn` in `engine/touching.js` and does not go through the whole page. A city map with
 92,000 letters took 656 seconds and takes about 45 now.
