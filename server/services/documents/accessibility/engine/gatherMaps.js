@@ -46,6 +46,10 @@ const THIN = 0.12;
 const FEWEST_NEAR = 3;
 const NEAR = 4;
 const LARGEST_NEAR = 0.25;
+/** Of a number: the largest pin it stands on. Of its sides: how alike two pins are. */
+const LARGEST_PIN = 16;
+const SAME_PIN = 0.05;
+const FEWEST_PINS = 4;
 /** Points between a heading and what stands under it. */
 const TEXT_GAP = 60;
 /** `1 : 750`, `Maßstab 1:10.000` */
@@ -274,6 +278,7 @@ export function gatherMaps(nodes, page, kindOf, titleBlocks = []) {
           ));
       const isOther = others.some(({ box: other }) => shareIn(seen.box, other) > 0.85);
       const isOnMap = () =>
+        (node.role === 'P' && isOnPin(seen, page.textOf(node), map, page)) ||
         isNameOn(node, seen, map, page, kindOf) ||
         (isValueOn(node, seen, map, page) && !isOverText(seen));
       const isInTitleBlock = titleBlocks.some(block => shareIn(seen.box, block) > 0.9);
@@ -295,6 +300,37 @@ const isUnder = (one, other, gap) => {
     gapsOf(other.box, one.box)[1 - start] < gap
   );
 };
+
+/**
+ * A number on a pin that is drawn on the map again and again, each with a number: also where two of
+ * them stand right over each other, as the lines of a text do.
+ */
+function isOnPin({ box }, text, map, page) {
+  if (!/^\d[\d.,]*$/.test(text)) return false;
+  const isPin = shape =>
+    !shape.isPicture &&
+    shape.hasCurves &&
+    shape.isFilled &&
+    areaOf(shape.box) < LARGEST_PIN * areaOf(box) &&
+    shareIn(box, shape.box) > 0.9;
+  const pins = page.shapes.filter(isPin);
+  if (!pins.length) return false;
+  map.numbers ??= page
+    .lettersOf(map.node)
+    .filter(isDigit)
+    .map(letter => letter.box);
+  return pins.some(
+    ({ points, box: pin }) =>
+      page.shapes.filter(
+        other =>
+          other.points === points &&
+          other.hasCurves &&
+          Math.abs(widthOf(other.box) - widthOf(pin)) < SAME_PIN * widthOf(pin) &&
+          Math.abs(heightOf(other.box) - heightOf(pin)) < SAME_PIN * heightOf(pin) &&
+          map.numbers.some(number => shareIn(number, other.box) > 0.9)
+      ).length >= FEWEST_PINS
+  );
+}
 
 /** A short text on a map, not above or below it and no text of the page. */
 function isNameOn(node, seen, map, page, kindOf) {

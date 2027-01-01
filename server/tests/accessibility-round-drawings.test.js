@@ -15,13 +15,18 @@ import {
   roundTable
 } from '../services/documents/accessibility/engine/curvedTexts.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
-import { wordsOf } from '../services/documents/accessibility/service/describePictures.js';
+import {
+  requestOf,
+  wordsOf
+} from '../services/documents/accessibility/service/describePictures.js';
 import { picturesOf } from '../services/documents/accessibility/service/pagePictures.js';
 
 const PROSE = [
   'The office is open on every working day from eight in the morning',
   'and nobody has to wait for longer than a few minutes at the counter.'
 ];
+const BLUE = rgb(0.1, 0.3, 0.7);
+const RED = rgb(0.8, 0.1, 0.1);
 const LIGHT = rgb(0.75, 0.8, 0.95);
 
 async function pageOf(draw) {
@@ -167,5 +172,122 @@ describe('words along a circle', () => {
     assert.deepEqual(curvedTextsIn(line(0.6)), []);
     assert.equal(roundTable([]), null);
     assert.deepEqual(ringsOf([]), []);
+  });
+});
+
+/** Areas with many corners, as on a map. */
+const area = (page, x, y, wide, high, color) =>
+  page.drawSvgPath(
+    `M 0 0 L ${wide / 2} 1 L ${wide} 0 L ${wide - 1} ${high / 2} L ${wide} ${high} ` +
+      `L ${wide / 2} ${high - 1} L 0 ${high} L 1 ${(2 * high) / 3} L 0 ${high / 3} Z`,
+    { x, y: y + high, color }
+  );
+const pin = (page, x, y, color) =>
+  page.drawSvgPath('M 0 6 C 0 -2 12 -2 12 6 C 12 11 7 14 6 20 C 5 14 0 11 0 6 Z', {
+    x,
+    y: y + 20,
+    color
+  });
+/** Small rivers, as no other drawing than a map has so many. */
+const rivers = (page, x, y) => {
+  for (let own = 0; own < 110; own += 1)
+    page.drawSvgPath('M 0 0 C 2 3 4 -3 7 0', {
+      x: x + 30 * (own % 11),
+      y: y + 24 * Math.floor(own / 11),
+      borderColor: rgb(0.5, 0.7, 0.9),
+      borderWidth: 0.5
+    });
+};
+
+describe('numbers on the pins of a map', () => {
+  const NUMBERS = ['120', '45', '18', '310', '64', '77', '25', '93'];
+  const pins =
+    (more = () => {}) =>
+    tools => {
+      const { page, write } = tools;
+      area(page, 90, 420, 360, 270, rgb(0.93, 0.93, 0.9));
+      rivers(page, 100, 440);
+      NUMBERS.forEach((number, at) => {
+        const [x, y] = [120 + 70 * (at % 4), 600 - 80 * Math.floor(at / 4)];
+        pin(page, x, y, at % 3 ? BLUE : RED);
+        write(number, x + 6 - 1.4 * number.length, y + 11, 5);
+      });
+      pin(page, 470, 650, RED);
+      write('Plans that have begun', 488, 656, 8);
+      pin(page, 470, 620, BLUE);
+      write('Plans that are done', 488, 626, 8);
+      more(tools);
+      write('Map 1: New homes in the plans of the town', 100, 400, 10);
+    };
+
+  it('are all said, by the color of the pin and the legend', async () => {
+    const { picture, say } = await pictureOf(pins());
+    assert.deepEqual(
+      picture.facts.pins.map(({ entry, numbers }) => [entry, ...numbers.toSorted()]),
+      [0, 1].map(blue => [
+        ['Plans that have begun', 'Plans that are done'][blue],
+        ...NUMBERS.filter((_, at) => Boolean(at % 3) === Boolean(blue)).sort()
+      ])
+    );
+    const { alt } = say();
+    assert.match(alt, /Numbers on the signs of the map: Plans that have begun: 120, 310, 25\. /);
+  });
+
+  it('are not sorted when most numbers stand without a pin', async () => {
+    const loose = ({ write }) =>
+      ['11', '12', '14', '16'].forEach((number, at) => write(number, 130 + 70 * at, 470, 5));
+    const { picture } = await pictureOf(pins(loose));
+    assert.equal(picture.facts.pins, undefined);
+  });
+});
+
+describe('a name that stands for several areas', () => {
+  const NAMES = ['Northam', 'Eastham', 'Westham', 'Southam', 'Midham', 'Overham'];
+  const regions =
+    (parts = 4) =>
+    ({ page, write }) => {
+      rivers(page, 100, 440);
+      NAMES.forEach((name, at) => {
+        const [x, y] = [90 + 120 * (at % 3), 560 - 120 * Math.floor(at / 3)];
+        for (let part = 0; part < parts; part += 1) {
+          const high = 120 / parts;
+          area(page, x, y + part * high, 118, high - 1, part % 2 ? LIGHT : rgb(0.95, 0.7, 0.7));
+        }
+        write(name, x + 40, y + (0.5 * 120) / parts - 3, 8);
+      });
+      [LIGHT, rgb(0.95, 0.7, 0.7)].forEach((color, at) => {
+        page.drawRectangle({ x: 470, y: 640 - 20 * at, width: 12, height: 9, color });
+        write(at ? 'more than 10 euros' : 'less than 10 euros', 488, 641 - 20 * at, 8);
+      });
+      write('Map 1: Rents in the districts', 100, 400, 10);
+    };
+  const entry = (name, text, part = false) => ({ name, class: text, value: '', part, sure: true });
+
+  it('has the color of a part, and the text says so', async () => {
+    const { picture, say } = await pictureOf(regions());
+    assert.equal(picture.facts.isDivided, true);
+    assert.match(requestOf(picture), /more colored areas than names/);
+    const whole = say({ places: [entry('Northam', 'more than 10 euros')] });
+    assert.match(whole.alt, /more than 10 euros: Northam/);
+    assert.match(whole.alt, /the color is that of the area at the name/);
+    const both = ['more than 10 euros', 'less than 10 euros'].map(text =>
+      entry('Northam', text, true)
+    );
+    const { alt } = say({ places: both });
+    assert.match(alt, /more than 10 euros: Northam \(partly\)/);
+    assert.match(alt, /less than 10 euros: Northam \(partly\)/);
+  });
+
+  it('is no matter when each name has one area', async () => {
+    const { picture, say } = await pictureOf(regions(1));
+    assert.equal(picture.facts.isDivided, undefined);
+    const { alt } = say({ places: [entry('Northam', 'more than 10 euros')] });
+    assert.doesNotMatch(alt, /area at the name/);
+  });
+
+  it('is never said to have a part in a color that was measured otherwise', async () => {
+    const { say } = await pictureOf(regions());
+    const { alt } = say({ places: [entry('Northam', 'less than 10 euros', true)] });
+    assert.doesNotMatch(alt, /less than 10 euros: Northam/);
   });
 });

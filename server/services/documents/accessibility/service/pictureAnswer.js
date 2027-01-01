@@ -93,6 +93,10 @@ const WORDS = {
     openPlaces: (names, count) =>
       `Nicht sicher zuzuordnen: ${names.join(', ')}${count > names.length ? ` und ${count - names.length} weitere` : ''}.`,
     valuesAt: 'Zahlen an den Orten',
+    pins: 'Zahlen auf den Zeichen der Karte',
+    partOf: '(teils)',
+    onlyAtName:
+      'Die Karte hat mehr farbige Flächen als Namen: Genannt ist die Farbe der Fläche am Namen, andere Teile des Gebiets können eine andere haben.',
     pairsAt: 'Zahlen an den Orten, die zweite steht jeweils in Klammern',
     withoutClass: (names, count) =>
       names.length
@@ -182,6 +186,10 @@ const WORDS = {
     openPlaces: (names, count) =>
       `Class not certain: ${names.join(', ')}${count > names.length ? ` and ${count - names.length} more` : ''}.`,
     valuesAt: 'Numbers at the places',
+    pins: 'Numbers on the signs of the map',
+    partOf: '(partly)',
+    onlyAtName:
+      'The map has more colored areas than names: the color is that of the area at the name, and other parts of the region can have another one.',
     pairsAt: 'Numbers at the places, the second one stands in brackets',
     withoutClass: (names, count) =>
       names.length

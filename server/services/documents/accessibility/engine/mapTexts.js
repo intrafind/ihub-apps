@@ -72,6 +72,87 @@ export function textsOfMap(letters) {
   });
 }
 
+/** Corners of an area, names on a map, and areas for each of them: then a name stands for several. */
+const AREA_CORNERS = 8;
+const FEWEST_NAMES = 5;
+const MANY_AREAS = 1.5;
+
+/**
+ * Whether a map has clearly more areas in the colors of its legend than names. Then a name stands for
+ * a region of several areas, and the color under it is that of one of them.
+ *
+ * @param {Object[]} names - From `placesIn`.
+ * @param {Object[]} shapes - Of the map.
+ * @param {Array<string|null>} colors - Of the signs of the legend.
+ */
+export function hasMoreAreas(names, shapes, colors) {
+  const areas = new Set(
+    shapes
+      .filter(
+        ({ isFilled, isPicture, points = 0, color }) =>
+          isFilled && !isPicture && points > AREA_CORNERS && colors.includes(String(color))
+      )
+      .map(({ box }) => box.map(Math.round).join())
+  );
+  return names.length >= FEWEST_NAMES && areas.size > MANY_AREAS * names.length;
+}
+
+/** Of its width and height: how much larger or smaller a pin is than the sign in the legend. */
+const LIKE_SIGN = 0.35;
+/** Of one to the other: how far the two sides of a pin may be off those of its sign. */
+const SAME_FORM = 0.08;
+/** Numbers on pins, and the share of all numbers of the map that must stand on one. */
+const FEWEST_PINS = 4;
+const MOSTLY_ON_PINS = 0.8;
+
+/**
+ * The numbers on pins that are drawn as the signs of the legend are: the color of each pin says which
+ * entry its number belongs to.
+ *
+ * @param {Object[]} numbers - From `placesIn`.
+ * @param {Object[]} shapes - Of the page.
+ * @param {Array<{ entry: string, box: number[], color: string }>} signs - Of the legend, each with the color
+ *   that names it.
+ * @returns {Array<{ entry: string, numbers: string[] }>} In the order of the legend. Empty when a
+ *   color has two entries, or when numbers stand without a pin.
+ */
+export function pinsIn(numbers, shapes, signs) {
+  const isOf = color => shape => shape.isFilled && String(shape.color) === color;
+  const looks = signs.flatMap(({ entry, box, color }) => {
+    const own = shapes.filter(shape => isOf(color)(shape) && shareIn(shape.box, box) > 0.9);
+    return own.length === 1 ? [{ entry, color, shape: own[0] }] : [];
+  });
+  const isClear = new Set(looks.map(({ color }) => color)).size === looks.length;
+  if (looks.length < 2 || looks.length < signs.length || !isClear) return [];
+  const isLike = (shape, { shape: sign }) => {
+    const [wide, high] = [0, 1].map(
+      axis =>
+        (shape.box[axis + 2] - shape.box[axis]) / Math.max(0.1, sign.box[axis + 2] - sign.box[axis])
+    );
+    return (
+      shape.points === sign.points &&
+      Math.abs(wide - 1) < LIKE_SIGN &&
+      Math.abs(wide / high - 1) < SAME_FORM
+    );
+  };
+  const found = looks.map(({ entry }) => ({ entry, numbers: [] }));
+  let count = 0;
+  for (const { text, box } of numbers) {
+    const own = looks.flatMap((look, at) =>
+      shapes.some(
+        shape => isOf(look.color)(shape) && shareIn(box, shape.box) > 0.9 && isLike(shape, look)
+      )
+        ? [at]
+        : []
+    );
+    if (own.length !== 1) continue;
+    found[own[0]].numbers.push(text);
+    count += 1;
+  }
+  if (count < FEWEST_PINS || count < MOSTLY_ON_PINS * numbers.length) return [];
+  return found.filter(({ numbers: own }) => own.length);
+}
+
 /**
  * @param {Object[]} letters - Of the map.
  * @param {Object[]} shapes - Of the map.

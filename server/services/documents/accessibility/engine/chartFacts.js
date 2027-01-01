@@ -28,7 +28,7 @@ import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
 import { labelsAt } from './arrows.js';
 import { blocksIn, diagramsIn, looseBoxesIn, partedBy } from './joinedBoxes.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
-import { placesIn } from './mapTexts.js';
+import { hasMoreAreas, pinsIn, placesIn } from './mapTexts.js';
 import { measuredBars } from './measuredBars.js';
 import { pyramidOf } from './pyramid.js';
 import { namesOfShares } from './rings.js';
@@ -999,6 +999,17 @@ function factsOfOne(figure, page) {
         }
       : {})
   };
+  const pins = isMap
+    ? pinsIn(
+        spots.places.numbers,
+        shapes,
+        ownLegends.flatMap(({ entries: own, colorsOfEntries = [], signs = [] }) =>
+          signs.map((box, at) => ({ entry: own[at], box, color: colorsOfEntries[at] }))
+        )
+      )
+    : [];
+  const isDivided =
+    isMap && hasMoreAreas(spots.places.names, drawnOn, [...new Set(signColors.values())]);
   const scale = hasAxis ? undefined : scaleOf(labels);
   const title = titleInside(labels, figure.box);
   // The names of the legend can be the largest letters.
@@ -1007,6 +1018,8 @@ function factsOfOne(figure, page) {
     ...(isMap ? { isMap } : {}),
     ...(isMap && signColors.size ? { signColors } : {}),
     ...(isMap ? { spots } : {}),
+    ...(pins.length ? { pins } : {}),
+    ...(isDivided ? { isDivided } : {}),
     ...(isMap || figure.isPicture ? { onPage: textOfPage(page) } : {}),
     ...(scale ? { scale } : {}),
     ...(inside ? { inside } : {}),
@@ -1226,6 +1239,8 @@ export function labelsText(facts = {}) {
     pyramid,
     measured,
     values = [],
+    pins = [],
+    isDivided,
     labels = []
   } = facts;
   if (!labels.length) return '';
@@ -1265,6 +1280,16 @@ export function labelsText(facts = {}) {
     ...(values.length
       ? [
           `Numbers at the places, measured in the drawing: ${values.map(({ name, numbers }) => `${numbers.join(' ')} printed for "${name}"`).join('; ')}`
+        ]
+      : []),
+    ...(pins.length
+      ? [
+          `Numbers on the pins, by the color of each pin, read from the file: ${pins.map(({ entry, numbers }) => `"${entry}": ${numbers.join(', ')}`).join('; ')}. They are said already: do not list them`
+        ]
+      : []),
+    ...(isDivided
+      ? [
+          'The map has more colored areas than names: a name can stand for several areas with different colors'
         ]
       : []),
     ...labels.slice(0, MOST_LABELS).map(lineOf)

@@ -405,13 +405,26 @@ const isColumn = signs =>
   signs.length > 3 &&
   [0, 2].some(side => signs.every(sign => Math.abs(sign[side] - signs[0][side]) < 0.5));
 
+/**
+ * The color that names each sign, or null. A shadow or a frame that all signs have in common says
+ * nothing, and a sign of several colors has none that names it.
+ */
+function colorsOf(entries) {
+  const all = entries.map(({ sign }) => sign.colors || []);
+  const shared =
+    all.length > 1 ? all[0].filter(color => all.every(own => own.includes(color))) : [];
+  return all.map(own => {
+    const named = own.length > 1 ? own.filter(color => !shared.includes(color)) : own;
+    return named.length === 1 ? named[0] : null;
+  });
+}
+
 const groupOf = entries => ({
   box: entries.map(({ box }) => box).reduce(join),
   entries: entries.map(({ text }) => text),
   signs: entries.map(({ sign }) => sign.box),
   colors: [...new Set(entries.flatMap(({ sign }) => sign.colors || []))],
-  // A sign of several colors has none that names it.
-  colorsOfEntries: entries.map(({ sign }) => (sign.colors?.length === 1 ? sign.colors[0] : null)),
+  colorsOfEntries: colorsOf(entries),
   tops: entries.map(({ box }) => box[3]),
   isTight: isTight(entries)
 });

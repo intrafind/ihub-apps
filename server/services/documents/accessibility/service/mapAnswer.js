@@ -162,12 +162,13 @@ function measuredIn({ classes: measured = new Map() }, classes) {
  * that was measured at a name wins over an answer that is not sure or says another one.
  */
 function placesOf(answer, classes, facts, isOnPage) {
+  const onPins = new Set((facts.pins || []).flatMap(({ numbers }) => numbers));
   const measured = measuredIn(facts, classes);
   const byName = new Map();
   let unknown = 0;
   for (const given of listOf(answer.places).slice(0, MOST_PLACES)) {
     const [name, said] = ['name', 'class'].map(key => tidy(given?.[key]));
-    if (!lettersOf(name) || name.length > LONGEST) continue;
+    if (!lettersOf(name) || name.length > LONGEST || onPins.has(name)) continue;
     if (isOnPage && !isOnPage(name)) {
       unknown += 1;
       continue;
@@ -178,10 +179,13 @@ function placesOf(answer, classes, facts, isOnPage) {
     );
     const key = lettersOf(name);
     const place = byName.get(key) || { name, classes: new Set(), isSure: true, isArea: false };
+    // Of a part of an area, the color at the name can be that of another part.
+    if (given?.part === true) place.isPart = true;
     const color = measured.at(name);
     // A sign on an area, such as the point of a town, has a color of its own.
-    if (color && own.length === 1 && measured.family.has(own[0])) place.isArea = true;
-    const isOther = place.isArea && !color.entry && !color.seen.includes(own[0]);
+    const isOfColor = own.length === 1 && (place.isPart || measured.family.has(own[0]));
+    if (color && isOfColor) place.isArea = true;
+    const isOther = place.isArea && !place.isPart && !color.entry && !color.seen.includes(own[0]);
     const found = given?.sure === true && own.length === 1 && !isOther ? own[0] : null;
     if (found) place.classes.add(found);
     // A place that has only a number, and no sign of the legend.
@@ -195,9 +199,12 @@ function placesOf(answer, classes, facts, isOnPage) {
   const isKnown = place => (place.isSure || isPartly(place)) && place.classes.size > 0;
   for (const place of places) {
     const entry = place.isArea && measured.at(place.name).entry;
+    // The color that was measured is one of those of its parts, or the answer is wrong.
+    if (entry && place.isPart && isKnown(place) && place.classes.has(entry)) continue;
     if (!entry || (isKnown(place) && place.classes.size === 1 && place.classes.has(entry)))
       continue;
     place.classes = new Set([entry]);
+    place.isPart = false;
     place.isSure = true;
     place.isMeasured = true;
   }
@@ -211,6 +218,12 @@ function placesOf(answer, classes, facts, isOnPage) {
     unknown
   };
 }
+
+/** `Zahlen auf den Zeichen: in Umsetzung: 84, 85. Umgesetzt: 65, 800`: read from the file. */
+const spokenPins = ({ pins = [] }, words) =>
+  pins.length
+    ? `${words.pins}: ${pins.map(({ entry, numbers }) => `${entry}: ${numbers.join(', ')}`).join('. ')}.`
+    : '';
 
 /** `Bevölkerung: unter 2 % (hellblaue Fläche); über 2 % (dunkelblaue Fläche)` */
 function spokenLegend(entries, words) {
@@ -275,7 +288,11 @@ function spokenValuesAt({ values, open }, places, classes, words) {
       place => isSame(place.name, name) || lines.some(line => isSame(line, place.name))
     );
     if (own) own.isSaid = true;
-    return own ? [...own.classes].map(entry => calledIn(classes, entry)).join(', ') : '';
+    return own
+      ? [...own.classes]
+          .map(entry => `${calledIn(classes, entry)}${own.isPart ? ` ${words.partOf}` : ''}`)
+          .join(', ')
+      : '';
   };
   const classesOf = values.map(classOf);
   const spoken = isShort =>
@@ -318,11 +335,12 @@ function calledIn(classes, { group, text }) {
   return group && isTwice ? `${group}, ${text}` : shortOf(text, classes);
 }
 
-/** `Kläranlage: Goch, Weeze. Abnahme: Kevelaer` */
-function byClass(places, classes) {
+/** `Kläranlage: Goch, Weeze (teils). Abnahme: Kevelaer` */
+function byClass(places, classes, words) {
   const names = new Map();
-  for (const { name, classes: own } of places) {
-    for (const entry of own) names.set(entry, [...(names.get(entry) || []), name]);
+  for (const { name, classes: own, isPart } of places) {
+    const said = isPart ? `${name} ${words.partOf}` : name;
+    for (const entry of own) names.set(entry, [...(names.get(entry) || []), said]);
   }
   return [...names]
     .map(([entry, own]) => `${calledIn(classes, entry)}: ${own.join(', ')}`)
@@ -331,8 +349,8 @@ function byClass(places, classes) {
 
 function spokenPlaces({ known, measured, open, partly }, classes, words) {
   return [
-    known.length ? `${words.places}: ${byClass(known, classes)}.` : '',
-    measured.length ? `${words.measuredPlaces}: ${byClass(measured, classes)}.` : '',
+    known.length ? `${words.places}: ${byClass(known, classes, words)}.` : '',
+    measured.length ? `${words.measuredPlaces}: ${byClass(measured, classes, words)}.` : '',
     open.length ? words.openPlaces(open.slice(0, MOST_NAMED), open.length) : '',
     partly.length ? words.openSigns(partly.slice(0, MOST_NAMED)) : ''
   ]
@@ -380,7 +398,8 @@ function unsaidOf(answer, facts, { classes, places, isOnPage, said }) {
     if (!isMeasured || ![text].every(isNew) || lines.some(isSaid)) continue;
     const entries = new Set(lines.map(line => colors.at(line)?.entry).filter(Boolean));
     const isTwice = measured.some(({ name }) => isSame(name, text));
-    if (entries.size === 1 && !isTwice) measured.push({ name: text, classes: entries });
+    if (entries.size === 1 && !isTwice)
+      measured.push({ name: text, classes: entries, isArea: true });
   }
   const left = [...names, ...likeOthers.map(({ text }) => text)]
     .filter(isNew)
@@ -409,7 +428,7 @@ function isByEye(names, { labels = [], places = [] }) {
 
 /**
  * @param {Object} answer - Of the model: `legend` as `{ group, text, sign }`, `places` as
- *   `{ name, class, value, sure }`, `others` as names.
+ *   `{ name, class, value, part, sure }`, `others` as names.
  * @param {{ facts?: Object, near?: string }} picture
  * @param {Object} words - In the language of the document.
  * @returns {{ text: string, isSure: boolean }|null} Null when the answer has neither.
@@ -436,10 +455,15 @@ export function mapWords(answer, { facts = {}, near = '' }, words) {
   ];
   const unsaid = unsaidOf(answer, facts, { classes, places, isOnPage, said });
   places.measured.push(...unsaid.measured);
+  // The color under a name is that of one of the areas it stands for.
+  const isOnlyAtName =
+    facts.isDivided &&
+    [...places.known, ...places.measured].some(({ isArea, isPart }) => isArea && !isPart);
   const spokenNumbersAt = spokenValuesAt(numbers, places, classes, words);
   for (const kind of ['known', 'measured'])
     places[kind] = places[kind].filter(({ isSaid: isDone }) => !isDone);
   if (
+    !facts.pins?.length &&
     !spokenNumbersAt &&
     !entries.length &&
     !places.known.length &&
@@ -452,7 +476,9 @@ export function mapWords(answer, { facts = {}, near = '' }, words) {
       spokenLegend(entries, words),
       gone ? words.entriesGone(gone) : '',
       spokenNumbersAt,
+      spokenPins(facts, words),
       spokenPlaces(places, classes, words),
+      isOnlyAtName ? words.onlyAtName : '',
       unsaid.left.length
         ? words.withoutClass(
             unsaid.isMore ? [] : unsaid.left.slice(0, MOST_LEFT),
