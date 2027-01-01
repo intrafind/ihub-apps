@@ -80,6 +80,13 @@ the page itself shows that there is no doubt.
 - **The parts of a table** stay together (`structure/tableParts.js`): a part below a title over the whole width keeps the
   heads when its columns stand at the same places. The number of the page below the last row is no row. Days of a
   calendar that close up are parted where the numbers below them stand apart.
+- **Tables that are drawn only in part** keep their columns: lines or stripes that are drawn cell by cell part the
+  columns where their pieces meet (`structure/piecedRules.js`), coloured bands with several lines each are the rows
+  (`structure/bandRows.js`), and ticks without lines stand below their names (`structure/tickRows.js`).
+- **Names over two lines** are one row (`structure/wrappedNames.js`), and a name over several columns is said with
+  each of them (`structure/headSpans.js`). The title of the document is no head of a column.
+- **Two pages on one sheet** are read one after the other when both edges carry page numbers that follow each other
+  (`structure/spreads.js`).
 - **Whole sentences side by side** without lines between them are captions or columns of text and no table.
 - **Letters drawn a second time** over the same ones are read once (`structure/drawnAgain.js`): bold made by drawing twice,
   shadows, and pieces of a line that old programs write again, shifted by less than a letter or from the middle of a
