@@ -44,6 +44,7 @@ import { normalizePlan } from './engine/normalizePlan.js';
 import { limitedReads } from './engine/extraReads.js';
 import { checkOldLayers } from './engine/oldLayer.js';
 import { readOldStructure } from './engine/oldStructure.js';
+import { dropRemains } from './engine/deletedObjects.js';
 import { removeUnused } from './engine/pdfObjects.js';
 import { planStructure } from './engine/planStructure.js';
 import { freeOtherPages } from './engine/onePage.js';
@@ -402,6 +403,7 @@ export async function repairPdf(bytes, options = {}) {
         reasons[page]?.add(LOOKS.has(problem.code) ? 'looks-different' : UNREADABLE);
       }
     }
+    dropRemains(doc);
     removeUnused(doc);
     const repaired = await doc.save({
       updateFieldAppearances: false,

@@ -874,6 +874,22 @@ veraPDF fails a file for these, or nobody would hear of them:
 - **XFA forms** whose own settings say that the viewer has to draw them (`dynamicRender` is `required`) are refused as
   `dynamic-form`. `NeedsRendering` with the value `false` is no reason.
 
+### Parts that the author deleted
+
+An editor that saves only its changes leaves a deleted part in the file and lists its number as free. pdf-lib reads the
+objects and not the lists, so such a part came back. `engine/crossReferences.js` reads the lists (tables, streams and
+hybrid files, with all older ones). `engine/deletedObjects.js` decides, before anything else is read:
+
+| The part                                          | What happens                                                                  |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Its number belongs to something newer             | It goes                                                                       |
+| A comment that was in use and is free now         | It goes, also when a viewer still shows it: pdfium ignores free entries of tables |
+| Any other part that was in use and is free now    | It goes, unless the page looks different without it in pdfium. Then the list is wrong, and the part stays |
+| Something that no list ever had in use            | It goes. When one page looks different without these parts, the list is broken and all of them stay, also comments |
+
+The new file holds only what something in it refers to: no old revision, no comment that stands on no page, no page that
+only a link still names.
+
 ### Coloured dots in tables
 
 `engine/structure/cellMarks.js`: a column with at least three cells that hold nothing but a dot gets a Figure for each dot.

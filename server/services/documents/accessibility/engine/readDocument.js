@@ -10,6 +10,7 @@ import { PDFiumLibrary } from '@hyzyla/pdfium';
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFStream } from 'pdf-lib';
 import { readPages } from '../../../translation/engine/pdfPages.js';
 import { RepairRefusal } from '../errors.js';
+import { dropDeleted } from './deletedObjects.js';
 import { markHiddenText } from './hiddenText.js';
 import { partJoinedSigns } from './joinedSigns.js';
 import { contentOf, dictAt, isName, joinBytes, listAt, name, textAt } from './pdfObjects.js';
@@ -90,6 +91,7 @@ function isSigned(doc) {
 export async function openPdf(bytes) {
   const start = new TextDecoder('latin1').decode(bytes.subarray(0, 1024));
   if (!start.includes('%PDF-')) throw new RepairRefusal('not-a-pdf', 'The file is not a PDF');
+  const original = bytes;
   let wasProtected = false;
   const load = async () => {
     try {
@@ -110,6 +112,11 @@ export async function openPdf(bytes) {
     doc.getPages();
   } catch (error) {
     throw new RepairRefusal('damaged', 'The pages of the PDF are damaged', { cause: error });
+  }
+  const withoutDeleted = await dropDeleted(doc, bytes, original);
+  if (withoutDeleted) {
+    bytes = withoutDeleted;
+    doc = await load();
   }
   if (isSigned(doc)) throw new RepairRefusal('signed', 'The PDF is signed');
   if (isDrawnByViewer(doc)) {
