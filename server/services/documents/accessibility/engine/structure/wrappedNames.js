@@ -47,14 +47,20 @@ const firstWord = ({ drawn }) => {
 /** Whether a name cannot end like this. */
 export const isOpenName = text => OPEN_END.test(text.trim());
 
-/** Whether the lower name is the rest of the upper one. */
-function goesOn(upper, lower, edge) {
-  const [above, below] = [last(linesIn(upper)), linesIn(lower)[0]];
+/**
+ * Whether the lower lines are the rest of the name above them.
+ *
+ * @param {Object[]} upper - Lines.
+ * @param {Object[]} lower - Lines.
+ * @param {number} edge - How far to the right a name can go.
+ */
+export function isRestOf(upper, lower, edge) {
+  const [above, below] = [last(upper), lower[0]];
   const step = above.base - below.base;
   const isSame =
     Math.abs(above.size - below.size) < 0.06 * above.size && isBold(above) === isBold(below);
   if (!isSame || step < 0.8 * below.size || step > HIGHEST_STEP * below.size) return false;
-  const [name, rest] = [textOf(linesIn(upper)).trim(), textOf(linesIn(lower)).trim()];
+  const [name, rest] = [textOf(upper).trim(), textOf(lower).trim()];
   if (!/\p{L}{2}/u.test(name) || !/\p{L}{2}|^\p{L}?[)\d]/u.test(rest)) return false;
   if (/[:.]$/.test(name) && !/\b\p{L}{1,4}\.$/u.test(name)) return false;
   if (/\p{L}-$/u.test(name)) return /^\p{L}/u.test(rest);
@@ -204,7 +210,8 @@ export function joinNames(table, rules = []) {
       above.length === below.length &&
       values.filter(({ length }) => length).length === 1 &&
       values.flat().some(cell => isNumeric(textOf(linesIn(cell))));
-    const isOne = isPair && goesOn(upper, lower, edge) && !isParted(upper, lower, rules);
+    const isOne =
+      isPair && isRestOf(linesIn(upper), linesIn(lower), edge) && !isParted(upper, lower, rules);
     if (!isOne) {
       row -= 1;
       continue;

@@ -38,6 +38,7 @@ import { headOf, nodeMaker } from './structure/nodes.js';
 import { hasOddNumbers } from './structure/levelWords.js';
 import { layPage, readPage } from './structure/page.js';
 import { dropRepeated, markRunning } from './structure/running.js';
+import { partMeltedRows } from './structure/meltedRows.js';
 import { nameTables, nameUnits, partsOf } from './structure/tableNames.js';
 import { gatherRests } from './structure/tableRests.js';
 import { isNumeric } from './structure/textTable.js';
@@ -87,7 +88,9 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   for (const state of states) {
     const { index } = state;
     const { blocks: laid, doubt, isUnsureTable } = layPage(state);
-    const own = gatherRests(nameTables(laid, visibleRules(state.parts)), state.parts.sheet);
+    const melted = laid.filter(({ kind }) => kind === 'table').filter(partMeltedRows);
+    const named = nameTables(laid, visibleRules(state.parts));
+    const own = gatherRests(named, state.parts.sheet);
     setPage(own, index, state.turn);
     const { sheet } = state.parts;
     const isForm = isToFill(state);
@@ -97,7 +100,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
     }
     confidence.push(Math.max(0, Math.min(1, 1 - doubt)));
     if (doubt > DOUBTFUL || isTorn(own)) reasons[index].push('unsure-order');
-    if (isUnsureTable) reasons[index].push('unsure-table');
+    if (isUnsureTable || melted.length) reasons[index].push('unsure-table');
     if (state.isScan || isPartScan(state)) reasons[index].push('scanned');
     // What we read ourselves was compared with a second reading.
     const isOfFile = (state.isLevelled || state.isRecognised) && !state.page.isRead;
