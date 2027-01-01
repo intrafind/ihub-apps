@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useTranslation } from 'react-i18next';
-import { branchNotesOf } from './branchNotes';
 import { SMALL_BUTTON_CLASS } from './stepFields';
 
 /**
@@ -12,14 +11,15 @@ import { SMALL_BUTTON_CLASS } from './stepFields';
  * @param {Object} props
  * @param {Object[]} props.steps
  * @param {Object} props.step
+ * @param {Object} props.notes - What `branchNotesReader` says about the step.
  * @param {(step: Object) => string} props.nameOf
  * @param {boolean} [props.quiet=false] - The list already shows which way the step is on: only a
  *   screen reader gets it in words.
  * @param {(branchId: string, arm: 'ifTrue'|'ifFalse') => void} props.onPick
  */
-function BranchNote({ steps, step, nameOf, onPick, quiet = false }) {
+function BranchNote({ steps, step, notes, nameOf, onPick, quiet = false }) {
   const { t } = useTranslation();
-  const { only, either, movable } = branchNotesOf(steps, step);
+  const { only, either, movable } = notes;
   const branchName = id => nameOf(steps.find(entry => entry.id === id));
   return (
     <>

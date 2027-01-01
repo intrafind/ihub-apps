@@ -14662,6 +14662,7 @@
       },
       "outputs": {
         "text": "Antwort",
+        "approvedText": "freigegebener Text",
         "documents": "Dokumente",
         "records": "Datensätze",
         "items": "Ergebnisse je Element",
@@ -14940,6 +14941,8 @@
       "addBelowNo": "Schritt unter „{{step}}“ einfügen, wenn „{{branch}}“ Nein ergibt",
       "addYes": "Schritt für Ja einfügen",
       "addNo": "Schritt für Nein einfügen",
+      "addYesOf": "Schritt für Ja einfügen, bei „{{branch}}“",
+      "addNoOf": "Schritt für Nein einfügen, bei „{{branch}}“",
       "emptyYes": "Nur bei Ja läuft nichts.",
       "emptyNo": "Nur bei Nein läuft nichts.",
       "chooseSkills": "Skills auswählen",

@@ -601,7 +601,9 @@ describe('the step list editor', () => {
       render(<Harness initial={approval()} onChange={next => (latest = next)} />);
       expect(screen.queryByTestId('empty-route-ifTrue')).not.toBeInTheDocument();
       const empty = screen.getByTestId('empty-route-ifFalse');
-      fireEvent.click(within(empty).getByRole('button', { name: 'Add a step for No' }));
+      fireEvent.click(
+        within(empty).getByRole('button', { name: 'Add a step for No of “Approved?”' })
+      );
       pickKind(empty, 'Check');
       expect(latest.steps.find(step => step.id === 'route').ifFalse).toEqual(['check']);
       expect(order(latest)).toEqual(['start', 'ask', 'route', 'a', 'b', 'check', 'end']);

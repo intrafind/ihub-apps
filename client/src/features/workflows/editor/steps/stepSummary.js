@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { referenceLabel, stepTitle } from '../../steps/stepLabels';
+import { outputName, referenceLabel, stepTitle } from '../../steps/stepLabels';
 import { READ_NOTES_ACTION, integrationsOfCatalog, normalizeActionId } from './stepCatalog';
 import { localText } from './stepText';
 import { knownValuesOf, schemaOfReference } from './stepValues';
@@ -34,6 +34,13 @@ function sentence(values, write) {
     .map(piece => (MARKS.test(piece) ? values[piece.charCodeAt(0) - 0xe000] : piece));
 }
 
+/** Whether a step gives something else beside this output, so that its title alone is not enough. */
+function needsName(step, output, fields) {
+  if (step.kind === 'check') return output === 'value';
+  if (step.kind === 'ask-person') return output === 'text';
+  return step.kind === 'agent-step' && output === 'data' && !fields.length;
+}
+
 /**
  * The name of what a reference reads, as short as a list needs it: an input by
  * its label, a result by the title of its step.
@@ -53,8 +60,10 @@ export function valueName(t, reference, stepsById, language) {
   }
   if (root === 'steps' && stepsById.has(name)) {
     // `output` and the result itself say nothing that the title does not say.
-    const fields = rest.slice(2);
-    return [stepTitle(t, stepsById.get(name), language), ...fields].join(' → ');
+    const step = stepsById.get(name);
+    const [, output, ...fields] = rest;
+    const named = needsName(step, output, fields) ? [outputName(t, step, output)] : [];
+    return [stepTitle(t, step, language), ...named, ...fields].join(' → ');
   }
   return referenceLabel(t, reference, stepsById, language);
 }

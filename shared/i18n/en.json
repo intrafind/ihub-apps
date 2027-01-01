@@ -14663,6 +14663,7 @@
       },
       "outputs": {
         "text": "answer",
+        "approvedText": "approved text",
         "documents": "documents",
         "records": "records",
         "items": "results per item",
@@ -14941,6 +14942,8 @@
       "addBelowNo": "Add a step below “{{step}}”, when “{{branch}}” is No",
       "addYes": "Add a step for Yes",
       "addNo": "Add a step for No",
+      "addYesOf": "Add a step for Yes of “{{branch}}”",
+      "addNoOf": "Add a step for No of “{{branch}}”",
       "emptyYes": "Nothing runs only for Yes.",
       "emptyNo": "Nothing runs only for No.",
       "chooseSkills": "Choose skills",

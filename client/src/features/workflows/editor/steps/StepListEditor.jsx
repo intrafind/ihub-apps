@@ -118,7 +118,8 @@ export function AddStepMenu({
   id,
   choices = null,
   more = null,
-  compact = false
+  compact = false,
+  spokenLabel = label
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -153,7 +154,7 @@ export function AddStepMenu({
             ? 'flex h-6 w-6 items-center justify-center rounded-full text-fg-secondary hover:bg-subtle hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus'
             : SMALL_BUTTON_CLASS
         }
-        aria-label={compact ? label : undefined}
+        aria-label={compact || spokenLabel !== label ? spokenLabel : undefined}
         title={compact ? label : undefined}
         aria-expanded={open}
         aria-controls={id}
@@ -461,6 +462,8 @@ function StepListEditor({
       step: nameOf(step),
       branch: arm ? nameOf(stepsById.get(arm.branch)) : ''
     };
+    // Two Branches show the same short words: a screen reader also hears which one.
+    let spokenLabel;
     let label = t('workflows.stepEditor.addBelow', 'Add a step below “{{step}}”', params);
     if (arm?.arm === 'ifTrue') {
       label = empty
@@ -479,6 +482,12 @@ function StepListEditor({
             params
           );
     }
+    if (empty) {
+      spokenLabel =
+        arm.arm === 'ifTrue'
+          ? t('workflows.stepEditor.addYesOf', 'Add a step for Yes of “{{branch}}”', params)
+          : t('workflows.stepEditor.addNoOf', 'Add a step for No of “{{branch}}”', params);
+    }
     const key = `${step.id}-${type}-${depth}-${arm?.arm || 'all'}`;
     const place = { before, arm };
     const kinds = parent ? BODY_KINDS : ADDABLE_KINDS;
@@ -490,6 +499,7 @@ function StepListEditor({
         {...(simple ? simpleMenu(parent, choices, kinds, place) : {})}
         compact={!empty}
         label={label}
+        spokenLabel={spokenLabel}
         onAdd={kind => add(kind, parent, null, place)}
       />
     );
@@ -517,7 +527,7 @@ function StepListEditor({
     );
   };
 
-  const renderRow = ({ step, path, apart, below }, number, list) => {
+  const renderRow = ({ step, notes, path, apart, below }, number, list) => {
     const open = openIds.has(step.id);
     const index = list.indexOf(step);
     const first = index === 0 || list[index - 1]?.kind === 'start';
@@ -601,6 +611,7 @@ function StepListEditor({
               // Above the row's own button.
               <div className="relative z-10 w-fit">
                 <BranchNote
+                  notes={notes}
                   quiet={!apart}
                   steps={steps}
                   step={step}
