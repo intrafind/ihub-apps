@@ -13,12 +13,16 @@ import { gapsOf, join, middleOf, widthOf } from '../engine/boxes.js';
 /** Numbers of one look, and the share of them that must have a place. Else they are no values. */
 const FEWEST = 4;
 const MOST_PLACED = 0.6;
+/** Of the numbers in brackets. More that can be years are years. */
+const MOST_YEARS = 0.2;
 /** Of a channel: how far two pixels of one area may differ. */
 const SAME = 3;
 /** Of the picture. A larger area is the ground of all. */
 const LARGEST_AREA = 0.45;
 /** Of a text: the least that its area must have of its place. */
 const LEAST_UNDER = 0.25;
+/** Of a name: the least that reaches into an area without a name. */
+const LEAST_REACH = 0.1;
 /** In heights of a letter: between two lines of a name, and between a name and its number. */
 const NEXT_LINE = 0.45;
 const NEAR = 1.6;
@@ -28,6 +32,9 @@ const CLOSER = 0.6;
 const USUAL = 0.25;
 /** Names that go on in the next line. */
 const GOES_ON = /(?:-|\p{L}\.|(?<!\p{L})(?:a|am|an|der|im|in|bei|ob|und|of|the|St))$/iu;
+const GOES_BEFORE = /^(?:[aiov]\.\s?(?:d\.\s?)?\p{Lu}|\(\p{L})/u;
+/** `MÜNCHEN` under `Fürstenfeld-` is the name of the next area. */
+const IN_CAPITALS = /^[^\p{Ll}]*\p{Lu}{2}[^\p{Ll}]*$/u;
 /** `feldbruck`, `Fürsten-`: the other half of this name stands elsewhere. */
 const PIECE = /^\p{Ll}|\p{L}-$/u;
 const LONGEST_NAME = 60;
@@ -92,7 +99,7 @@ class Areas {
     this.sizes.push(size);
   }
 
-  /** The area a text stands on, or 0. */
+  /** The area a text stands on, or 0, and the share of its pixels on each area it touches. */
   under({ x, y, right, bottom }) {
     const { width } = this.image;
     const counts = new Map();
@@ -108,7 +115,10 @@ class Areas {
     const [[id, count] = [0, 0]] = large;
     const { x: left, y: top, right: end, bottom: low } = this.whole;
     const isGround = this.sizes[id] > LARGEST_AREA * (end - left) * (low - top);
-    return count > LEAST_UNDER * pixels && !isGround ? id : 0;
+    return {
+      area: count > LEAST_UNDER * pixels && !isGround ? id : 0,
+      touched: new Map(large.map(([own, number]) => [own, number / pixels]))
+    };
   }
 }
 
@@ -126,16 +136,22 @@ function blocksOf(names) {
         up > -0.8 * line.size &&
         gapsOf(last.box, line.box)[0] === 0;
       if (!isUnder || lines.length >= MOST_LINES) return false;
-      // `Fürsten-` and `feldbruck` can stand on two sides of a border.
-      if (/\p{L}-$/u.test(last.text)) return true;
+      if (IN_CAPITALS.test(line.text) && !IN_CAPITALS.test(last.text)) return false;
+      // `Fürsten-` and `feldbruck` can stand on two sides of a border, and so can `a.Lech` and `(Bodensee)`.
+      if (/\p{L}-$/u.test(last.text) || GOES_BEFORE.test(line.text)) return true;
       if (last.area && line.area) return last.area === line.area;
       return GOES_ON.test(last.text);
     });
     if (block) {
       block.lines.push(line);
+      for (const [id, share] of line.touched)
+        block.touched.set(id, Math.max(share, block.touched.get(id) || 0));
       block.box = join(block.box, line.box);
       if (block.area !== line.area) block.area = 0;
-    } else blocks.push({ lines: [line], box: line.box, size: line.size, area: line.area });
+    } else {
+      const { box, size, area, touched } = line;
+      blocks.push({ lines: [line], box, size, area, touched: new Map(touched) });
+    }
   }
   return blocks.map(({ lines, ...block }) => ({
     ...block,
@@ -161,7 +177,12 @@ function looksOf(numbers) {
     if (look) look.numbers.push(number);
     else looks.push({ isInBrackets, size: number.size, numbers: [number] });
   }
-  return looks.filter(({ numbers: own }) => own.length >= FEWEST && !areKeys(own));
+  return looks.filter(
+    ({ numbers: own }) =>
+      own.length >= FEWEST &&
+      !areKeys(own) &&
+      own.filter(({ isYear }) => isYear).length <= MOST_YEARS * own.length
+  );
 }
 
 /** How a number stands to its name: over, under, left or right of it. */
@@ -222,6 +243,42 @@ function byDistance(numbers, blocks, known) {
   );
 }
 
+/**
+ * Numbers that are still open, by the areas alone. A number belongs to the name whose other number
+ * stands on the same area. Or its area has no name of its own, and one single name reaches into it that
+ * has no number on another area: the name of a small area stands half outside of it.
+ *
+ * @param {Object[]} seen - The numbers of one look.
+ * @param {Map<Object, Object>} pairs - Number to name, of this look.
+ * @param {Map<Object, Object>} all - Of all looks.
+ */
+function byReach(seen, blocks, pairs, all) {
+  const owners = new Map();
+  const homes = new Map();
+  for (const [{ area }, name] of all) {
+    if (!area) continue;
+    owners.set(area, owners.has(area) && owners.get(area) !== name ? null : name);
+    homes.set(name, area);
+  }
+  const taken = new Set(pairs.values());
+  const found = new Map();
+  for (const number of seen) {
+    const { area } = number;
+    if (pairs.has(number) || !area) continue;
+    if (seen.filter(other => other.area === area).length > 1) continue;
+    if (owners.has(area)) {
+      const owner = owners.get(area);
+      if (owner && !taken.has(owner)) found.set(number, owner);
+      continue;
+    }
+    const names = blocks.filter(
+      block => (block.touched.get(area) || 0) >= LEAST_REACH && !homes.has(block)
+    );
+    if (names.length === 1 && !taken.has(names[0])) found.set(number, names[0]);
+  }
+  return found;
+}
+
 /** The names a number can belong to: on its area, or close to it. */
 const namesNear = (number, blocks) =>
   blocks
@@ -239,20 +296,20 @@ const namesNear = (number, blocks) =>
  * @param {{ x: number, y: number, right: number, bottom: number }} whole - The pixels of the map.
  * @param {(box: number[]) => Object} pixelsOf - The pixels of a box.
  * @returns {{ values: Array<{ name: string, lines: string[], numbers: string[] }>,
- *   open: Array<{ text: string, near: string[] }> }} `open`: numbers of the same kind whose place
+ *   open: Array<{ text: string, near: string[] }>, places: Array<{ text: string, lines: string[],
+ *   size: number }> }} `places`: all names. `open`: numbers of the same kind whose place
  *   nobody can tell for sure, each with the names it can belong to.
  */
 export function valuesOn(image, { names, numbers }, whole, pixelsOf) {
-  const nothing = { values: [], open: [] };
+  if (names.length < FEWEST) return { values: [], open: [], places: [] };
   const looks = looksOf(numbers);
-  if (!looks.length || names.length < FEWEST) return nothing;
   const areas = new Areas(image, whole);
   const placed = text => {
     const { x, y, right, bottom } = pixelsOf(text.box);
     const side = Math.floor((right - x) / 5);
     return {
       ...text,
-      area: areas.under({
+      ...areas.under({
         x: Math.max(whole.x, x + side),
         y: Math.max(whole.y, y),
         right: Math.min(whole.right, right - side),
@@ -263,11 +320,18 @@ export function valuesOn(image, { names, numbers }, whole, pixelsOf) {
   const blocks = blocksOf(names.map(placed)).filter(({ text }) => text.length <= LONGEST_NAME);
   const byName = new Map();
   const open = [];
-  for (const { numbers: own } of looks) {
+  const found = looks.flatMap(({ numbers: own }) => {
     const seen = own.map(placed);
     const inArea = byArea(seen, blocks);
     const pairs = new Map([...inArea, ...byDistance(seen, blocks, inArea)]);
-    if (pairs.size < Math.max(FEWEST, MOST_PLACED * own.length)) continue;
+    return pairs.size < Math.max(FEWEST, MOST_PLACED * own.length) ? [] : [{ seen, pairs }];
+  });
+  // What one look finds helps the others, so it goes round twice.
+  for (const { seen, pairs } of [...found, ...found]) {
+    const all = new Map(found.flatMap(look => [...look.pairs]));
+    for (const [number, name] of byReach(seen, blocks, pairs, all)) pairs.set(number, name);
+  }
+  for (const { seen, pairs } of found) {
     for (const number of seen) {
       const name = pairs.get(number);
       if (!name || PIECE.test(name.text))
@@ -276,6 +340,9 @@ export function valuesOn(image, { names, numbers }, whole, pixelsOf) {
     }
   }
   return {
+    places: blocks
+      .filter(({ text }) => !PIECE.test(text))
+      .map(({ text, lines, size }) => ({ text, lines, size })),
     values: [...byName].map(([{ text, lines }, texts]) => ({ name: text, lines, numbers: texts })),
     open
   };

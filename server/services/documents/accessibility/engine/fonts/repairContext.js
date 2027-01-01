@@ -66,6 +66,8 @@ export class RepairContext {
     this.written = new Map();
     /** What each font means in the end, by its dictionary: code to text. */
     this.finalTexts = new Map();
+    /** Codes that mean something else than the file says, by the dictionary of their font. */
+    this.corrected = new Map();
     /** Codes that draw a hyphen and say one that a screen reader passes over. */
     this.softHyphens = [];
     this.#countOwners();
@@ -218,12 +220,14 @@ export class RepairContext {
     let isWrong = false;
     const unknown = [];
     const read = [];
+    const stated = new Map();
     let named = 0;
     for (const code of use.codes) {
       const said = existing?.textOf(code);
       const { name: glyphName, guesses, isBlank, width, key } = about(code);
       const listed = glyphName && isListed(glyphName) ? listedText(glyphName) : null;
       const now = said ?? listed;
+      stated.set(code, now);
       let text = isUseful(now) && !isPrivate(now) ? now : null;
       if (!text && isUseful(now)) text = readableText(now, fontName);
       for (const guess of text ? [] : guesses()) {
@@ -281,6 +285,10 @@ export class RepairContext {
     );
     if (softOnes.length) this.softHyphens.push({ font, codes: softOnes, map, use });
     this.finalTexts.set(font, texts);
+    this.corrected.set(
+      font,
+      [...texts.keys()].filter(code => texts.get(code) !== stated.get(code))
+    );
     if (unknown.length) this.problem('unknown-character', fontName, use, { font, codes: unknown });
     if (reading?.isUnsure) this.problem('unsure-character', fontName, use, { font, codes: read });
     if (!isWrong && !existing?.hasWideRange) return;

@@ -116,10 +116,12 @@ async function readScans(plan, pages, readPage, atOnce) {
 
 /** What was read is text now. Only a person can say whether it was read right. */
 function noteScans(plan, scans, doubtful) {
+  // A map whose old text said nothing has no words of its own now.
+  const empty = scans.filter(({ lines }) => !lines.length).map(({ page }) => page);
   for (const page of [...scans.map(scan => scan.page), ...doubtful]) {
     const own = plan.pages[page];
-    if (own)
-      own.reasons = [...own.reasons.filter(code => code !== NOT_READ && code !== READ), READ];
+    const code = empty.includes(page) ? NOT_READ : READ;
+    if (own) own.reasons = [...own.reasons.filter(old => old !== NOT_READ && old !== READ), code];
   }
   for (const { page, unsureNumbers, isTextUnsure } of scans) {
     if (unsureNumbers) plan.pages[page]?.reasons.push(UNSURE_NUMBERS);
@@ -204,7 +206,8 @@ export async function repairPdf(bytes, options = {}) {
       const looks = { atOnce: scansAtOnce, fontProgram };
       letters = await readWrongLetters(opened.bytes, pages, extra?.read, looks);
     }
-    if (writeLetters(doc, letters)) {
+    const withoutProven = writeLetters(doc, letters);
+    if (withoutProven) {
       const withLetters = await doc.save({ updateFieldAppearances: false, addDefaultPage: false });
       pages = await readDocument(withLetters, doc);
     }
@@ -219,7 +222,13 @@ export async function repairPdf(bytes, options = {}) {
         if (read) scans.push(...(await readOutlined(first, pages, extra.read, scansAtOnce)));
       }
       const others = pages.filter(page => !isNotRead(first, page));
-      layers = await checkOldLayers(others, extra?.read, scansAtOnce, extra?.skipped);
+      layers = await checkOldLayers(
+        others,
+        extra?.read,
+        scansAtOnce,
+        extra?.skipped,
+        read || undefined
+      );
       // A page whose old text goes is read as a whole.
       const isWhole = new Set(layers.scans.map(({ page }) => page));
       scans = [...scans.filter(({ page }) => !isWhole.has(page)), ...layers.scans];
@@ -290,6 +299,7 @@ export async function repairPdf(bytes, options = {}) {
     const { incomplete, unmarked, ...marks } = writeTags(doc, plan, pages);
     for (const page of incomplete) reasons[page].add(UNREADABLE);
     for (const page of unmarked) reasons[page].add(SILENT);
+    withoutProven?.();
     const fonts = await repairFonts(doc, { fontProgram, usage: readFontUsage(doc) });
     writeMetadata(doc, plan, fonts.fixes);
     for (const problem of fonts.problems) {
@@ -323,7 +333,7 @@ export async function repairPdf(bytes, options = {}) {
         fixes: fonts.fixes,
         problems: fonts.problems,
         marks,
-        readFromScan: scans.length,
+        readFromScan: scans.filter(({ lines }) => lines.length).length,
         old,
         ...(review ? { review } : {}),
         wasProtected: opened.wasProtected

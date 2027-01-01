@@ -347,6 +347,31 @@ describe('a scan with the text of an old recognition', () => {
     }
   });
 
+  it('goes where it is only signs, and the page is a picture to describe', async () => {
+    const signs = [':/', '\\\\', 'I', ';1', "-'", '::z:-', '//', '7/', ',.', '\\ç', '(0', '_,.'];
+    let at = 0;
+    const bytes = await layered(() => signs[(at += 1) % signs.length]);
+    const alone = await repairPdf(bytes, { fontProgram });
+    assert.deepEqual(rolesOf(alone.plan.children), ['Figure']);
+    assert.equal(await textOnPage(alone), '');
+    assert.deepEqual(alone.report.needsPerson[0].reasons, ['scanned', 'picture-text']);
+    assert.equal(alone.report.readFromScan, 0);
+    await looksSame(bytes, alone.bytes);
+    const plan = JSON.parse(JSON.stringify(alone.plan));
+    assert.equal(await textOnPage(await repairPdf(bytes, { fontProgram, plan })), '');
+    // Where the page can be read again, only the new words count.
+    const read = await repairPdf(bytes, { fontProgram, ...reader() });
+    assert.equal(await textOnPage(read), WHOLE);
+    assert.deepEqual(reasonsOf(read), ['read-from-scan']);
+  });
+
+  it('stays when it is a table of numbers', async () => {
+    let at = 0;
+    const bytes = await layered(() => `${(at += 1)}.${100 + at},50`);
+    const result = await repairPdf(bytes, { fontProgram });
+    assert.match(await textOnPage(result), /1\.101,50/);
+  });
+
   it('is not taken out next to text that is drawn', async () => {
     const doc = await PDFDocument.load(await layered(broken));
     doc.getPage(0).drawText('Eingang 7. Mai', { x: 400, y: 40, size: 9 });

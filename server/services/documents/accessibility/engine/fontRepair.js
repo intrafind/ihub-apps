@@ -208,9 +208,9 @@ function sayTypedHyphens(repair) {
  * @param {(name: string, looks: { isBold: boolean, isItalic: boolean, isSerif: boolean,
  *   isFixed: boolean }) => Promise<Uint8Array|null>} [options.fontProgram] - A free font for one the
  *   file only names.
- * @param {(letters: { texts: Map<PDFDict, Map<number, string>>, doubted: Set<PDFDict> }) => void}
- *   [options.onLetters] - Gets what each code of a font says now, and the fonts with letters nobody is
- *   sure of.
+ * @param {(letters: { texts: Map<PDFDict, Map<number, string>>, doubted: Set<PDFDict>,
+ *   corrected: Map<PDFDict, number[]> }) => void} [options.onLetters] - Gets what each code of a font
+ *   says now, the fonts with letters nobody is sure of, and the codes that said something else.
  * @param {ReturnType<typeof readFontUsage>} [options.usage] - Read from the file when left out.
  * @returns {Promise<{ fixes: Array<{ code: string, count: number }>, problems: Array<{ code: string,
  *   font: string, pages: number[], count?: number }> }>} Pages count from 0.
@@ -236,6 +236,6 @@ export async function repairFonts(doc, { fontProgram = async () => null, usage, 
   const doubted = new Set(
     [...repair.found.values()].flatMap(({ doubts = [] }) => doubts.map(({ font }) => font))
   );
-  onLetters?.({ texts: repair.finalTexts, doubted });
+  onLetters?.({ texts: repair.finalTexts, doubted, corrected: repair.corrected });
   return repair.result;
 }

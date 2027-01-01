@@ -35,6 +35,8 @@ const SCALE_GAP = 20;
 const LONGEST_ENTRY = 150;
 const LONGEST_NAMES = 120;
 const LONGEST_TITLE = 60;
+/** Digits of one size on a map: its values. */
+const MANY_DIGITS = 20;
 /** How much of the place it covers a text fills. Names all over a map fill little. */
 const THIN = 0.12;
 /** Areas close to a name on a map, and how large they are at most. */
@@ -253,7 +255,9 @@ export function gatherMaps(nodes, page, kindOf) {
             legend => shareIn(seen.box, legend.box) > 0.85 || isTitleOf(node, seen, legend)
           ));
       const isOther = others.some(({ box: other }) => shareIn(seen.box, other) > 0.85);
-      if (isEntry || (!isOther && isNameOn(node, seen, map, page, kindOf))) take(node, seen.box);
+      const isOnMap = () =>
+        isNameOn(node, seen, map, page, kindOf) || isValueOn(node, seen, map, page);
+      if (isEntry || (!isOther && isOnMap())) take(node, seen.box);
     }
     const keys = (map.added || []).map(shape => page.hold(shape));
     if (parts.length || keys.length) found.push({ node: map.node, box, parts, keys });
@@ -292,6 +296,27 @@ function isNameOn(node, seen, map, page, kindOf) {
       seen.isTurned ||
       (kind !== null && isScattered(seen)))
   );
+}
+
+const sizeOf = ({ text: { fontSize, matrix } }) => Math.round(10 * fontSize * Math.abs(matrix[3]));
+const isDigit = ({ code }) => code >= 48 && code <= 57;
+
+/**
+ * `1,3 Fürth`, in the large letters of a heading: its numbers are as large as the many others that
+ * are printed on the areas of the map, so it is one of them and no heading.
+ */
+function isValueOn(node, { box, count }, { core, isDrawn }, page) {
+  if (!isDrawn || !HEADING.test(node.role) || count > LONGEST_TITLE) return false;
+  if (shareIn(box, core) < 0.95) return false;
+  const own = page.lettersOf(node).filter(isDigit);
+  const [size] = own.map(sizeOf);
+  if (!own.length || own.some(letter => sizeOf(letter) !== size)) return false;
+  const all = [...page.letters.values()]
+    .flat()
+    .filter(
+      letter => isDigit(letter) && sizeOf(letter) === size && shareIn(letter.box, core) > 0.9
+    );
+  return all.length - own.length >= MANY_DIGITS && all.length > 3 * own.length;
 }
 
 const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];

@@ -78,13 +78,17 @@ export function isSenseless(text) {
   return isMixed && oddWordsOf(text).share >= 0.5;
 }
 
-/** Fonts in doubt, after the font repair did what it can: tag → what is known about it. */
+/**
+ * Fonts in doubt, after the font repair did what it can: tag → what is known about it. `proven`: the
+ * fonts whose own outlines show another letter than the file says, such as an `ä` that it calls `‰`.
+ */
 async function suspectsIn(doc, fontProgram) {
   const usage = readFontUsage(doc);
-  let [texts, doubted] = [new Map(), new Set()];
-  const onLetters = found => ({ texts, doubted } = found);
+  let [texts, doubted, corrected] = [new Map(), new Set(), new Map()];
+  const onLetters = found => ({ texts, doubted, corrected } = found);
   await repairFonts(doc, { usage, fontProgram, onLetters });
   const suspects = new Map();
+  const proven = [];
   let codes = 0;
   for (const [tag, use] of usage) {
     const font = doc.context.lookup(refOf(tag));
@@ -95,14 +99,18 @@ async function suspectsIn(doc, fontProgram) {
     const text = use.runs.map(run => run.map(code => said.get(code) ?? UNKNOWN).join('')).join(' ');
     const isKnown = said.size > 0;
     const isOdd = isKnown && isSenseless(text);
-    if (!isOdd && !doubted.has(font)) continue;
+    if (!isOdd && !doubted.has(font)) {
+      const isLetter = code => use.visible.has(code) && /[\p{L}\p{N}]/u.test(said.get(code));
+      if (corrected.get(font)?.some(isLetter)) proven.push({ tag, texts: [...said] });
+      continue;
+    }
     codes += use.codes.size;
     if (codes > MOST_CODES) break;
     const isComposite = nameIn(font, 'Subtype') === 'Type0';
     const map = isComposite ? codeMapOf(font.get(name('Encoding')), doc.context) : null;
     suspects.set(tag, { font, fontName, use, said, map, isOdd });
   }
-  return suspects;
+  return { suspects, proven };
 }
 
 /** Every drawn character of the pages, those of the fonts in doubt with `tag` and `number`. */
@@ -392,14 +400,15 @@ function judge({ use, said, isOdd }, words, votes, codeOf) {
  * @param {(page: Object, at: number, total: number, part?: Object) => Promise<Object|null>} [read]
  * @param {{ atOnce?: number, fontProgram: Function }} options
  * @returns {Promise<{ fonts: Array<{ tag: string, texts: Array<[number, string]> }>,
- *   right: string[], doubtful: number[] }|null>} Plain data, for the plan. `right`: names of fonts
- *   whose letters agree with the picture. `doubtful`: pages with letters nobody is sure of. Null when
- *   all fonts make sense.
+ *   proven: Array<{ tag: string, texts: Array<[number, string]> }>, right: string[],
+ *   doubtful: number[] }|null>} Plain data, for the plan. `proven`: fonts that the font repair reads by
+ *   itself. `right`: names of fonts whose letters agree with the picture. `doubtful`: pages with
+ *   letters nobody is sure of. Null when all fonts say what they show.
  */
 export async function readWrongLetters(bytes, pages, read, { atOnce = 1, fontProgram }) {
   const copy = await PDFDocument.load(bytes, { updateMetadata: false });
-  const suspects = await suspectsIn(copy, fontProgram);
-  if (!suspects.size) return null;
+  const { suspects, proven } = await suspectsIn(copy, fontProgram);
+  if (!suspects.size) return proven.length ? { fonts: [], proven, right: [], doubtful: [] } : null;
   const glyphs = await glyphsIn(copy, suspects);
   const chosen = read ? choosePages(glyphs) : [];
   const found = await sideBySide(chosen, atOnce, async (index, at) => {
@@ -440,6 +449,7 @@ export async function readWrongLetters(bytes, pages, read, { atOnce = 1, fontPro
   }
   return {
     fonts,
+    proven,
     right: [...right].filter(fontName => !open.has(fontName)),
     doubtful: glyphs.flatMap((own, page) => (own.some(({ code }) => weak.has(code)) ? [page] : []))
   };
@@ -449,18 +459,25 @@ export async function readWrongLetters(bytes, pages, read, { atOnce = 1, fontPro
  * Writes down in the file what `readWrongLetters` has found.
  *
  * @param {PDFDocument} doc - Is changed.
- * @returns {boolean} Whether the pages say something else now.
+ * @returns {null|(() => void)} Null when the pages say the same as before. Else a function that takes
+ *   the letters of `proven` away again: the font repair finds them itself, and reports them.
  */
 export function writeLetters(doc, letters) {
-  if (!letters?.fonts.length) return false;
+  const { fonts = [], proven = [] } = letters ?? {};
+  if (!fonts.length && !proven.length) return null;
   // Gives fonts without a number of their own the same one as before.
   readFontUsage(doc);
-  for (const { tag, texts } of letters.fonts) {
+  const TEXTS = name('ToUnicode');
+  const write = ({ tag, texts }) => {
     const font = doc.context.lookup(refOf(tag));
-    if (!(font instanceof PDFDict)) continue;
+    if (!(font instanceof PDFDict)) return [];
+    const old = font.get(TEXTS);
     const isComposite = nameIn(font, 'Subtype') === 'Type0';
     const map = isComposite ? codeMapOf(font.get(name('Encoding')), doc.context) : null;
     putStream(doc, font, 'ToUnicode', writeTexts(new Map(texts), map));
-  }
-  return true;
+    return [() => (old ? font.set(TEXTS, old) : font.delete(TEXTS))];
+  };
+  fonts.forEach(write);
+  const undo = proven.flatMap(write);
+  return () => undo.forEach(takeBack => takeBack());
 }

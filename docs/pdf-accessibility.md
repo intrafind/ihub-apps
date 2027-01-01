@@ -130,6 +130,8 @@ page leaves it.
 - Some fonts say the wrong letters. iHub reads them from the picture of the page and corrects the text. When it
   is not sure, the page stays on the list.
 - Reading one page stops after two minutes. The page then stays a picture and is on the list.
+- When the old text of a scan is only signs, as on many scanned maps, iHub removes it. The map becomes a picture that
+  needs a description.
 
 To switch the reading off, set `pdfAccessibility.readScans` to `false` in `platform.json`.
 
@@ -191,6 +193,8 @@ highest and the lowest.
 - When a number is printed at each place, the description says it with the name of the place. iHub takes both from the
   file. Numbers whose place is not sure are listed for themselves, and the page is on your list.
 - iHub compares the names with the words in the file. A name that does not stand there is left out.
+- Names on the map that have no entry are listed at the end, under "Ohne Zuordnung" (without a class). When there are many, the
+  page is on your list.
 - iHub also measures the color at the name of a place. Where the model was wrong or not sure and the color is clear, the
   description gives the entry of this color, under "Farbe der Fläche am Namen" (color of the area at the name).
 - When the color of a place is not clear, the description names the place and says that it could not be matched for

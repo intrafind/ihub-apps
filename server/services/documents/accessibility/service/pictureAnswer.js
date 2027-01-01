@@ -90,6 +90,11 @@ const WORDS = {
     openPlaces: (names, count) =>
       `Nicht sicher zuzuordnen: ${names.join(', ')}${count > names.length ? ` und ${count - names.length} weitere` : ''}.`,
     valuesAt: 'Zahlen an den Orten',
+    pairsAt: 'Zahlen an den Orten, die zweite steht jeweils in Klammern',
+    withoutClass: (names, count) =>
+      names.length
+        ? `Ohne Zuordnung: ${names.join(', ')}${count > names.length ? ` und ${count - names.length} weitere` : ''}.`
+        : `Auf der Karte stehen ${count} weitere Namen.`,
     inBrackets: number => `in Klammern ${number}`,
     openValues: (numbers, count) =>
       `Zahlen, deren Ort nicht sicher ist: ${numbers.join('; ')}${count > numbers.length ? ` und ${count - numbers.length} weitere` : ''}.`,
@@ -149,6 +154,11 @@ const WORDS = {
     openPlaces: (names, count) =>
       `Class not certain: ${names.join(', ')}${count > names.length ? ` and ${count - names.length} more` : ''}.`,
     valuesAt: 'Numbers at the places',
+    pairsAt: 'Numbers at the places, the second one stands in brackets',
+    withoutClass: (names, count) =>
+      names.length
+        ? `Without a class: ${names.join(', ')}${count > names.length ? ` and ${count - names.length} more` : ''}.`
+        : `The map has ${count} more names.`,
     inBrackets: number => `in brackets ${number}`,
     openValues: (numbers, count) =>
       `Numbers whose place is not certain: ${numbers.join('; ')}${count > numbers.length ? ` and ${count - numbers.length} more` : ''}.`,
@@ -221,7 +231,7 @@ const numbersOf = text =>
 
 /** Sentences; the point of `2. Quartal`, `Nr. 5` or `12.956` ends none. */
 const sentencesOf = text =>
-  text.split(/(?<=[^\d\s]{3}[.!?]|\d{3,}[.!?]|[%€)][.!?])\s+(?=[\p{Lu}„"“])/u);
+  text.split(/(?<=[^\d\s]{3}[.!?]|\d{3,}[.!?]|[%€)“”"][.!?])\s+(?=[\p{Lu}„"“])/u);
 
 /** Whether two names say the same: `Mieter` and `Mieterhaushalte (in %)` do not. */
 const isSameName = (one, other) => lettersOf(one) === lettersOf(other);
@@ -1081,6 +1091,8 @@ function sentencesOn({ labels = [] }, said) {
     .map(({ text }) => `„${text}“`);
 }
 
+/** Words before a colon that say what a picture is about. */
+const FEWEST_BEFORE = 4;
 /** `südlich`, `im Nordwesten`, `northern`, outside of what is quoted. Names have a capital: `Nord`. */
 const COMPASS =
   /(?<!\p{L})(?:(?:nord|süd)(?:öst|west)?lich|(?:öst|west)lich|north|south|east|west|(?:Nord|Süd)(?:en|osten|westen)|Osten|Westen)/u;
@@ -1097,7 +1109,17 @@ function withoutCompass({ description, north }, { near, facts }) {
   };
   const sentences = sentencesOf(tidy(description));
   if (north === 'up' || !sentences.some(isGuess)) return { description, isSure: true };
-  const kept = north === undefined ? [] : sentences.filter(sentence => !isGuess(sentence));
+  // `Karte der Landkreise: Zunahmen vor allem im Süden` still says what it is about.
+  const beforeGuess = sentence => {
+    const parts = sentence.split(/(?<=[:;])\s+(?=[^„“"]*(?:„[^“]*“[^„“"]*)*$)/u);
+    const at = parts.findIndex(isGuess);
+    const start = parts.slice(0, at).join(' ').replace(/[:;]$/, '');
+    return start.split(/\s+/).length >= FEWEST_BEFORE ? [`${start}.`] : [];
+  };
+  const kept =
+    north === undefined
+      ? []
+      : sentences.flatMap(sentence => (isGuess(sentence) ? beforeGuess(sentence) : [sentence]));
   return { description: kept.length ? kept.join(' ') : description, isSure: false };
 }
 
@@ -1163,6 +1185,9 @@ function withoutBrokenEnd(text, words) {
   return `${kept}. ${words.cut}`;
 }
 
+/** Entries of a list that is said in part. */
+const FEWEST_IN_LIST = 4;
+
 /** A text that is too long ends with its last whole sentence, or at least between two entries. */
 function shortened(alt, most, words) {
   if (alt.length <= most) return alt;
@@ -1170,7 +1195,12 @@ function shortened(alt, most, words) {
   let kept = '';
   for (const sentence of sentencesOf(alt)) {
     const longer = kept ? `${kept} ${sentence}` : sentence;
-    if (longer.length > room) break;
+    if (longer.length > room) {
+      // Of a long list, what has room is said.
+      const entries = longer.slice(kept.length, room).split('; ').slice(0, -1);
+      if (kept && entries.length >= FEWEST_IN_LIST) kept += `${entries.join('; ')}.`;
+      break;
+    }
     kept = longer;
   }
   if (kept) return `${kept} ${words.cut}`;

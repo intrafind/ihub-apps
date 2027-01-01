@@ -11,6 +11,7 @@ import { PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib';
 import { readPages } from '../../../translation/engine/pdfPages.js';
 import { RepairRefusal } from '../errors.js';
 import { markHiddenText } from './hiddenText.js';
+import { partJoinedSigns } from './joinedSigns.js';
 import { dictAt, isName, joinBytes, listAt, name, textAt } from './pdfObjects.js';
 
 const REMOVE_SECURITY = 3;
@@ -194,6 +195,7 @@ export async function readDocument(bytes, doc, { onPage } = {}) {
     total = await readPages(bytes, (content, index) => {
       const page = sources[index];
       if (!page) return;
+      partJoinedSigns(content.characters);
       const { x, y, width, height } = page.getCropBox();
       pages.push({
         ...content,

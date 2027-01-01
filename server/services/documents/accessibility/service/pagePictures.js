@@ -213,11 +213,12 @@ export function picturesOf(bytes, figures, plan, pages) {
       if (spots?.signs.length) {
         facts.classes = classesAt(image, spots, box => pixelsOf(module, page, image, box, 0));
       }
-      if (spots?.places?.numbers.length) {
+      if (spots?.places && (spots.places.numbers.length || facts.legend?.length)) {
         const pixels = box => pixelsOf(module, page, image, box, 0);
-        const { values, open } = valuesOn(image, spots.places, area, pixels);
+        const { values, open, places } = valuesOn(image, spots.places, area, pixels);
         if (values.length) facts.values = values;
         if (open.length) facts.openValues = open;
+        if (places.length) facts.places = places;
       }
       const near = wordsNear(figure, index, texts, { foreign });
       const longestPage = Math.max(originalWidth, originalHeight, 1);

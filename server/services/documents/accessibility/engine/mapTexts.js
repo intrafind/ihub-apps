@@ -19,8 +19,12 @@ const SAME_SIZE = 0.06;
 /** `12,3`, `(1.164,7)`, `-0,5 %`, `+ 3`. */
 export const VALUE =
   /^\(?\s?[-−–+±]?\s?\d{1,3}(?:(?:[.\s]\d{3})+|\d*)(?:[.,]\d{1,2})?\s?(?:%|‰|€)?\s?\)?$/u;
-const YEAR = /^\(?(?:19|20)\d\d\)?$/;
+const YEAR = /^(?:19|20)\d\d$/;
+/** `(1905)` counts something when the other numbers in brackets do. */
+const IN_BRACKETS = /^\((?:19|20)\d\d\)$/;
 const NAME = /\p{L}{2}/u;
+/** `Wunsiedeli.F.`, `Neustadta.d.Aisch`: small print leaves no gap before the river or the region. */
+const GLUED = /\p{Ll}{3}(?=[aiov]\.\s?(?:d\.\s?)?\p{Lu})/gu;
 /** Of the size of a number: the largest sign it stands in. */
 const LARGEST_SIGN = 16;
 /** In heights of a letter, from the end of a legend to the numbers that count its areas. */
@@ -64,7 +68,7 @@ export function textsOfMap(letters) {
         last.start = box[0];
       } else texts.push({ text: char, box: [...box], size, start: box[0] });
     }
-    return texts.map(({ text, box }) => ({ text, box, size }));
+    return texts.map(({ text, box }) => ({ text: text.replace(GLUED, '$& '), box, size }));
   });
 }
 
@@ -84,7 +88,9 @@ export function placesIn(letters, shapes, legends) {
     });
   const own = texts.filter(text => !isOfLegend(text));
   const names = own.filter(({ text }) => NAME.test(text));
-  const values = own.filter(({ text }) => VALUE.test(text) && !YEAR.test(text));
+  const values = own
+    .filter(({ text }) => VALUE.test(text) && !YEAR.test(text))
+    .map(number => ({ ...number, isYear: IN_BRACKETS.test(number.text) }));
   const numbers = values.map(number => {
     const room = LARGEST_SIGN * areaOf(number.box);
     const [sign] = shapes

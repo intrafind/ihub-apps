@@ -326,8 +326,9 @@ export async function addTextLayer(doc, scans, { fontProgram }) {
       for (const { text } of words) for (const character of text) characters.add(character);
     }
   }
-  const font = await LayerFont.make(doc, characters, fontProgram);
-  if (!font) return false;
+  const hasWords = scans.some(({ lines }) => lines.length);
+  const font = hasWords ? await LayerFont.make(doc, characters, fontProgram) : null;
+  if (hasWords && !font) return false;
   const measured = scans.map(({ page, turn, lines, instead }) => ({
     page,
     turn,
@@ -338,11 +339,14 @@ export async function addTextLayer(doc, scans, { fontProgram }) {
   const pages = doc.getPages();
   for (const { page: index, turn, lines, instead } of measured) {
     const page = pages[index];
-    const fontName = addFont(page, font.ref);
-    const content = joinBytes([
-      enclosed(instead ? withoutHidden(pageContent(page), new Set(instead)) : pageContent(page)),
-      new TextEncoder().encode(instructionsFor(lines, turn, font, fontName))
-    ]);
+    const own = instead ? withoutHidden(pageContent(page), new Set(instead)) : pageContent(page);
+    // A page that is only a picture loses its old text and gets no new one.
+    const content = lines.length
+      ? joinBytes([
+          enclosed(own),
+          new TextEncoder().encode(instructionsFor(lines, turn, font, addFont(page, font.ref)))
+        ])
+      : own;
     page.node.set(name('Contents'), doc.context.register(doc.context.flateStream(content)));
   }
   return true;

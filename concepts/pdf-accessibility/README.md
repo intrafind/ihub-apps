@@ -442,7 +442,8 @@ gets its four parts too, up to six times as large: nobody can compare its small 
 
 **Where something lies** is said in the words of the page: above, on the left. The model says in the field `north` whether it
 saw a north arrow that points up. Without one, the server drops the sentences with a point of the compass and a person looks
-at the page, unless the word stands in the document.
+at the page, unless the word stands in the document. What stands before a colon or a semicolon stays, as it mostly is the
+title: `Karte der Landkreise zur Zahl der Betten: …`.
 
 **The color at a name** (`service/areaClasses.js`). On a map of colored areas the server also looks at the picture: which
 color of the legend lies around the middle of each name. It counts only signs that are plain patches of clearly different
@@ -459,7 +460,17 @@ the letters of the file (`engine/mapTexts.js`), put together by size and place, 
 prove a pair. The name and the number stand alone on one area of the map, which is measured in the picture. Or each is clearly
 the closest one to the other, on the same side as most other pairs of the map. When fewer than six of ten numbers of one size
 find a place, they are something else and get no name. For the numbers that stay open, the answer of the model decides, but only
-between the names close by. What is still open is listed as "Zahlen, deren Ort nicht sicher ist", and the page goes to a person.
+between the names close by. Two more rules help with small areas, whose name stands half outside. A number on the same area as
+another number goes to the name of that one. And when an area has no name, but one single name without a number reaches into it,
+that is its name. A number in brackets that looks like a year, `(1905)`, counts when the others in brackets are no years.
+Such a number can be as large as a heading: when many digits on the map have its size, it is part of the map. Lists of pairs
+say only once that the second number stands in brackets, or the text would be too long. What is still open is listed as "Zahlen, deren Ort nicht sicher ist", and the page goes to a person.
+
+**Names without a class.** The model is asked for up to 110 places, and for the names it leaves out (`others`). The server also
+knows the names in the file. When at least five names of a size have a class, the others of this size should have one too. Where
+the color was measured and agrees with the model for at least eight of ten places, such a name gets the class of its color.
+The rest is said at the end: "Ohne Zuordnung: …". When these are more than three and more than a tenth, a person looks at the
+page. With more than three times as many names as classes, they are streets and villages, and only their number is said.
 
 **Small signs at a name**, such as those of a sports hall and a tennis court, are judged one by one. The clear ones are said, and
 the name is listed again under "Weitere Zeichen nicht sicher bei". Of an area only one class can be right, so there one doubt
@@ -805,6 +816,17 @@ whose text has too few of the usual pairs of letters. It asks `readScan` for the
    gets no text when the picture proves the file wrong.
 4. Without `readScan`, a font whose text makes no sense only gets the page flagged.
 
+**Letters the font proves itself.** Some files do not say what the codes of a font mean, and readers take the wrong table:
+code 228 is `ä` in Windows and `‰` on a Macintosh. In the outlines the letter is clearly an `ä`, so the font repair writes the
+right one into the new file. But titles, bookmarks and the words a model gets are made before that. The trial run therefore
+also keeps these fonts, as `plan.letters.proven`, and the pages are read with their letters from the start. For the repair
+itself the list is taken away again, so that the report still counts what it mends. This only happens for letters and digits, not
+for bullets, and never for a font in doubt: there the old letter stays and the page gets `unreadable-text`.
+
+**One sign for several letters**, such as a drawing for `tt` or `fl`, comes as two letters with the place of the whole sign.
+They looked like letters on top of each other, and words fell apart: `Mit tel`, `f inanziell`. `engine/joinedSigns.js` gives each
+letter its part of the place. A space that a program draws inside of such a sign is no gap between two words.
+
 #### Text from an old text recognition
 
 Many scans already have hidden text from an old program. Its errors cannot be seen, but they are read out.
@@ -824,7 +846,12 @@ the whole page. Pages with at least 200 letters, nearly all of them white on suc
 4. Without `readScan`, as in the browser, or when the time is over, each page with hidden text gets
    `read-from-scan`. White text does not, because it is mostly real text on a photo.
 
-5. Reading pages that have text already has a limit (`engine/extraReads.js`), which old text, wrong letters and
+5. **Old text that is only signs**, such as `:/ \\ I ;1`, was read out of a map or a photo. Less than 35 % of it are words or
+   numbers; on the pages seen so far it is 0 to 10 % there, and 70 % and more in every other old text. It is taken out of the
+   file, or not read out when the page draws other text too. The page counts as a scan then: it is read without the limits
+   below, and what is no text becomes a picture to describe. When nothing can be read, the page stays one picture and
+   gets `scanned` and `picture-text`.
+6. Reading pages that have text already has a limit (`engine/extraReads.js`), which old text, wrong letters and
    outlined text share: 45 seconds for one look, 120 seconds for all looks of a file, and no look at a place with
    more than 20,000 drawn shapes, where recognition takes hatching for letters. A page that is not read any more
    keeps its flag. When most of the sample is wrong, the other pages are read as a whole without a strip first.

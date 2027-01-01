@@ -55,6 +55,14 @@ const LARGEST_PART = 0.6;
 /** Of a file with more old pages, strips of so many are read first, spread over the file. */
 const SAMPLE = 8;
 
+/**
+ * Old text with so few letters in words and numbers was read out of a map or a photo: `:/ \\ I ;1`.
+ * Such pages have 0 to 10 % of them, other old texts have 70 % and more.
+ */
+const LEAST_SENSE = 0.35;
+const A_WORD = /^\p{L}[\p{L}\-/.'’]+\p{L}$/u;
+const A_NUMBER = /^[\d.,:/-]*\d[\d.,:/-]*$/;
+
 /** An error of a recognition is no longer than this. */
 const LONGEST_ERROR = 3;
 
@@ -490,6 +498,34 @@ export function bestOfBoth(read, layer, turn) {
   return { lines, mended };
 }
 
+/** Whether the old text is mostly signs that are no words. Nobody should have to hear them. */
+export function isNonsense({ page, characters }) {
+  const tokens = oldTextOf(page, characters).split(/\s+/).filter(Boolean);
+  let [all, sense] = [0, 0];
+  for (const token of tokens) {
+    const word = token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    const isNumber = word.length > 1 && A_NUMBER.test(word);
+    all += token.length;
+    if (isNumber || (A_WORD.test(word) && !isOddWord(word))) sense += token.length;
+  }
+  return sense < LEAST_SENSE * all;
+}
+
+/** How the old text of a page goes. Where it cannot be taken out, it stays and is not read out. */
+const without = ({ page, characters }) =>
+  canGo(page)
+    ? { instead: page.texts.map(({ key }) => Number(key)) }
+    : { silent: [...new Set(characters.map(({ text }) => text.key))] };
+
+/** What was read new on a page, without regard to its old text. */
+function newTextOf(read, { page, characters }) {
+  const old = new Set(characters);
+  return scanOf(read, {
+    ...page,
+    characters: page.characters.filter(character => !old.has(character))
+  });
+}
+
 /** The text that takes the place of the old one, or null when it would be no better. */
 function mendedText(read, { page, characters, starts }) {
   if (!((read.confidence ?? 0) >= SURE_PAGE)) return null;
@@ -512,33 +548,47 @@ function mendedText(read, { page, characters, starts }) {
  *   `readScan` for one page, of so many, or for a part of it.
  * @param {number} [atOnce] - So many pages are read side by side.
  * @param {Set<number>} [skipped] - Pages that `read` left out because the file took too long.
+ * @param {Function} [readScan] - The same as `read` without its limits, for pages whose old text says
+ *   nothing: they are only pictures.
  * @returns {Promise<{ scans: Object[], doubtful: number[], checked: number[] }>} `scans`: new readings
- *   that take the place of the old text. `doubtful`: pages for a person. `checked`: pages whose old
+ *   that take the place of the old text, without `lines` where there is only a picture. `doubtful`: pages for a person. `checked`: pages whose old
  *   text is right. Pages that were not read because all others are good are in none of them.
  */
 export async function checkOldLayers(
   pages,
   read = async () => null,
   atOnce = 1,
-  skipped = new Set()
+  skipped = new Set(),
+  readScan = read
 ) {
   const result = { scans: [], doubtful: [], checked: [] };
   const layers = pages.flatMap(page => {
     const layer = oldLayerOf(page);
     return layer ? [{ page, ...layer }] : [];
   });
+  // Nothing in such a text can be compared. Its pages say nothing about the others either.
+  const senseless = layers.filter(layer => layer.isUnseen && isNonsense(layer));
+  const others = layers.filter(layer => !senseless.includes(layer));
   // First all the strips and then the whole pages, so that every run asks in the same order.
-  const verdicts = await judgeParts(layers, read, atOnce);
-  const readings = await sideBySide(layers, atOnce, async ({ page }, at) =>
-    verdicts[at] ? null : read(page, at, layers.length)
+  const judged = await judgeParts(others, read, atOnce);
+  const verdicts = layers.map(layer => judged[others.indexOf(layer)] ?? null);
+  const readings = await sideBySide(layers, atOnce, async (layer, at) =>
+    verdicts[at]
+      ? null
+      : (senseless.includes(layer) ? readScan : read)(layer.page, at, layers.length)
   );
   for (const [at, layer] of layers.entries()) {
-    const { page, characters, isUnseen } = layer;
+    const { page, isUnseen } = layer;
     if (verdicts[at]) {
       if (verdicts[at] === 'good') result.checked.push(page.index);
       continue;
     }
     const found = readings[at];
+    if (senseless.includes(layer)) {
+      const empty = { page: page.index, turn: page.rotation / 90, lines: [] };
+      result.scans.push({ ...(newTextOf(found, layer) ?? empty), ...without(layer) });
+      continue;
+    }
     const agreement = agreementOf(found, layer);
     if (agreement.letters < FEWEST_COMPARED) {
       // Nothing says that the text is right. White letters on a photo mostly are the real text.
@@ -552,17 +602,8 @@ export async function checkOldLayers(
     result.doubtful.push(page.index);
     const best = mendedText(found, layer);
     if (!best) continue;
-    const old = new Set(characters);
-    const scan = scanOf(best, {
-      ...page,
-      characters: page.characters.filter(character => !old.has(character))
-    });
-    if (!scan) continue;
-    // Where the old text cannot be taken out, it stays and is not read out.
-    const gone = canGo(page)
-      ? { instead: page.texts.map(({ key }) => Number(key)) }
-      : { silent: [...new Set(characters.map(({ text }) => text.key))] };
-    result.scans.push({ ...scan, ...gone });
+    const scan = newTextOf(best, layer);
+    if (scan) result.scans.push({ ...scan, ...without(layer) });
   }
   return result;
 }

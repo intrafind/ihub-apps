@@ -9,8 +9,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { factsOf } from '../services/documents/accessibility/engine/chartFacts.js';
+import { gatherCharts } from '../services/documents/accessibility/engine/gatherCharts.js';
+import { placesIn, textsOfMap } from '../services/documents/accessibility/engine/mapTexts.js';
 import { silentLabels } from '../services/documents/accessibility/engine/silentLabels.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
+import { valuesOn } from '../services/documents/accessibility/service/mapValues.js';
 import { wordsOf } from '../services/documents/accessibility/service/describePictures.js';
 import { picturesOf } from '../services/documents/accessibility/service/pagePictures.js';
 
@@ -288,6 +291,172 @@ describe('the numbers at the places of a map', () => {
   });
 });
 
+describe('a name that stands half outside of its small area', () => {
+  const SIDE = 60;
+  /** Areas side by side, each in a color of its own, over the white ground. */
+  const image = { width: 6 * SIDE, height: 4 * SIDE };
+  image.data = new Uint8Array(4 * image.width * image.height).fill(255);
+  for (let y = 0; y < SIDE; y += 1)
+    for (let x = 0; x < image.width; x += 1)
+      image.data.set([40 * Math.floor(x / SIDE), 90, 160], 4 * (y * image.width + x));
+  const whole = { x: 0, y: 0, right: image.width, bottom: image.height };
+  const pixelsOf = ([x, low, right, high]) => ({
+    x,
+    y: image.height - high,
+    right,
+    bottom: image.height - low
+  });
+  const TOP = image.height;
+  const text = (said, x, down, wide, size) => ({
+    text: said,
+    box: [x, TOP - down - size, x + wide, TOP - down],
+    size
+  });
+  const names = ['Altdorf', 'Bergen', 'Cham', 'Dorfen', 'Erding'];
+  const places = {
+    names: [
+      ...names.map((name, at) => text(name, SIDE * at + 8, 24, 36, 6)),
+      // A fifth of it reaches into the last area. The rest is on the white ground.
+      text('Neu-Ulm', 5 * SIDE + 15, 55, 30, 20)
+    ],
+    numbers: [...names, 'Neu-Ulm'].flatMap((_, at) => [
+      text(`${at + 1},5`, SIDE * at + 8, 4, 20, 10),
+      text(`(${10 * at + 3})`, SIDE * at + 8, 38, 16, 7)
+    ])
+  };
+
+  it('has the numbers of this area, as no other name reaches into it', () => {
+    const { values, open } = valuesOn(image, places, whole, pixelsOf);
+    assert.deepEqual(open, []);
+    assert.deepEqual(values.find(({ name }) => name === 'Neu-Ulm').numbers, ['6,5', '(53)']);
+  });
+
+  it('has none when a second name does', () => {
+    const two = { ...places, names: [...places.names, text('Senden', 5 * SIDE + 4, 24, 30, 6)] };
+    two.names.push(text('Weiler', 5 * SIDE + 30, 33, 28, 6));
+    const { values } = valuesOn(image, two, whole, pixelsOf);
+    assert.ok(!values.some(({ name }) => name === 'Neu-Ulm'));
+  });
+});
+
+describe('the letters of a map', () => {
+  const lettersOf = (said, y = 0) => {
+    const text = { fontSize: 5, matrix: [1, 0, 0, 1, 0, 0] };
+    return [...said].map((sign, at) => ({
+      code: sign.codePointAt(0),
+      text,
+      y,
+      box: [3 * at, y, 3 * at + 3, y + 5]
+    }));
+  };
+  const said = own => textsOfMap(lettersOf(own)).map(({ text }) => text);
+
+  it('get the space before the river that small print leaves out', () => {
+    assert.deepEqual(said('Neustadta.d.Aisch'), ['Neustadt a.d.Aisch']);
+    assert.deepEqual(said('Wunsiedeli.F.'), ['Wunsiedel i.F.']);
+    assert.deepEqual(said('Oberau.'), ['Oberau.']);
+  });
+
+  it('can be a number in brackets that looks like a year', () => {
+    const numbersIn = own => placesIn(lettersOf(own), [], []).numbers.map(({ text }) => text);
+    assert.deepEqual(numbersIn('(1905)'), ['(1905)']);
+    assert.deepEqual(numbersIn('1905'), []);
+  });
+});
+
+describe('the words for a map with many places', () => {
+  const classes = ['bis 20', 'über 20'];
+  const legend = classes.map((text, at) => ({
+    group: '',
+    text,
+    sign: `${['rote', 'blaue'][at]} Fläche`
+  }));
+  const NAMES = Array.from({ length: 12 }, (_, at) => `Dorf${String.fromCharCode(65 + at)}`);
+  const answer = (names, more) => ({
+    kind: 'content',
+    description: 'Karte der Gemeinden.',
+    unit: '',
+    values: [],
+    legend,
+    places: names.map((name, at) => ({ name, class: classes[at % 2], value: '', sure: true })),
+    sure: true,
+    ...more
+  });
+  const onMap = NAMES.map(text => ({ text, lines: [text], size: 6 }));
+  const say = (given, facts) =>
+    wordsOf(given, { facts: { isMap: true, labels: [], ...facts }, near: '', language: 'de' });
+
+  it('end with the names that have no class, and a person looks when they are many', () => {
+    const few = say(answer(NAMES.slice(0, 10)), { places: onMap });
+    assert.match(few.alt, /Ohne Zuordnung: DorfK, DorfL\.$/);
+    assert.equal(isSure(few), true);
+    const many = say(answer(NAMES.slice(0, 6)), { places: onMap });
+    assert.match(many.alt, /Ohne Zuordnung: DorfG, .*DorfL\.$/);
+    assert.equal(isSure(many), false);
+    // Rivers and hamlets have another size.
+    const others = onMap.map((place, at) => (at > 9 ? { ...place, size: 4 } : place));
+    assert.doesNotMatch(say(answer(NAMES.slice(0, 10)), { places: others }).alt, /Ohne/);
+    // What the model says it has left out, in a picture without letters of its own.
+    const told = say(answer(NAMES.slice(0, 6), { others: ['Seefeld'] }), {});
+    assert.match(told.alt, /Ohne Zuordnung: Seefeld\.$/);
+  });
+
+  it('say the color that was measured where it was right for the others', () => {
+    const measured = right =>
+      new Map(
+        NAMES.map((name, at) => {
+          const entry = classes[(at + (right ? 0 : 1)) % 2];
+          return [name, { entry, seen: [entry] }];
+        })
+      );
+    const facts = { places: onMap, legend: classes };
+    const sure = say(answer(NAMES.slice(0, 10)), { ...facts, classes: measured(true) });
+    assert.match(sure.alt, /Farbe der Fläche am Namen: bis 20: DorfK\. über 20: DorfL\./);
+    assert.doesNotMatch(sure.alt, /Ohne Zuordnung/);
+  });
+
+  it('say once that the second number is in brackets, and as many places as have room', () => {
+    const values = count =>
+      Array.from({ length: count }, (_, at) => ({
+        name: `Oberneudorf ${at}`,
+        lines: [`Oberneudorf ${at}`],
+        numbers: [`${at}.500`, `(${at})`]
+      }));
+    const given = answer([], { legend: [] });
+    const said = say(given, { values: values(70) }).alt;
+    assert.match(said, /die zweite steht jeweils in Klammern: Oberneudorf 0: 0\.500 und 0; /);
+    assert.match(say(given, { values: values(5) }).alt, /0\.500, in Klammern 0/);
+    const long = say(given, { values: values(200) });
+    assert.ok(long.alt.length > 3800 && long.alt.length <= 4000, String(long.alt.length));
+    assert.match(long.alt, /\d+ und \d+\. Weitere Angaben fehlen hier\.$/);
+    assert.equal(isSure(long), false);
+  });
+
+  it('keep the title when the direction behind it is a guess', () => {
+    const titled = ending =>
+      say(
+        answer([], {
+          north: 'none',
+          description: `Karte der Kreise Niedersachsens: „Personal im Dezember 2003“. ${ending}`
+        }),
+        {}
+      ).alt;
+    assert.match(
+      titled('Die höchste Klasse liegt im Süden.'),
+      /^Karte .*„Personal im Dezember 2003“\. Leg/
+    );
+    const one = say(
+      answer([], {
+        north: 'none',
+        description: 'Karte der Kreise zur Zahl der Betten 2003: Zunahmen vor allem im Süden.'
+      }),
+      {}
+    );
+    assert.match(one.alt, /^Karte der Kreise zur Zahl der Betten 2003\. Legende/);
+    assert.equal(isSure(one), false);
+  });
+});
+
 describe('numbers in a picture that nobody hears', () => {
   const all = PLACES.map(own => own.join(': ')).join('; ');
 
@@ -333,6 +502,45 @@ describe('numbers in a picture that nobody hears', () => {
       ['0', '5', '10', 'km'].forEach((text, own) => write(text, 360 + 24 * own, 446, 7));
     const bytes = await pageOf(mapOf(sheets, scale));
     assert.ok(!reasonsOf(await repairWith(bytes, 'Karte der Blätter.')).includes('silent-text'));
+  });
+});
+
+describe('numbers of a map in the size of a heading', () => {
+  it('belong to the map with the name beside them', async () => {
+    const large = ({ write }) =>
+      PLACES.forEach(([, number], own) => {
+        const [x, y] = cellAt(own);
+        write(`1${number}`, x + 6, y + 18, 20);
+        write(`3${number}`, x + 60, y + 64, 20);
+      });
+    const { plan, pages } = await repairPdf(await pageOf(mapOf(PLACES, large)));
+    const [figure] = figuresOf({ plan });
+    const own = [...Map.groupBy(pages[0].characters, ({ text }) => text.key)];
+    /** The plan with some texts of the map as a heading beside it. */
+    const withHeading = texts => {
+      const found = own.filter(([, letters]) =>
+        texts.includes(letters.map(({ code }) => String.fromCodePoint(code)).join(''))
+      );
+      const keys = found.map(([key]) => key);
+      const boxes = found.flatMap(([, letters]) => letters.map(({ box }) => box));
+      const box = [0, 1, 2, 3].map(at =>
+        (at < 2 ? Math.min : Math.max)(...boxes.map(each => each[at]))
+      );
+      const content = figure.content.map(item => ({
+        ...item,
+        keys: item.keys.filter(key => !keys.includes(key))
+      }));
+      const heading = { id: 900, role: 'H2', text: texts.join(''), box };
+      heading.content = [{ page: 0, keys }];
+      return { ...plan, children: [{ ...figure, content }, heading] };
+    };
+    const rolesOf = (...texts) => {
+      const changed = withHeading(texts);
+      gatherCharts(changed, pages);
+      return changed.children.map(({ role }) => role);
+    };
+    assert.deepEqual(rolesOf('112,3', 'Altdorf'), ['Figure']);
+    assert.deepEqual(rolesOf('Altdorf', 'Bergheim'), ['Figure', 'H2']);
   });
 });
 

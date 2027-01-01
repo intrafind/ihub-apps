@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
 import { writeTexts } from '../services/documents/accessibility/engine/fonts/characterMaps.js';
+import { Sfnt } from '../services/documents/accessibility/engine/fonts/sfnt.js';
+import { partJoinedSigns } from '../services/documents/accessibility/engine/joinedSigns.js';
 import {
   bestOfBoth,
   compareReadings,
@@ -114,6 +116,140 @@ describe('a font whose letters say something else', () => {
     const result = await repairPdf(bytes, { fontProgram, ...reader(words) });
     assert.equal(result.plan.letters, undefined);
     assert.ok(readingOf(result).includes('Opening'));
+  });
+});
+
+describe('a font whose table of letters is another one than readers take', () => {
+  const TEXT = 'Darstellung der Veränderungen und Ermächtigungen für das Jahr';
+  const inWindows = sign => sign.charCodeAt(0);
+
+  /** Codes of Windows in the table of a Macintosh, where 228 is `‰`, and no word about it. */
+  async function strange(change = () => {}) {
+    const arial = new Sfnt(await fontProgram('Arial'));
+    const letters = [...new Set(TEXT)].sort();
+    const wanted = letters.map(letter => {
+      const glyph = arial.unicode.get(letter.codePointAt(0));
+      return { glyph, width: arial.widthOf(glyph) };
+    });
+    const program = arial.subset(wanted);
+    change(program, letters);
+    const codes = letters.map((letter, at) => [inWindows(letter), at + 1]);
+    program.setMappings([
+      { platform: 1, encoding: 0, map: new Map(codes) },
+      { platform: 3, encoding: 0, map: new Map(codes.map(([code, at]) => [0xf000 + code, at])) }
+    ]);
+    const doc = await PDFDocument.create();
+    const { context } = doc;
+    const widths = Array.from({ length: 224 }, (_, at) => {
+      const own = letters.indexOf(String.fromCharCode(at + 32));
+      return own < 0 ? 0 : Math.round(wanted[own].width);
+    });
+    const font = context.register(
+      context.obj({
+        Type: 'Font',
+        Subtype: 'TrueType',
+        BaseFont: 'ABCDEF+ArialMT',
+        FirstChar: 32,
+        LastChar: 255,
+        Widths: widths,
+        FontDescriptor: context.register(
+          context.obj({
+            Type: 'FontDescriptor',
+            FontName: 'ABCDEF+ArialMT',
+            Flags: 4,
+            FontBBox: [0, -200, 1000, 900],
+            ItalicAngle: 0,
+            Ascent: 900,
+            Descent: -200,
+            CapHeight: 700,
+            StemV: 80,
+            FontFile2: context.register(context.flateStream(program.save()))
+          })
+        )
+      })
+    );
+    const page = doc.addPage([595, 842]);
+    page.node.setFontDictionary(PDFName.of('F1'), font);
+    const hex = Buffer.from(TEXT, 'latin1').toString('hex');
+    const content = `BT /F1 11 Tf 60 700 Td <${hex}> Tj ET`;
+    page.node.set(PDFName.of('Contents'), context.register(context.flateStream(content)));
+    return doc.save();
+  }
+
+  it('says from the start what its outlines show', async () => {
+    const result = await repairPdf(await strange(), { fontProgram });
+    assert.ok(
+      JSON.stringify(result.plan.children).includes(TEXT),
+      'titles and names are made of it'
+    );
+    assert.ok(!isFlagged(result));
+    const again = await repairPdf(await strange(), {
+      fontProgram,
+      plan: JSON.parse(JSON.stringify(result.plan))
+    });
+    assert.ok(readingOf(again).includes('Ermächtigungen'));
+    assert.deepEqual(again.report.fixes, result.report.fixes);
+  });
+
+  it('goes to a person when nothing proves a letter', async () => {
+    const bytes = await strange((program, letters) => {
+      // Every letter is drawn as the same one.
+      program.glyphs.fill(program.glyphs[1 + letters.indexOf('m')]);
+    });
+    const result = await repairPdf(bytes, { fontProgram });
+    assert.ok(JSON.stringify(result.plan.children).includes('Ver‰nderungen'));
+    assert.ok(isFlagged(result));
+  });
+});
+
+describe('a sign for several letters', () => {
+  const text = { matrix: [1, 0, 0, 1, 0, 0] };
+  const sign = (letter, box, of = text) => ({
+    code: letter.codePointAt(0),
+    box,
+    x: box[0],
+    y: box[1],
+    text: of
+  });
+
+  it('gives each letter its part, and the space inside it is no gap', () => {
+    const letters = [
+      sign('i', [0, 0, 3, 10]),
+      sign('t', [3, 0, 11, 10]),
+      sign('t', [3, 0, 11, 10]),
+      sign(' ', [8, 0, 10, 10]),
+      sign('e', [11, 0, 16, 10])
+    ];
+    partJoinedSigns(letters);
+    assert.deepEqual(
+      letters.map(({ box }) => [box[0], box[2]]),
+      [
+        [0, 3],
+        [3, 7],
+        [7, 11],
+        [3, 3],
+        [11, 16]
+      ]
+    );
+  });
+
+  it('follows text that runs up, and leaves a shadow alone', () => {
+    const up = { matrix: [0, 1, -1, 0, 0, 0] };
+    const letters = [sign('f', [0, 0, 10, 8], up), sign('l', [0, 0, 10, 8], up)];
+    partJoinedSigns(letters);
+    assert.deepEqual(
+      letters.map(({ box }) => box),
+      [
+        [0, 0, 10, 4],
+        [0, 4, 10, 8]
+      ]
+    );
+    const shadow = [sign('f', [0, 0, 8, 10]), sign('f', [0, 0, 8, 10], { ...text })];
+    partJoinedSigns(shadow);
+    assert.deepEqual(shadow[0].box, [0, 0, 8, 10]);
+    const number = [sign('4', [0, 0, 8, 10]), sign('4', [0, 0, 8, 10])];
+    partJoinedSigns(number);
+    assert.deepEqual(number[1].box, [0, 0, 8, 10]);
   });
 });
 
