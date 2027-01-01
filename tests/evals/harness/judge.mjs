@@ -138,7 +138,8 @@ async function main() {
     const prompt = judgePrompt(task, first, second);
     const key = crypto.createHash('sha256').update(`${reader}\n${prompt}`).digest('hex');
     const file = path.join(folder, `${key.slice(0, 24)}.json`);
-    if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+    const kept = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+    if (isVerdict(kept)) return kept;
     const verdict = await ask(reader, prompt).catch(() => ask(reader, prompt));
     fs.writeFileSync(file, `${JSON.stringify(verdict)}\n`);
     return verdict;

@@ -69,7 +69,7 @@ export function datePattern(iso) {
   const noOtherYear = String.raw`(?!,?\s+(?!${year}\b)\d{4}\b)`;
   return [
     iso,
-    String.raw`\b${d}(?:st|nd|rd|th)?\.?\s+(?:of\s+)?${names}(?![a-zä])${noOtherYear}`,
+    String.raw`\b${d}(?:st|nd|rd|th)?\.?\s+(?:of\s+)?${names}(?![a-zä.])${noOtherYear}`,
     String.raw`${names}\s+${d}(?:st|nd|rd|th)?\b${noOtherYear}`,
     String.raw`\b${d}\.\s?${m}\.(?:\s?(?:${year}|${year % 100})\b)?(?!\d|\s?\d{4}\b)`,
     String.raw`\b${d}/${m}/${year}\b`,

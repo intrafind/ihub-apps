@@ -22,7 +22,10 @@ const out = path.resolve(option('out', 'harness-report'));
 const tasks = tasksOf(option('split', 'dev'));
 const lanes =
   option('lanes')?.split(',') ||
-  fs.readdirSync(out).filter(name => fs.statSync(path.join(out, name)).isDirectory());
+  fs
+    .readdirSync(out)
+    // `verdicts` holds what the blind reader said (judge.mjs).
+    .filter(name => name !== 'verdicts' && fs.statSync(path.join(out, name)).isDirectory());
 
 /** The records of a lane by task id, one per attempt, with their checks run again. */
 export function recordsOf(folder, list) {

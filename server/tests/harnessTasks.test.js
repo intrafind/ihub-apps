@@ -50,7 +50,8 @@ describe('the tasks of the harness comparison', () => {
       '22 March 2028',
       'March 22, 2028',
       '22.03.2028',
-      '22.03.28'
+      '22.03.28',
+      '22 Mar. 2028'
     ]) {
       expect(matches(datePattern('2027-03-22'), text)).toBe(false);
     }
