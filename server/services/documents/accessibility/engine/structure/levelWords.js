@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/structure/levelWords
  */
+import { nearIn } from '../touching.js';
 import { isInside, median } from './glyphs.js';
 
 /** In sizes of the letters. */
@@ -25,10 +26,10 @@ const RISES = /[\p{Lu}\p{N}bdfhklßäöüt§()[\]{}!?/]/u;
 const EVEN = 0.9;
 
 /** Recognised words lie unseen on the picture of the page, or under it. */
-function isRecognised({ text, box, turn }, pictures) {
+function isRecognised({ text, box, turn }, picturesNear) {
   if (turn !== 0) return false;
   const [x, y] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
-  return pictures.some(
+  return picturesNear([x, y, x, y]).some(
     picture => (text.isInvisible || text.order < picture.order) && isInside(picture.box, x, y)
   );
 }
@@ -125,7 +126,9 @@ const middleOf = (words, key) => median(words.flatMap(word => word.glyphs.map(()
  */
 export function levelWords(glyphs, pictures) {
   if (!pictures.length) return false;
-  const words = wordsOf(glyphs.filter(glyph => glyph.isSpace || isRecognised(glyph, pictures)));
+  const picturesNear = nearIn(pictures);
+  const isWord = glyph => glyph.isSpace || isRecognised(glyph, picturesNear);
+  const words = wordsOf(glyphs.filter(isWord));
   if (words.length < FEWEST_WORDS) return false;
   const usual = middleOf(words, 'size');
   const even = words.filter(({ size }) => Math.abs(size - usual) < 0.005 * usual).length;

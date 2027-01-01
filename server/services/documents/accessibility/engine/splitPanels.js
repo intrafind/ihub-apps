@@ -97,6 +97,7 @@ function onSameGround(shapes, drawn, pageArea) {
     )
     .sort((a, b) => areaOf(b.box) - areaOf(a.box));
   const largeNear = nearIn(large);
+  const isUnder = (other, box) => common(other.box, box) >= 0.05 * areaOf(box);
   const under = new Map();
   /** Whether a shape lies over none of a set of others. */
   const isApart = (shape, others) => {
@@ -104,9 +105,12 @@ function onSameGround(shapes, drawn, pageArea) {
     if (!under.has(shape))
       under.set(
         shape,
-        largeNear(box).filter(other => common(other.box, box) >= 0.05 * areaOf(box))
+        largeNear(box).filter(other => isUnder(other, box))
       );
-    return !under.get(shape).some(other => others.has(other));
+    const own = under.get(shape);
+    if (own.length <= others.size) return !own.some(other => others.has(other));
+    for (const other of others) if (isUnder(other, box)) return false;
+    return true;
   };
   const sizeOf = ({ box }) => [widthOf(box), heightOf(box)];
   // Sizes as places: what has nearly the same one lies near it.

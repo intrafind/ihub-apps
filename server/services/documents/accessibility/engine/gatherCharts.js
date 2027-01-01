@@ -41,6 +41,7 @@ import { gatherPlanNumbers } from './planNumbers.js';
 import { splitPanels } from './splitPanels.js';
 import { gathererOf } from './readingView.js';
 import { freeTitleBlocks } from './titleBlock.js';
+import { nearIn } from './touching.js';
 
 const HEADING = /^H[1-6]?$/;
 /** What names a drawing or says where it comes from. */
@@ -176,9 +177,10 @@ class Page {
       ...shape,
       box: shape.clip ? within(shape.box, shape.clip) : shape.box
     }));
+    this.shapesNear = nearIn(this.shapes);
     // Of two shapes with one key the first one counts.
     this.shapeBoxes = new Map(this.shapes.map(({ key, box }) => [key, box]).reverse());
-    this.signs = this.shapes.filter(isSign);
+    this.signsNear = nearIn(this.shapes.filter(isSign));
     this.free = this.shapes.filter(({ key }) => key && !owned.has(key));
     this.bars = [];
     /** Figures that hold one of several drawings of the same kind. */
@@ -273,8 +275,9 @@ class Page {
   }
 
   /** How many shapes that are no lines of a table begin in a box. */
-  drawnIn([left, bottom, right, top]) {
-    return this.shapes.filter(({ box, isPicture }) => {
+  drawnIn(place) {
+    const [left, bottom, right, top] = place;
+    return this.shapesNear(place).filter(({ box, isPicture }) => {
       const [x, y] = [middleOf(box, 0), middleOf(box, 1)];
       const isInside = x > left && x < right && y > bottom && y < top;
       return isInside && !isPicture && Math.min(widthOf(box), heightOf(box)) > 1.5;
@@ -433,16 +436,19 @@ export const signOf = ({ box, size }, signs) =>
       Math.abs(middleOf(sign.box, 1) - (box[3] - 0.5 * size)) < 0.8 * size
   );
 
+const signsBefore = ({ box: [left, low, , high], size }, { signsNear }) =>
+  signsNear([left - 2 * size, low, left + 2, high]);
+
 /** The signs before a text or before the entries of a list. */
 const signsAt = (node, seen, page) =>
   (node.role === 'L' ? (node.children || []).map(entry => page.look(entry)) : [seen])
-    .map(part => part && signOf(part, page.signs))
+    .map(part => part && signOf(part, signsBefore(part, page)))
     .filter(Boolean);
 
 /** A sign belongs to a legend when others in its row or column look different. A bullet does not. */
-const isLegend = (own, { signs }) =>
+const isLegend = (own, { signsNear }) =>
   own.some(({ box, ...look }) =>
-    signs.some(
+    signsNear(box, 5 * LEGEND_GAP).some(
       other =>
         isDifferent(other, look) &&
         Math.abs(widthOf(other.box) - widthOf(box)) < 2 &&
@@ -939,7 +945,7 @@ function completeProven(chart, nodes, taken, page) {
       box,
       count: (text.match(LETTERS) || []).length
     }));
-    const sign = signOf(seen, page.signs);
+    const sign = signOf(seen, signsBefore(seen, page));
     const box = sign ? join(seen.box, sign.box) : seen.box;
     return [{ ...seen, text: page.textOf(node), kind: 'name', names: 1, reach: box, lines }];
   });

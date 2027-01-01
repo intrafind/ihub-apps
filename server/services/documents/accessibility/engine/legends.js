@@ -10,7 +10,7 @@
  */
 import { gapsOf, heightOf, isBeside, join, middleOf, widthOf } from './boxes.js';
 import { joinClasses } from './classRows.js';
-import { nearIn } from './touching.js';
+import { byPlace, nearIn } from './touching.js';
 
 /** What stands above a legend. */
 const HEADING =
@@ -315,28 +315,43 @@ function runsOf(entries, heading, shapesNear) {
   });
 }
 
+/** Points, more than the lines of one row differ in height. */
+const ROW_LEVEL = 2;
+
+const bottomOf = ({ box }) => [box[1]];
+
 /** Entries beside each other, each behind a sign of the same size and another look. */
 function rowsOf(lines, signsNear) {
   const rows = [];
+  // Rows by their height on the page: only those of the same or the next level can be meant.
+  const levels = new Map();
   for (const { text, box, size, isOnMap: isHidden } of lines) {
     if (isHidden) continue;
     const sign = signAt({ box, size }, signsNear);
     if (!sign || !isEntry({ text })) continue;
     const entry = { text, sign, size, line: box, box: join(box, sign.box) };
-    const row = rows.find(
-      ([first]) =>
-        Math.abs(first.line[1] - box[1]) < 1.5 &&
-        Math.abs(first.size - size) < 0.5 &&
-        [widthOf, heightOf].every(side => Math.abs(side(first.sign.box) - side(sign.box)) < 1)
-    );
+    const level = Math.floor(box[1] / ROW_LEVEL);
+    const near = [-1, 0, 1].flatMap(step => levels.get(level + step) || []);
+    const row = near
+      .sort((a, b) => a - b)
+      .map(at => rows[at])
+      .find(
+        ([first]) =>
+          Math.abs(first.line[1] - box[1]) < 1.5 &&
+          Math.abs(first.size - size) < 0.5 &&
+          [widthOf, heightOf].every(side => Math.abs(side(first.sign.box) - side(sign.box)) < 1)
+      );
     if (row) row.push(entry);
-    else rows.push([entry]);
+    else {
+      levels.set(level, [...(levels.get(level) || []), rows.length]);
+      rows.push([entry]);
+    }
   }
   return rows.filter(row => new Set(row.map(({ sign }) => sign.look)).size > 1);
 }
 
-const nameBeside = (key, lines) =>
-  lines.find(
+const nameBeside = (key, linesAt) =>
+  linesAt(key.box[1] - 0.31 * key.size, key.box[1] + 0.31 * key.size).find(
     line =>
       HAS_WORD.test(line.text) &&
       Math.abs(line.box[1] - key.box[1]) < 0.3 * key.size &&
@@ -346,11 +361,12 @@ const nameBeside = (key, lines) =>
 
 /** Entries with a letter or a number for a sign: `A  Warnemünde`. */
 function keysOf(lines) {
+  const linesAt = byPlace(lines, bottomOf);
   const keys = lines.flatMap(line => {
     const [, key, name] = line.text.match(KEY) || [];
     if (!key) return [];
     if (name) return [{ ...line, key, name, edge: null }];
-    const found = nameBeside(line, lines);
+    const found = nameBeside(line, linesAt);
     if (!found) return [];
     const box = join(line.box, found.box);
     return [{ ...line, key, name: found.text, edge: found.box[0], own: line.box, box }];
@@ -567,12 +583,13 @@ export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN }
       found.push(group);
   }
   // `+6600  more cars`: the number is the sign.
+  const linesAt = byPlace(lines, bottomOf);
   for (const key of lines) {
     const group = found.find(
       ({ box }) => Math.abs(box[0] - key.box[0]) < 5 && gapsOf(box, key.box)[1] < 3 * key.size
     );
     if (!group || !SAMPLE.test(key.text) || isIn(key)) continue;
-    const name = HAS_WORD.test(key.text) ? null : nameBeside(key, lines);
+    const name = HAS_WORD.test(key.text) ? null : nameBeside(key, linesAt);
     const entry = name ? { text: `${key.text} ${name.text}`, box: join(key.box, name.box) } : key;
     if (!HAS_WORD.test(entry.text) || !isEntry(entry)) continue;
     group.box = join(group.box, entry.box);

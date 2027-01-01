@@ -890,6 +890,17 @@ hybrid files, with all older ones). `engine/deletedObjects.js` decides, before a
 The new file holds only what something in it refers to: no old revision, no comment that stands on no page, no page that
 only a link still names.
 
+### Files that take long
+
+A page can have a hundred thousand objects. What looks for neighbours asks `engine/touching.js` and never goes through
+all others for each one. Three things are less obvious:
+
+- **Hidden text** on a page with 5,000 objects or more is drawn in rows of 64 pixels, and only the rows that are needed.
+  pdfium takes time for each object by the size of the picture, not by what is in it.
+- **Letters are read again** after the repair of the fonts, without lines and pictures (`onlyLetters` of `readPages`), and
+  before the second look only on pages with a font in doubt.
+- **Shapes of letters** are compared as bits, 32 cells at a time.
+
 ### Coloured dots in tables
 
 `engine/structure/cellMarks.js`: a column with at least three cells that hold nothing but a dot gets a Figure for each dot.

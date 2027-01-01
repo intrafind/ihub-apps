@@ -303,9 +303,13 @@ function headsOfText(states, edges) {
     const keys = new Set(lines.filter(({ isTop }) => isTop).map(({ key }) => key));
     for (const key of keys) pages.set(key, [...(pages.get(key) || []), index]);
   }
+  const known = new Map();
   const isText = index => {
-    const text = states[index].glyphs.filter(({ isRunning, turn }) => !isRunning && !turn);
-    return linesOf(text).lines.filter(line => line.text.length > 50).length > 7;
+    if (!known.has(index)) {
+      const text = states[index].glyphs.filter(({ isRunning, turn }) => !isRunning && !turn);
+      known.set(index, linesOf(text).lines.filter(line => line.text.length > 50).length > 7);
+    }
+    return known.get(index);
   };
   const often = [...pages].filter(([, own]) => own.length > 0.5 * states.length);
   return new Set(often.filter(([, own]) => own.some(isText)).map(([key]) => key));

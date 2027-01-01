@@ -6,6 +6,7 @@
  *
  * @module services/documents/accessibility/engine/structure/page
  */
+import { byPlace } from '../touching.js';
 import { isInStrips } from '../scanInStrips.js';
 import { rowsBelowNames } from './alignedRows.js';
 import { betterTables, withHeads } from './amounts.js';
@@ -2369,6 +2370,8 @@ export function layPage(state) {
   if (strips.length) notes.doubt += 0.3;
   const drawnFigures = [];
   const usual = median(loose.flatMap(({ size, drawn }) => drawn.map(() => size))) || 10;
+  /** The lines by where they begin. */
+  let looseAt;
   const free = new Set(
     loose.filter(line => !prose.has(line) && !line.drawn.some(({ form }) => form))
   );
@@ -2431,8 +2434,9 @@ export function layPage(state) {
         // The shares around a small circle do belong to it, and so does its legend, but not a name
         // or the first lines of a text that goes on below.
         const legend = [...legendOf(figure, labels, parts)];
+        looseAt ??= byPlace(loose, line => [line.u0]);
         const goesOn = ({ base, u0, size }) =>
-          loose.some(
+          looseAt(u0 - 3, u0 + 3).some(
             line =>
               Math.abs(line.u0 - u0) < 3 &&
               Math.abs(line.size - size) < 0.5 &&

@@ -13,7 +13,7 @@ import { areaOf, common, heightOf, join, middleOf, shareIn, widthOf } from './bo
 import { evenNumbers, valueOf } from './chartFacts.js';
 import { isSolid } from './drawnBars.js';
 import { levelCharts, levelRows, NUMBER } from './levelCharts.js';
-import { touchingIn } from './touching.js';
+import { nearAlong, nearIn, touchingIn } from './touching.js';
 
 /** Points an axis is high at least. */
 const LOWEST = 40;
@@ -70,11 +70,12 @@ const roundedBy = (values, step) => new Set(values.map(value => Math.round(value
 /** Axes at the left of a drawing: numbers in one column that count evenly upwards. */
 function axesIn(lines) {
   const numbers = lines.filter(({ text, isTurned }) => !isTurned && NUMBER.test(text));
+  const near = nearAlong(numbers, 0);
   const taken = new Set();
   const axes = [];
   for (const first of numbers) {
     if (taken.has(first)) continue;
-    const column = numbers
+    const column = near(first, 0.2 * first.size)
       .filter(
         other =>
           !taken.has(other) &&
@@ -353,8 +354,13 @@ function sizedPieces(lines, shapes, pageArea) {
     .filter(shape => isSolid(shape, pageArea) && !shape.hasCurves)
     .flatMap(shape => (shape.rects || [shape.box]).map(box => ({ shape, box })));
   if (solid.length < FEWEST_SIZED || solid.length > MOST_PIECES) return [];
+  const numbersNear = nearIn(numbers);
+  const room = 2 * numbers.reduce((most, { size }) => Math.max(most, size), 0);
   const pieces = withPiles(solid)
-    .map(piece => ({ ...piece, values: numbers.filter(isAt(piece)).map(valueIn) }))
+    .map(piece => {
+      const own = numbersNear(piece.box, room).filter(isAt(piece));
+      return { ...piece, values: own.map(valueIn) };
+    })
     .filter(({ values }) => values.length && values.length <= MOST_NUMBERS);
   const found = [];
   const seen = new Set();

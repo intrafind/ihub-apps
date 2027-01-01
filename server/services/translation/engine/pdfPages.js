@@ -319,7 +319,7 @@ function isWide([left, bottom, right, top], points) {
 }
 
 /** Every object of a page: the texts by address, and where lines and pictures are. */
-function objectsOf(module, memory, page, fonts) {
+function objectsOf(module, memory, page, fonts, onlyLetters) {
   const texts = new Map();
   const shapes = [];
   const counts = new Map();
@@ -341,7 +341,7 @@ function objectsOf(module, memory, page, fonts) {
         const own = memory.floats(6, at => module._FPDFPageObj_GetMatrix(object, at)) || IDENTITY;
         const color = memory.numbers(4, (...at) => module._FPDFPageObj_GetFillColor(object, ...at));
         const font = fontOf(module, memory, object, fonts);
-        const clip = shared(window, clipOf(module, memory, object, matrix));
+        const clip = onlyLetters ? null : shared(window, clipOf(module, memory, object, matrix));
         texts.set(object, {
           key: `${key}${textAt}`,
           order,
@@ -367,11 +367,12 @@ function objectsOf(module, memory, page, fonts) {
           multiply(own, matrix),
           `${key}${formAt}/`,
           depth + 1,
-          shared(window, clipOf(module, memory, object, matrix))
+          onlyLetters ? null : shared(window, clipOf(module, memory, object, matrix))
         );
         formAt += 1;
         continue;
       }
+      if (onlyLetters) continue;
       const box = memory.floats(4, at =>
         module._FPDFPageObj_GetBounds(object, at, at + 4, at + 8, at + 12)
       );
@@ -498,7 +499,8 @@ function charactersOf(module, memory, textPage, texts) {
       module._FPDFText_GetCharOrigin(textPage, index, at, at + 8)
     );
     if (!box || !origin) continue;
-    const [x, y] = new Float64Array(module.HEAPU8.slice(memory.at, memory.at + 16).buffer);
+    // Two numbers of eight bytes each. `malloc` starts at a place that they can be read from.
+    const [x, y] = [0, 1].map(index => module.HEAPF64[(memory.at >> 3) + index]);
     characters.push({
       code: module._FPDFText_GetUnicode(textPage, index),
       hasNoText: module._FPDFText_HasUnicodeMapError(textPage, index) === 1,
@@ -528,9 +530,11 @@ function charactersOf(module, memory, textPage, texts) {
  * @param {Uint8Array} file
  * @param {(page: Object, index: number) => void} onPage - Gets `{ width, height, characters, texts,
  *   shapes, counts }`; one page at a time, so a long file needs little memory.
+ * @param {{ onlyLetters?: boolean, only?: Set<number> }} [options] - `onlyLetters`: `shapes` is empty,
+ *   `counts` has texts and forms only, and no text has a `clip`. `only`: the pages to read.
  * @returns {Promise<number>} The number of pages.
  */
-export async function readPages(file, onPage) {
+export async function readPages(file, onPage, { onlyLetters = false, only } = {}) {
   const module = await pdfium();
   const memory = new Memory(module);
   const at = module.wasmExports.malloc(file.length);
@@ -548,12 +552,13 @@ export async function readPages(file, onPage) {
     const fonts = new Map();
     const total = module._FPDF_GetPageCount(document);
     for (let index = 0; index < total; index += 1) {
+      if (only && !only.has(index)) continue;
       const page = module._FPDF_LoadPage(document, index);
       if (!page) {
         throw new TranslationError('TRANSLATION_FILE_DAMAGED', 'A page of the file is damaged');
       }
       const textPage = module._FPDFText_LoadPage(page);
-      const { texts, shapes, counts } = objectsOf(module, memory, page, fonts);
+      const { texts, shapes, counts } = objectsOf(module, memory, page, fonts, onlyLetters);
       const characters = charactersOf(module, memory, textPage, texts);
       onPage({ characters, texts: [...texts.values()], shapes, counts }, index);
       module._FPDFText_ClosePage(textPage);

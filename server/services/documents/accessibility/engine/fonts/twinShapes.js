@@ -113,21 +113,54 @@ export function cellsOf(lines, { size, left, bottom, across, up }) {
   return { cells, area };
 }
 
+/** Cells as bits, 32 in a number: every glyph is compared with every letter. */
+export function bitsOf(cells) {
+  const bits = new Int32Array(Math.ceil(cells.length / 32));
+  for (let index = 0; index < cells.length; index += 1) {
+    if (cells[index]) bits[index >> 5] |= 1 << (index & 31);
+  }
+  return bits;
+}
+
+/** The bits with the one before (`-1`) or behind (`1`) each at its place. */
+export const besideOf = (bits, side) =>
+  side < 0
+    ? bits.map((own, at) => (own << 1) | (bits[at - 1] >>> 31))
+    : bits.map((own, at) => (own >>> 1) | (bits[at + 1] << 31));
+
+/** How many bits are set in both. */
+export function inBoth(a, b) {
+  let both = 0;
+  for (let index = 0; index < a.length; index += 1) {
+    let bits = a[index] & b[index];
+    bits -= (bits >>> 1) & 0x55555555;
+    bits = (bits & 0x33333333) + ((bits >>> 2) & 0x33333333);
+    both += Math.imul((bits + (bits >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;
+  }
+  return both;
+}
+
 /** Which cells of the em square the glyph covers. */
 function coverOf(font, glyph) {
   const lines = font.contoursOf(glyph).map(contour => linesOf(contour, font.unitsPerEm));
-  return cellsOf(lines, { size: CELLS, left: LEFT, bottom: BOTTOM, across: STEP, up: STEP });
-}
-
-function overlapAt(a, b, shift) {
-  let both = 0;
-  const last = a.cells.length - 2;
-  for (let index = 2; index < last; index += 1) both += a.cells[index] & b.cells[index + shift];
-  return both / (a.area + b.area - both || 1);
+  const grid = { size: CELLS, left: LEFT, bottom: BOTTOM, across: STEP, up: STEP };
+  const { cells, area } = cellsOf(lines, grid);
+  const bits = bitsOf(cells);
+  // The first and the last two cells have no neighbor to be shifted to.
+  const inner = bits.slice();
+  inner[0] &= ~3;
+  inner[inner.length - 1] &= 0x3fffffff;
+  return { area, bits: inner, shifted: [bits, besideOf(bits, -1), besideOf(bits, 1)] };
 }
 
 /** The part of both glyphs together that both cover. A stem may stand one cell beside its twin. */
-const overlap = (a, b) => Math.max(...[0, -1, 1].map(shift => overlapAt(a, b, shift)));
+const overlap = (a, b) =>
+  Math.max(
+    ...b.shifted.map(bits => {
+      const both = inBoth(a.bits, bits);
+      return both / (a.area + b.area - both || 1);
+    })
+  );
 
 /** Letters that differ in one small stroke, and how much better one must fit. */
 const ALIKE = { I: 'l', l: 'I', O: 'Q', Q: 'O', '\ufb01': '\ufb02', '\ufb02': '\ufb01' };

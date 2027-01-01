@@ -90,7 +90,7 @@ export function silentLabels(figures, plan, pages, read, ofAuthor = new Set()) {
     if (!byPage.has(page)) byPage.set(page, []);
     byPage.get(page).push(figure);
   }
-  return [...byPage].flatMap(([page, own]) => {
+  const doubtful = [...byPage].flatMap(([page, own]) => {
     const letters = Map.groupBy(
       pages[page].characters.filter(({ text }) => !text.isHidden && !text.isInvisible),
       ({ text }) => text.key
@@ -105,20 +105,23 @@ export function silentLabels(figures, plan, pages, read, ofAuthor = new Set()) {
       const inside = contentOf(figure).flatMap(({ keys = [], from = 0, to = Infinity }) =>
         keys.flatMap(key => (letters.get(key) || []).slice(from, to))
       );
-      if (!inside.length || !lostIn(linesOf(inside), hears, most, isPhoto).length) return [];
-      // Only now it is worth knowing which of the numbers stand at an axis.
-      const axis = new Set(
-        (factsOf([figure], plan, pages).get(figure.id)?.labels || [])
-          .filter(({ isAxis }) => isAxis)
-          .map(({ text }) => text)
-      );
-      const texts = lostIn(
-        linesOf(inside).map(line => ({ ...line, isAxis: axis.has(line.text) })),
-        hears,
-        most,
-        isPhoto
-      );
-      return texts.length ? [{ page, id: figure.id, texts }] : [];
+      if (!inside.length) return [];
+      const lines = linesOf(inside);
+      const lostOf = labels => lostIn(labels, hears, most, isPhoto);
+      return lostOf(lines).length ? [{ page, figure, lines, lostOf }] : [];
     });
+  });
+  // Only now it is worth knowing which of the numbers stand at an axis.
+  const facts = factsOf(
+    doubtful.map(({ figure }) => figure),
+    plan,
+    pages
+  );
+  return doubtful.flatMap(({ page, figure: { id }, lines, lostOf }) => {
+    const axis = new Set(
+      (facts.get(id)?.labels || []).filter(({ isAxis }) => isAxis).map(({ text }) => text)
+    );
+    const texts = lostOf(lines.map(line => ({ ...line, isAxis: axis.has(line.text) })));
+    return texts.length ? [{ page, id, texts }] : [];
   });
 }

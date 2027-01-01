@@ -33,7 +33,7 @@ import { measuredBars } from './measuredBars.js';
 import { pyramidOf } from './pyramid.js';
 import { namesOfShares } from './rings.js';
 import { thinSlicesOf } from './thinSlices.js';
-import { nearIn } from './touching.js';
+import { nearAlong, nearIn } from './touching.js';
 
 /** `12,5 %`, `(0,1%)`, `112,4 Mio. Euro`, `670 €/ha`. */
 const NUMBER =
@@ -146,8 +146,7 @@ function withoutShadows(labels) {
   );
 }
 
-/** What a label says as a number, or NaN. A point or a space can stand between thousands. */
-export function valueOf(text) {
+function readValue(text) {
   const plain = text
     .replace(/[−–—]\s?(?=\d)|^\s*-\s+(?=\d)/g, '-')
     .replace(/(?<=\d)[\s’'](?=\d{3}(?!\d))/g, '');
@@ -158,6 +157,21 @@ export function valueOf(text) {
   const last = Math.max(found.lastIndexOf(','), found.lastIndexOf('.'));
   if (last < 0) return Number(found);
   return Number(`${found.slice(0, last).replace(/[.,]/g, '')}.${found.slice(last + 1)}`);
+}
+
+/** The numbers of a plan are compared with each other, and each of them is asked for many times. */
+const values = new Map();
+const MOST_VALUES = 20000;
+
+/** What a label says as a number, or NaN. A point or a space can stand between thousands. */
+export function valueOf(text) {
+  let value = values.get(text);
+  if (value === undefined) {
+    value = readValue(text);
+    if (values.size >= MOST_VALUES) values.clear();
+    values.set(text, value);
+  }
+  return value;
 }
 
 /**
@@ -251,13 +265,15 @@ function isInRowOfValues(found, line, axis, labels) {
  */
 function markAxes(labels, all) {
   const numbers = labels.filter(({ isNumber }) => isNumber);
+  const room = 0.15 * numbers.reduce((most, { size }) => Math.max(most, size), 0);
   for (const axis of [0, 1]) {
     const across = 1 - axis;
+    const near = nearAlong(numbers, across);
     const placesOf = ({ box }) => [box[across], box[across + 2], middleOf(box, across)];
     for (const first of numbers) {
       if (first.isAxis) continue;
       const places = placesOf(first);
-      const line = numbers
+      const line = near(first, room)
         .filter(label =>
           placesOf(label).some((place, at) => Math.abs(place - places[at]) < 0.15 * label.size)
         )

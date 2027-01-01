@@ -207,11 +207,12 @@ function markClash(a, b) {
  * @param {Object[]} glyphs - In drawing order.
  */
 export function dropDrawnAgain(glyphs) {
-  const open = strokesOf(glyphs);
+  // The next one stands at the end.
+  const open = strokesOf(glyphs).reverse();
   const byBase = new Map();
   const levelOf = ({ base, turn }, step = 0) => `${turn}/${Math.round(base / 4) + step}`;
   while (open.length) {
-    let stroke = open.shift();
+    let stroke = open.pop();
     const { size } = stroke;
     const near = [-1, 0, 1]
       .flatMap(step => byBase.get(levelOf(stroke, step)) || [])
@@ -234,7 +235,7 @@ export function dropDrawnAgain(glyphs) {
       }
       // Two pieces are left where the other one stood in the middle.
       stroke = found.rest.pop();
-      open.unshift(...found.rest);
+      open.push(...found.rest.reverse());
       if (!stroke) break;
     }
     if (!stroke) continue;

@@ -12,7 +12,7 @@
  *
  * @module services/documents/accessibility/engine/fonts/likeness
  */
-import { USUAL, cellsOf, linesOf } from './twinShapes.js';
+import { USUAL, bitsOf, cellsOf, inBoth, linesOf } from './twinShapes.js';
 
 const CELLS = 40;
 /** What a difference in height costs, for each em, and one in width, for each factor e. */
@@ -38,13 +38,13 @@ export function boxedShape(font, glyph) {
   if (!(right > left && top > bottom)) return null;
   const [width, height] = [right - left, top - bottom];
   const grid = { size: CELLS, left, bottom, across: width / CELLS, up: height / CELLS };
-  return { ...cellsOf(lines, grid), bottom, top, width };
+  const { cells, area } = cellsOf(lines, grid);
+  return { bits: bitsOf(cells), area, bottom, top, width };
 }
 
 /** 1 for the same shape in the same place, and less for everything else. */
 function likeness(a, b, costs) {
-  let both = 0;
-  for (let index = 0; index < a.cells.length; index += 1) both += a.cells[index] & b.cells[index];
+  const both = inBoth(a.bits, b.bits);
   return (
     both / (a.area + b.area - both || 1) -
     costs.height * (Math.abs(a.bottom - b.bottom) + Math.abs(a.top - b.top)) -

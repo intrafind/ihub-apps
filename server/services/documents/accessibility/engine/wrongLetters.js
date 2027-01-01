@@ -124,8 +124,9 @@ async function glyphsIn(doc, suspects) {
     }
     putStream(doc, font, 'ToUnicode', writeTexts(texts, map ?? null));
   }
-  const pages = [];
-  await readPages(await doc.save({ updateFieldAppearances: false }), ({ characters }, index) => {
+  const pages = Array.from({ length: doc.getPageCount() }, () => []);
+  const withDoubt = new Set([...suspects.values()].flatMap(({ use }) => [...use.pages]));
+  const onPage = ({ characters }, index) => {
     const seen = new Set();
     pages[index] = characters.flatMap(({ code, box, text }) => {
       if (text.isInvisible || code <= 32 || code === 160 || !(box[2] > box[0])) return [];
@@ -135,7 +136,9 @@ async function glyphsIn(doc, suspects) {
       seen.add(place);
       return [{ code, box, ...owners[code - PRIVATE] }];
     });
-  });
+  };
+  const bytes = await doc.save({ updateFieldAppearances: false });
+  await readPages(bytes, onPage, { onlyLetters: true, only: withDoubt });
   return pages;
 }
 

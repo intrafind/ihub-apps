@@ -51,12 +51,15 @@ class Grid {
     return Math.max(0, Math.min(this.count - 1, at));
   }
 
-  *cellsOf(box, room) {
-    const [left, bottom] = [0, 1].map(axis => this.cellAt(box[axis] - room, axis));
-    const [right, top] = [0, 1].map(axis => this.cellAt(box[axis + 2] + room, axis));
+  /** The numbers of the squares a box lies in. */
+  cellsOf(box, room) {
+    const [left, right] = [this.cellAt(box[0] - room, 0), this.cellAt(box[2] + room, 0)];
+    const [bottom, top] = [this.cellAt(box[1] - room, 1), this.cellAt(box[3] + room, 1)];
+    const cells = [];
     for (let y = bottom; y <= top; y += 1) {
-      for (let x = left; x <= right; x += 1) yield y * this.count + x;
+      for (let x = left; x <= right; x += 1) cells.push(y * this.count + x);
     }
+    return cells;
   }
 
   /** How many squares a box lies in. */
@@ -68,6 +71,9 @@ class Grid {
     );
   }
 }
+
+/** One of so many items is found. */
+const MANY_FOUND = 8;
 
 /** An item in more squares than this is looked at each time. */
 const MOST_OF_ONE = 256;
@@ -95,6 +101,7 @@ export function nearIn(items, boxOf = ({ box }) => box) {
     if (grid.sizeOf(box, room + 0.01) > items.length) return items;
     search += 1;
     const found = [...everywhere];
+    for (const at of everywhere) seenIn[at] = search;
     for (const cell of grid.cellsOf(box, room + 0.01)) {
       for (const at of grid.cells[cell]) {
         if (seenIn[at] === search) continue;
@@ -102,8 +109,29 @@ export function nearIn(items, boxOf = ({ box }) => box) {
         found.push(at);
       }
     }
+    // With many of them it is quicker to go through all items than to sort.
+    if (found.length * MANY_FOUND > items.length) {
+      return items.filter((_, at) => seenIn[at] === search);
+    }
     return found.sort((a, b) => a - b).map(at => items[at]);
   };
+}
+
+/**
+ * Items by where they begin and end along one axis, whatever their place along the other one.
+ *
+ * @param {Array<{ box: number[] }>} items
+ * @param {0|1} axis
+ * @returns {(item: { box: number[] }, room: number) => Object[]} The items with an edge or the middle
+ *   as close as `room` to that of another one, and others near it, in the order of `items`.
+ */
+export function nearAlong(items, axis) {
+  const spanOf = ({ box }) => {
+    const ends = [box[axis], box[axis + 2]];
+    return [Math.min(...ends), Math.min(...ends), Math.max(...ends), Math.max(...ends)];
+  };
+  const near = nearIn(items, spanOf);
+  return (item, room) => near(spanOf(item), room);
 }
 
 /** The shapes nobody has taken yet, by the parts of the page they lie in. */

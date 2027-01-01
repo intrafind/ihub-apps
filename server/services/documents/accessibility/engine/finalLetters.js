@@ -70,7 +70,8 @@ export function compareLetters(before, after) {
  * @param {Uint8Array} repaired - The new file.
  */
 export async function takeFinalLetters(pages, repaired) {
-  await readPages(repaired, ({ characters }, index) => {
+  const onPage = ({ characters }, index) => {
     if (pages[index]) compareLetters(pages[index].characters, characters);
-  });
+  };
+  await readPages(repaired, onPage, { onlyLetters: true });
 }

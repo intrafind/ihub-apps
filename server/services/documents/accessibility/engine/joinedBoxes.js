@@ -12,7 +12,7 @@
  */
 import { aimedAt, labelsAt, pointsTo, targetsOf, TO_BOX } from './arrows.js';
 import { areaOf, common, gapsOf, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
-import { touchingIn } from './touching.js';
+import { nearIn, touchingIn } from './touching.js';
 
 /** A page with more shapes or lines of text is a map or a large table. */
 const MOST_SHAPES = 6000;
@@ -679,10 +679,10 @@ export function partedBy(shapes) {
         !isPicture && isFilled && points <= BOX_CORNERS && heightOf(box) > LEAST_HIGH
     )
     .map(({ box }) => box);
+  const near = nearIn(boxes, box => box);
   const isIn = (letter, box) => shareIn(letter.box, box) > 0.5;
-  return (one, next) =>
-    boxes.some(box => isIn(one, box) && !isIn(next, box)) &&
-    boxes.some(box => isIn(next, box) && !isIn(one, box));
+  const isAlone = (one, other) => near(one.box).some(box => isIn(one, box) && !isIn(other, box));
+  return (one, next) => isAlone(one, next) && isAlone(next, one);
 }
 
 const placeOf = ({ outer, box }) => outer || box;

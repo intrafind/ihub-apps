@@ -24,6 +24,12 @@ const LONGEST_SIDE = 3000;
 /** Pixels between two strips of a page that are drawn, and how many there are at most. */
 const STRIP_GAP = 60;
 const MOST_STRIPS = 4;
+/**
+ * From so many objects on a page is drawn in rows of this many pixels, and only where they are
+ * needed: for each object pdfium goes through the whole picture that is asked for.
+ */
+const MANY_OBJECTS = 5000;
+const ROW = 64;
 /** Steps of a color channel. Up to the first nothing changes, up to the second hardly anything. */
 const SAME = 4;
 const FAINT = 20;
@@ -210,6 +216,18 @@ function drawn(module, page, { width, height }, [left, top, right, bottom]) {
   return data;
 }
 
+/** Like `drawn`, but row by row. Rows without one of the places stay empty. */
+function drawnInRows(module, page, size, [left, top, right, bottom], places) {
+  const line = 4 * (right - left);
+  const data = new Uint8Array(line * (bottom - top));
+  for (let from = top; from < bottom; from += ROW) {
+    const to = Math.min(bottom, from + ROW);
+    if (!places.some(([, y0, , y1]) => y0 < to && y1 > from)) continue;
+    data.set(drawn(module, page, size, [left, from, right, to]), line * (from - top));
+  }
+  return data;
+}
+
 /** The largest step between two pictures in a box, and between two pixels of the first one there. */
 function compare([before, after], width, [x0, y0, x1, y1]) {
   let step = 0;
@@ -243,7 +261,7 @@ function stripsOf(boxes) {
 }
 
 /** Draws the places of the suspects of a page with and without them. */
-function lookAt(module, page, suspects) {
+function lookAt(module, page, suspects, isCrowded) {
   const [wide, tall] = [module._FPDF_GetPageWidthF(page), module._FPDF_GetPageHeightF(page)];
   const scale = Math.min(PIXELS_PER_POINT, LONGEST_SIDE / Math.max(wide, tall));
   const size = { width: Math.ceil(wide * scale), height: Math.ceil(tall * scale) };
@@ -263,8 +281,10 @@ function lookAt(module, page, suspects) {
   });
   module.wasmExports.free(at);
   const isOnPage = ([x0, y0, x1, y1]) => x1 > x0 && y1 > y0;
-  const strips = stripsOf(places.filter(isOnPage));
-  const pictures = () => strips.map(strip => drawn(module, page, size, strip));
+  const seen = places.filter(isOnPage);
+  const strips = stripsOf(seen);
+  const draw = isCrowded ? drawnInRows : drawn;
+  const pictures = () => strips.map(strip => draw(module, page, size, strip, seen));
   const objects = textObjects(module, page);
   const before = pictures();
   for (const { key } of suspects.flatMap(({ text, doubles }) => [text, ...doubles]))
@@ -290,7 +310,7 @@ function drawPages(module, bytes, wanted) {
     for (const { page, suspects } of wanted) {
       const own = document && module._FPDF_LoadPage(document, page.index);
       if (!own) continue;
-      lookAt(module, own, suspects);
+      lookAt(module, own, suspects, page.shapes.length + page.texts.length >= MANY_OBJECTS);
       module._FPDF_ClosePage(own);
     }
   } finally {
