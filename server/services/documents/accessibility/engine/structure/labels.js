@@ -82,6 +82,82 @@ function captionOf([l, b, r, t], letters, size, side, reach = 1) {
   return { ...found, away: Math.max(0, away(closest)) };
 }
 
+/** `... under section`, `... income,`: words with which no name ends. */
+const GOES_ON = /(?:[-,/(&]|(?:^|\s)\p{Ll}{2,4})$/u;
+const GOES_ON_WITH = /^[\p{Ll}(§]/u;
+const MOST_LINES = 4;
+
+/**
+ * A name over several lines: the lines below (`-1`) or above (`1`) that begin where it begins and
+ * belong to the same words.
+ */
+function wholeName(found, letters, fields, side) {
+  const all = [found];
+  while (all.length < MOST_LINES) {
+    const own = side > 0 ? all[0] : all.at(-1);
+    const { base, size } = own.glyphs[0];
+    const start = leastOf(own.glyphs.map(({ u0 }) => u0));
+    const near = letters.filter(
+      glyph =>
+        side * (glyph.base - base) > 0.7 * size &&
+        side * (glyph.base - base) < 1.5 * size &&
+        Math.abs(glyph.size / size - 1) < 0.08
+    );
+    const first = near.find(({ u0 }) => Math.abs(u0 - start) < 0.4 * size);
+    if (!first) break;
+    const row = near.filter(glyph => Math.abs(glyph.base - first.base) < 0.2 * size);
+    const isIn = row.some(({ u0, u1 }) => u0 < first.u0 - 0.1 && u1 > first.u0 - 1.2 * size);
+    const isOfField = fields.some(
+      ({ box: [l, b, r, t] }) =>
+        b < first.base + 0.5 * size &&
+        t > first.base &&
+        l < first.u0 + 20 * size &&
+        r > start - 4 * size
+    );
+    const next =
+      !isIn &&
+      !isOfField &&
+      nearest(
+        row.filter(({ u0 }) => u0 >= first.u0 - 0.1),
+        first.u0,
+        size,
+        1
+      );
+    if (!next || next.glyphs.some(({ isLabel }) => isLabel)) break;
+    const [high, low] = side > 0 ? [next, own] : [own, next];
+    if (!GOES_ON.test(high.text) && !GOES_ON_WITH.test(low.text)) break;
+    if (side > 0) all.unshift(next);
+    else all.push(next);
+  }
+  if (all.length === 1) return found;
+  const text = all.reduce(
+    (said, part) =>
+      /\p{Ll}-$/u.test(said) && /^\p{Ll}/u.test(part.text)
+        ? said.slice(0, -1) + part.text
+        : `${said} ${part.text}`.trim(),
+    ''
+  );
+  return { ...found, text, glyphs: all.flatMap(({ glyphs }) => glyphs) };
+}
+
+/** Rows of boxes to tick that stand behind their words: `yes [] no []`. */
+function boxesBehind(buttons, letters, size) {
+  const rows = [];
+  for (const field of [...buttons].sort((a, b) => a.box[0] - b.box[0])) {
+    const [, b, , t] = field.box;
+    const row = rows.find(own => own[0].box[1] < (b + t) / 2 && own[0].box[3] > (b + t) / 2);
+    if (row) row.push(field);
+    else rows.push([field]);
+  }
+  const isBehind = ({ box: [l, b, r, t] }) => {
+    const level = letters.filter(({ base }) => base > b - 0.4 * size && base < t);
+    const before = l - mostOf(level.filter(({ u1 }) => u1 <= l + 1).map(({ u1 }) => u1));
+    const after = leastOf(level.filter(({ u0 }) => u0 >= r - 1).map(({ u0 }) => u0)) - r;
+    return before < 2 * size && Math.max(before, 0.2 * size) < 0.6 * after;
+  };
+  return new Set(rows.filter(row => row.length > 1 && row.every(isBehind)).flat());
+}
+
 /** Whether the line of a letter has begun left of a field: it is not about this field alone. */
 function isCut({ base, size }, edge, letters) {
   const row = letters.filter(glyph => Math.abs(glyph.base - base) < 0.2 * size);
@@ -119,6 +195,7 @@ export function labelFields(state) {
     }
   }
   const unnamed = [];
+  const behind = boxesBehind(fields.filter(isButton), letters, size);
   for (const field of fields) {
     const { form, box, upper, lower } = field;
     const [l, b, r, t] = box;
@@ -142,7 +219,8 @@ export function labelFields(state) {
         size,
         1
       );
-      found = right || left;
+      found =
+        (behind.has(field) && left) || (right && wholeName(right, letters, fields, -1)) || left;
     } else {
       // Words can begin a little left of the field they name.
       const start = l - 0.6 * size;
@@ -162,6 +240,9 @@ export function labelFields(state) {
       const isNamed = beside && /:$/.test(beside.text);
       if (below > 0 && lower && !isNamed) found = lower;
       else found = beside || (isName(over.text) ? over : left);
+      if (found && found !== lower && GOES_ON_WITH.test(found.text)) {
+        found = { ...wholeName(found, letters, fields, 1), isBeside: found === left };
+      }
       if (found && !isName(found.text)) found = null;
       if (!found) unnamed.push(field);
     }
@@ -171,7 +252,7 @@ export function labelFields(state) {
     form.label = tidy(found.text);
     // The words for several fields begin at the first of them.
     field.isWide = found === lower && found.edge > r;
-    field.isBeside = found === left;
+    field.isBeside = found === left || Boolean(found.isBeside);
   }
   // Words well below a line to write on name it when no other field has them.
   for (const { form, box } of unnamed) {

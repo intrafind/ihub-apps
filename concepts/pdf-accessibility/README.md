@@ -49,10 +49,20 @@ the page itself shows that there is no doubt.
 - **Fields** take their name from words beside, above or below them, or from the heads of their row and
   column. A box to tick after its words gets the first words of its row as well: `Yes, Alarm in the hall`.
   Fields for one letter each share one name and are numbered. Fields of a page with the same name also get
-  the title over them. Only a field without any such words is unsure.
+  the title over them. Words behind a box that go on in the next line are read to their end. Only a field
+  without any such words is unsure.
 - **Columns of words in one drawn row** are read row by row when each line is an entry of its own. When some
   lines are and others may not be, the page gets `unsure-table` (`structure/levelRows.js`).
+- **Columns of words without lines** are a table when their rows line up in every column. When only some lines
+  do, or when two columns have names but nothing proves the rows, the page gets `unsure-table`. Two texts side
+  by side, lists, addresses and cards are none (`structure/alignedRows.js`).
+- **A passage below the heading of another column** makes the order unsure: both headings are read first, then
+  both texts, and the nearer heading is not the one that was read last.
+- **Names and units outside the lines of a table** are taken into it: names of columns right above it become
+  its head, and a unit for all values (`in T€`) above it or in its corner becomes a part of its name.
 - **A title of several lines** that comes back on several pages is read whole or left out whole, never in part.
+  A line at the top that is clearly larger than all other text of its page is a title and is read on each page,
+  unless most pages of a long text carry it.
 
 Known gap: without the second look, no flag covers wrong heading levels, for example when bold lines are no
 headings.

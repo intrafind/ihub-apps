@@ -14,6 +14,17 @@ import { isNumeric } from './textTable.js';
 export const UNIT =
   /^[([]?(?:in\s)?(?:€|EUR|Euro|T€|TEUR|Tsd\.?\s?(?:€|EUR|Euro|t)?|Mio\.?\s?(?:€|EUR|Euro|t)?|Mrd\.?\s?(?:€|EUR|Euro)?|%|Prozent|t|kg|km|ha|m²|m³|qm|kWh|MWh|GWh|Stück|Anzahl|Personen)[)\]]?$/;
 
+const MANY =
+  '(?:1\\.?000|1\\.000\\.000|T(?:sd|ausend)\\.?|Mio\\.?|Mill(?:\\.|ionen)|Mrd\\.?|Milliarden|thousand|million)';
+const MONEY = `(?:T€|TEUR|T-?EUR|(?:${MANY}\\s?)?(?:€|EUR|Euro))`;
+const AMOUNT = `(?:${MONEY}|${MANY}|%|Prozent|per cent|percent|Tonnen|t|kg|km|ha|m²|m³|qm|kWh|MWh|GWh)`;
+/** The unit of a whole table and nothing else: `(in T€)`, `all values in per cent`, `- EUR -`. */
+const WHOLE_UNIT = new RegExp(
+  `^(?:(?:(?:alle|sämtliche|all)\\s)?(?:angaben|beträge|werte|zahlen|figures|values|amounts)\\s)?in\\s${AMOUNT}$|^${MONEY}$`,
+  'i'
+);
+const isWholeUnit = text => WHOLE_UNIT.test(text.replace(/^[\s\-–—([]+|[\s\-–—)\]:]+$/g, ''));
+
 const linesIn = ({ blocks }) => blocks.flatMap(({ lines = [] }) => lines);
 const wordsIn = cell => textOf(linesIn(cell));
 const isFilled = ({ blocks }) => blocks.length > 0;
@@ -93,6 +104,57 @@ function freeUnit(table) {
     table.cells.push({ ...unit, row: end, rowSpan: 1, column: 0, blocks: [] }, wide);
     return;
   }
+}
+
+/**
+ * `Treat-` and `ment` below it in rows of their own: names of columns that were broken, each half a
+ * name. They are one cell again, and rows that are left without a name are none.
+ */
+function joinBroken(table) {
+  const end = headEnd(table);
+  if (end < 2) return;
+  const heads = table.cells.filter(cell => cell.row < end && isFilled(cell));
+  const joined = [];
+  for (const upper of heads) {
+    const line = last(linesIn(upper));
+    if (!line || line.turn || !/\p{L}-$/u.test(line.text)) continue;
+    const rest = heads.find(lower => {
+      const [next] = linesIn(lower);
+      return (
+        lower.row > upper.row &&
+        next &&
+        /^\p{Ll}/u.test(next.text) &&
+        line.base - next.base > 0.7 * line.size &&
+        line.base - next.base < 1.5 * line.size &&
+        Math.min(line.u1, next.u1) > Math.max(line.u0, next.u0)
+      );
+    });
+    if (rest) joined.push([upper, rest]);
+  }
+  if (!joined.length) return;
+  const parts = joined.flat();
+  const top = leastOf(parts.map(({ row }) => row));
+  const below = heads.filter(cell => cell.row >= top && !parts.includes(cell));
+  if (below.length || joined.some(([, rest]) => rest.row + rest.rowSpan < end)) return;
+  for (const [upper, rest] of joined) {
+    upper.blocks = joinTexts(upper.blocks, rest.blocks);
+    const narrow = rest.colSpan < upper.colSpan ? rest : upper;
+    Object.assign(upper, { row: top, rowSpan: 1, column: narrow.column, colSpan: narrow.colSpan });
+  }
+  const gone = end - 1 - top;
+  table.cells = table.cells.filter(
+    cell =>
+      cell.row < top ||
+      cell.row >= end ||
+      (parts.includes(cell) && joined.some(([upper]) => upper === cell))
+  );
+  for (const cell of table.cells) {
+    if (cell.row >= end) cell.row -= gone;
+    else if (cell.row < top && cell.row + cell.rowSpan > top + 1)
+      cell.rowSpan = Math.min(cell.rowSpan, top + 1 - cell.row);
+  }
+  table.rows -= gone;
+  if (table.headRows) table.headRows = top + 1;
 }
 
 /** One unit in the middle below the names of the columns: it stands for all of them. */
@@ -273,6 +335,153 @@ function groupsAbove(blocks, index, table) {
   return above;
 }
 
+/** Where the texts of each column start and end, and the top of the table. */
+function placesIn(table) {
+  const places = Array.from({ length: table.columns }, () => null);
+  const all = [];
+  for (const cell of table.cells) {
+    for (const line of linesIn(cell)) {
+      if (line.turn) return null;
+      all.push(line);
+      if (cell.colSpan > 1) continue;
+      const own = places[cell.column];
+      places[cell.column] = own
+        ? [Math.min(own[0], line.u0), Math.max(own[1], line.u1)]
+        : [line.u0, line.u1];
+    }
+  }
+  if (!all.length) return null;
+  // A column without a cell of its own begins where the cells over it and the next one begin.
+  for (const cell of table.cells.filter(({ column, colSpan }) => colSpan > 1 && !places[column])) {
+    const lines = linesIn(cell);
+    if (!lines.length) continue;
+    const start = leastOf(lines.map(({ u0 }) => u0));
+    const end = leastOf([
+      mostOf(lines.map(({ u1 }) => u1)),
+      ...places.flatMap(own => (own?.[0] > start ? [own[0] - 1] : []))
+    ]);
+    places[cell.column] = [start, end];
+  }
+  const [left, , right] = around(all.map(({ u0, u1, v0, v1 }) => [u0, v0, u1, v1]));
+  return { places, left, right, top: mostOf(all.map(({ base }) => base)) };
+}
+
+/** The columns a name stands over, or the nearest one when it is beside all of them. */
+function columnsOver({ u0, u1, size }, places) {
+  const shares = places.map(own => (own ? Math.min(own[1], u1) - Math.max(own[0], u0) : -Infinity));
+  const wide = shares.flatMap((share, at) =>
+    share > 0.7 * (places[at]?.[1] - places[at]?.[0]) ? [at] : []
+  );
+  if (wide.length > 1) return wide;
+  const most = mostOf(shares);
+  return most > -4 * size ? [shares.indexOf(most)] : [];
+}
+
+/**
+ * The names of the columns can stand further above a table than its rows do, or in letters of
+ * another kind, and were read as loose lines before it. So can its first row.
+ *
+ * @returns {Object[]} The texts that are in the table now.
+ */
+function headAbove(blocks, index, table) {
+  const found = table.columns > 2 && table.rows > 1 ? placesIn(table) : null;
+  if (!found || table.headRows || table.isMelted) return [];
+  const { places, left, right, top } = found;
+  const isValue = text => isNumeric(text) && !DAY_OR_YEAR.test(text);
+  const first = table.cells.filter(cell => cell.row === 0 && cell.column > 0 && isFilled(cell));
+  const isData = own => own.filter(isValue).length >= 0.5 * own.length;
+  if (!first.length || !isData(first.map(wordsIn))) return [];
+  const used = [];
+  for (let at = index - 1; at >= 0; at -= 1) {
+    const { kind, lines, isTurned } = blocks[at];
+    if (kind !== 'text' || isTurned) break;
+    const isInside = ({ turn, u0, u1, base, size }) =>
+      !turn && u0 > left - 2 * size && u1 < right + 2 * size && base > top && base < top + 9 * size;
+    if (!lines.every(isInside)) break;
+    used.push(blocks[at]);
+  }
+  const levels = [];
+  for (const { block, line } of used
+    .flatMap(block => block.lines.map(line => ({ block, line })))
+    .sort((a, b) => a.line.base - b.line.base)) {
+    const level = last(levels);
+    if (level && line.base - level.base < 0.4 * line.size) level.entries.push({ block, line });
+    else levels.push({ base: line.base, size: line.size, entries: [{ block, line }] });
+  }
+  const rows = [];
+  const names = [];
+  let low = top;
+  for (const { base, size, entries } of levels) {
+    if (base - low > (names.length ? 1.9 : 3.2) * size) break;
+    const parts = entries
+      .flatMap(({ line }) => partsOf(line))
+      .map(line => ({ line, over: columnsOver(line, places) }));
+    if (parts.length === 1 && isWholeUnit(parts[0].line.text) && !names.length) {
+      low = base;
+      continue;
+    }
+    const isPlain = parts.every(({ line, over }) => over.length && line.text.length < 60);
+    const columns = parts.flatMap(({ over }) => over);
+    if (!isPlain || new Set(columns).size < columns.length) break;
+    const values = parts.filter(({ over }) => over[0] > 0).map(({ line }) => line.text.trim());
+    if (values.length && isData(values)) {
+      if (names.length || parts.length < 3) break;
+      rows.unshift(parts);
+    } else {
+      // A name alone goes on with the line below it, or stands over several columns.
+      const isPart = ({ over }) => over.length > 1 || names.some(own => own.over[0] === over[0]);
+      if (parts.length < 2 && !(names.length && isPart(parts[0]))) break;
+      names.unshift(...parts);
+    }
+    for (const entry of entries) entry.isTaken = true;
+    low = base;
+  }
+  const isFull = at => places[at] && at > 0;
+  const named = new Set(names.flatMap(({ over }) => (over.length === 1 ? over : [])));
+  const count = places.filter((_, at) => isFull(at)).length;
+  if ([...named].filter(isFull).length < Math.max(2, 0.6 * count)) return [];
+  if (!names.some(({ line }) => /\p{L}{2}|(?:19|20)\d\d/u.test(line.text))) return [];
+  const taken = new Set(levels.flatMap(level => level.entries).filter(({ isTaken }) => isTaken));
+  const gone = new Set([...taken].map(({ line }) => line));
+  // A paragraph is a part of the head as a whole or not at all.
+  const own = used.filter(({ lines }) => lines.some(line => gone.has(line)));
+  if (own.some(({ lines }) => !lines.every(line => gone.has(line)))) return [];
+  const wide = names.filter(({ over }) => over.length > 1);
+  const bases = [...new Set(wide.map(({ line }) => Math.round(line.base)))].sort((a, b) => b - a);
+  const depth = bases.length + 1;
+  const cellOf = (row, rowSpan, column, colSpan, lines) => ({
+    row,
+    rowSpan,
+    column,
+    colSpan,
+    box: around(lines.map(({ u0, v0, u1, v1 }) => [u0, v0, u1, v1])),
+    blocks: [{ kind: 'text', lines, mark: null }]
+  });
+  const spans = wide.map(({ line, over }) =>
+    cellOf(bases.indexOf(Math.round(line.base)), 1, over[0], last(over) - over[0] + 1, [line])
+  );
+  const singles = [...named].map(column => {
+    const lines = names
+      .filter(({ over }) => over.length === 1 && over[0] === column)
+      .map(({ line }) => line);
+    for (const { drawn } of lines.slice(1)) drawn[0].isWord = true;
+    let row = depth - 1;
+    const isUnder = cell =>
+      cell.row === row - 1 && cell.column <= column && cell.column + cell.colSpan > column;
+    while (row > 0 && !spans.some(isUnder)) row -= 1;
+    return cellOf(row, depth - row, column, 1, lines);
+  });
+  const data = rows.flatMap((parts, at) =>
+    parts.map(({ line, over }) => cellOf(depth + at, 1, over[0], last(over) - over[0] + 1, [line]))
+  );
+  for (const cell of table.cells) cell.row += depth + rows.length;
+  table.rows += depth + rows.length;
+  table.headRows = depth;
+  table.cells.unshift(...spans, ...singles, ...data);
+  table.box = around([table.box, ...[...spans, ...singles].map(({ box }) => box)]);
+  return own;
+}
+
 const DAY_OR_YEAR = /^(?:\d{1,2}\.\s?\d{1,2}\.\s?)?(?:19|20)\d\d(?:\/\d\d(?:\d\d)?)?$/;
 
 /**
@@ -348,10 +557,12 @@ export function nameTables(blocks) {
     if (block.kind !== 'table') return [block];
     for (const cell of block.cells) sortLevel(cell);
     for (const own of groupsAbove(blocks, index, block)) gone.add(own);
+    for (const own of headAbove(blocks, index, block)) gone.add(own);
     const title = takeTitle(block);
     partGroups(block);
     const parts = splitHeads(block);
     for (const table of parts.filter(({ kind }) => kind === 'table')) {
+      joinBroken(table);
       freeUnit(table);
       spreadUnit(table);
       spreadGroups(table);
@@ -359,4 +570,55 @@ export function nameTables(blocks) {
     return [title, ...parts].filter(Boolean);
   });
   return named.filter(block => !gone.has(block));
+}
+
+/** The unit in the corner of a table whose first column has nothing but names. */
+function takeCorner(table) {
+  const corner = table.cells.find(({ row, column }) => !row && !column);
+  const lines = corner && corner.colSpan === 1 ? linesIn(corner) : [];
+  const unit = last(lines);
+  if (!unit || !isWholeUnit(unit.text) || corner.blocks.some(({ kind }) => kind !== 'text'))
+    return null;
+  const names = table.cells.filter(({ row, column }) => row >= corner.rowSpan && !column);
+  const isValue = cell => isNumeric(wordsIn(cell)) && !DAY_OR_YEAR.test(wordsIn(cell));
+  if (!names.some(isFilled) || names.some(isValue)) return null;
+  const block = last(corner.blocks);
+  corner.blocks = corner.blocks.slice(0, -1);
+  if (block.lines.length > 1) corner.blocks.push({ ...block, lines: block.lines.slice(0, -1) });
+  return { kind: 'text', lines: [unit], mark: null, page: table.page };
+}
+
+/**
+ * The unit of all values stands above a table or in its corner, where nobody hears it at a value.
+ * It becomes a part of the name of the table, or its name when it has none.
+ */
+export function nameUnits(blocks) {
+  const result = [...blocks];
+  for (const table of blocks) {
+    if (table.kind !== 'table') continue;
+    const at = result.indexOf(table);
+    const isNear = block =>
+      block?.kind === 'text' && block.page === table.page && !block.isTurned && !block.isNote;
+    const isUnit = block =>
+      isNear(block) &&
+      block.lines.length === 1 &&
+      isWholeUnit(block.lines[0].text) &&
+      block.lines[0].base > table.box[3] - 2 &&
+      block.lines[0].base < table.box[3] + 6 * block.lines[0].size;
+    const found = [at - 1, at - 2, at + 1].find(
+      index => isUnit(result[index]) && (index !== at - 2 || result[at - 1]?.isCaption)
+    );
+    const unit = found === undefined ? takeCorner(table) : result[found];
+    if (!unit) continue;
+    if (found !== undefined) result.splice(found, 1);
+    const place = result.indexOf(table);
+    const name = result[place - 1];
+    if (name?.isCaption && name.captionOf === table) {
+      unit.lines[0].drawn[0].isWord = true;
+      name.lines = [...name.lines, ...unit.lines];
+      continue;
+    }
+    result.splice(place, 0, { ...unit, level: undefined, isCaption: true, captionOf: table });
+  }
+  return result;
 }

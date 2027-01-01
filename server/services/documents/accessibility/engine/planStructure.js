@@ -36,7 +36,7 @@ import { declaredLanguage, mainLanguage } from './structure/language.js';
 import { headOf, nodeMaker } from './structure/nodes.js';
 import { layPage, readPage } from './structure/page.js';
 import { dropRepeated, markRunning } from './structure/running.js';
-import { nameTables, partsOf } from './structure/tableNames.js';
+import { nameTables, nameUnits, partsOf } from './structure/tableNames.js';
 import { isNumeric } from './structure/textTable.js';
 
 const DOUBTFUL = 0.25;
@@ -118,7 +118,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   };
   blocks = joinTables(blocks, isUnheard, table => headOf(table).rows);
   for (const { isLoosePart, page } of blocks) if (isLoosePart) reasons[page].push('unsure-table');
-  blocks = blocks.flatMap(block => titled(block));
+  blocks = nameUnits(blocks.flatMap(block => titled(block)));
   for (const block of blocks) {
     if (block.kind !== 'table') continue;
     for (const cell of block.cells) cell.blocks = gatherLists(cell.blocks);
@@ -133,6 +133,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   });
   for (const page of [...tornTables(blocks), ...besideTables(blocks)])
     reasons[page].push('unsure-table');
+  for (const page of underOtherHeads(blocks)) reasons[page].push('unsure-order');
   blocks = gatherContents(gatherLists(blocks));
 
   const whole = texts.map(({ lines }) => textOf(lines)).join('\n');
@@ -286,6 +287,52 @@ function besideTables(blocks) {
     const isRow = ({ isRow: isOne, text, base, size }) =>
       isOne && /\d$|[€%]$/.test(text) && base < high + 5 * size && base > low - 5 * size;
     return beside > 2 || (!isDrawn && near.filter(isRow).length > 1) ? [page] : [];
+  });
+}
+
+/**
+ * Pages on which a passage is read after the heading of another column: both headings first, then
+ * both texts. Who listens takes the last heading for that of the passage.
+ */
+function underOtherHeads(blocks) {
+  const placed = blocks.flatMap(
+    ({ kind, level, lines, page, isTurned, isAskew, isCaption }, at) => {
+      if (kind !== 'text' || isTurned || isAskew || isCaption) return [];
+      const own = lines.filter(line => line.page === page);
+      if (!own.length) return [];
+      return [
+        {
+          at,
+          page,
+          level,
+          letters: own.reduce((sum, { text }) => sum + text.length, 0),
+          size: own[0].size,
+          left: leastOf(own.map(({ u0 }) => u0)),
+          right: mostOf(own.map(({ u1 }) => u1)),
+          top: mostOf(own.map(({ base }) => base)),
+          low: leastOf(own.map(({ base }) => base))
+        }
+      ];
+    }
+  );
+  const shared = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left);
+  const isOver = (head, own) =>
+    shared(head, own) > 0.5 * Math.min(own.right - own.left, head.right - head.left);
+  return placed.flatMap(own => {
+    if (own.level || own.letters < 30) return [];
+    const heads = placed.filter(({ level, page }) => level && page === own.page);
+    const near = heads
+      .filter(head => head.low > own.top && isOver(head, own))
+      .reduce((best, head) => (best && best.low <= head.low ? best : head), null);
+    const read = heads.findLast(({ at }) => at < own.at);
+    if (!near || !read || near === read || near.at > read.at) return [];
+    // What stands far below a heading can belong to the text beside it.
+    if (near.low - own.top > 3 * Math.max(near.size, own.size)) return [];
+    const isBeside =
+      shared(read, near) < 0 &&
+      shared(read, own) < 0 &&
+      Math.abs(read.top - near.top) < 4 * Math.max(read.size, near.size);
+    return isBeside && read.level <= near.level + 1 ? [own.page] : [];
   });
 }
 

@@ -275,6 +275,34 @@ describe('the lines of a form', () => {
     );
   });
 
+  it('say all lines of the words behind a box', async () => {
+    const said = await read(({ say, box }) => {
+      say('I need for the room:', 60, 660);
+      box(60, 638);
+      say('a key for the back door and the permit under', 76, 640);
+      say('§ 9 of the rules for the house', 76, 628);
+      box(60, 606);
+      say('tables and chairs', 76, 608);
+    });
+    const names = said.join(' ').match(/\[x [^\]]*\]/g);
+    assert.deepEqual(names, [
+      '[x a key for the back door and the permit under § 9 of the rules for the house]',
+      '[x tables and chairs]'
+    ]);
+  });
+
+  it('take the words before them when the boxes stand behind their words', async () => {
+    const said = await read(({ say, box }) => {
+      say('With music:', 60, 660);
+      say('yes', 200, 660);
+      box(220, 658);
+      say('no', 260, 660);
+      box(276, 658);
+      say('We keep these data until the meeting is over.', 60, 600);
+    });
+    assert.deepEqual(said.join(' ').match(/\[x [^\]]*\]/g), ['[x yes]', '[x no]']);
+  });
+
   it('hold a box and its words when a table has a column for the boxes', async () => {
     const words = ['New radiators', 'New pumps', 'New pipes', 'New boiler'];
     const said = await read(({ say, box, grid }) => {

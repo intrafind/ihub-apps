@@ -141,6 +141,33 @@ describe('the order in which a page is read', () => {
     assertOrder(text, ['andere Personen beantragt werden.', '§ 2', 'Anmeldung und']);
   });
 
+  it('reads each of two headings side by side with the text below it', async () => {
+    const { text } = await readIn(({ left, lines }) => {
+      left('Was im Frühjahr geschieht', 60, 780, { size: 18, isBold: true });
+      left('Konzert mit Lesung', 60, 720, { size: 13, isBold: true });
+      left('Tanz in der Halle', 320, 720, { size: 13, isBold: true });
+      lines(
+        [
+          'Ein Abend mit Gedichten und Liedern aus',
+          'dem alten Paris. Zwei Gäste lesen vor und',
+          'spielen dazu auf der Geige und am Klavier.'
+        ],
+        60,
+        686
+      );
+      lines(
+        [
+          'Die Gruppe zeigt ihr neues Stück über das',
+          'Meer. Danach sind alle eingeladen, mit den',
+          'Tänzern zu reden und selbst zu tanzen.'
+        ],
+        320,
+        686
+      );
+    });
+    assertOrder(text, ['Konzert', 'Ein Abend', 'Klavier', 'Tanz in der', 'Die Gruppe']);
+  });
+
   it('says each year with its event, also the one at the head of a column', async () => {
     const events = [
       ['1999', 'Das neue Bad wird nach langer Bauzeit eröffnet.'],

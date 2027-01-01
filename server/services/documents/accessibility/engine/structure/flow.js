@@ -424,7 +424,9 @@ function rowsBetween(before, block, between) {
   ];
   const ranges = rangesOf(before);
   const [left, right] = [leastOf(above.map(({ u0 }) => u0)), mostOf(above.map(({ u1 }) => u1))];
-  const isClose = steps.slice(1).every((base, at) => steps[at] - base < 2 * lines[0].size);
+  // The name of a group stands further apart; the same columns go on after it.
+  const room = (before.columns === block.columns && before.headRows ? 3.2 : 2) * lines[0].size;
+  const isClose = steps.slice(1).every((base, at) => steps[at] - base < room);
   const isWithin = lines.every(
     ({ turn, u0, u1, size }) => !turn && u0 > left - size && u1 < right + size
   );
@@ -545,6 +547,8 @@ export function joinTables(blocks, onRepeated, headRowsOf) {
     ) {
       head += 1;
     }
+    // Some of its names were left out as the head of the page, others stand in rows of their own.
+    if (!head && isHeadAgain(before, block, headRowsOf)) head = block.headRows;
     for (const cell of block.cells) {
       if (cell.row < head) {
         onRepeated(cell);
@@ -569,6 +573,22 @@ export function joinTables(blocks, onRepeated, headRowsOf) {
     before.lastBox = block.box;
   }
   return result;
+}
+
+/** Whether the head of a part of a table has no name that the head of the table does not have. */
+function isHeadAgain(before, block, headRowsOf) {
+  const { headRows } = block;
+  const own = headRows ? headRowsOf(before) : 0;
+  if (!own || headRows >= block.rows) return false;
+  const wordsIn = (table, end) =>
+    table.cells
+      .filter(({ row }) => row < end)
+      .map(cell => cellText(cell).replace(/[\s-]+/g, ''))
+      .join(' ');
+  const names = wordsIn(before, own);
+  const again = wordsIn(block, headRows).split(' ').filter(Boolean);
+  const same = again.filter(name => names.includes(name) || names.includes(name.slice(0, 6)));
+  return again.length > 0 && same.length >= 0.8 * again.length;
 }
 
 /** Whether a table has a title of its own over the names of the columns that come back. */

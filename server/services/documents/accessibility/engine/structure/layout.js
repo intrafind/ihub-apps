@@ -27,6 +27,7 @@ import {
   leastOf,
   mostOf
 } from './glyphs.js';
+import { levelTableOf, wrappedTableOf } from './alignedRows.js';
 import { entryNumber, MONTH } from './headings.js';
 import { clustersOf } from './shapes.js';
 import { isNumeric, textTableOf } from './textTable.js';
@@ -867,6 +868,20 @@ function isHeads(band, below, gutters) {
   );
 }
 
+/** Whether what stands above ends with a heading in several columns, each of the text below it. */
+function endsInHeads(above, below, gutters) {
+  const [high, low] = [above, below].map(part =>
+    columnsOf(
+      part.flatMap(band => band.items),
+      gutters
+    ).map(column => bandInOrder(column.filter(({ line }) => line && !line.turn)))
+  );
+  const pairs = high
+    .map((column, at) => [last(column)?.line, low[at][0]?.line])
+    .filter(pair => pair.every(Boolean));
+  return pairs.length > 1 && pairs.every(([line, next]) => isHeadOver(line, next));
+}
+
 /** Level gaps in a group of columns at which the file goes on below only after all columns above. */
 function splitByOrder(group, room, size, level) {
   const { bands } = group;
@@ -914,6 +929,7 @@ function splitByOrder(group, room, size, level) {
     if (isNames) continue;
     if (!isRuled && gaps[at] < 2.5 * size && isHeads(bands[at], bands[at + 1], gutters)) continue;
     if (runsOn(above, below, gutters, size)) continue;
+    if (!isRuled && endsInHeads(above, below, gutters)) continue;
     const share = shareBefore(
       above.flatMap(band => band.items),
       below.flatMap(band => band.items)
@@ -1156,8 +1172,19 @@ function orderOf(items, context, notes, depth = 0) {
   const tableIn = group => {
     const own = group.bands.flatMap(band => band.items);
     const columns = columnsOf(own, guttersOf(group.spans, room));
-    const table = areLists(columns) ? null : textTableOf(own, columns, context);
+    const plain = areLists(columns) ? null : textTableOf(own, columns, context);
+    const { table: words } = wordsIn(columns);
+    // A cell in the middle of its row was taken for a row of its own.
+    const isTorn =
+      plain && words && words.atom.rows < plain.atom.rows && share(own, isAmount) < 0.1;
+    const table = plain && !isTorn ? plain : words;
     return table && { ...group, table };
+  };
+  // Headings in the margin of a text are read each before its part.
+  const wordsIn = columns => {
+    const found = wrappedTableOf(columns);
+    const isText = (found.table || found.isUnsure) && columns.length === 2;
+    return isText && labelledParts(columns, size) ? {} : found;
   };
   const pagedIn = group => {
     const own = group.bands.flatMap(band => band.items);
@@ -1223,7 +1250,8 @@ function orderOf(items, context, notes, depth = 0) {
     const seen = { doubt: 0 };
     if (columns.length === 1 || isRowwise(columns, seen)) {
       if (seen.sure === false) notes.doubt += (0.3 * own.length) / (context.count || own.length);
-      result.push(group.bands.flatMap(band => rowsIn(band.items)));
+      const { table } = levelTableOf(columns, true);
+      result.push(table ? [table] : group.bands.flatMap(band => rowsIn(band.items)));
       continue;
     }
     // Headings can stand in the right margin as well.
@@ -1239,6 +1267,13 @@ function orderOf(items, context, notes, depth = 0) {
       }
       continue;
     }
+    const aligned = levelTableOf(columns, false);
+    if (aligned.table) {
+      result.push([aligned.table]);
+      continue;
+    }
+    const isUnsure = aligned.isUnsure || wordsIn(columnsOf(own, gutters)).isUnsure;
+    notes.unsureTable ||= Boolean(isUnsure);
     notes.doubt += seen.doubt;
     for (let index = 1; index < columns.length; index += 1) {
       const gutter = [

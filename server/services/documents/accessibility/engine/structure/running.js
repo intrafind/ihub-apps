@@ -267,6 +267,27 @@ export function markRunning(states) {
   for (const state of states) keepHeads(state);
   keepWhole(states, usual);
   for (const [index, lines] of edges.entries()) keepTitle(states[index], lines);
+  const heads = headsOfText(states, edges);
+  for (const [index, lines] of edges.entries())
+    keepLargest(
+      states[index],
+      lines.filter(({ key }) => !heads.has(key))
+    );
+}
+
+/** Lines at the top of most pages of a document, some of them with a running text: page heads. */
+function headsOfText(states, edges) {
+  const pages = new Map();
+  for (const [index, lines] of edges.entries()) {
+    const keys = new Set(lines.filter(({ isTop }) => isTop).map(({ key }) => key));
+    for (const key of keys) pages.set(key, [...(pages.get(key) || []), index]);
+  }
+  const isText = index => {
+    const text = states[index].glyphs.filter(({ isRunning, turn }) => !isRunning && !turn);
+    return linesOf(text).lines.filter(line => line.text.length > 50).length > 7;
+  };
+  const often = [...pages].filter(([, own]) => own.length > 0.5 * states.length);
+  return new Set(often.filter(([, own]) => own.some(isText)).map(([key]) => key));
 }
 
 /**
@@ -421,6 +442,36 @@ function keepTitle({ glyphs, isScan }, lines) {
   const size = mostOf(titles.map(({ line }) => line.size));
   const title = titles.find(({ line }) => line.size === size);
   for (const glyph of title?.line.glyphs || []) glyph.isRunning = false;
+}
+
+/**
+ * What is set larger than all other words of a page is the title of this page, not the head of all
+ * pages: a slide or a map with the same title as the one before. A second title goes with it.
+ */
+function keepLargest({ glyphs }, lines) {
+  const isGone = ({ line }) => line.drawn.some(({ isRunning }) => isRunning);
+  const isWords = ({ text }) => /\p{L}{3}/u.test(text);
+  const gone = lines.filter(
+    entry => entry.isTop && isGone(entry) && isWords(entry.line) && !CALLED.test(entry.line.text)
+  );
+  const size = mostOf(gone.map(({ line }) => line.size));
+  const text = glyphs.filter(({ isRunning, turn, form }) => !isRunning && !turn && !form);
+  if (!gone.length || !text.length) return;
+  if (size < 1.08 * median(text.map(glyph => glyph.size))) return;
+  const others = linesOf(text).lines.filter(isWords);
+  if (!others.length || size < 1.08 * mostOf(others.map(line => line.size))) return;
+  const titles = gone.filter(({ line }) => line.size > 0.98 * size);
+  const isNext = ({ line }) =>
+    titles.some(
+      title =>
+        title.line.base > line.base &&
+        title.line.base - line.base < 2.2 * size &&
+        Math.min(title.line.u1, line.u1) > Math.max(title.line.u0, line.u0)
+    );
+  for (const entry of gone) {
+    if (titles.includes(entry) || isNext(entry))
+      for (const glyph of entry.line.glyphs) glyph.isRunning = false;
+  }
 }
 
 /** Whether a number stands in the line right above or below another one, as in a column. */
