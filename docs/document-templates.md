@@ -64,6 +64,24 @@ The chat export's built-in **default, professional and minimal** designs (withou
 - **A table of contents** goes at a paragraph that holds only `{{toc}}`. Without one, `toc: true` puts it at the start of the content. Word fills it when the user confirms the update-fields prompt on opening; viewers that do not update fields show it empty.
 - Templates with macros (`vbaProject.bin`) are refused.
 
+### Uploaded Word documents
+
+A user can upload a `.docx` and ask for it in the company design. The `restyle_docx` tool of the `docx` skill moves the document itself into the Word template (or into iHub's built-in design when there is none). The model does not write the text again, so the wording stays.
+
+- **Title and cover:** the document's title, and a short line under it, fill `{{title}}` and `{{subtitle}}`.
+- **Headings** take the template's heading styles. When a document has no Word headings, iHub recognises short bold lines that stand out, and the numbers in front of them (`§ 1`, `1.1`). The model then asks the user to check the headings.
+- **Lists:** typed bullets become a Word list.
+- **Colours and fonts:** the document's main colour becomes the template's primary colour. Other colours, such as a red or green table cell, stay. Fonts follow the template.
+- **Pages:** landscape pages stay landscape. Tables keep the proportions of their columns and are fitted to the page.
+- **Page breaks:** a typed table of contents gets a page of its own. When most chapters start on a new page, all of them do. A short section moves to the next page as a whole instead of splitting.
+- **Kept:** pictures, charts, footnotes, links, page breaks. **Replaced:** the document's own headers and footers. The model names their text to the user.
+- **Tracked changes** are accepted, and comments are removed.
+- **Table of contents:** `{{toc}}` stays empty when the document has a typed list of contents.
+
+For the best result, give the template a `{{title}}`, a `{{content}}` and, if you want one, a `{{toc}}` paragraph, and remove sample text. Without `{{content}}`, the document starts after the template's own text.
+
+To change an uploaded document without a new design, see [Change a Word document](pdf-generation.md#edit_docx-change-a-word-document).
+
 ### Placeholders
 
 All placeholders are `{{name}}`, typed as plain text in the body, headers and footers of the Word file (also when Word split them into several runs while you typed). A name is a letter followed by letters, digits or underscores, up to 32 characters, without regard to case.

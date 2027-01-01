@@ -1,5 +1,19 @@
 # Features — Unreleased
 
+## Word: put an uploaded document into the company design, or change it
+
+**For:** users · **Available:** on by default, in apps with the **docx** skill
+
+Upload a Word document and ask for it in your company design, or ask for a change to it. iHub now works in your file instead of writing the document again from its text.
+
+- **Company design:** the cover, fonts, colours, headings, header and footer come from the company's template. The wording, tables, pictures and landscape pages stay.
+- **Changes:** ask for other wording, a new section or a new page. Everything else stays as it was.
+- You get a new version. Your upload is not changed.
+
+Check the headings afterwards if your document used bold text instead of Word headings.
+
+**Learn more:** [Uploaded Word documents](../../document-templates.md#uploaded-word-documents)
+
 ## Test a Workflow While You Build It
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on

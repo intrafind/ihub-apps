@@ -54,7 +54,7 @@ import { BUILT_IN_PLACEHOLDERS } from '../../../validators/documentTemplateSchem
 
 const WORD_DOCUMENT_TYPE =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
-const NUMBERING_TYPE =
+export const NUMBERING_TYPE =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml';
 const STYLES_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml';
 const HEADER_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/header';
@@ -116,21 +116,21 @@ const AFTER_UPDATE_FIELDS = new Set([
   'listSeparator'
 ]);
 
-function wAttr(element, name) {
+export function wAttr(element, name) {
   return element?.getAttributeNS(NS.w, name) ?? element?.getAttribute(`w:${name}`) ?? null;
 }
 
-function setWAttr(element, name, value) {
+export function setWAttr(element, name, value) {
   element.setAttributeNS(NS.w, `w:${name}`, String(value));
 }
 
-async function mainPartOf(zip) {
+export async function mainPartOf(zip) {
   const rel = (await readRels(zip, '')).find(r => r.type === REL_TYPES.officeDocument);
   return rel ? resolveTarget('', rel.target) : 'word/document.xml';
 }
 
 /** The text of a paragraph, from its `w:t` elements. */
-function paragraphText(paragraph) {
+export function paragraphText(paragraph) {
   return descendants(paragraph, 't')
     .filter(t => t.namespaceURI === NS.w)
     .map(t => t.textContent)
@@ -290,6 +290,22 @@ function findMarker(body, pattern) {
   );
 }
 
+const isPageBreak = element =>
+  element.localName === 'br' && element.namespaceURI === NS.w && wAttr(element, 'type') === 'page';
+
+/** Whether a block has a page break with nothing to see after it. */
+export function endsOnPageBreak(node) {
+  const last = descendants(node)
+    .filter(
+      element =>
+        isPageBreak(element) ||
+        (element.localName === 't' && element.textContent.trim()) ||
+        ['drawing', 'pict', 'object'].includes(element.localName)
+    )
+    .at(-1);
+  return Boolean(last) && isPageBreak(last);
+}
+
 /**
  * Put nodes where a marker paragraph is and remove the marker. A section
  * break stored in the marker's own properties (`w:pPr/w:sectPr`) is kept as
@@ -298,10 +314,11 @@ function findMarker(body, pattern) {
 function placeAtMarker(marker, nodes) {
   for (const node of nodes) marker.parentNode.insertBefore(node, marker);
   // A page break in the marker's paragraph ends the section it stands for:
-  // keep it, as a paragraph of its own after what was put there.
-  if (
-    descendants(marker, 'br').some(br => br.namespaceURI === NS.w && wAttr(br, 'type') === 'page')
-  ) {
+  // keep it, as a paragraph of its own after what was put there, unless nothing was put there and the page is broken before it already.
+  let before = marker.previousSibling;
+  while (before && before.nodeType !== 1) before = before.previousSibling;
+  const brokenBefore = !nodes.length && Boolean(before) && endsOnPageBreak(before);
+  if (!brokenBefore && descendants(marker, 'br').some(isPageBreak)) {
     const doc = marker.ownerDocument;
     const paragraph = doc.createElementNS(NS.w, 'w:p');
     const run = doc.createElementNS(NS.w, 'w:r');
@@ -354,19 +371,23 @@ function placeholdersIn(root) {
   return found;
 }
 
-async function headerFooterParts(zip, mainPart) {
+export async function headerFooterParts(zip, mainPart) {
   return (await readRels(zip, mainPart))
     .filter(rel => !rel.external && (rel.type === HEADER_REL || rel.type === FOOTER_REL))
     .map(rel => resolveTarget(mainPart, rel.target));
 }
 
-function bodyOf(doc) {
+export function bodyOf(doc) {
   return firstChild(doc.documentElement, 'body');
 }
 
-function lastSectPr(body) {
+export function lastSectPr(body) {
   const last = childElements(body).at(-1);
   return last?.localName === 'sectPr' ? last : null;
+}
+
+function isSectPr(element) {
+  return element.localName === 'sectPr' && element.namespaceURI === NS.w;
 }
 
 /** Whether the template body holds anything but empty paragraphs. */
@@ -378,6 +399,44 @@ function hasContent(body) {
     if (descendants(child, 'drawing').length || descendants(child, 'pict').length) return true;
   }
   return false;
+}
+
+/**
+ * Remove a template's old body, except the nodes to keep. A section break goes
+ * too when nothing before it stays. A section takes the headers and footers it
+ * does not name from the section before, so those move on to the next one.
+ */
+function clearBody(body, keep) {
+  const last = lastSectPr(body);
+  const inherited = new Map();
+  let holdsContent = false;
+  const takeOver = sectPr => {
+    const references = childElements(sectPr).filter(node =>
+      /^(header|footer)Reference$/.test(node.localName)
+    );
+    const keyOf = node => `${node.localName}:${wAttr(node, 'type')}`;
+    const named = new Set(references.map(keyOf));
+    for (const [key, node] of inherited) {
+      if (!named.has(key)) sectPr.insertBefore(node.cloneNode(true), sectPr.firstChild);
+    }
+    for (const node of references) inherited.set(keyOf(node), node);
+  };
+  for (const child of childElements(body)) {
+    if (child === last) continue;
+    if (keep.includes(child)) {
+      holdsContent = true;
+      continue;
+    }
+    const sectPr = firstChild(firstChild(child, 'pPr'), 'sectPr');
+    if (sectPr) takeOver(sectPr);
+    if (sectPr && holdsContent) {
+      // Only the break itself: the paragraph's text is the old body's.
+      const properties = firstChild(child, 'pPr');
+      for (const part of childElements(child)) if (part !== properties) child.removeChild(part);
+      holdsContent = false;
+    } else body.removeChild(child);
+  }
+  if (last) takeOver(last);
 }
 
 function twipsAttr(element, name, fallback) {
@@ -410,7 +469,7 @@ function pageSetupOf(doc) {
   };
 }
 
-async function stylesOf(zip, mainPart) {
+export async function stylesOf(zip, mainPart) {
   const rel = (await readRels(zip, mainPart)).find(r => r.type === REL_TYPES.styles);
   if (!rel) return null;
   const partPath = resolveTarget(mainPart, rel.target);
@@ -536,6 +595,7 @@ function styleMapper(generated, template, templateDoc, accent) {
   const gen = styleIndex(generated);
   const tpl = styleIndex(template);
   const mapped = new Map();
+  const copies = [];
   const root = template.documentElement;
   const map = id => {
     if (!id) return id;
@@ -565,12 +625,13 @@ function styleMapper(generated, template, templateDoc, accent) {
     }
     tpl.byId.set(newId, copy);
     root.appendChild(copy);
+    copies.push(copy);
     return newId;
   };
-  return map;
+  return { map, copies };
 }
 
-function maxIdOf(elements, attribute) {
+export function maxIdOf(elements, attribute) {
   let max = 0;
   for (const element of elements) {
     const value = Number(wAttr(element, attribute));
@@ -632,6 +693,196 @@ async function mergeNumbering(ctx) {
 }
 
 /**
+ * Copy a part of the content (a chart, a diagram, an embedded workbook) and
+ * everything it refers to into the template, under names of their own. Each
+ * part is copied once, however many relationships lead to it: the result can
+ * not grow beyond what `openPackage` allowed for the content.
+ *
+ * @returns {Promise<string>} The path of the copy.
+ */
+async function copyPartTree(ctx, source) {
+  const { copied } = ctx;
+  if (copied.has(source)) return copied.get(source);
+  const { dir, name, ext } = path.posix.parse(source);
+  let target;
+  let n = 0;
+  do {
+    n += 1;
+    target = `${dir}/ihub-${n}-${name}${ext}`;
+  } while (ctx.tpl.file(target));
+  copied.set(source, target);
+  ctx.tpl.file(target, await ctx.gen.file(source).async('nodebuffer'));
+  const type = ctx.genTypes.typeOf(source);
+  if (type) ctx.types.setOverride(target, type);
+  const rels = [];
+  for (const rel of await readRels(ctx.gen, source)) {
+    const part = rel.external ? null : resolveTarget(source, rel.target);
+    if (part && !ctx.gen.file(part)) continue;
+    rels.push(
+      part ? { ...rel, target: relativeTarget(target, await copyPartTree(ctx, part)) } : rel
+    );
+  }
+  if (rels.length) writeRels(ctx.tpl, target, rels);
+  return target;
+}
+
+/** The two kinds of notes: their part, relationship, reference element and content type. */
+const NOTES = [
+  { root: 'footnotes', note: 'footnote', reference: 'footnoteReference' },
+  { root: 'endnotes', note: 'endnote', reference: 'endnoteReference' }
+];
+
+/**
+ * Carry the footnotes and endnotes the content refers to over to the template,
+ * under new ids, with their links, pictures and lists.
+ */
+async function mergeNotes(ctx, nodes, mapStyle, numbering) {
+  for (const { root, note, reference } of NOTES) {
+    const references = nodes.flatMap(node => descendants(node, reference));
+    if (!references.length) continue;
+    const relType = `${NS.r}/${root}`;
+    const genRel = ctx.genRels.find(r => r.type === relType);
+    const genPart = genRel && resolveTarget(ctx.genMain, genRel.target);
+    const genDoc = genPart && (await readXmlPart(ctx.gen, genPart));
+    if (!genDoc) {
+      for (const node of references) node.parentNode.removeChild(node);
+      continue;
+    }
+    const tplRel = ctx.tplRels.find(r => r.type === relType);
+    const partPath = tplRel ? resolveTarget(ctx.tplMain, tplRel.target) : `word/${root}.xml`;
+    let doc = tplRel && (await readXmlPart(ctx.tpl, partPath));
+    if (!doc) {
+      // The separators (ids -1 and 0) come from the content's own part.
+      doc = parseXml(`<w:${root} xmlns:w="${NS.w}"/>`, root);
+      for (const node of childElements(genDoc.documentElement, note)) {
+        if (Number(wAttr(node, 'id')) <= 0) {
+          doc.documentElement.appendChild(doc.importNode(node, true));
+        }
+      }
+      ctx.tplRels.push({
+        id: nextRelId(ctx.tplRels),
+        type: relType,
+        target: relativeTarget(ctx.tplMain, partPath)
+      });
+      ctx.types.setOverride(
+        partPath,
+        `application/vnd.openxmlformats-officedocument.wordprocessingml.${root}+xml`
+      );
+    }
+    let next = Math.max(0, maxIdOf(childElements(doc.documentElement, note), 'id'));
+    const sources = new Map(
+      childElements(genDoc.documentElement, note).map(node => [wAttr(node, 'id'), node])
+    );
+    const copies = [];
+    for (const node of references) {
+      const source = sources.get(wAttr(node, 'id'));
+      if (!source) {
+        node.parentNode.removeChild(node);
+        continue;
+      }
+      next += 1;
+      const copy = doc.importNode(source, true);
+      setWAttr(copy, 'id', next);
+      setWAttr(node, 'id', next);
+      for (const element of descendants(copy)) {
+        const value = wAttr(element, 'val');
+        if (element.localName === 'pStyle' || element.localName === 'rStyle') {
+          setWAttr(element, 'val', mapStyle(value));
+        } else if (element.localName === 'numId' && numbering.has(value)) {
+          setWAttr(element, 'val', numbering.get(value));
+        }
+      }
+      doc.documentElement.appendChild(copy);
+      copies.push(copy);
+    }
+    // The notes are a part of their own, with relationships of their own.
+    const tplRels = await readRels(ctx.tpl, partPath);
+    const genRels = await readRels(ctx.gen, genPart);
+    await remapRelationships(
+      { ...ctx, genMain: genPart, genRels, tplMain: partPath, tplRels },
+      copies
+    );
+    if (tplRels.length) writeRels(ctx.tpl, partPath, tplRels);
+    writeXmlPart(ctx.tpl, partPath, doc);
+  }
+}
+
+/** Whether a section's page is wider than it is high. */
+export function isLandscape(sectPr) {
+  const size = firstChild(sectPr, 'pgSz');
+  return (
+    wAttr(size, 'orient') === 'landscape' || Number(wAttr(size, 'w')) > Number(wAttr(size, 'h'))
+  );
+}
+
+/** Take a content section's orientation, columns and start over into a section of the template. */
+function followSection(target, source) {
+  const size = firstChild(target, 'pgSz');
+  if (size && isLandscape(target) !== isLandscape(source)) {
+    const [w, h] = [wAttr(size, 'w'), wAttr(size, 'h')];
+    setWAttr(size, 'w', h);
+    setWAttr(size, 'h', w);
+    if (isLandscape(source)) setWAttr(size, 'orient', 'landscape');
+    else size.removeAttributeNS(NS.w, 'orient');
+  }
+  const doc = target.ownerDocument;
+  const columns = firstChild(source, 'cols');
+  const old = firstChild(target, 'cols');
+  if (columns && old) target.replaceChild(doc.importNode(columns, true), old);
+}
+
+/** How a section starts (`w:type`, before the page size in schema order). */
+function setSectionStart(target, source) {
+  const old = firstChild(target, 'type');
+  if (old) target.removeChild(old);
+  const type = firstChild(source, 'type');
+  if (type) {
+    target.insertBefore(target.ownerDocument.importNode(type, true), firstChild(target, 'pgSz'));
+  }
+}
+
+/**
+ * Content with sections of its own (a landscape page for a wide table) keeps
+ * them, on the template's page with its headers and footers.
+ *
+ * @param {Element[]} nodes - The content.
+ * @param {Element|null} governing - The template section the content goes into.
+ * @param {Element|null} lastOfContent - The last section of the content.
+ * @param {boolean} [followSingle] - Follow the content's page even when it has only one section.
+ */
+function adaptSections(nodes, governing, lastOfContent, followSingle) {
+  const breaks = nodes.map(node => firstChild(firstChild(node, 'pPr'), 'sectPr')).filter(Boolean);
+  if (!breaks.length) {
+    if (followSingle && governing && lastOfContent) followSection(governing, lastOfContent);
+    return;
+  }
+  if (!governing) {
+    for (const node of breaks) node.parentNode.removeChild(node);
+    return;
+  }
+  // Only the first section has the cover, and starts the page numbers.
+  const continueSection = sectPr => {
+    const titlePage = firstChild(sectPr, 'titlePg');
+    if (titlePage) sectPr.removeChild(titlePage);
+    firstChild(sectPr, 'pgNumType')?.removeAttributeNS(NS.w, 'start');
+  };
+  breaks.forEach((source, index) => {
+    const copy = governing.cloneNode(true);
+    followSection(copy, source);
+    if (index > 0) {
+      setSectionStart(copy, source);
+      continueSection(copy);
+    }
+    source.parentNode.replaceChild(copy, source);
+  });
+  continueSection(governing);
+  if (lastOfContent) {
+    followSection(governing, lastOfContent);
+    setSectionStart(governing, lastOfContent);
+  }
+}
+
+/**
  * Carry relationships the content refers to (pictures, hyperlinks) over to
  * the template's document part.
  */
@@ -649,14 +900,24 @@ async function remapRelationships(ctx, nodes) {
       const source = resolveTarget(ctx.genMain, rel.target);
       const file = ctx.gen.file(source);
       if (!file) return oldId;
+      if (rel.type !== REL_TYPES.image) {
+        const target = await copyPartTree(ctx, source);
+        ctx.tplRels.push({ id, type: rel.type, target: relativeTarget(ctx.tplMain, target) });
+        map.set(oldId, id);
+        return id;
+      }
       const ext = path.posix.extname(source).slice(1).toLowerCase();
-      let target;
-      do {
-        mediaCount += 1;
-        target = `word/media/ihub-${mediaCount}.${ext}`;
-      } while (ctx.tpl.file(target));
-      ctx.tpl.file(target, await file.async('nodebuffer'));
-      if (IMAGE_CONTENT_TYPES[ext]) ctx.types.ensureDefault(ext, IMAGE_CONTENT_TYPES[ext]);
+      let target = ctx.copied.get(source);
+      if (!target) {
+        do {
+          mediaCount += 1;
+          target = `word/media/ihub-${mediaCount}.${ext}`;
+        } while (ctx.tpl.file(target));
+        ctx.copied.set(source, target);
+        ctx.tpl.file(target, await file.async('nodebuffer'));
+      }
+      const imageType = IMAGE_CONTENT_TYPES[ext] || ctx.genTypes.typeOf(source);
+      if (imageType) ctx.types.ensureDefault(ext, imageType);
       ctx.tplRels.push({ id, type: rel.type, target: relativeTarget(ctx.tplMain, target) });
     }
     map.set(oldId, id);
@@ -721,6 +982,14 @@ export async function enableFieldUpdate(zip, mainPart, rels) {
  *   `styles_only` clears it (styles, headers/footers and section setup stay),
  *   `fill_placeholders` and `append` (the default) put the content after it.
  *   A `{{content}}` marker always wins.
+ * @param {RegExp} [options.contentMarker] - The text of the paragraph the content replaces,
+ *   instead of `{{content}}`.
+ * @param {boolean} [options.followPage] - Take the orientation and columns of content that has
+ *   only one section, too.
+ * @param {boolean} [options.keepDocument] - The template is a document to add to: its
+ *   `{{…}}` and its properties (author, title) stay as they are.
+ * @param {(nodes: Element[]) => void} [options.onContent] - Sees the content before its styles
+ *   are mapped to the template's, and may change it.
  * @param {(names: string[]) => void} [options.onUnresolved] - Called with the
  *   placeholders of the template's own text (body that stays, headers, footers)
  *   that are not built in and had no value, so they stay as written.
@@ -732,19 +1001,27 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
   const genMain = await mainPartOf(gen);
   const tplMain = await mainPartOf(tpl);
   const ctx = {
+    copied: new Map(),
     gen,
     tpl,
     genMain,
     tplMain,
     genRels: await readRels(gen, genMain),
     tplRels: await readRels(tpl, tplMain),
-    types: await ContentTypes.read(tpl)
+    types: await ContentTypes.read(tpl),
+    genTypes: await ContentTypes.read(gen)
   };
   ctx.types.setOverride(tplMain, WORD_DOCUMENT_TYPE);
 
   const genDoc = await readXmlPart(gen, genMain);
   const tplDoc = await readXmlPart(tpl, tplMain);
   const tplBody = bodyOf(tplDoc);
+  // Names in attribute values (`Requires="wps"`) need their prefix declared.
+  for (const { name, value } of Array.from(genDoc.documentElement.attributes)) {
+    if (name.startsWith('xmlns:') && !tplDoc.documentElement.hasAttribute(name)) {
+      tplDoc.documentElement.setAttributeNS('http://www.w3.org/2000/xmlns/', name, value);
+    }
+  }
   const nodes = childElements(bodyOf(genDoc))
     .filter(node => node.localName !== 'sectPr')
     .map(node => tplDoc.importNode(node, true));
@@ -753,7 +1030,8 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
   }
   // A table of contents where the template wants it. It is styled like the
   // content: its heading takes the template's "TOC Heading" style.
-  const tocMarker = findMarker(tplBody, TOC_MARKER);
+  options.onContent?.(nodes);
+  const tocMarker = options.keepDocument ? null : findMarker(tplBody, TOC_MARKER);
   const toc = tocMarker && options.toc ? tocNodes(tplDoc, options.tocTitle || 'Contents') : [];
 
   // Styles: the template's, plus the ones only the content has.
@@ -770,8 +1048,15 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
     ctx.types.setOverride(partPath, STYLES_TYPE);
     tplStyles = { partPath, doc: await readXmlPart(tpl, partPath) };
   }
+  let mapStyle = id => id;
+  let copiedStyles = [];
   if (genStyles && tplStyles) {
-    const map = styleMapper(genStyles.doc, tplStyles.doc, tplStyles.doc, options.accent);
+    const { map, copies } = styleMapper(
+      genStyles.doc,
+      tplStyles.doc,
+      tplStyles.doc,
+      options.accent
+    );
     for (const node of [...nodes, ...toc]) {
       for (const element of [node, ...descendants(node)]) {
         if (['pStyle', 'rStyle', 'tblStyle'].includes(element.localName)) {
@@ -779,20 +1064,40 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
         }
       }
     }
-    writeXmlPart(tpl, tplStyles.partPath, tplStyles.doc);
+    mapStyle = map;
+    copiedStyles = copies;
   }
-
   const numbering = await mergeNumbering(ctx);
+  await mergeNotes(ctx, nodes, mapStyle, numbering);
+  // A copied style can be a list style: its list has a new id, too.
+  for (const element of copiedStyles.flatMap(style => descendants(style, 'numId'))) {
+    const id = numbering.get(wAttr(element, 'val'));
+    if (id) setWAttr(element, 'val', id);
+  }
+  if (genStyles && tplStyles) writeXmlPart(tpl, tplStyles.partPath, tplStyles.doc);
+
+  // The content's sections take the template's headers and footers (`adaptSections`):
+  // their own must not travel along as parts nobody sees.
+  for (const sectPr of nodes.flatMap(node => descendants(node, 'sectPr'))) {
+    for (const child of childElements(sectPr)) {
+      if (child.hasAttributeNS(NS.r, 'id')) sectPr.removeChild(child);
+    }
+  }
   await remapRelationships(ctx, nodes);
 
+  // The template can hold content of an earlier merge: `edit_docx` inserts one by one.
+  const idsOf = name =>
+    descendants(tplBody, name).map(e => Number(e.getAttribute('id') || wAttr(e, 'id')) || 0);
+  const drawingIds = new Set(idsOf('docPr'));
   let drawingId = 5000;
-  const bookmarkOffset = 10000;
+  const bookmarkOffset = Math.max(9999, ...idsOf('bookmarkStart')) + 1;
   for (const node of nodes) {
     for (const element of [node, ...descendants(node)]) {
       if (element.localName === 'numId' && numbering.has(wAttr(element, 'val'))) {
         setWAttr(element, 'val', numbering.get(wAttr(element, 'val')));
       } else if (element.localName === 'docPr' && element.namespaceURI === WP_NS) {
-        drawingId += 1;
+        do drawingId += 1;
+        while (drawingIds.has(drawingId));
         element.setAttribute('id', String(drawingId));
       } else if (element.localName === 'bookmarkStart' || element.localName === 'bookmarkEnd') {
         setWAttr(element, 'id', Number(wAttr(element, 'id')) + bookmarkOffset);
@@ -811,22 +1116,26 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
   // A `{{toc}}` that shares its paragraph with other text has no place for a
   // table of contents.
   values.toc = '';
-  fillPlaceholders(tplDoc, tplBody, values);
+  if (!options.keepDocument) fillPlaceholders(tplDoc, tplBody, values);
 
   // Place the content.
-  const marker = findMarker(tplBody, CONTENT_MARKER);
+  const marker = findMarker(tplBody, options.contentMarker || CONTENT_MARKER);
   const sectPr = lastSectPr(tplBody);
-  if (!marker && (options.mode === 'styles_only' || !hasContent(tplBody))) {
-    // An empty body, or `styles_only` (an uploaded document used only for
-    // its look): drop the old body, but not the paragraphs that end a
-    // section (their page setup and headers would be lost).
-    for (const child of childElements(tplBody)) {
-      if (child === sectPr || firstChild(firstChild(child, 'pPr'), 'sectPr')) continue;
-      // The table of contents put at `{{toc}}` is not the old body.
-      if (toc.includes(child)) continue;
-      tplBody.removeChild(child);
-    }
+  const governing = marker
+    ? descendants(tplBody).slice(descendants(tplBody).indexOf(marker)).find(isSectPr)
+    : sectPr;
+  if (!marker && options.mode === 'styles_only') {
+    // An uploaded document used only for its look: drop the old body. The table
+    // of contents put at `{{toc}}` is not the old body, and only a section that
+    // holds it stays: the others would be empty pages before the content.
+    clearBody(tplBody, toc);
+  } else if (!marker && !hasContent(tplBody)) {
+    // A template without text: its sections are meant, such as a cover that is
+    // drawn in the header of the first page.
+    const sections = childElements(tplBody).filter(node => descendants(node, 'sectPr').length);
+    clearBody(tplBody, [...toc, ...sections]);
   }
+  adaptSections(nodes, governing || null, lastSectPr(bodyOf(genDoc)), options.followPage);
   // What is left of the template's own text, before the content goes in: a
   // placeholder in it that is not built in had no value. Text of the content
   // (which may hold "{{…}}" itself) does not count.
@@ -843,7 +1152,7 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
   writeXmlPart(tpl, tplMain, tplDoc);
   for (const part of await headerFooterParts(tpl, tplMain)) {
     const partDoc = await readXmlPart(tpl, part);
-    if (!partDoc) continue;
+    if (!partDoc || options.keepDocument) continue;
     fillPlaceholders(partDoc, partDoc.documentElement, values);
     noteUnresolved(unresolved, partDoc.documentElement);
     writeXmlPart(tpl, part, partDoc);
@@ -852,7 +1161,7 @@ export async function mergeIntoWordTemplate(generated, template, options = {}) {
 
   if (options.updateFields) await enableFieldUpdate(ctx.tpl, ctx.tplMain, ctx.tplRels);
   writeRels(tpl, tplMain, ctx.tplRels);
-  await setCoreProperties(tpl, ctx.types, options.properties || {});
+  if (!options.keepDocument) await setCoreProperties(tpl, ctx.types, options.properties || {});
   await removeUnreachableParts(tpl, ctx.types);
   ctx.types.write(tpl);
   return writePackage(tpl);

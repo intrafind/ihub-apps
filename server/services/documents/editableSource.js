@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import JSZip from 'jszip';
+import { SOURCE_PART } from './ooxml/opcPackage.js';
 import { parseStructured } from './documentToolHelpers.js';
 import { parseJsonArgument } from './jsonArgument.js';
 import { chatArtifactCandidates, selectChatFiles } from './files/fileTools.js';
@@ -23,9 +24,6 @@ import { GeneratedFileError } from './generatedFiles.js';
  *
  * @module services/documents/editableSource
  */
-
-/** Path of the source part inside an Office package. */
-export const SOURCE_PART = 'customXml/ihubSource.xml';
 
 /** Namespace of the source part's root element. */
 export const SOURCE_NAMESPACE = 'urn:intrafind:ihub:document-source';

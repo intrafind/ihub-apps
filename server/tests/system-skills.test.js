@@ -151,6 +151,7 @@ describe('tools of system skills', () => {
       ['edit_web_slides', 'web-slides'],
       ['edit_xlsx', 'xlsx'],
       ['preview_pdf', 'pdf'],
+      ['restyle_docx', 'docx'],
       ['restyle_pptx', 'pptx'],
       ['view_pdf_pages', 'pptx']
     ]);
@@ -179,6 +180,7 @@ describe('tools of system skills', () => {
       edit_web_slides: null,
       edit_xlsx: null,
       preview_pdf: null,
+      restyle_docx: 'document',
       restyle_pptx: 'presentation',
       view_pdf_pages: null
     });

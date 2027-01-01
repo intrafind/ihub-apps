@@ -21,6 +21,14 @@ const RENDERERS = {
     const { renderDocx } = await import('./docx/renderDocx.js');
     return renderDocx(spec, assets);
   },
+  docxRestyle: async ({ spec, assets }) => {
+    const { renderDocxRestyle } = await import('./docx/renderDocx.js');
+    return renderDocxRestyle(spec, assets);
+  },
+  docxEdit: async ({ spec, assets }) => {
+    const { renderDocxEdit } = await import('./docx/renderDocx.js');
+    return renderDocxEdit(spec, assets);
+  },
   pptx: async ({ spec, assets }) => {
     const { renderPptx } = await import('./pptx/renderPptx.js');
     return renderPptx(spec, assets);

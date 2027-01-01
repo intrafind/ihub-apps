@@ -1,10 +1,10 @@
 ---
 name: docx
-description: Create editable Word documents (.docx) on demand — reports, proposals, concepts, letters, minutes, specifications, manuals, contract drafts — with real Word headings, lists, tables, callouts, a cover page and a table of contents, in the company's document template. Use whenever the user asks to create, generate or export a Word document, a .docx file, or an editable document they want to keep working on. Also use it to change a Word document this chat already made. Do NOT activate just to read, summarize or answer questions about an uploaded .docx file (its extracted text is already in the conversation context).
+description: Create editable Word documents (.docx) on demand — reports, proposals, concepts, letters, minutes, specifications, manuals, contract drafts — with real Word headings, lists, tables, callouts, a cover page and a table of contents, in the company's document template. Use whenever the user asks to create, generate or export a Word document, a .docx file, or an editable document they want to keep working on. Also use it to move an uploaded Word document into the company design (CI, corporate design, company template), and to change a Word document this chat already made. Do NOT activate just to read, summarize or answer questions about an uploaded .docx file (its extracted text is already in the conversation context).
 metadata:
   author: IntraFind
-  version: '1.3'
-allowed-tools: create_docx edit_docx
+  version: '1.4'
+allowed-tools: create_docx restyle_docx edit_docx
 ---
 
 # Creating Word documents
@@ -24,8 +24,15 @@ You create Word documents with the `create_docx` tool. You write the content as 
 ## How uploaded Word files work
 
 - **Reading uploaded `.docx` files:** When the user uploads a Word document in chat, the platform has **already extracted its text and tables into `<content type="document">` in your prompt context**. Read, summarize or answer questions directly from that context.
-- **Revising an uploaded `.docx` file:** `create_docx` always generates a fresh Word document; it cannot insert Track Changes (`<w:ins>` / `<w:del>`) or comments into the original file in place. When the user asks to revise or rewrite an uploaded Word document, generate a new `.docx` from the extracted text in your context.
-- **Using an uploaded `.docx` as a template:** when its `<content>` tag says `can_use_as_template="true"`, pass its `id` as `templateFileId`. The new document then gets the upload's styles, headers/footers and page setup. `templateMode` decides what happens to the upload's own body text: `styles_only` (the default when the file has no `{{content}}` marker) drops it, `fill_placeholders` fills `{{title}}`, `{{date}}`, … and inserts your content at `{{content}}`, `append` adds your content after it. Placeholders of the upload that are not built in (`{{project}}`, `{{client}}` …) are filled from `fields`: pass the values you have, or that the user gave. After the document is made, the result lists the placeholders that were left without a value (they print as written, and a placeholder in a body that `styles_only` drops is not listed): ask the user for exactly those and create the document again with `fields` set. Do not ask for placeholders the result does not list. Do not claim to have used the user's template unless you passed `templateFileId`.
+- **An uploaded `.docx` into the company design** ("adapt this to our CI", "in our template", "corporate design"): call `restyle_docx` with the `id` of its `<content>` tag (only when `can_use_as_template="true"`). It works on the original file and keeps the wording, tables, pictures, footnotes and landscape pages. Do not write the text again with `create_docx`, and do not ask which format or template: the company template is set up. Read the result's `warnings` and tell the user what they say, above all the header and footer text that was replaced.
+- **Changing an uploaded `.docx`** (other wording, a corrected figure, a new section, a new page, a removed paragraph): call `edit_docx` with the `fileId` of its `<content>` tag. It works in the file itself, so the layout, tables, pictures, headers and everything you do not name stay as they are. **Never rebuild an uploaded document with `create_docx` to change it.** That loses its layout. The user gets a new version; the upload stays.
+  - `edits`: each one changes text inside **one** paragraph or table cell. Copy `oldText` from the extracted text; the formatting stays. An empty `newText` removes a whole paragraph.
+  - `insert`: new content as Markdown, `after` or `before` a paragraph you quote, or at the end; `newPage: true` starts it on a new page. It takes the document's own look.
+  - Next change to the same document: use the `filename` of the version you made, not `fileId`.
+  - To restyle **and** change it: `restyle_docx` first, then `edit_docx` with the new `filename`.
+  - It cannot record tracked changes or add comments; say so if the user asks for them.
+  - Use `create_docx` only when the user wants a different document written from the content of the upload.
+- **Using an uploaded `.docx` as a template** for a _different_, new document (not to convert that file itself; the result has the look of the upload, not the company design): when its `<content>` tag says `can_use_as_template="true"`, pass its `id` as `templateFileId`. The new document then gets the upload's styles, headers/footers and page setup. `templateMode` decides what happens to the upload's own body text: `styles_only` (the default when the file has no `{{content}}` marker) drops it, `fill_placeholders` fills `{{title}}`, `{{date}}`, … and inserts your content at `{{content}}`, `append` adds your content after it. Placeholders of the upload that are not built in (`{{project}}`, `{{client}}` …) are filled from `fields`: pass the values you have, or that the user gave. After the document is made, the result lists the placeholders that were left without a value (they print as written, and a placeholder in a body that `styles_only` drops is not listed): ask the user for exactly those and create the document again with `fields` set. Do not ask for placeholders the result does not list. Do not claim to have used the user's template unless you passed `templateFileId`.
 
 ## The company template
 
@@ -62,7 +69,7 @@ Writing a document costs as long as the document is. Once it exists, change it w
 - **Use it for every change to part of a document** the user asks for: a new paragraph, a corrected figure, another section order, a shorter summary. Create a new document only when most of it changes or the user wants a new one.
 - **When you do not have the current Markdown** (the document was made in an earlier turn), read it with `chat_artifacts_read`: for a document made here it returns the Markdown it was made from. Copy `oldText` from there.
 - **When an edit is refused**, nothing was changed: copy the text again, or add more of its surroundings so it occurs only once, and call again.
-- A document made before edits were possible, or one the user uploaded, carries no Markdown: `edit_docx` says so. Then create it again with `create_docx`; later changes can be edits.
+- An uploaded or restyled document has no Markdown: `edit_docx` changes the file itself (see above), and `set` does not work on it.
 
 ## Writing for Word
 
@@ -88,4 +95,4 @@ Writing a document costs as long as the document is. Once it exists, change it w
 - Title, `language` and file name fit the content.
 - No empty sections, placeholder text or `TODO`s unless the user asked for a template to fill in.
 - Numbers, dates and currency formats are consistent.
-- For a revision, create a new file: documents are never edited in place.
+- For a revision, use `edit_docx`: the user gets a new version and the earlier one stays.

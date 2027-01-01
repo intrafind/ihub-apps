@@ -4,7 +4,11 @@
 import configCache from '../configCache.js';
 import { isFeatureEnabled } from '../featureRegistry.js';
 import { getLocalizedString } from '../utils/localize.js';
-import { CREATE_DOCX_TOOL, EDIT_DOCX_TOOL } from './documents/docx/docxToolDefinitions.js';
+import {
+  CREATE_DOCX_TOOL,
+  EDIT_DOCX_TOOL,
+  RESTYLE_DOCX_TOOL
+} from './documents/docx/docxToolDefinitions.js';
 import {
   CREATE_DASHBOARD_TOOL,
   EDIT_DASHBOARD_TOOL
@@ -72,6 +76,13 @@ const REGISTRY = new Map([
   [
     EDIT_DOCX_TOOL.id,
     { definition: EDIT_DOCX_TOOL, run: async params => (await docxTools()).runEditDocx(params) }
+  ],
+  [
+    RESTYLE_DOCX_TOOL.id,
+    {
+      definition: RESTYLE_DOCX_TOOL,
+      run: async params => (await docxTools()).runRestyleDocx(params)
+    }
   ],
   [
     CREATE_PPTX_TOOL.id,

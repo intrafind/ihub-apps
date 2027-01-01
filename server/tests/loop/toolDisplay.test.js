@@ -273,6 +273,7 @@ test('the built-in creators say what they produce; the server decides, not the i
     create_pdf: 'pdf',
     preview_pdf: undefined,
     create_docx: 'document',
+    restyle_docx: 'document',
     create_pptx: 'presentation',
     restyle_pptx: 'presentation',
     create_web_slides: 'presentation',

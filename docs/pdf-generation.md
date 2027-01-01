@@ -39,7 +39,7 @@ The shipped system skills:
 | Skill | Tools | Purpose |
 |---|---|---|
 | `pdf` | `create_pdf`, `preview_pdf` | Create PDF documents on request |
-| `docx` | `create_docx`, `edit_docx` | Create editable Word documents on request, and change them in place |
+| `docx` | `create_docx`, `restyle_docx`, `edit_docx` | Create editable Word documents on request; move an uploaded document into the company design; change uploaded and created documents |
 | `pptx` | `create_pptx`, `restyle_pptx`, `edit_pptx`, `view_pdf_pages`, `view_slides` | Create PowerPoint presentations on request, and change them slide by slide; move an uploaded deck into the company design |
 | `web-slides` | `create_web_slides`, `edit_web_slides` | Create presentations that are shown and presented in the browser, without a PowerPoint file, and change them slide by slide (see [Web slides](artifacts.md#web-slides)) |
 | `xlsx` | `create_xlsx`, `edit_xlsx` | Create formatted Excel workbooks with live formulas on request, and change cells, rows and sheets |
@@ -49,7 +49,7 @@ The shipped system skills:
 
 ### Skill access checks
 
-System skills go through the same access check as every other skill (`server/services/skillAccess.js`): `activate_skill`, `read_skill_resource`, `requestedSkills` and `/name` only load a skill that the app (or agent node) lists and the user's groups grant. The tools a system skill brings (`create_pdf`, `preview_pdf`, `create_docx`, `edit_docx`, `create_pptx`, `restyle_pptx`, `edit_pptx`, `create_web_slides`, `edit_web_slides`, `create_xlsx`, `edit_xlsx`, `create_web_artifact`, `edit_web_artifact`, `create_file`, `create_zip`) are offered under the same condition.
+System skills go through the same access check as every other skill (`server/services/skillAccess.js`): `activate_skill`, `read_skill_resource`, `requestedSkills` and `/name` only load a skill that the app (or agent node) lists and the user's groups grant. The tools a system skill brings (`create_pdf`, `preview_pdf`, `create_docx`, `restyle_docx`, `edit_docx`, `create_pptx`, `restyle_pptx`, `edit_pptx`, `create_web_slides`, `edit_web_slides`, `create_xlsx`, `edit_xlsx`, `create_web_artifact`, `edit_web_artifact`, `create_file`, `create_zip`) are offered under the same condition.
 
 ### Document templates and the tools
 
@@ -157,6 +157,15 @@ With a [PDF conversion service](pdf-preview.md), the model sees the deck it made
 - iHub sends the deck and its type to the service, never its name or who asked. The PDF stays in memory for up to five minutes and is not stored.
 - If the service fails, the user still gets the deck. The model goes on without the look.
 
+### `edit_docx`: change a Word document
+
+`edit_docx` changes a `.docx` the user uploaded (`fileId`), or one restyled in the chat (`filename`), in the file itself. Everything the call does not name stays as it is. The user gets a new version, and the upload is unchanged.
+
+- **`edits`** replace text inside one paragraph or table cell and keep its formatting. An empty `newText` for a whole paragraph removes the paragraph. Text in headers and footers changes in every section.
+- **`insert`** adds content written in Markdown at the end, or next to a paragraph (`after`, `before`). `newPage: true` starts it on a new page. The content takes the document's styles. In a document formatted by hand, it takes the look of its headings and text.
+- All changes apply, or none. An `oldText` that is missing or occurs more than once is refused. One exception: a heading that is exactly this text is changed, also when other text repeats it, and the result says so.
+- **Limits:** it does not record tracked changes, add comments or change pictures.
+
 ### `view_pdf_pages`: the pages of an uploaded PDF as a picture
 
 To recreate a deck the user uploaded as a PDF, the model first looks at its pages: `view_pdf_pages` (parameters `fileId` and `pages`, such as `"1-4"`) renders up to four pages into one picture, two a row, and hands it to the model. The model calls it again for the next pages. It sees the layout (cards, numbered tiles, highlighted boxes) that the extracted text does not show.
@@ -229,14 +238,14 @@ A change to a document the chat made is an edit, not the whole document written 
 | Tool | Changes |
 | --- | --- |
 | `edit_web_artifact` | Exact text replacements in the HTML or SVG (see above) |
-| `edit_docx` | Exact text replacements in the Markdown (`edits`), settings such as `title`, `toc`, `coverPage`, `header`, `footer` (`set`) |
+| `edit_docx` | For an upload: see [Change a Word document](#edit_docx-change-a-word-document). For a document made with `create_docx`: exact text replacements in the Markdown (`edits`), new content at the end (`insert`), settings such as `title`, `toc`, `coverPage`, `header`, `footer` (`set`) |
 | `edit_pptx` | Slide operations (`changes`: `update`, `replace`, `insert`, `delete`, `move`), text replacements in the slide texts (`edits`), deck settings (`set`) |
 | `edit_web_slides` | As `edit_pptx`, with the settings `transition` and `reveal` |
 | `edit_xlsx` | Sheet operations (`changes`: `setCells`, `appendRows`, `insertRows`, `deleteRows`, `replaceSheet`, `addSheet`, `deleteSheet`, `renameSheet`), text replacements in cell texts and formulas (`edits`), workbook settings (`set`) |
 
 Every edit works on the newest version of the file in the chat, applies all its changes or none, keeps the file name, template and date, and stores the result as the file's new version; the earlier version stays in the Files list. An `oldText` must occur exactly once, so a replacement never lands in the wrong place. In Excel, formulas are not adjusted when rows move; the tool says so and the model updates the references in the same call.
 
-**Where the source lives.** `create_docx`, `create_pptx` and `create_xlsx` embed their own arguments (the Markdown, the slides, the sheets, the settings; never the user or the chat) in the file as a Custom XML Data part, `customXml/ihubSource.xml`, related to the main part as Office relates any custom XML. It is a standard Office Open XML part that the applications do not display; it adds the size of its source to the file. Because the source travels with the file, a stored artifact and a file of the current turn are edited the same way. `chat_artifacts_read` returns this source (Markdown, or the slides or sheets as JSON) for a document the chat made, so the model can copy `oldText` from it. A document made before this, one the user uploaded, or one saved by Office without the part has no source: the edit tool says so, and the model creates the document again once.
+**Where the source lives.** `create_docx`, `create_pptx` and `create_xlsx` embed their own arguments (the Markdown, the slides, the sheets, the settings; never the user or the chat) in the file as a Custom XML Data part, `customXml/ihubSource.xml`, related to the main part as Office relates any custom XML. It is a standard Office Open XML part that the applications do not display; it adds the size of its source to the file. Because the source travels with the file, a stored artifact and a file of the current turn are edited the same way. `chat_artifacts_read` returns this source (Markdown, or the slides or sheets as JSON) for a document the chat made, so the model can copy `oldText` from it. A document made before this, one the user uploaded, or one saved by Office without the part has no source. For a presentation or workbook, the edit tool says so, and the model creates the document again once. A Word document needs no source: `edit_docx` [changes the file itself](#edit_docx-change-a-word-document).
 
 ## Generated files
 

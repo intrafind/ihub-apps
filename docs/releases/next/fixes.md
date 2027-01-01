@@ -1,5 +1,11 @@
 # Fixes — Unreleased
 
+## Word: no more empty pages at the start of a document
+
+**For:** users
+
+A new Word document made in the look of an uploaded file could start with empty pages. This happened when the upload had several sections, for example a landscape page. The document now starts with its content.
+
 ## Projects: no search for documents the model already has
 
 **For:** users · admins

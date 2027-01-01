@@ -251,6 +251,8 @@ The model sees `id="…"` and `can_use_as_template="true"` on the file's `<conte
   `{{date}}`, `{{year}}` …) are filled by the server; the file's other placeholders (`{{project}}` …)
   are filled from `fields`, and the ones left without a value are reported to the model, which asks the
   user and tries again. They stay as written in the document until then.
+- `restyle_docx({ fileId })`: moves the uploaded Word document into the document template and keeps its wording, tables and pictures ([details](document-templates.md#uploaded-word-documents)); the result is a new file.
+- `edit_docx({ fileId, edits, insert })`: changes the uploaded Word document in the file itself ([details](pdf-generation.md#edit_docx-change-a-word-document)); the upload stays, and the result is a new file.
 - `create_pptx({ templateFileId, templateMode })`: `styles_only` (default) or `append`.
 - `restyle_pptx({ fileId })`: moves the uploaded deck onto the document template's master and layouts and keeps its content ([details](document-templates.md#uploaded-presentations)); the result is a new file.
 - `create_pdf({ templateFileId, fillFormFields, flattenForm })`: fills the form fields in place;
