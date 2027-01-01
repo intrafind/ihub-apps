@@ -133,7 +133,10 @@ export async function recognisePdfPage(bytes, { page, pageWidth }, deps = {}) {
     ...deps
   });
   try {
-    const { lines, confidence } = await recognition.read(picture.png);
+    const found = await recognition.read(picture.png);
+    // Not a page without text: nobody may take it for one that holds nothing to redact.
+    if (!found) throw new Error('The text recognition ended before the page was read');
+    const { lines, confidence } = found;
     return {
       ...textOfLines(lines, picture.width, picture.height),
       confidence: Math.round(confidence)

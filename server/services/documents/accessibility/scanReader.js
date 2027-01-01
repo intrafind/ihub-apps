@@ -254,9 +254,16 @@ const isMapLike = ({ pieces, letters }) => pieces >= MAP_PIECES && letters < MAP
 
 const twice = ({ x0, y0, x1, y1 }) => ({ x0: 2 * x0, y0: 2 * y0, x1: 2 * x1, y1: 2 * y1 });
 
+/** What a recognition reads. It ends with an error when the recognition was closed meanwhile. */
+async function readWith(recognition, picture, options) {
+  const found = await recognition?.read(pictureFile(picture), options);
+  if (!found) throw new Error('Stopped');
+  return found.lines;
+}
+
 /** One line of text, cut out of a page. */
 async function lineIn(recognition, cut) {
-  const { lines } = await recognition.read(pictureFile(cut), { isLine: true });
+  const lines = await readWith(recognition, cut, { isLine: true });
   const words = lines.flatMap(line => line.words || []);
   return {
     text: words.map(({ text }) => text).join(' '),
@@ -311,7 +318,7 @@ function createRecogniser({ start, languageDir, checkers }) {
     language = wanted;
   }
 
-  const linesIn = async picture => (await recognition.read(pictureFile(picture))).lines;
+  const linesIn = picture => readWith(recognition, picture);
 
   /**
    * A map is looked at in half its size first, which takes a quarter of the time. What is a picture
@@ -534,7 +541,10 @@ export function createScanReader({
   let languageOfFirst = null;
   let lastLanguage = null;
 
-  function checkers(language) {
+  /** A page that was given up may still ask for one. */
+  let isClosed = false;
+  async function checkers(language) {
+    if (isClosed) throw new Error('Stopped');
     if (!checking.has(language))
       checking.set(language, start({ languages: [language], languageDir }));
     return checking.get(language);
@@ -699,6 +709,7 @@ export function createScanReader({
       }
     },
     async close() {
+      isClosed = true;
       const last = opened?.loaded;
       opened = null;
       (await last?.catch(() => null))?.document.destroy();
