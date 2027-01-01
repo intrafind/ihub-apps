@@ -177,11 +177,19 @@ test.describe('The sub-agents of an answer', () => {
       await expect(chip.first()).toBeVisible({ timeout: 15_000 });
 
       // The report wakes the chat: an answer starts without a message of the person.
+      // The open chat shows it by itself, without a reload, and says so to a
+      // screen reader: nothing the person did brought the answer.
+      const said = [];
+      await page.exposeFunction('noteAnnounced', text => said.push(text));
+      await page.evaluate(() => {
+        const region = document.querySelector('[data-testid="announcer"]');
+        new MutationObserver(() => {
+          if (region.textContent) window.noteAnnounced(region.textContent);
+        }).observe(region, { childList: true, characterData: true, subtree: true });
+      });
       const wakeLine = page.getByTestId('wake-line').filter({ visible: true }).first();
-      await expect(async () => {
-        await page.reload();
-        await expect(wakeLine).toBeVisible({ timeout: 5_000 });
-      }).toPass({ timeout: 90_000 });
+      await expect(wakeLine).toBeVisible({ timeout: 90_000 });
+      await expect.poll(() => said.join(' | '), { timeout: 10_000 }).toMatch(/The chat continue/);
       await expect(
         transcript(page).getByText('The sub-agent is done: three supplier contracts end this year.')
       ).toBeVisible({ timeout: 15_000 });

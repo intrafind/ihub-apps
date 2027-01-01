@@ -657,6 +657,36 @@ export const E2E_SCRIPTS = {
   ],
   // tests/walkthrough/sub-agent-asks-options.walkthrough.js: a sub-agent asks
   // a question with twelve options, which the card offers as a list to search.
+  // tests/walkthrough/sub-agents-full-house.walkthrough.js: ten sub-agents
+  // in one answer. One fails, one task is too short to start, three ask a
+  // question and five go on in the background (they hang at the stub).
+  'delegate-ten': [
+    // The background ones in a step of their own: they return at once, and an
+    // answer that has read content from outside starts none in the background.
+    callTools(
+      ...['supplier', 'rental', 'insurance', 'service', 'licence'].map(kind => ({
+        name: 'delegate',
+        args: {
+          task: `e2e-hang:delegate-ten-${kind} Read every ${kind} contract of 2025 and report which ones end this year.`,
+          background: true
+        }
+      }))
+    ),
+    callTools(
+      {
+        name: 'delegate',
+        args: { task: 'e2e-fail Find the 2025 travel policy and report its rules for taxis.' }
+      },
+      { name: 'delegate', args: { task: 'Find the policy.' } },
+      ...['hotel limits', 'meal allowances', 'rules for rental cars'].map(topic => ({
+        name: 'delegate',
+        args: {
+          task: `e2e-script:delegate-ask-child Find the open claims about ${topic} of the year the user names, and report them.`
+        }
+      }))
+    ),
+    say('E2E script delegate-ten: done')
+  ],
   'delegate-ask-options': [
     callTools({
       name: 'delegate',

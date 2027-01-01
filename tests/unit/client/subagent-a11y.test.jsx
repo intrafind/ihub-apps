@@ -7,12 +7,13 @@ import {
   SubAgentGroup,
   useSubAgentAnnouncements
 } from '../../../client/src/features/chat/components/SubAgentRow';
+import WakeLine from '../../../client/src/features/chat/components/WakeLine';
 import { fetchRunEvents } from '../../../client/src/api';
 
 /**
  * What a screen reader gets from the sub-agents of an answer: a row named with
- * its state, a failed step said in words, and a sentence when sub-agents start
- * and when the last one ended.
+ * its state, a failed step said in words, and a sentence when sub-agents start,
+ * when the last one ended and when the chat continues by itself.
  */
 
 const mockAnnounce = jest.fn();
@@ -108,6 +109,16 @@ describe('what is said', () => {
   test('nothing for an answer that is read again', () => {
     render(group([row(1, 'done'), row(2, 'failed')]));
     expect(mockAnnounce).not.toHaveBeenCalled();
+  });
+
+  test('that the chat continues by itself, only while the answer is written', () => {
+    const wake = { eventId: 'e1', type: 'delegate.report', reports: 1 };
+    const { rerender } = render(<WakeLine wake={wake} />);
+    expect(mockAnnounce).not.toHaveBeenCalled();
+    rerender(<WakeLine wake={{ ...wake, eventId: 'e2' }} live />);
+    rerender(<WakeLine wake={{ ...wake, eventId: 'e2' }} live />);
+    expect(mockAnnounce).toHaveBeenCalledTimes(1);
+    expect(mockAnnounce).toHaveBeenCalledWith('The chat continues by itself.');
   });
 });
 

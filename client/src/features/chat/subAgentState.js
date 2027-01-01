@@ -55,10 +55,20 @@ export function subAgentItemsOf(activity) {
  *
  * @param {Object[]} items - `delegate` rows
  * @returns {{total: number, running: number, waiting: number, done: number,
- *   stopped: number, failed: number, blocked: number}}
+ *   stopped: number, failed: number, blocked: number, scheduled: number}} `scheduled`
+ *   counts the ones that continue in the background
  */
 export function subAgentCounts(items) {
-  const counts = { total: 0, running: 0, waiting: 0, done: 0, stopped: 0, failed: 0, blocked: 0 };
+  const counts = {
+    total: 0,
+    running: 0,
+    waiting: 0,
+    done: 0,
+    stopped: 0,
+    failed: 0,
+    blocked: 0,
+    scheduled: 0
+  };
   for (const item of items || []) {
     counts.total += 1;
     const state = subAgentStateOf(item.child);

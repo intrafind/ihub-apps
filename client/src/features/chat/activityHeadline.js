@@ -661,6 +661,12 @@ export function subAgentSegment(t, items) {
       tone: 'failed'
     });
   }
+  if (counts.scheduled) {
+    facts.push({
+      key: 'background',
+      text: t('chat.subAgent.count.background', { count: counts.scheduled })
+    });
+  }
   if (counts.blocked) {
     facts.push({
       key: 'blocked',
