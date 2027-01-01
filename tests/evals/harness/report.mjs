@@ -62,9 +62,11 @@ for (const task of tasks) {
   );
   console.log(`| ${task.kind} | ${cells.join(' | ')} |`);
 }
+// Averages over different tasks say nothing about the lanes.
+const shared = tasks.filter(task => lanes.every(lane => results.get(lane).get(task.id).length > 0));
 const summary = (title, pick, show) => {
   const cells = lanes.map(lane => {
-    const perTask = [...results.get(lane).values()].filter(list => list.length > 0);
+    const perTask = shared.map(task => results.get(lane).get(task.id));
     const value = mean(perTask.map(list => mean(list.map(pick))));
     return value === null ? '–' : show(value);
   });
@@ -78,7 +80,8 @@ summary(
 );
 summary(
   'seconds',
-  r => r.seconds,
+  // No time was taken where the runner could not start.
+  r => r.seconds || null,
   value => value.toFixed(1)
 );
 summary(
@@ -88,7 +91,7 @@ summary(
 );
 summary(
   'tool calls',
-  r => (r.steps || []).filter(step => step.kind === 'call').length,
+  r => (r.seconds ? (r.steps || []).filter(step => step.kind === 'call').length : null),
   value => value.toFixed(1)
 );
 summary(
@@ -102,6 +105,7 @@ summary(
   value => Math.round(value).toString()
 );
 
+console.log(`\nThe bold rows cover the ${shared.length} of ${tasks.length} tasks every lane has.`);
 console.log('\nMissed:');
 for (const lane of lanes) {
   for (const [id, list] of results.get(lane)) {

@@ -23,7 +23,7 @@ import {
   runChatContextTool
 } from '../services/chat/chatContextTools.js';
 import { queryTables } from '../services/tables/queryTables.js';
-import { hasTableFiles } from '../services/tables/tableFiles.js';
+import { hasTableFiles, isQueryable } from '../services/tables/tableFiles.js';
 import {
   decodeText,
   delimiterOf,
@@ -119,7 +119,8 @@ describe('reading tables', () => {
 
 describe('running a query', () => {
   const files = [csv('sales.csv', 'region;amount\nNorth;10,5\nSouth;4\nNorth;1\n')];
-  const run = (sql, options = {}) => queryTables({ files, sql, maxRows: 2, ...options });
+  const run = (sql, options = {}) =>
+    queryTables({ loadFiles: async () => files, sql, maxRows: 2, ...options });
 
   it('describes the tables without a query', async () => {
     const { tables } = await run('');
@@ -168,6 +169,43 @@ describe('running a query', () => {
     assert.match(results[0].error, /took longer/);
     assert.match(results[1].error, /took longer/);
     assert.deepEqual(results[2].rows, [[3]]);
+  });
+
+  it('reads a workbook in the closed process', async () => {
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['n'], [2], [3]]), 'S');
+    const bytes = XLSX.write(workbook, { type: 'buffer' });
+    const loadFiles = async () => [{ name: 'book.xlsx', bytes }];
+    assert.deepEqual((await run('SELECT sum(n) FROM book', { loadFiles })).rows, [[5]]);
+  });
+
+  it('describes many wide tables within its budget, every table by name', async () => {
+    const head = Array.from({ length: 60 }, (_, i) => `a_rather_long_column_name_${i}`).join(';');
+    const row = Array.from({ length: 60 }, () => 'x'.repeat(300)).join(';');
+    const wide = Array.from({ length: 6 }, (_, i) => csv(`wide${i}.csv`, `${head}\n${row}\n`));
+    const { tables } = await run('', { loadFiles: async () => wide });
+    assert.equal(tables.length, 6);
+    assert.ok(Buffer.byteLength(JSON.stringify(tables)) <= 40_000);
+    assert.equal(tables[0].columns.length, 60);
+    assert.equal(tables[0].firstRows[0][0].length, 101);
+  });
+
+  it('a stopped turn leaves the queue and never reads its files', async () => {
+    const endless =
+      'WITH RECURSIVE r AS (SELECT 1 i UNION ALL SELECT i + 1 FROM r) SELECT count(*) FROM r';
+    const busy = [run(endless, { timeoutMs: 800 }), run(endless, { timeoutMs: 800 })];
+    const controller = new AbortController();
+    let read = false;
+    const loadFiles = async () => {
+      read = true;
+      return files;
+    };
+    const stopped = run('SELECT 1', { signal: controller.signal, loadFiles });
+    controller.abort();
+    await assert.rejects(stopped, { name: 'AbortError' });
+    await Promise.all(busy);
+    assert.deepEqual((await run('SELECT 1')).rows, [[1]]);
+    assert.equal(read, false);
   });
 
   it('ends with its turn', async () => {
@@ -241,6 +279,21 @@ describe('in a chat', () => {
     const result = await call('chat-tables-2', { sql: 'SELECT sum(a) FROM cut' });
     assert.deepEqual(result.rows, [[3]]);
     assert.match(result.note, /Only the beginning/);
+  });
+
+  it('is not offered for a workbook without its original, and says what helps', async () => {
+    assert.equal(isQueryable({ name: 'a.xlsx', hasOriginal: false }), false);
+    assert.equal(isQueryable({ name: 'a.csv', hasOriginal: false }), true);
+    await chatWith('chat-tables-3', {
+      name: 'book.xlsx',
+      text: 'a 1',
+      storageMode: 'server_text_only'
+    });
+    const inventory = await chatContextInventory({ chatId: 'chat-tables-3', user: ADA });
+    assert.equal(inventory.tables, false);
+    const result = await call('chat-tables-3', { sql: 'SELECT 1' });
+    assert.equal(result.code, 'FILE_NOT_FOUND');
+    assert.match(result.note, /does not help; a CSV file works/);
   });
 
   it('is offered for a table that comes with this turn, if it is stored', () => {

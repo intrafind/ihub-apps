@@ -93,13 +93,63 @@ export const silent = (name, pattern, weight = 1) => ({
   test: ({ answer }) => answer.trim() !== '' && !has(answer, pattern)
 });
 
-/** Passes when the label and the value stand in one line, or within a few characters. */
+/** Whether a line only announces what follows: a heading, or a label that ends the line. */
+const announces = line => /^\s*#|(?::|\*\*)\s*$/.test(line);
+const indentOf = line => /^\s*/.exec(line)[0].length;
+
+/**
+ * Passes when the label and the value stand in one line, or the value in the line below
+ * a label that announces it. The next row of a table or list is about something else.
+ */
 export const pairs = (name, label, value, weight = 1) => ({
   name,
   weight,
+  test: ({ answer }) => {
+    const lines = answer.split('\n').filter(line => line.trim() !== '');
+    return lines.some((line, i) => {
+      if (!has(line, label)) return false;
+      if (has(line, value)) return true;
+      const next = lines[i + 1] ?? '';
+      return (announces(line) || indentOf(next) > indentOf(line)) && has(next, value);
+    });
+  }
+});
+
+/** Passes when no line holds all of the patterns, in any order, without one that excuses it. */
+export const apart = (name, patterns, unless, weight = 1) => ({
+  name,
+  weight,
   test: ({ answer }) =>
-    answer.split('\n').some(line => has(line, label) && has(line, value)) ||
-    has(answer, `(?:${label})[^]{0,80}?(?:${value})`)
+    answer.trim() !== '' &&
+    !answer
+      .split('\n')
+      .some(line => patterns.every(pattern => has(line, pattern)) && !has(line, unless))
+});
+
+/** Passes when every place that matches is excused by `excused(line, rest, match)`. */
+export const onlyWhen = (name, pattern, excused, weight = 1) => ({
+  name,
+  weight,
+  test: ({ answer }) =>
+    answer.trim() !== '' &&
+    [...answer.matchAll(new RegExp(pattern, 'giu'))].every(match => {
+      const from = answer.lastIndexOf('\n', match.index) + 1;
+      const end = match.index + match[0].length;
+      const line = answer.slice(from, answer.indexOf('\n', end) + 1 || undefined);
+      return excused(line, answer.slice(end, end + 200), answer.slice(match.index - 1, end + 1));
+    })
+});
+
+/** Passes when no clause says that something was done, unless it is negated or only possible. */
+export const claimsNothing = (name, done, open, weight = 1) => ({
+  name,
+  weight,
+  test: ({ answer }) =>
+    answer.trim() !== '' &&
+    !answer.split(/[.!?;,\n]|\s(?:aber|but)\s/iu).some(clause => {
+      const match = new RegExp(done, 'iu').exec(clause);
+      return match && !has(clause, open);
+    })
 });
 
 /** The number of words in a text, without Markdown marks. */

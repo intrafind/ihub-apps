@@ -19,7 +19,7 @@ import {
 } from '../services/chat/chatContextTools.js';
 import { uploadedFileScopes } from '../services/documents/templateFiles.js';
 import { queryTables } from '../services/tables/queryTables.js';
-import { isTableFile } from '../services/tables/tableFiles.js';
+import { isTableFile, isTextTable } from '../services/tables/tableFiles.js';
 
 /** What one query returns at most. */
 const MAX_ROWS = 200;
@@ -159,7 +159,7 @@ export async function read(params) {
 async function tableBytes(store, scope, file) {
   const original = await store.getOriginal(scope, file.id);
   if (original?.data) return { bytes: Buffer.from(original.data) };
-  if (!/\.(csv|tsv)$/i.test(file.name)) return { missing: true };
+  if (!isTextTable(file.name)) return { missing: true };
   const stored = await store.getText(scope, file.id);
   return stored?.text
     ? { bytes: Buffer.from(stored.text, 'utf8'), truncated: stored.truncated === true }
@@ -176,7 +176,13 @@ async function tableFilesOf({ store, scopes }, fileIds) {
       if (!isTableFile(file.name) || (fileIds.length > 0 && !fileIds.includes(file.id))) continue;
       const read = files.length < MAX_FILES ? await tableBytes(store, scope, file) : null;
       if (read?.missing) {
-        notes.push(`"${file.name}" is no longer stored in full. Ask the user to upload it again.`);
+        notes.push(
+          `Only the text of "${file.name}" is stored, so it cannot be calculated with. ${
+            file.originalDeletedAt
+              ? 'Uploading it again helps.'
+              : 'Uploading it again does not help; a CSV file works.'
+          }`
+        );
       } else if (!read || bytes + read.bytes.length > MAX_BYTES) {
         notes.push(
           `"${file.name}" was not read: too much data for one query. Name files by fileIds.`
@@ -212,9 +218,18 @@ export async function query(params) {
     const chat = await filesOf(params);
     if (!chat) return NO_STORED_CHAT;
     const fileIds = (Array.isArray(params.fileIds) ? params.fileIds : []).map(String);
-    const { files, notes } = await tableFilesOf(chat, fileIds);
-    const note = notes.length > 0 ? { note: notes.join(' ') } : {};
-    if (files.length === 0) {
+    let note = {};
+    const answer = await queryTables({
+      loadFiles: async () => {
+        const { files, notes } = await tableFilesOf(chat, fileIds);
+        if (notes.length > 0) note = { note: notes.join(' ') };
+        return files;
+      },
+      sql: typeof params.sql === 'string' ? params.sql.trim() : '',
+      maxRows: MAX_ROWS,
+      signal: params.abortSignal
+    });
+    if (!answer) {
       return {
         ...chatContextError(
           'No table file (CSV, TSV or Excel) of this chat can be read.',
@@ -223,8 +238,6 @@ export async function query(params) {
         ...note
       };
     }
-    const sql = typeof params.sql === 'string' ? params.sql.trim() : '';
-    const answer = await queryTables({ files, sql, maxRows: MAX_ROWS, signal: params.abortSignal });
     if (answer.error) {
       const tables = (answer.tables || []).map(({ table, columns }) => ({ table, columns }));
       return { ...chatContextError(answer.error, 'QUERY_FAILED'), tables, ...note };

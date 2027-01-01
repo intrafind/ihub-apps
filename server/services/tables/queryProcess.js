@@ -59,18 +59,45 @@ function select(database, sql, maxRows) {
   return { columns, rows, more };
 }
 
+/** Sample cells are cut, and the description stays below what the chat cuts off itself. */
+const MAX_SAMPLE_CHARS = 100;
+const MAX_DESCRIPTION_BYTES = 40_000;
+const sample = row =>
+  row?.map(value =>
+    typeof value === 'string' && value.length > MAX_SAMPLE_CHARS
+      ? `${value.slice(0, MAX_SAMPLE_CHARS)}…`
+      : value
+  );
+const sizeOf = value => Buffer.byteLength(JSON.stringify(value));
+
 /** What the model has to know about the tables to write a query. */
-const described = tables =>
-  tables.map(({ name, file, sheet, columns, rows }) => ({
+function described(tables) {
+  const list = tables.map(({ name, file, sheet, columns, rows }) => ({
     table: name,
     file,
     ...(sheet ? { sheet } : {}),
     rows: rows.length,
     columns,
-    firstRows: rows.slice(0, 3),
+    firstRows: rows.slice(0, 3).map(sample),
     // A total at the end would be counted twice.
-    lastRow: rows.at(-1)
+    lastRow: sample(rows.at(-1))
   }));
+  let size = sizeOf(list);
+  // The later tables lose their sample rows first, then columns beyond the first ones.
+  for (let i = list.length - 1; i >= 0 && size > MAX_DESCRIPTION_BYTES; i -= 1) {
+    const { firstRows: _first, lastRow: _last, ...rest } = list[i];
+    size -= sizeOf(list[i]) - sizeOf(rest);
+    list[i] = rest;
+  }
+  for (let i = list.length - 1; i >= 0 && size > MAX_DESCRIPTION_BYTES; i -= 1) {
+    const before = sizeOf(list[i]);
+    const names = list[i].columns;
+    list[i] = { ...list[i], columns: names.slice(0, 20), columnsNotShown: names.length - 20 };
+    if (names.length <= 20) delete list[i].columnsNotShown;
+    size -= before - sizeOf(list[i]);
+  }
+  return list;
+}
 
 process.once('message', async ({ files, sql, maxRows, xlsxUrl }) => {
   let answer;

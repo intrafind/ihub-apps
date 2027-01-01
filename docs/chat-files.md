@@ -29,10 +29,12 @@ must be stored.
 - A query only reads. It runs in a process of its own, without network access, without the server's
   secrets and with limits: 20 seconds, 30 MB of files and 200 result rows.
 - iHub reads the original file. If it is no longer kept, a CSV file is read from its stored text, and
-  an Excel file has to be uploaded again.
+  an Excel file cannot be calculated with. If your server keeps only the text of uploads
+  (`uploads.storageMode`), use CSV files.
 
 Each call counts in the tool metrics under the tool name `chat_files_query`, with its duration and
-its outcome.
+its outcome. The wait for a free place has its own metrics, see
+[Telemetry](telemetry.md).
 
 ## What is stored
 

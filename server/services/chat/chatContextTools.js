@@ -40,7 +40,7 @@ import { getArtifactRepository } from '../artifacts/ArtifactRepository.js';
 import { heldGeneratedFilesFor } from '../documents/generatedFiles.js';
 import { authorizeChat } from './chatAccess.js';
 import { getChatRepository, isPersistableChatId } from './ChatRepository.js';
-import { isTableFile } from '../tables/tableFiles.js';
+import { isQueryable } from '../tables/tableFiles.js';
 import { CHAT_CONTEXT_TOOL_IDS_BY_KIND } from './chatContextToolIds.js';
 
 export {
@@ -124,7 +124,7 @@ export async function chatContextInventory({
       ? await fileStore.list(repository.fileScope(chatId))
       : [];
     const files = stored.length > 0;
-    const tables = stored.some(file => isTableFile(file.name));
+    const tables = stored.some(isQueryable);
     const hasArtifacts =
       heldGeneratedFilesFor(user, { chatId }).length > 0 ||
       (await artifacts.list(repository.artifactScope(chatId))).length > 0;

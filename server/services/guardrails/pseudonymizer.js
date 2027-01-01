@@ -669,7 +669,9 @@ export function maskToolArguments(args, guardrails, deps) {
  * Text of user, assistant and tool messages is always masked, so a value of
  * an earlier turn never reaches the model in a later one; the system prompt
  * only when a guardrail reads it. `providerContent` (signed thinking, server
- * tool blocks), images and files are left as they are.
+ * tool blocks), images and files are left as they are, except Gemini's parts:
+ * they are sent in place of the message's text and calls, and a part that was
+ * changed here (arguments edited at the approval) holds real values.
  *
  * A message that a `toolResult` guardrail marked (`guardrailMask`: guardrail
  * ids), a tool result or a text made from one, is also masked by those
@@ -780,6 +782,13 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
         textOnly(text => map.markSent(text))
       );
     }
+    if (next.providerContent?.provider === 'google') {
+      next.providerContent = maskGoogleParts(
+        next.providerContent,
+        maskArgument(text => map.markSent(map.replaceKnown(text))),
+        collided
+      );
+    }
     return next;
   });
   return {
@@ -787,6 +796,21 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
     map,
     nonText,
     nonTextGuardrailIds: [...nonTextGuardrailIds]
+  };
+}
+
+/** Gemini's parts with the known values masked in their text and call arguments. */
+function maskGoogleParts(providerContent, mask, onCollision) {
+  if (!Array.isArray(providerContent.blocks)) return providerContent;
+  return {
+    ...providerContent,
+    blocks: providerContent.blocks.map(part => {
+      if (part?.functionCall?.args) {
+        const args = mapArguments(part.functionCall.args, mask, onCollision);
+        return { ...part, functionCall: { ...part.functionCall, args } };
+      }
+      return typeof part?.text === 'string' ? { ...part, text: mask(part.text) } : part;
+    })
   };
 }
 
