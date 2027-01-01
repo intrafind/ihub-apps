@@ -59,6 +59,9 @@ describe('the answer that a background report starts', () => {
     await flush(3000);
     expect(reattachToRun).toHaveBeenCalledTimes(1);
     expect(reattachToRun.mock.calls[0][0]).toBe('run-9');
+    // The replay does not say what started the answer: it is said here.
+    expect(mockAnnounce).toHaveBeenCalledTimes(1);
+    expect(mockAnnounce).toHaveBeenCalledWith('The chat continues by itself.');
     // Followed once: the later reads are dropped.
     await flush(10_000);
     expect(rereadStoredChat).toHaveBeenCalledTimes(2);
@@ -104,5 +107,17 @@ describe('the answer that a background report starts', () => {
     rerender({ ...props, chatId: 'c2', working: 0 });
     await flush(10_000);
     expect(rereadStoredChat).not.toHaveBeenCalled();
+  });
+
+  test('the chat is left as it is while a card waits for the person', async () => {
+    const rereadStoredChat = jest
+      .fn()
+      .mockResolvedValue({ chat: { status: 'running', activeRunId: 'run-9' }, messages: [] });
+    const messages = [{ role: 'assistant', awaitingInput: true, toolApproval: {} }];
+    const { rerender, props, reattachToRun } = mount(rereadStoredChat, { messages });
+    rerender({ ...props, working: 1 });
+    await flush(10_000);
+    expect(rereadStoredChat).not.toHaveBeenCalled();
+    expect(reattachToRun).not.toHaveBeenCalled();
   });
 });

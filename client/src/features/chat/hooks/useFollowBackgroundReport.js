@@ -13,7 +13,8 @@ export const REPORT_CHECK_DELAYS_MS = [0, 3000, 8000];
  * answer: when fewer sub-agents work in the background than before, the chat
  * is read, and an answer that is being written is followed like one found
  * running when the chat opens. An answer that is already stored comes with the
- * read, and is announced: nothing the person did brought it. The report may
+ * read. Either way it is announced: nothing the person did brought it. While a
+ * card waits for the person, the chat is left as it is. The report may
  * start its answer a moment later, so the chat is read a few times.
  *
  * @param {Object} options
@@ -49,6 +50,9 @@ export default function useFollowBackgroundReport({
       const live = liveRef.current;
       // The person's own answer is written: its end reads the chat anyway.
       if (cancelled || live.processing) return;
+      // A card waits for the person (an approval, a question): the stored chat
+      // does not hold it, so reading the chat now would take it off the screen.
+      if ((live.messages || []).some(message => message.awaitingInput)) return;
       const shown = new Set((live.messages || []).map(message => message.wake?.eventId));
       const stored = await live.rereadStoredChat();
       if (cancelled || !stored?.chat) return;
@@ -65,6 +69,9 @@ export default function useFollowBackgroundReport({
       }
       cancelled = true;
       timers.forEach(clearTimeout);
+      // The replay of a followed answer does not say what started it, so it is
+      // said here. Its line shows with the stored answer.
+      live.announce(live.t('chat.wake.announce', 'The chat continues by itself.'));
       // Once it ended, the stored answer replaces what was drawn live.
       await live.reattachToRun(runId, { onSettled: () => live.rereadStoredChat() });
     };
