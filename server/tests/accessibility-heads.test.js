@@ -66,6 +66,20 @@ const TASKS = [
 ];
 
 describe('bold words', () => {
+  it('takes what a number of a scale stands for as no heading', async () => {
+    const { nodes } = await planOf(({ left }) => {
+      left('How do you like the town?', 60, 740, { size: 16, isBold: true });
+      left('We asked four hundred people in the streets of the town, and most of them', 60, 712);
+      left('have answered every one of our questions about the town they live in.', 60, 699);
+      left('3 = average', 60, 660, { size: 12, isBold: true });
+      left('5 = very bad', 60, 630, { size: 12, isBold: true });
+      left('The marks are those of a school, and the best one of them is the first one.', 60, 602);
+      left('Nobody gave the last one, and only a few people gave the one before it.', 60, 589);
+    });
+    const headings = nodes.filter(({ role }) => /^H\d/.test(role)).map(said);
+    assert.deepEqual(headings, ['How do you like the town?']);
+  });
+
   it('keeps a bold sentence that begins at the end of a line in its text', async () => {
     const { nodes } = await planOf(({ left, plain }) => {
       left('What the state of the stocks is can be read in the chapter above, and the', 60, 700);

@@ -14,6 +14,7 @@ import {
   ringsOf,
   roundTable
 } from '../services/documents/accessibility/engine/curvedTexts.js';
+import { factsOf } from '../services/documents/accessibility/engine/chartFacts.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import {
   requestOf,
@@ -320,5 +321,87 @@ describe('arrows that end before their box', () => {
   it('lead to the first box on their way', async () => {
     const { say } = await pictureOf(way());
     assert.match(say().alt, /points both ways: “Town office”, “County”/);
+  });
+});
+
+describe('texts that explain the parts of a chart', () => {
+  const GROUPS = [
+    'Old people (80 and more): they move to a home',
+    'Elderly people (45 to 79): they mostly stay',
+    'Families (30 to 44): they look for a house',
+    'Students (18 to 29): they look for a flat'
+  ];
+  /** A chart with its letters, as the structure has it. */
+  const factsIn = async texts => {
+    const bytes = await pageOf(({ page, write }) => {
+      [90, 60, 110].forEach((width, at) =>
+        page.drawRectangle({ x: 200, y: 450 + 30 * at, width, height: 12, color: BLUE })
+      );
+      // Around one middle, as on a pyramid.
+      texts.forEach((text, at) => write(text, 300 - 1.9 * text.length, 660 - 22 * at, 8));
+    });
+    const { pages } = await repairPdf(bytes);
+    const [{ characters, shapes }] = pages;
+    const keys = [
+      ...characters.filter(({ y }) => y < 700).map(({ text }) => text.key),
+      ...shapes.map(({ key }) => key)
+    ];
+    const box = [90, 430, 510, 680];
+    const content = [{ page: 0, keys: [...new Set(keys)] }];
+    const figure = { id: 1, role: 'Figure', box, content };
+    return factsOf([figure], { children: [figure] }, pages).get(1);
+  };
+
+  it('are all heard, also those the answer leaves out', async () => {
+    const facts = await factsIn(GROUPS);
+    assert.deepEqual(facts.notes, GROUPS);
+    const { alt } = wordsOf(
+      {
+        kind: 'chart',
+        description:
+          'Old people (80 and more) move to a home, families (30 to 44) look for a house, and ' +
+          'students (18 to 29) look for a flat.',
+        values: [],
+        sure: true
+      },
+      { facts, near: '', language: 'en' }
+    );
+    assert.ok(alt.includes(GROUPS[1]), alt);
+    assert.ok(!alt.includes(GROUPS[0]), alt);
+  });
+
+  it('are none when they are only names', async () => {
+    const countries = ['France Italy Spain', 'Poland Latvia Estonia', 'Norway Iceland Malta'];
+    assert.equal((await factsIn(countries)).notes, undefined);
+  });
+
+  it('are none with one remark only', async () => {
+    assert.equal((await factsIn(GROUPS.slice(0, 1))).notes, undefined);
+  });
+});
+
+describe('a heading below a picture', () => {
+  const figure = {
+    id: 1,
+    role: 'Figure',
+    box: [60, 400, 500, 700],
+    content: [{ page: 0, keys: [] }]
+  };
+  const text = (id, role, box, words) => ({ id, role, box, text: words, content: figure.content });
+  const titleWith = (...below) => factsOf([figure], { children: [figure, ...below] }).get(1).title;
+  const heading = text(2, 'H2', [60, 370, 300, 385], 'Our plans for the bridge');
+  const story = PROSE.join(' ');
+
+  it('is no title of it when a paragraph follows', () => {
+    assert.equal(titleWith(heading, text(3, 'P', [60, 320, 500, 365], story)), undefined);
+  });
+
+  it('is its title when nothing or only its source follows', () => {
+    assert.equal(titleWith(heading), heading.text);
+    const source = text(3, 'P', [60, 350, 500, 365], `Source: ${story}`);
+    assert.equal(titleWith(heading, source), heading.text);
+    const remark = text(3, 'P', [60, 350, 300, 365], 'Share of all people in percent');
+    const later = text(4, 'P', [60, 300, 500, 345], story);
+    assert.equal(titleWith(heading, remark, later), heading.text);
   });
 });

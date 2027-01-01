@@ -999,6 +999,7 @@ function factsOfOne(figure, page) {
         }
       : {})
   };
+  const notes = isMap || figure.isPicture ? [] : notesIn(labels);
   const pins = isMap
     ? pinsIn(
         spots.places.numbers,
@@ -1019,6 +1020,7 @@ function factsOfOne(figure, page) {
     ...(isMap && signColors.size ? { signColors } : {}),
     ...(isMap ? { spots } : {}),
     ...(pins.length ? { pins } : {}),
+    ...(notes.length ? { notes } : {}),
     ...(isDivided ? { isDivided } : {}),
     ...(isMap || figure.isPicture ? { onPage: textOfPage(page) } : {}),
     ...(scale ? { scale } : {}),
@@ -1074,6 +1076,19 @@ const standsAbove = ({ box }, place, room = TITLE_GAP) =>
 const standsBelow = ({ box }, place) =>
   isAcross(box, place) && box[3] < place[1] + 2 && place[1] - box[3] < TITLE_GAP;
 
+/** Letters of a paragraph that is no remark on a picture. */
+const LONG_PARAGRAPH = 120;
+
+/** A heading below a picture is that of the next part of the page, when a paragraph follows it. */
+function isNextHeading(text, { box }, texts) {
+  if (!/^H/.test(text.role) || NAMES_FIGURE.test(text.text) || !standsBelow(text, box))
+    return false;
+  const [next] = texts
+    .filter(other => other !== text && standsBelow(other, text.box))
+    .sort((one, other) => other.box[3] - one.box[3]);
+  return next?.role === 'P' && next.text.length > LONG_PARAGRAPH && !NAMES_SOURCE.test(next.text);
+}
+
 /** `Einwohner 2021` right above one of several charts, in the letters of the text. */
 const isDatedLine = (text, { box }) =>
   /(?<!\d)(?:19|20)\d\d(?!\d)/.test(text.text) &&
@@ -1121,7 +1136,9 @@ function ownersOf(texts, figures) {
  * @returns {Map<number, { title?: string, foreign: Set<Object>, legend?: string[], isMap?: boolean,
  *   scale?: string, inside?: string, boxes?: string[],
  *   labels: Array<{ text: string, place: number[], isNumber: boolean, isAxis?: boolean,
- *   isSum?: boolean, series?: string, category?: string }> }>}
+ *   isSum?: boolean, isInField?: boolean, series?: string, category?: string }> }>}
+ *   `notes`: from `notesIn`. `isDivided`: a map with more areas than names. `pins`: of a map, the numbers on pins that look like the signs of the legend, by its entries.
+ *   `isInField`: a number in a field of a round table, with the names of its ring and its part.
  *   `isOneOfSeveral`: another picture stands on the page, and `title` is that of this one alone.
  *   `diagram`: of boxes, from `diagramsIn`, with the texts outside of its boxes as `others`.
  *   `measured`: from `measuredBars`. `signColors`: of a map, the colors of the signs by their entries. `spots`: of a map, the places of its
@@ -1172,6 +1189,7 @@ export function factsOf(figures, plan, pages = []) {
           !foreign.has(text.node) &&
           text.text.length < LONG_TEXT &&
           isTitleLike(text) &&
+          !isNextHeading(text, figure, own) &&
           distanceTo(text, figure) < TITLE_GAP
       )
       .sort(
@@ -1225,6 +1243,44 @@ const hexOf = color =>
 
 const quoted = names =>
   names.length ? `"${names.join('" and "')}"` : 'several bars that are about the same';
+
+/** Texts of several words that explain the parts of a drawing, and words of each. */
+const FEWEST_NOTES = 3;
+const WORDS_OF_NOTE = 3;
+/** Share of them in one column. */
+const IN_COLUMN = 0.6;
+
+/**
+ * The texts in one column of a drawing that each explain a part of it, such as the groups of an age
+ * pyramid. Who leaves one of them out leaves out a part.
+ */
+function notesIn(labels) {
+  const own = labels.filter(
+    ({ text, isNumber, isAxis, isLegend, isTurned, series, category }) =>
+      /\p{L}{3}/u.test(text) &&
+      !isNumber &&
+      !isAxis &&
+      !isLegend &&
+      !isTurned &&
+      !series &&
+      !category
+  );
+  const columns = own.map(({ box, size }) =>
+    own.filter(
+      other =>
+        Math.abs(other.size - size) < 0.1 * size &&
+        Math.abs(middleOf(other.box, 0) - middleOf(box, 0)) < size
+    )
+  );
+  const [column = []] = columns.sort((a, b) => b.length - a.length);
+  const notes = blocksIn(column).filter(
+    text =>
+      (text.match(/\p{L}{3,}/gu) || []).length >= WORDS_OF_NOTE &&
+      // `Frankreich Italien Spanien` are only names.
+      /(?<!\p{L})\p{Ll}{2,}/u.test(text)
+  );
+  return notes.length >= FEWEST_NOTES && column.length >= IN_COLUMN * own.length ? notes : [];
+}
 
 /** What the file says about a drawing, or nothing when it has no letters. */
 export function labelsText(facts = {}) {

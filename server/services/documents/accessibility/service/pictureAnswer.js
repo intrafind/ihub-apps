@@ -1153,6 +1153,20 @@ function besidesOf(alt, { labels = [], legend = [] }, near) {
   return [...new Set(found)].slice(0, MOST_BESIDES);
 }
 
+/** Of the words of a text: so many are heard when somebody says it in other words. */
+const MOSTLY_HEARD = 0.6;
+
+/** The texts that explain a part of a drawing and that nobody hears, each in full. */
+function unheardNotes(alt, { notes = [] }) {
+  const said = lettersOf(alt);
+  const numbers = new Set(numbersOf(alt));
+  return notes.filter(text => {
+    const words = text.match(/\p{L}{4,}/gu) || [];
+    const heard = words.filter(word => said.includes(lettersOf(word))).length;
+    return heard < MOSTLY_HEARD * words.length || numbersOf(text).some(size => !numbers.has(size));
+  });
+}
+
 /** Numbers with a unit, a sign or a decimal point count something; `12` on a map can be a house. */
 const COUNTS = /[%‰€²³+−–]|^-|,\d|\p{L}{2}/u;
 const MOST_LOOSE = 40;
@@ -1291,7 +1305,11 @@ function withLegend(alt, facts, words, near = '') {
     scale && !said.includes(lettersOf(scale)) ? `${words.scale}: ${scale}.` : ''
   ];
   const whole = parts.filter(Boolean).join(' ');
-  const besides = besidesOf(whole, facts, near).map(words.quoted);
+  const notes = unheardNotes(whole, facts);
+  const lines = besidesOf(whole, facts, near).filter(
+    line => !notes.some(note => lettersOf(note).includes(lettersOf(line)))
+  );
+  const besides = [...lines, ...notes].map(words.quoted);
   const loose = looseNumbers(whole, facts);
   const text = [
     whole,

@@ -45,6 +45,8 @@ const WEEKDAY =
 const ONLY_MONTH = new RegExp(`^(?:${MONTH})\\s\\d{4}$`, 'i');
 const STATEMENT = /^(?:ich|wir|i|we)\s\p{Ll}/iu;
 const ANSWERS = /[\s□☐☑☒■](?:ja|yes)\b.{0,16}\b(?:nein|no)$/iu;
+/** `3 = average`: what a number of a chart or a question stands for. */
+const MEANING = /^\d{1,2}\s?=\s?\p{L}/u;
 /** One sentence ends and the next one begins. */
 const SENTENCES =
   /(?:\p{Ll}{4,}|\s(?:ist|hat|war|is|was))[.!?]["“”]?\s+["„“]?\p{Lu}\p{Ll}+\s\p{L}/u;
@@ -215,6 +217,7 @@ function couldBe(block, style, body) {
   if (WEEKDAY.test(text)) return false;
   // `I have …`, `… yes no`, and a question with boxes for the answers are to be filled in.
   if (STATEMENT.test(text.replace(NUMBERING, '')) || ANSWERS.test(text)) return false;
+  if (MEANING.test(text)) return false;
   if (/^\(.*\)$/.test(text) && ratio < 1.6) return false;
   if (block.isOnForm && /\?$/.test(text) && ratio < 1.6) return false;
   if (ONLY_WHEN.test(text) && !/^(anlage|teil|kapitel|abschnitt|part)/i.test(text)) return false;
