@@ -442,6 +442,9 @@ or a table beside several small Figures.
   strokes, or a wide arrow in one piece. The description says "Von „A“ führt ein Pfeil zu: B" in the order of the arrows.
   Short words close to one line only, such as `ja` and `nein`, are said with this arrow. Words at a line to several boxes stay at the end.
   Slanted arrows and lines without a tip are only "joined".
+- **An arrow that ends before its box** leads to the first box in the direction of its tip, at most 20 pt away, when no other
+  line and no second box comes first. Parts of a diagram that stand right over or beside each other, each with arrows of
+  its own, are one diagram when at least four arrows join boxes in them.
 - **Lines of a dense network** are measured one by one. A line with a round end at two boxes, or drawn in one go from box to
   box, joins these two, whatever crosses it. A straight line joins the boxes it runs through, unless it meets another line
   outside of them. Boxes side by side at one line are only "joined". They are said under the box above when the model puts
@@ -462,6 +465,16 @@ or a table beside several small Figures.
   ring. The name of a share comes from the color of its slice in the legend, or from the name that stands with it, at the
   end of its line or alone at its slice. A share without such a proof keeps no name. The description then says "Nicht
   sicher ist, wozu diese Anteile gehören", and the page goes to a person.
+- **Words along a circle** (`engine/curvedTexts.js`). Letters that turn step by step and stand on one circle are one word,
+  and a number on the circle of a word goes with it. `engine/gatherRound.js` makes one Figure of the circles and all words
+  in them, before the charts are collected. In a table of rings and parts, each number gets its two names, such as
+  "Trade, Growth: 13", when there is exactly one number in every field. The names of the file then replace those of the
+  model, and a number the model left out is said.
+- **Texts that explain the parts of a chart**, such as the groups beside an age pyramid: when at least three stand in
+  one column and the answer leaves one out, it is said at the end.
+- **A heading right below a picture** with a paragraph under it belongs to the next part of the page and is no title of the
+  picture.
+  `3 = average`, the meaning of a mark, is no heading at all.
 - **Pieces of one drawing** become one Figure: letters of a logo that are drawn one by one, in a line and of one color, a
   line of drawn letters that stands in a logo, and pieces close to each other that all got the one description of the old structure.
 - **A legend goes to the chart it stands closest to** (`engine/sortLegends.js`). Between two charts under each other, the
@@ -676,6 +689,17 @@ of the area at the name", because a county can have several areas. When the mode
 at the name at all, the place becomes "not sure". A short name such as `PS` is judged by its very middle, as its area can be
 hardly wider than the letters. When the middle and the area around it say two different things, it stays open. A town with a sign of its own keeps its class. Names that stand twice are
 left alone.
+
+**A name that stands for several areas.** The model says with `part` that only a part of a place has a class. It gives one
+entry for each class then, and the text says "(teils)". A color measured at the name that is none of these classes still
+wins. The file seldom has the borders of the regions, so nobody can measure which share of a region has a color. The
+server only counts the areas in the colors of the legend. When there are more than 1.5 for each name, the text says that
+only the color of the area at the name is named, and that other parts of the region can have another one.
+
+**Numbers on pins** (`pinsIn` in `engine/mapTexts.js`). When a map has numbers on signs of the form and color of its
+legend, the list is made from the file: "Zahlen auf den Zeichen der Karte: in Umsetzung: 84, 85. Umgesetzt: 65, 800". Each
+entry of the legend needs a color of its own, and at least 80 % of the numbers must stand on such a sign. The names the
+model gives to these numbers are left out.
 
 **Numbers at the places** (`service/mapValues.js`). A map can have a number printed at each place, or two: `2,2 (70,7)`. Each is
 said with its place and, where it is known, its class: `Goch: 12,3, in Klammern 70,7 (über 10 %)`. Names and numbers come from

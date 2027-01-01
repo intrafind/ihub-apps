@@ -175,6 +175,9 @@ iHub compares each value with the numbers in the file:
 - When values are left out, the description says how many are missing.
 - In a pie or ring chart, iHub measures the slices to find the name of each share. When a name cannot be proven, the
   description says that it is not sure. The page is on your list.
+- Words that run along a circle are read as whole words. In a chart of rings, the description says each number with the
+  names of its ring and its part, when every field has one number.
+- Texts beside a chart that explain its parts are said too, when the model leaves one out.
 - A long list is said in a short form: the names of the measures come once, then each place with its values.
   When it is still too long, the highest, the lowest, the first and the last value of each series stay.
 - A value the model read off the axis is called "about". One it cannot read is called "not readable".
@@ -213,6 +216,10 @@ highest and the lowest.
   page is on your list.
 - iHub also measures the color at the name of a place. Where the model was wrong or not sure and the color is clear, the
   description gives the entry of this color, under "Farbe der Fläche am Namen" (color of the area at the name).
+- A name on a map can stand for several areas with different colors. The description then says "(teils)" (partly) after
+  the name. When a map has many more areas than names, the description says that it names only the color at the name.
+- When numbers stand on colored signs, such as pins, and the legend names the colors, the description lists the
+  numbers for each entry of the legend. iHub reads them from the file.
 - When the color of a place is not clear, the description names the place and says that it could not be matched for
   sure. The page is on your list.
 - When the map is a plain image, iHub cannot compare its places with the file. The description is then a proposal, and the
