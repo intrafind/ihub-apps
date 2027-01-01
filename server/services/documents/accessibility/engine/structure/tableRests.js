@@ -10,6 +10,7 @@
 import { around, last, leastOf, median, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { columnsOver, partsOf, placesIn } from './tableNames.js';
+import { joinTitles, partDays, partValues, takePage, takePart } from './tableParts.js';
 import { isNumeric } from './textTable.js';
 
 const linesIn = ({ blocks }) => blocks.flatMap(({ lines = [] }) => lines);
@@ -221,14 +222,35 @@ function spreadOverShares(table) {
   }
 }
 
-/** The blocks of a page with the rests of its tables in them. */
-export function gatherRests(blocks) {
+/**
+ * The blocks of a page with the rests of its tables in them.
+ *
+ * @param {Object[]} blocks
+ * @param {number[]} sheet - The box of the page.
+ */
+export function gatherRests(blocks, sheet) {
+  const result = blocks.flatMap(block => {
+    if (block.kind !== 'table') return [block];
+    partDays(block);
+    joinTitles(block);
+    partValues(block);
+    return [block, ...takePage(block, sheet)];
+  });
+  // From below: a part that has taken the next one goes to the table above as a whole.
+  for (let index = result.length - 1; index >= 0; index -= 1) {
+    if (result[index].kind !== 'table') continue;
+    for (;;) {
+      const own = takePart(result, index, result[index]);
+      if (!own.length) break;
+      result.splice(index + 1, own.length);
+    }
+  }
   const gone = new Set();
-  blocks.forEach((table, index) => {
+  result.forEach((table, index) => {
     if (table.kind !== 'table') return;
     for (const take of [takeStart, takeRows, takeRemarks])
-      for (const own of take(blocks, index, table)) gone.add(own);
+      for (const own of take(result, index, table)) gone.add(own);
     spreadOverShares(table);
   });
-  return blocks.filter(block => !gone.has(block));
+  return result.filter(block => !gone.has(block));
 }

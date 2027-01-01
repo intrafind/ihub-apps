@@ -85,7 +85,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   for (const state of states) {
     const { index } = state;
     const { blocks: laid, doubt, isUnsureTable } = layPage(state);
-    const own = gatherRests(nameTables(laid));
+    const own = gatherRests(nameTables(laid), state.parts.sheet);
     setPage(own, index, state.turn);
     const { sheet } = state.parts;
     const isForm = isToFill(state);

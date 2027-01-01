@@ -755,6 +755,52 @@ function pagedColumns(columns) {
   return isOn && isMore && falls <= 0.05 * pages.length ? parts.map(({ lines }) => lines) : null;
 }
 
+const isSentence = text => /\p{L}{2}.*\s.*\p{L}{2}[.!?]$/u.test(text) && !/\d/.test(text);
+
+/**
+ * Whole sentences in two columns and more, without lines between them: the words below pictures
+ * that lie side by side, or texts in columns. They fill a grid, but they are no table.
+ *
+ * @returns {Object[][]|null} Each of the texts, those of one row before those of the next.
+ */
+function textsBeside({ cells, rows, columns }, items, level) {
+  const textOf = lines => lines.map(({ text }) => text).join(' ');
+  const told = Array.from({ length: columns }, (_, column) => {
+    const own = cells.filter(cell => cell.column === column && cell.lines.length);
+    return own.length > 1 && share(own, cell => isSentence(textOf(cell.lines))) > 0.5;
+  }).filter(Boolean).length;
+  const [l, b, r, t] = around(items.map(({ box }) => box));
+  const cuts = level.filter(
+    ({ at, from, to }) => at > b && at < t && Math.min(to, r) - Math.max(from, l) > 0.6 * (r - l)
+  );
+  if (told < 2 || told <= 0.5 * columns || cuts.length >= rows - 2) return null;
+  const lines = Array.from({ length: rows }, (_, row) =>
+    cells.filter(cell => cell.row === row).flatMap(cell => cell.lines)
+  );
+  const isStrong = own => own.length > 1 && own.every(isBold);
+  const steps = lines
+    .slice(1)
+    .map((own, at) => leastOf(lines[at].map(({ base }) => base)) - mostOf(own.map(o => o.base)));
+  const tight = leastOf(steps);
+  const itemsOf = new Map(items.map(item => [item.line, item]));
+  const parts = [];
+  lines.forEach((own, row) => {
+    const isNew =
+      !row || steps[row - 1] > 1.6 * tight || (isStrong(own) && !isStrong(lines[row - 1]));
+    if (isNew || tight > 2 * own[0]?.size) parts.push([]);
+    last(parts).push(row);
+  });
+  return parts.flatMap(part =>
+    Array.from({ length: columns }, (_, column) =>
+      bandInOrder(
+        cells
+          .filter(cell => cell.column === column && part.includes(cell.row))
+          .flatMap(cell => cell.lines.map(line => itemsOf.get(line)))
+      )
+    ).filter(({ length }) => length)
+  );
+}
+
 /** The rows of names and texts that lines over all columns part, or null. */
 function ruledRows(items, level, gutters) {
   const [first, final] = [gutters[0], last(gutters)];
@@ -1175,6 +1221,8 @@ function orderOf(items, context, notes, depth = 0) {
     const own = group.bands.flatMap(band => band.items);
     const columns = columnsOf(own, guttersOf(group.spans, room));
     const plain = areLists(columns) ? null : textTableOf(own, columns, context);
+    const texts = plain && textsBeside(plain.atom, own, context.level);
+    if (texts) return { ...group, texts };
     const { table: words } = wordsIn(columns);
     // A cell in the middle of its row was taken for a row of its own.
     const isTorn =
@@ -1218,8 +1266,8 @@ function orderOf(items, context, notes, depth = 0) {
       result.push(group.bands.flatMap(band => bandInOrder(band.items)));
       continue;
     }
-    if (group.paged) {
-      addTo(result, group.paged);
+    if (group.paged || group.texts) {
+      addTo(result, group.paged || group.texts);
       continue;
     }
     const read = part => orderOf(part, context, notes, depth + 1);

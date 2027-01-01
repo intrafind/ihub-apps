@@ -265,6 +265,7 @@ export function nodeMaker(states, language) {
     const { cells, rows, columns } = table;
     const head = headOf(table);
     const isGroup = groupLinesOf(table, head.rows);
+    const isAgain = headsBelow(table, head.rows);
     // The name of the first group right below the names of the columns is no part of the head.
     if (
       head.rows > 1 &&
@@ -299,7 +300,7 @@ export function nodeMaker(states, language) {
           for (let x = 0; x < colSpan; x += 1) taken.add(`${row + y}/${column + x}`);
         }
         const isName = isGroup.has(cell);
-        const isHead = row < head.rows && !isName;
+        const isHead = (row < head.rows && !isName) || (isAgain.has(row) && cell.blocks.length > 0);
         const isRowHead = isName || (!isHead && column < head.columns && cell.blocks.length > 0);
         line.children.push(
           cellNode(cell, {
@@ -370,6 +371,8 @@ const numberingOf = ({ kind, mark }) => {
   return 'Disc';
 };
 
+const WEEKDAY =
+  /^(?:mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\.?$/i;
 const CARRIED = /^\(?(?:fortsetzung|continued|übertrag|summe|gesamt|insgesamt|total)\b/iu;
 
 /**
@@ -419,8 +422,48 @@ function groupLinesOf({ cells, rows, columns }, head) {
   return names;
 }
 
+/**
+ * Rows further down that name the columns anew for the rows below them: `Tyres | Price each` in
+ * bold letters, or `Single tickets | 90 minutes | 120 minutes` a second time for another ticket.
+ */
+function headsBelow({ cells, rows, columns }, head) {
+  const again = new Set();
+  if (!head || columns < 2) return again;
+  const byRow = Array.from({ length: rows }, () => []);
+  for (const cell of cells) if (cell.blocks.length) byRow[cell.row].push(cell);
+  const linesOf = cell => cell.blocks.flatMap(({ lines = [] }) => lines);
+  const textIn = cell => textOf(linesOf(cell)).trim();
+  const isStrong = own => own.every(cell => linesOf(cell).length && linesOf(cell).every(isBold));
+  const body = byRow.slice(head).filter(({ length }) => length > 1);
+  if (body.filter(isStrong).length > 0.34 * body.length) return again;
+  const named = byRow.slice(0, head).flat();
+  const isNamed = cell =>
+    named.some(other => other.column === cell.column && textIn(other) === textIn(cell));
+  for (let row = head + 1; row < rows - 1; row += 1) {
+    const own = byRow[row];
+    const values = own.filter(({ column }) => column > 0);
+    // Every name but the first one is said in the head as well, and none is a value.
+    if (
+      own.length === columns &&
+      own.every(({ rowSpan, colSpan }) => rowSpan === 1 && colSpan === 1) &&
+      isStrong(own) &&
+      values.every(cell => /\p{L}{3}/u.test(textIn(cell)) && isNamed(cell)) &&
+      !isStrong(byRow[row + 1])
+    )
+      again.add(row);
+  }
+  return again;
+}
+
 /** How many rows and columns of a table name the others. */
-export function headOf({ cells, rows, columns, headRows = 0, isHeadless = false }) {
+export function headOf({
+  cells,
+  rows,
+  columns,
+  headRows = 0,
+  headColumns = null,
+  isHeadless = false
+}) {
   const linesOf = cell => cell.blocks.flatMap(({ lines = [] }) => lines);
   const texts = new Map();
   // A field to fill in says nothing.
@@ -449,6 +492,10 @@ export function headOf({ cells, rows, columns, headRows = 0, isHeadless = false 
   const filled = first.filter(cell => textIn(cell));
   const rest = cells.filter(cell => cell.row > 0);
   const numbers = first.filter(cell => isNumeric(textIn(cell)) && !DATE.test(textIn(cell))).length;
+  // A calendar: the days of the week name its columns, and the first day of a week no row.
+  const days = first.filter(cell => WEEKDAY.test(textIn(cell))).length;
+  if (days > 4 && days >= filled.length - 1)
+    return { rows: 1, columns: WEEKDAY.test(textIn(first[0])) ? 0 : 1 };
   const isBoldRest = isStrong(rest);
   let head = 0;
   const reach = mostOf([
@@ -626,7 +673,7 @@ export function headOf({ cells, rows, columns, headRows = 0, isHeadless = false 
     (isNamed && isLabel) ||
     (isNamed && isShort && numeric >= 0.6 * others.length);
   // Columns below the same head, or below none, tell the rows apart as well: a number and a name.
-  let named = hasNames ? 1 : 0;
+  let named = headColumns ?? (hasNames ? 1 : 0);
   // `R 12` or `3` with a text and values: the code and the text name the row, also with a sum below.
   const inBody = cell => cell.row >= head && textIn(cell);
   const codes = column(0).filter(inBody);

@@ -74,6 +74,10 @@ the page itself shows that there is no doubt.
 - **What a table has lost to the page** is put back: rows below it in its step and columns, the first line of
   its first entry, a short remark beside one row. A name over an amount and its share counts for both rows
   (`structure/tableRests.js`).
+- **The parts of a table** stay together (`structure/tableParts.js`): a part below a title over the whole width keeps the
+  heads when its columns stand at the same places. The number of the page below the last row is no row. Days of a
+  calendar that close up are parted where the numbers below them stand apart.
+- **Whole sentences side by side** without lines between them are captions or columns of text and no table.
 - **A title of several lines** that comes back on several pages is read whole or left out whole, never in part.
   A line at the top that is clearly larger than all other text of its page is a title and is read on each page,
   unless most pages of a long text carry it.

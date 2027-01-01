@@ -355,6 +355,36 @@ function joinRaised(runs) {
   return runs.filter(run => !gone.has(run));
 }
 
+/** `.2030` in thin letters below `31.12.2030` in bold ones: a part that is drawn a second time. */
+function partsDrawnTwice(runs) {
+  const parts = new Set();
+  const byBase = Map.groupBy(runs, ({ base, turn }) => `${turn}/${Math.round(base)}`);
+  for (const level of byBase.values()) {
+    if (level.length < 2) continue;
+    for (const run of level) {
+      const { drawn, u0, u1, size } = run;
+      if (drawn.length < 3 || drawn.some(({ form }) => form)) continue;
+      const isAt = (a, b) =>
+        a.char === b.char &&
+        Math.abs(a.u0 - b.u0) < 0.1 * size &&
+        Math.abs(a.u1 - b.u1) < 0.1 * size;
+      const whole = level.find(
+        other =>
+          other !== run &&
+          other.drawn.length > drawn.length &&
+          other.u0 < u0 + 0.1 * size &&
+          other.u1 > u1 - 0.1 * size &&
+          drawn.every(glyph => other.drawn.some(own => isAt(own, glyph)))
+      );
+      if (!whole) continue;
+      parts.add(run);
+      for (const glyph of whole.drawn)
+        if (drawn.some(own => isAt(own, glyph))) glyph.isDouble = true;
+    }
+  }
+  return parts;
+}
+
 /** Bold made by drawing twice: the second one is not read. */
 function withoutDoubles(runs) {
   const kept = [];
@@ -377,7 +407,9 @@ function withoutDoubles(runs) {
     others.push(run);
     byText.set(run.text, others);
   }
-  return { kept, doubles };
+  const parts = partsDrawnTwice(kept);
+  if (!parts.size) return { kept, doubles };
+  return { kept: kept.filter(run => !parts.has(run)), doubles: [...doubles, ...parts] };
 }
 
 /** What stands before the text of a list entry. `\uE000` and up are the signs of Symbol and Wingdings. */

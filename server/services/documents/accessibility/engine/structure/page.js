@@ -2357,7 +2357,8 @@ export function layPage(state) {
   notesLast(blocks, body);
   marginLast(blocks, turn);
   footLast(blocks, state.glyphs);
-  if (isScattered(blocks, parts) || isTornText(blocks) || isBackwards(blocks)) notes.doubt += 0.3;
+  const said = blocks.filter(isNew);
+  if (isScattered(said, parts) || isTornText(said) || isBackwards(said)) notes.doubt += 0.3;
   return { blocks, doubt: notes.doubt, isUnsureTable: notes.unsureTable };
 }
 
@@ -2420,6 +2421,11 @@ function notesLast(blocks, body) {
   while (at > start && isNote(blocks[at - 1])) at -= 1;
   blocks.splice(at, 0, ...notes);
 }
+
+/** All but the heads of a table that were said on the page before, and are not said again. */
+const isNew = ({ kind, lines }) =>
+  kind !== 'text' ||
+  !lines.every(({ glyphs }) => glyphs.every(glyph => glyph.isSpace || glyph.isRepeatedHead));
 
 /** Whether what stands on one line is read from right to left, several times: a field before its name. */
 function isBackwards(blocks) {
