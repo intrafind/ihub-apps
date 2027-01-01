@@ -20,7 +20,102 @@ const ARTIFACT = { node: null, rank: 0 };
 const DEEPEST = 12;
 /** The reading of the page goes no deeper; text below is not in any plan. */
 const DEEPEST_READ = 8;
+/** So many drawn parts of a page can have marks inside. Those after them get one mark around each. */
 const MOST_DRAWINGS = 20_000;
+/** Entries of a form that say how it was packed. */
+const PACKING = new Set(['Length', 'Filter', 'DecodeParms']);
+
+/** What a name in the instructions draws: from the form itself, or else from the page around it. */
+const drawingAt = (resources, pageResources, drawn) =>
+  dictAt(resources, 'XObject')?.get(PDFName.of(drawn)) ||
+  dictAt(pageResources, 'XObject')?.get(PDFName.of(drawn));
+
+const kindsIn = (context, resources, pageResources) => drawn => {
+  const object = context.lookup(drawingAt(resources, pageResources, drawn));
+  if (!(object instanceof PDFStream)) return 'nothing';
+  const isA = kind => isName(object.dict.lookup(name('Subtype')), kind);
+  if (isA('Form')) return 'form';
+  if (isA('Image')) return 'picture';
+  // Instructions for a printer, which no viewer draws.
+  return isA('PS') ? 'nothing' : null;
+};
+
+/**
+ * The forms of a page, each read once however often it is drawn. Forms that draw each other many
+ * times, or in a circle, cost no more than others that way.
+ */
+class SharedForms {
+  constructor(context, pageResources) {
+    this.context = context;
+    this.pageResources = pageResources;
+    /** Resources → tag of the form → the form. */
+    this.known = new Map();
+  }
+
+  /** `{ stream, bytes, resources, drawing, inner }`; `inner`: key → form in it. */
+  at(ref, resources) {
+    const open = [];
+    const found = this.#get(ref, resources, open);
+    while (open.length) {
+      const form = open.pop();
+      for (const { kind, key, drawing } of form.drawing.atoms) {
+        if (kind !== 'form') continue;
+        const inner = drawingAt(form.resources, this.pageResources, drawing);
+        form.inner.set(key, this.#get(inner, form.resources, open));
+      }
+    }
+    return found;
+  }
+
+  #get(ref, resources, open) {
+    const { context, pageResources, known } = this;
+    const stream = context.lookup(ref);
+    const own = dictAt(stream.dict, 'Resources') || resources;
+    if (!known.has(own)) known.set(own, new Map());
+    const forms = known.get(own);
+    if (!forms.has(ref)) {
+      const bytes = contentOf(stream);
+      const drawing = readDrawing(bytes, kindsIn(context, own, pageResources));
+      const form = { stream, bytes, resources: own, drawing, inner: new Map() };
+      forms.set(ref, form);
+      open.push(form);
+    }
+    return forms.get(ref);
+  }
+}
+
+/**
+ * Forms and pictures say by a number where they stood in the old structure. The number stays when
+ * nothing in them is marked any more, and a checker takes a form that has one and is drawn twice for
+ * content with two places.
+ */
+function forgetPlaces(context) {
+  for (const [, object] of context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFStream)) continue;
+    object.dict.delete(name('StructParents'));
+    object.dict.delete(name('StructParent'));
+    // A page of another file to be shown here. Viewers draw the form, and the standard forbids it.
+    if (isName(object.dict.lookup(name('Subtype')), 'Form')) object.dict.delete(name('Ref'));
+  }
+}
+
+/** These forms and all that are drawn in them. */
+function formsBelow(forms) {
+  const found = new Set(forms);
+  for (const { inner } of found) for (const form of inner.values()) found.add(form);
+  return found;
+}
+
+/** Whether a form has text so deep in it that the reading of the page does not see it. */
+function hasTextBelow(form, levels) {
+  let forms = new Set([form]);
+  for (let level = 0; level < levels; level += 1) {
+    forms = new Set([...forms].flatMap(({ inner }) => [...inner.values()]));
+  }
+  return [...formsBelow(forms)].some(({ drawing }) =>
+    drawing.atoms.some(({ kind }) => kind === 'text')
+  );
+}
 
 /**
  * The page or a form, with what it draws; forms in it are read the same way.
@@ -36,18 +131,8 @@ const MOST_DRAWINGS = 20_000;
  */
 export function readTree(context, bytes, resources, run, prefix = '', depth = 0) {
   const { pageResources } = run;
-  const objectAt = drawing =>
-    dictAt(resources, 'XObject')?.get(PDFName.of(drawing)) ||
-    dictAt(pageResources, 'XObject')?.get(PDFName.of(drawing));
-  const kindOf = drawn => {
-    const object = context.lookup(objectAt(drawn));
-    if (!(object instanceof PDFStream)) return 'nothing';
-    const isA = kind => isName(object.dict.lookup(name('Subtype')), kind);
-    if (isA('Form')) return 'form';
-    if (isA('Image')) return 'picture';
-    // Instructions for a printer, which no viewer draws.
-    return isA('PS') ? 'nothing' : null;
-  };
+  run.shared ??= new SharedForms(context, pageResources);
+  const kindOf = kindsIn(context, resources, pageResources);
   let drawing = readDrawing(bytes, kindOf);
   const wanted = new Map();
   if (run.cuts?.size) {
@@ -82,14 +167,20 @@ export function readTree(context, bytes, resources, run, prefix = '', depth = 0)
   }
   markSpaces(bytes, drawing.atoms, resources);
   const forms = new Map();
+  const closed = new Map();
+  /** Form → whether there is text in it that is not in any plan. */
+  const unseen = new Map();
   for (const atom of drawing.atoms) {
     if (atom.kind !== 'form') continue;
+    const ref = drawingAt(resources, pageResources, atom.drawing);
     if (depth >= DEEPEST || run.left <= 0) {
-      run.isPartial = true;
+      const form = run.shared.at(ref, resources);
+      closed.set(atom.key, form);
+      if (!unseen.has(form)) unseen.set(form, hasTextBelow(form, DEEPEST_READ - depth));
+      if (unseen.get(form)) run.isPartial = true;
       continue;
     }
     run.left -= 1;
-    const ref = objectAt(atom.drawing);
     const stream = context.lookup(ref);
     const own = dictAt(stream.dict, 'Resources') || resources;
     forms.set(atom.key, {
@@ -98,7 +189,26 @@ export function readTree(context, bytes, resources, run, prefix = '', depth = 0)
       ...readTree(context, contentOf(stream), own, run, `${prefix}${atom.key}`, depth + 1)
     });
   }
-  return { bytes, resources, drawing, forms };
+  return { bytes, resources, drawing, forms, closed };
+}
+
+/**
+ * Where a key of a plan stands: `there`, `missing`, or the key of the form around it when that form
+ * was not opened.
+ */
+function placeOf(tree, key) {
+  let form = tree;
+  let at = 0;
+  for (let end = key.indexOf('/'); end >= 0; end = key.indexOf('/', at)) {
+    const step = key.slice(at, end + 1);
+    at = end + 1;
+    if (form.closed.has(step)) return { closed: key.slice(0, at) };
+    form = form.forms.get(step);
+    if (!form) return { isMissing: true };
+  }
+  if (at === key.length) return {};
+  form.keys ??= new Set(form.drawing.atoms.map(atom => atom.key));
+  return { isMissing: !form.keys.has(key.slice(at)) };
 }
 
 /** Every key below a form, from the page's point of view. */
@@ -117,6 +227,43 @@ function ownDict(context, dict) {
   return copy;
 }
 
+/** Whether a property name of these resources is a layer. */
+function layersIn(resources) {
+  const properties = dictAt(resources, 'Properties');
+  return property => {
+    const type = property && dictAt(properties, property)?.lookup(name('Type'));
+    return isName(type, 'OCG') || isName(type, 'OCMD');
+  };
+}
+
+/** New names for the forms of one content, and the resources that have them. */
+class NewDrawings {
+  constructor(writer, old) {
+    this.writer = writer;
+    this.old = old;
+    this.resources = null;
+    /** Local key → new name. */
+    this.renamed = new Map();
+    this.names = new Map();
+  }
+
+  /** @param {Object|null} ref - Null leaves the form as it is. */
+  replace(key, ref) {
+    if (!ref) return;
+    const { writer, old, names } = this;
+    if (!this.resources) {
+      this.resources = ownDict(writer.context, old);
+      this.drawings = ownDict(writer.context, dictAt(old, 'XObject'));
+      this.resources.set(name('XObject'), this.drawings);
+    }
+    if (!names.has(ref)) {
+      names.set(ref, writer._newName(this.drawings));
+      this.drawings.set(name(names.get(ref)), ref);
+    }
+    this.renamed.set(key, names.get(ref));
+  }
+}
+
 export class TagWriter {
   constructor(doc) {
     this.doc = doc;
@@ -133,6 +280,9 @@ export class TagWriter {
     /** Page → an element for its texts that no step before has seen. */
     this.leftovers = new Map();
     this.formNumber = 0;
+    /** Form → its copy without old marks, and the forms that have none. */
+    this.copies = new Map();
+    this.clean = new Set();
   }
 
   /**
@@ -140,6 +290,7 @@ export class TagWriter {
    * @param {Object[]} pages - From `readDocument`; needed for texts that are divided.
    */
   write(plan, pages = []) {
+    forgetPlaces(this.context);
     const owners = plan.pages.map(() => new Map());
     const annotations = plan.pages.map(() => new Map());
     const ranges = plan.pages.map(() => new Map());
@@ -218,13 +369,26 @@ export class TagWriter {
     const resources = page.node.Resources();
     const run = { pageResources: resources, left: MOST_DRAWINGS, cuts, stats: this.stats };
     const tree = readTree(context, pageContent(page), resources, run);
-    const known = new Set(keysOf(tree, ''));
+    this.shared = run.shared;
     let missing = 0;
-    for (const key of owners.keys()) {
-      if (!known.has(key) && !key.endsWith('/') && !key.includes('#')) missing += 1;
+    const closed = new Map();
+    for (const [key, owner] of owners) {
+      const place = placeOf(tree, key);
+      if (place.closed) {
+        if (!closed.has(place.closed)) closed.set(place.closed, []);
+        closed.get(place.closed).push({ key, owner });
+      } else if (place.isMissing && !key.endsWith('/') && !key.includes('#')) missing += 1;
+    }
+    for (const [key, parts] of closed) {
+      if (owners.has(key)) continue;
+      // One mark goes around the whole form, so all of it goes to the element of its first text.
+      const texts = parts.filter(part => /(^|\/)\d[^/]*$/.test(part.key));
+      const { owner } = texts[0] ?? parts[0];
+      owners.set(key, owner);
+      if (texts.some(part => part.owner.node !== owner.node)) run.isPartial = true;
     }
     this.stats.missing += missing;
-    if (missing && !known.size) {
+    if (missing && keysOf(tree, '').next().done) {
       // Written back, the page would be empty.
       throw new RepairRefusal('damaged', 'The drawing of a page cannot be read');
     }
@@ -256,46 +420,32 @@ export class TagWriter {
   _mark(tree, prefix, owners, pageRef, stream) {
     const { context } = this;
     const { drawing, resources } = tree;
-    const properties = dictAt(resources, 'Properties');
-    const layerOf = property => {
-      const type = property && dictAt(properties, property)?.lookup(name('Type'));
-      return isName(type, 'OCG') || isName(type, 'OCMD');
-    };
     const own = [];
-    const renamed = new Map();
-    let changed = null;
+    const drawings = new NewDrawings(this, resources);
+    const { renamed } = drawings;
     const formOwners = new Map();
     for (const atom of drawing.atoms) {
+      const ref =
+        atom.kind === 'form' && drawingAt(resources, this.shared.pageResources, atom.drawing);
       const form = tree.forms.get(atom.key);
-      if (!form) continue;
       const start = `${prefix}${atom.key}`;
+      if (tree.closed.has(atom.key)) {
+        drawings.replace(atom.key, this._cleaned(tree.closed.get(atom.key)));
+      }
+      if (!form) continue;
       const sole = this._soleOwner(form, start, owners);
       formOwners.set(atom.key, sole || null);
-      const ref = context.nextRef();
-      // A form that goes to one element has no marks inside; the old ones must go.
-      const inner = sole ? new Map() : owners;
-      if (sole && !form.hasMarks && !hasMarks(form)) continue;
-      const result = sole
-        ? this._strip(form)
-        : this._mark(form, start, inner, pageRef, { ref, number: this._number() });
-      const copy = context.flateStream(result.bytes);
-      for (const [key, value] of form.stream.dict.entries()) {
-        const text = key.decodeText();
-        if (!['Length', 'Filter', 'DecodeParms', 'StructParents', 'StructParent'].includes(text)) {
-          copy.dict.set(key, value);
-        }
+      if (sole) {
+        // A form that goes to one element has no marks inside; the old ones must go.
+        drawings.replace(atom.key, this._cleaned(this.shared.at(ref, resources)));
+        continue;
       }
-      if (result.changed) copy.dict.set(name('Resources'), result.changed);
-      if (result.number !== undefined) {
-        copy.dict.set(name('StructParents'), context.obj(result.number));
-      }
-      context.assign(ref, copy);
-      changed ??= ownDict(context, resources);
-      const drawings = ownDict(context, dictAt(changed, 'XObject') || dictAt(resources, 'XObject'));
-      const newName = this._newName(drawings);
-      drawings.set(name(newName), ref);
-      changed.set(name('XObject'), drawings);
-      renamed.set(atom.key, newName);
+      const copy = context.nextRef();
+      const inside = { ref: copy, number: this._number() };
+      const result = this._mark(form, start, owners, pageRef, inside);
+      this._copy(copy, form.stream, result);
+      context.lookup(copy).dict.set(name('StructParents'), context.obj(result.number));
+      drawings.replace(atom.key, copy);
     }
     const number = stream ? stream.number : this._number();
     let last = ARTIFACT;
@@ -326,7 +476,7 @@ export class TagWriter {
       return `/${node.role || 'Span'} <</MCID ${mcid}>> BDC`;
     };
     const written = writeMarks(tree.bytes, drawing, ownerOf, {
-      layerOf,
+      layerOf: layersIn(resources),
       renamed,
       wordsOf: (content, operands) => readMark(content, operands, resources).words,
       open
@@ -342,55 +492,45 @@ export class TagWriter {
       const page = this.context.lookup(pageRef);
       page.set(name('StructParents'), context.obj(number));
     }
-    return { bytes, changed, number };
+    return { bytes, changed: drawings.resources, number };
   }
 
-  /** A form without its old marks. Forms in it are cleaned as well. */
-  _strip(form) {
-    const writer = new TagWriter(this.doc);
-    writer.formNumber = this.formNumber + 1000;
-    const none = {
-      ...form,
-      drawing: { ...form.drawing }
-    };
-    const { bytes, changed } = writer._clean(none);
-    this.formNumber = writer.formNumber;
-    return { bytes, changed };
-  }
-
-  _clean(form) {
-    const { context } = this;
-    const properties = dictAt(form.resources, 'Properties');
-    const layerOf = property => {
-      const type = property && dictAt(properties, property)?.lookup(name('Type'));
-      return isName(type, 'OCG') || isName(type, 'OCMD');
-    };
-    let changed = null;
-    const renamed = new Map();
-    for (const [key, inner] of form.forms) {
-      if (!hasMarks(inner)) continue;
-      const result = this._clean(inner);
-      const copy = context.flateStream(result.bytes);
-      for (const [entry, value] of inner.stream.dict.entries()) {
-        if (!['Length', 'Filter', 'DecodeParms', 'StructParents'].includes(entry.decodeText())) {
-          copy.dict.set(entry, value);
-        }
-      }
-      if (result.changed) copy.dict.set(name('Resources'), result.changed);
-      changed ??= ownDict(context, form.resources);
-      const drawings = ownDict(context, dictAt(changed, 'XObject'));
-      const newName = this._newName(drawings);
-      drawings.set(name(newName), context.register(copy));
-      changed.set(name('XObject'), drawings);
-      renamed.set(key, newName);
+  /** A form as it was, with other instructions. */
+  _copy(ref, stream, { bytes, changed }) {
+    const copy = this.context.flateStream(bytes);
+    for (const [key, value] of stream.dict.entries()) {
+      if (!PACKING.has(key.decodeText())) copy.dict.set(key, value);
     }
-    const bytes = writeMarks(form.bytes, form.drawing, () => null, {
-      layerOf,
-      renamed,
-      wordsOf: (content, operands) => readMark(content, operands, form.resources).words,
-      open: () => ''
-    });
-    return { bytes, changed };
+    if (changed) copy.dict.set(name('Resources'), changed);
+    this.context.assign(ref, copy);
+  }
+
+  /**
+   * A form without old marks, also in the forms it draws: one copy, however often it is drawn. Null
+   * when there are no old marks.
+   */
+  _cleaned(form) {
+    if (this.copies.has(form)) return this.copies.get(form);
+    if (this.clean.has(form)) return null;
+    const all = formsBelow([form]);
+    if (![...all].some(({ drawing }) => drawing.marks.length)) {
+      for (const one of all) this.clean.add(one);
+      return null;
+    }
+    const open = [...all].filter(one => !this.clean.has(one) && !this.copies.has(one));
+    for (const one of open) this.copies.set(one, this.context.nextRef());
+    for (const one of open) {
+      const { stream, bytes, resources, drawing, inner } = one;
+      const drawings = new NewDrawings(this, resources);
+      for (const [key, other] of inner) drawings.replace(key, this.copies.get(other));
+      const written = writeMarks(bytes, drawing, () => null, {
+        layerOf: layersIn(resources),
+        renamed: drawings.renamed,
+        open: () => ''
+      });
+      this._copy(this.copies.get(one), stream, { bytes: written, changed: drawings.resources });
+    }
+    return this.copies.get(form);
   }
 
   /** A file that was repaired before has such names already. */
@@ -524,9 +664,6 @@ export class TagWriter {
     doc.catalog.set(name('MarkInfo'), context.obj({ Marked: true }));
   }
 }
-
-const hasMarks = ({ drawing, forms }) =>
-  drawing.marks.length > 0 || [...forms.values()].some(hasMarks);
 
 function attributesOf({ role, scope, colSpan, rowSpan, numbering, box }) {
   if (role === 'TH' || role === 'TD') {
