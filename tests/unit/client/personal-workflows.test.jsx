@@ -59,6 +59,19 @@ jest.mock('../../../client/src/shared/announce/AnnouncerProvider', () => ({
   useAnnounce: () => () => {}
 }));
 
+// The panel has its own test (workflow-test-panel); here: the fields it is given.
+jest.mock('../../../client/src/features/workflows/components/WorkflowTestPanel', () => {
+  const { startFieldsOf } = jest.requireActual(
+    '../../../client/src/features/workflows/utils/workflowStart'
+  );
+  return {
+    __esModule: true,
+    default: ({ workflow }) => (
+      <output data-testid="test-fields">{JSON.stringify(startFieldsOf(workflow, 'en'))}</output>
+    )
+  };
+});
+
 const t = mockTranslation.t;
 
 function card(overrides = {}) {
@@ -261,6 +274,34 @@ describe('UserWorkflowEditorPage for a workflow that exists', () => {
     expect(screen.getByTestId('describe-step')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('open-workflow-conversation'));
     expect(screen.getByTestId('workflow-conversation')).toBeInTheDocument();
+  });
+});
+
+describe('the test of a personal workflow', () => {
+  it('asks for the Start inputs', async () => {
+    const { createMemoryRouter, RouterProvider } = jest.requireActual('react-router-dom');
+    const api = jest.requireMock('../../../client/src/api');
+    api.fetchUserWorkflow.mockResolvedValueOnce({
+      id: 'uwf_1',
+      revision: 1,
+      permissions: { canEdit: true },
+      workflow: {
+        name: { en: 'Digest' },
+        steps: [
+          { id: 'start', kind: 'start', inputs: { topic: { type: 'text', required: true } } },
+          { id: 'sum', kind: 'agent-step', instructions: 'Sum it up.' }
+        ]
+      }
+    });
+    const { default: Page } =
+      await import('../../../client/src/features/workflows/pages/UserWorkflowEditorPage');
+    const router = createMemoryRouter(
+      [{ path: '/workflows/mine/:workflowId', element: <Page /> }],
+      { initialEntries: ['/workflows/mine/uwf_1'] }
+    );
+    render(<RouterProvider router={router} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Test' }));
+    expect(await screen.findByTestId('test-fields')).toHaveTextContent('topic');
   });
 });
 

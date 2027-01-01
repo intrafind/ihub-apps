@@ -73,3 +73,6 @@ d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/patterns.test.j
 # (ChatExportService.js), in a commit already pushed. The constant is now named
 # READABLE_CHARACTERS.
 df42e22205e80e315e2f67488052bcc70d3cbb4f:server/services/chatExport/ChatExportService.js:generic-api-key:37
+
+# Made-up password of an account a walkthrough creates and deletes on a throwaway server.
+112d2d4fbbe0ba7202559830f309e8ce498eba53:tests/walkthrough/shared-workflow-owner-gone.walkthrough.js:generic-api-key:14

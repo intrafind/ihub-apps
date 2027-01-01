@@ -16,10 +16,13 @@
  *
  * Run: node --test server/tests/delegation/delegateRun.test.js
  */
-import { after, before, beforeEach, describe, it } from 'node:test';
+import { after, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 // The environment first: it isolates the contents directory before the server loads.
-import { startAppRunEnv } from '../helpers/appRunEnv.js';
+import { MODEL, startAppRunEnv } from '../helpers/appRunEnv.js';
+import { chatToolPolicies } from '../../services/chat/chatTurnPolicies.js';
+import { planToolBatches } from '../../services/loop/segmentPlanner.js';
+import { toolPoliciesSchema } from '../../services/loop/contracts/loop.js';
 import { turn } from '../helpers/scriptedModel.js';
 import { RunService, RUN_REFUSAL_CODES } from '../../services/run/RunService.js';
 import { createRunContext, withToolGrant } from '../../services/run/RunContext.js';
@@ -297,6 +300,142 @@ describe('a blocking sub-agent', () => {
     );
     assert.equal(result.status, 'error');
     assert.equal(result.error.code, RUN_REFUSAL_CODES.DELEGATION_DEPTH_EXCEEDED);
+  });
+});
+
+describe('the sub-agents of one step (#4670)', () => {
+  /** The batches a chat turn plans for `count` delegate calls of one step, as call ids. */
+  const planned = async (count, { model = { id: 'm' }, features } = {}) => {
+    const tools = await getToolsForApp(app, 'en', {
+      user,
+      chatId: 'chat-1',
+      offersDelegation: true
+    });
+    const toolDef = tools.find(tool => tool.id === 'delegate');
+    assert.ok(toolDef, 'the chat is offered delegate');
+    // The policy as the loop reads it: through its contract.
+    const policy = toolPoliciesSchema.parse(
+      chatToolPolicies({ app, model, user, ...(features ? { features } : {}) })
+    );
+    const calls = Array.from({ length: count }, (_, i) => ({
+      call: { id: `call_${i}`, function: { name: 'delegate' } },
+      toolDef,
+      args: { task: `${TASK} Part ${i + 1}.` }
+    }));
+    return planToolBatches(calls, policy).map(batch => batch.map(item => item.call.id));
+  };
+
+  it('start side by side with only the sub-agents feature on', async () => {
+    assert.notEqual(env.configCache.getFeatures().parallelToolCalls, true);
+    assert.deepEqual(await planned(3), [['call_0', 'call_1', 'call_2']]);
+  });
+
+  it('start as many at once as may work for the person', async t => {
+    const platform = env.configCache.getPlatform();
+    const before = platform.runs;
+    const subAgents = {};
+    platform.runs = { ...before, subAgents };
+    t.after(() => {
+      platform.runs = before;
+    });
+    // The default: five at once.
+    assert.deepEqual(
+      (await planned(7)).map(batch => batch.length),
+      [5, 2]
+    );
+    subAgents.maxConcurrentPerUser = 2;
+    assert.deepEqual(
+      (await planned(3)).map(batch => batch.length),
+      [2, 1]
+    );
+    // One at a time when only one may work, and never more than ten at once.
+    subAgents.maxConcurrentPerUser = 1;
+    assert.deepEqual(
+      (await planned(3)).map(batch => batch.length),
+      [1, 1, 1]
+    );
+    subAgents.maxConcurrentPerUser = 50;
+    assert.deepEqual(
+      (await planned(12)).map(batch => batch.length),
+      [10, 2]
+    );
+  });
+
+  it('start one after another on a model that opts out, and with the feature off', async () => {
+    assert.deepEqual(await planned(2, { model: { id: 'm', parallelToolCalls: false } }), [
+      ['call_0'],
+      ['call_1']
+    ]);
+    assert.equal(
+      chatToolPolicies({ app, model: { id: 'm' }, user, features: {} }).alwaysParallel,
+      undefined
+    );
+  });
+});
+
+describe('a sub-agent whose model is busy or down (#4670)', () => {
+  const backup = { ...MODEL, id: 'backup-model', modelId: 'gpt-backup', default: false };
+
+  /** The model of the app with a backup, and failover in the mode an installation starts with. */
+  function withBackup(t, { routing = {} } = {}) {
+    t.after(() => mock.restoreAll());
+    const models = env.configCache.getModels();
+    const data = models.data.map(model =>
+      model.id === MODEL.id ? { ...model, failover: { models: [backup.id] } } : model
+    );
+    mock.method(env.configCache, 'getModels', () => ({ ...models, data: [...data, backup] }));
+    const policy = env.configCache.getModelRouting();
+    mock.method(env.configCache, 'getModelRouting', () => ({
+      ...policy,
+      failover: { mode: 'ask', maxWaitSeconds: 20 },
+      ...routing
+    }));
+    const plans = [];
+    const loop = env.chatService.agentLoop;
+    const run = loop.run.bind(loop);
+    mock.method(loop, 'run', request => {
+      plans.push(request.failover ?? null);
+      return run(request);
+    });
+    return plans;
+  }
+
+  it('moves to a backup of its model on its own and ends with a report', async t => {
+    const plans = withBackup(t);
+    // The model asks for a wait longer than a failover sits out, so the retry
+    // of every model call does not answer first.
+    const model = env.script(t, [
+      turn.error(429, '{"error":{"message":"rate limited"}}', {
+        headers: { 'retry-after': '120' }
+      }),
+      turn.text(REPORT)
+    ]);
+    const parent = await parentTurn();
+    const result = await callDelegate(parent);
+    assert.match(result, /state="completed"/);
+    // Nobody can be asked: the mode `ask` switches on its own.
+    assert.equal(plans.length, 1);
+    assert.equal(plans[0]?.mode, 'auto');
+    assert.equal(plans[0].switched?.reason, 'rate_limit');
+    assert.deepEqual(
+      model.requests.map(request => request.body.model),
+      [MODEL.modelId, backup.modelId]
+    );
+  });
+
+  it('has no backup where failover is off', async t => {
+    const plans = withBackup(t, { routing: { failover: { mode: 'off' } } });
+    env.script(t, [turn.text(REPORT)]);
+    await callDelegate(await parentTurn());
+    assert.deepEqual(plans, [null]);
+  });
+
+  it('has no backup where levels are enforced: the level of the chat turn is not its to extend', async t => {
+    const plans = withBackup(t, { routing: { mode: 'enforce' } });
+    env.script(t, [turn.text(REPORT)]);
+    const result = await callDelegate(await parentTurn());
+    assert.match(result, /state="completed"/);
+    assert.deepEqual(plans, [null]);
   });
 });
 

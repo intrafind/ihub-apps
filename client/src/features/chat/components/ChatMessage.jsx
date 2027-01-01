@@ -92,6 +92,7 @@ import ScheduledTaskProposalCards from '../../tasks/components/ScheduledTaskProp
 import ScheduleThisAction from '../../tasks/components/ScheduleThisAction';
 import GeneratedFiles from './GeneratedFiles';
 import NeedsAttentionCard from './NeedsAttentionCard';
+import ConnectionNotice from './ConnectionNotice';
 import WakeLine from './WakeLine';
 import { findSkillDraft } from '../../skills/utils/skillDraft';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
@@ -217,6 +218,8 @@ function ChatMessage({
   // stopped at its time limit, may do in the composer:
   // `{ sendMessage(text), isProcessing }`. Surfaces without a composer omit it.
   mcpAppHost = null,
+  // Whether an answer of this chat is being written: nothing can be sent now.
+  answerRunning = false,
   // `(text) => void`: offer "Save as prompt" on the user's own messages. The
   // page passes it when the user may keep prompts of their own.
   onSaveAsPrompt = null,
@@ -937,8 +940,9 @@ function ChatMessage({
             {/* The generic three-dot pulse is the fallback indicator only.
                 SearchStatusIndicator animates its own dots and names the phase
                 it is in, and the activity headline has its own spinner, so
-                showing either with these put two loaders on one message. */}
-            {!hasSearchStatus && !activityLineBusy && (
+                showing either with these put two loaders on one message. The
+                same goes for the line that says the page reconnects. */}
+            {!hasSearchStatus && !activityLineBusy && !message.connection && (
               <div className="flex mt-2">
                 <span className="inline-block w-2 h-2 bg-gray-500 rounded-full animate-pulse motion-reduce:animate-none"></span>
                 <span
@@ -1368,7 +1372,9 @@ function ChatMessage({
         {/* With the activity: the messages the person sent while the answer was
             written, each a row at the step where it was read, live and reopened. */}
         {/* An answer a follow-up started says so above it. */}
-        {!isUser && message.wake && <WakeLine wake={message.wake} />}
+        {!isUser && message.wake && (
+          <WakeLine wake={message.wake} live={Boolean(message.loading)} />
+        )}
         {!isUser && (toolActivity || message.appliedMessages?.length > 0) && (
           <ToolActivity
             activity={toolActivity}
@@ -1639,6 +1645,9 @@ function ChatMessage({
           </div>
         )}
 
+      {!isUser && message.connection && (
+        <ConnectionNotice connection={message.connection} disabled={answerRunning} />
+      )}
       {!isUser && message.resumedAfterRestart && (
         <div
           className="mb-1 flex items-start gap-1.5 text-xs text-fg-muted-strong"

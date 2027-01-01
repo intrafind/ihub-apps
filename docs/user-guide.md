@@ -185,6 +185,12 @@ Without the feature, the input is closed while an answer is written and one butt
 
 ### Answers
 
+When the connection breaks while an answer is written, its text stays. In a chat that is kept, the
+page says *Connection lost. Reconnecting…*. The answer then goes on by itself, or the page shows how
+it ended; you do not need to reload. If your message was not saved, choose **Send again**. If the
+page could not reconnect for two minutes, choose **Try again**. In a temporary chat the answer
+cannot go on: the page says that the connection was lost, and you ask again.
+
 Answers stream in as they are written. Under each answer a badge says what it is based on — *AI
 knowledge*, *web search*, *iFinder*, *audio recording* and so on. When an answer used sources, it
 ends with the sources it cites (**Cited in this answer**), and **N results**, next to the badge,
@@ -420,9 +426,11 @@ The badge under the answer names **Sub-agents** when the answer used their repor
 reports as you check any source: a sub-agent can miss something or be wrong.
 
 **Answer a sub-agent.** A sub-agent can ask you a short question, or ask you to approve a search or
-a read. Its card shows under the answer and says that it comes from a sub-agent. You have 15
-minutes; after that the sub-agent goes on without your answer and says so in its report. Never type
-a password into a question from a sub-agent.
+a read. Its card shows under the answer and says that it comes from a sub-agent. The card says what
+the sub-agent may do and counts down how long it still waits. You have 15 minutes. After that the
+card says **Not answered in time**, and the sub-agent goes on without your answer and says so in its
+report. A sub-agent must not ask for a password or a code, and iHub hides such a question when it recognizes one.
+Never type a password into a question from a sub-agent.
 
 **Stop them.** While sub-agents work, the stop button says how many it stops with the answer, for
 example **Stop answer and 2 sub-agents**.
@@ -437,7 +445,12 @@ message, for example "use sub-agents for this".
 **Sub-agents that work on after the answer.** If your administrator allows it, a sub-agent can go
 on after the answer ends. A chip above the message box shows it while it works, with **Stop**. When
 it is done, its report comes back to the same chat and iHub answers with it. That answer has the
-line **Started because a sub-agent finished**.
+line **Started because a sub-agent finished** with the name of the sub-agent. Select the name to open
+its report.
+
+When more than one kind of work goes on in a chat, one line above the message box counts it, for
+example **1 sub-agent working · 1 follow-up**. Select **Show** to see each item, stop a sub-agent or
+cancel a follow-up.
 
 **What it costs.** Each sub-agent uses tokens of its own, so an answer with sub-agents costs more
 than one without. A finished row shows its tokens. The ring below the message box lists the

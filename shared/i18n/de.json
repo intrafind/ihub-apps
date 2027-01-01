@@ -303,6 +303,13 @@
     "undoMagicPrompt": "Magischen Prompt rückgängig machen"
   },
   "chat": {
+    "connection": {
+      "reconnecting": "Verbindung unterbrochen. Verbindung wird wiederhergestellt …",
+      "failed": "Die Verbindung konnte nicht wiederhergestellt werden. Die Antwort wird auf dem Server möglicherweise noch fertiggestellt.",
+      "retry": "Erneut versuchen",
+      "notStored": "Die Verbindung wurde unterbrochen, und Ihre Nachricht liegt auf dem Server nicht vor.",
+      "sendAgain": "Erneut senden"
+    },
     "routingReview": {
       "withdrawn": "Ihre Anfrage wurde zurückgezogen. Die geteilte Kopie des Chats ist gelöscht.",
       "withdrawClosed": "Ein Administrator hat über diese Anfrage bereits entschieden. Sie kann nicht mehr zurückgezogen werden.",
@@ -502,8 +509,6 @@
       "app": "App",
       "actsAsLabel": "Handelt als",
       "actsAsUser": "Sie, mit Ihren Rechten",
-      "depthLabel": "Ebene",
-      "depth": "Sub-Agent dieser Antwort (Ebene {{depth}})",
       "writtenByQuestion": "Vom Sub-Agenten geschrieben",
       "stackLabel": "Wartet auf Sie: Sub-Agenten",
       "waitingApprovals_one": "{{count}} Genehmigung wartet",
@@ -517,6 +522,8 @@
       "yes": "Ja",
       "no": "Nein",
       "answer": "Ihre Antwort",
+      "searchOptions": "Optionen durchsuchen",
+      "noOptions": "Keine Option passt.",
       "answerRequired": "Geben Sie eine Antwort ein oder überspringen Sie die Frage.",
       "send": "Antwort senden",
       "count": {
@@ -529,6 +536,7 @@
         "waiting_other": "{{count}} warten auf Sie",
         "stopped": "{{count}} gestoppt",
         "failed": "{{count}} fehlgeschlagen",
+        "background": "{{count}} im Hintergrund",
         "refused": "{{count}} nicht gestartet"
       },
       "working": "Sub-Agent arbeitet: {{title}}",
@@ -578,7 +586,8 @@
         "error": "Die Schritte konnten nicht geladen werden.",
         "retry": "Erneut versuchen",
         "empty": "Noch keine Schritte.",
-        "none": "Er hat keine Tools verwendet."
+        "none": "Er hat keine Tools verwendet.",
+        "failed": "Fehlgeschlagen"
       },
       "stopWith_one": "Antwort und {{count}} Sub-Agent stoppen",
       "stopWith_other": "Antwort und {{count}} Sub-Agenten stoppen",
@@ -591,7 +600,24 @@
       "stop": "Stoppen",
       "stopNamed": "Sub-Agent {{title}} stoppen",
       "backgroundList": "Sub-Agenten, die im Hintergrund arbeiten",
-      "backgroundShowAll": "{{count}} Sub-Agenten · Alle anzeigen"
+      "backgroundShowAll": "{{count}} Sub-Agenten · Alle anzeigen",
+      "mayLabel": "Darf",
+      "readsOnly": "Nur lesen. Er ändert nichts.",
+      "hasReadLabel": "Hat gelesen",
+      "readOutside": "Inhalte von außen, zum Beispiel Webseiten. Prüfen Sie, wonach er fragt.",
+      "timeLeft_one": "Der Sub-Agent wartet noch {{count}} Minute und arbeitet dann ohne Sie weiter.",
+      "timeLeft_other": "Der Sub-Agent wartet noch {{count}} Minuten und arbeitet dann ohne Sie weiter.",
+      "expiredQuestion": "Nicht rechtzeitig beantwortet. Der Sub-Agent hat ohne Ihre Antwort weitergearbeitet.",
+      "expiredApproval": "Nicht rechtzeitig beantwortet. Der Sub-Agent hat ohne diesen Aufruf weitergearbeitet.",
+      "stackLabelDone": "Fragen der Sub-Agenten",
+      "unanswered_one": "{{count}} Frage nicht rechtzeitig beantwortet",
+      "unanswered_other": "{{count}} Fragen nicht rechtzeitig beantwortet",
+      "previous": "Zurück",
+      "next": "Weiter",
+      "pagerLabel": "Anfragen der Sub-Agenten",
+      "hideDone": "Fertige ausblenden",
+      "showDone_one": "{{count}} fertigen anzeigen",
+      "showDone_other": "{{count}} fertige anzeigen"
     },
     "followUp": {
       "chip": "Wiedervorlage {{when}}",
@@ -605,13 +631,25 @@
       "showLess": "Weniger anzeigen"
     },
     "wake": {
+      "announce": "Der Chat macht von selbst weiter.",
+      "announceAnswer": "Der Chat hat von selbst weitergemacht.",
       "followUp": "Wiedervorlage, um die Sie um {{time}} gebeten haben",
       "goalContinued": "In neuem Lauf fortgesetzt: Der Lauf davor hat ein Limit erreicht",
       "other": "Von selbst gestartet, ohne neue Nachricht",
       "subAgent_one": "Gestartet, weil ein Sub-Agent fertig ist",
       "subAgent_other": "Gestartet, weil {{count}} Sub-Agenten fertig sind"
     },
-    "deletionNotice": "Dieser Chat wird am {{date}} gelöscht. Senden Sie eine Nachricht, um ihn zu behalten."
+    "deletionNotice": "Dieser Chat wird am {{date}} gelöscht. Senden Sie eine Nachricht, um ihn zu behalten.",
+    "work": {
+      "background_one": "{{count}} Sub-Agent arbeitet",
+      "background_other": "{{count}} Sub-Agenten arbeiten",
+      "followUps_one": "{{count}} Wiedervorlage",
+      "followUps_other": "{{count}} Wiedervorlagen",
+      "messages_one": "{{count}} Nachricht wartet",
+      "messages_other": "{{count}} Nachrichten warten",
+      "show": "Anzeigen",
+      "hide": "Ausblenden"
+    }
   },
   "websearch": {
     "title": "Websuche",
@@ -4357,7 +4395,7 @@
       "groupMembership": "Gruppenzugehörigkeit",
       "groupMembershipDescription": "Weisen Sie diesen Benutzer Gruppen zu, um seine Berechtigungen und Zugriffsebenen zu steuern",
       "statusToggle": "Konto aktiv: {{name}}",
-      "deleteConfirm": "Diesen Benutzer löschen? Der Zugriff endet sofort, und seine API-Schlüssel, Verbindungen, gespeicherten Zugangsdaten, geplanten Aufgaben, Chats, Prompts, Skills, privaten Agenten und Kurzlinks werden entfernt. Ein geteilter Agent wird pausiert und nach 30 Tagen gelöscht, wenn er keinen neuen Besitzer bekommt. Das lässt sich nicht rückgängig machen. Um jemandem die Anmeldung zu sperren und das Erstellte zu behalten, deaktiviere stattdessen das Konto.",
+      "deleteConfirm": "Diesen Benutzer löschen? Der Zugriff endet sofort, und seine API-Schlüssel, Verbindungen, gespeicherten Zugangsdaten, geplanten Aufgaben, Chats, Prompts, Skills, privaten Agenten, persönlichen Workflows und Kurzlinks werden entfernt. Ein geteilter Agent wird pausiert und nach 30 Tagen gelöscht, wenn er keinen neuen Besitzer bekommt. Ein geteilter Workflow läuft nicht mehr und bleibt 30 Tage erhalten, damit andere ihn kopieren können. Das lässt sich nicht rückgängig machen. Um jemandem die Anmeldung zu sperren und das Erstellte zu behalten, deaktiviere stattdessen das Konto.",
       "aiAcknowledgement": {
         "menu": "KI-Bestätigungen",
         "export": "CSV exportieren",
@@ -9724,7 +9762,7 @@
       },
       "idReadOnly": "Die Workflow-ID kann nach dem Anlegen nicht mehr geändert werden",
       "maxExecutionTime": "Längste Dauer eines Laufs (Sekunden)",
-      "maxExecutionTimeHelp": "Der Workflow wird abgebrochen, wenn er länger läuft. Standard 300 s (5 min), maximal 3600 s (1 h).",
+      "maxExecutionTimeHelp": "Ein Lauf, der länger arbeitet, wird beendet. Die Zeit, in der er auf eine Person wartet, zählt nicht. Ohne Wert gibt es keine Grenze. Ein Chat wartet dann 5 Minuten. Höchstens 3600 s (1 h).",
       "enabled": "Aktiviert",
       "disabled": "Deaktiviert",
       "jsonEditor": "Workflow als JSON",
@@ -9859,7 +9897,8 @@
         "inputType": "Die Eingabe „{{name}}“ vom Typ „{{type}}“ wurde zu Text.",
         "selectWithoutOptions": "Die Auswahl-Eingabe „{{name}}“ hat keine Optionen: Sie wurde zu Text.",
         "optionLabels": "Die Beschriftungen der Optionen von „{{name}}“ werden weggelassen: Der Startdialog zeigt die Werte."
-      }
+      },
+      "maxExecutionTimeNone": "Keine Grenze"
     },
     "projects": {
       "knowledgeModes": {
@@ -14871,7 +14910,9 @@
         "moved": "„{{step}}“ an Position {{position}} verschoben",
         "duplicated": "„{{step}}“ kopiert",
         "removed": "„{{step}}“ entfernt",
-        "connectionRemoved": "Damit ist die im Ablauf gezeichnete Verbindung „{{from}}“ → „{{to}}“ entfernt."
+        "connectionRemoved": "Damit ist die im Ablauf gezeichnete Verbindung „{{from}}“ → „{{to}}“ entfernt.",
+        "onlyYes": "„{{step}}“ läuft jetzt nur, wenn „{{branch}}“ Ja ergibt",
+        "onlyNo": "„{{step}}“ läuft jetzt nur, wenn „{{branch}}“ Nein ergibt"
       },
       "refusals": {
         "kindNotHere": "Ein Schritt „{{kind}}“ kann hier nicht hinzugefügt werden",
@@ -15161,7 +15202,14 @@
       "collectLast": "Alles, was der letzte Schritt darin zurückgibt",
       "askedProject": "Beim Start gefragt: „{{name}}“",
       "defaultProfile": "Standard-Suchprofil",
-      "refineJudge": "Nenne Suchen für die Themen, die noch kein gefundenes Dokument behandelt."
+      "refineJudge": "Nenne Suchen für die Themen, die noch kein gefundenes Dokument behandelt.",
+      "branch": {
+        "onlyYes": "Nur wenn „{{branch}}“ Ja ergibt",
+        "onlyNo": "Nur wenn „{{branch}}“ Nein ergibt",
+        "either": "Läuft in jedem Fall, ob „{{branch}}“ Ja oder Nein ergibt.",
+        "makeYes": "Nur bei Ja ausführen",
+        "makeNo": "Nur bei Nein ausführen"
+      }
     },
     "flowEditor": {
       "viewSwitch": "Schritte anzeigen als",
@@ -15191,7 +15239,8 @@
         "cannotDisconnect": "Diese Verbindung lässt sich nicht entfernen",
         "readStays": "„{{step}}“ verwendet das Ergebnis von „{{other}}“. Ändern Sie das in seinem Formular.",
         "armStays": "Ändern Sie die Zweige von „{{other}}“ in seinem Formular."
-      }
+      },
+      "armEither": "Ja oder Nein"
     },
     "personal": {
       "new": "Neuer Workflow",
@@ -15213,7 +15262,9 @@
         "sharedWith_one": "Geteilt mit {{count}}",
         "sharedWith_other": "Geteilt mit {{count}}",
         "private": "Nur Sie",
-        "suspended": "Pausiert: Der Eigentümer kann ihn nicht mehr teilen"
+        "suspended": "Pausiert: Der Eigentümer kann ihn nicht mehr teilen",
+        "noOwner": "Kein Besitzer",
+        "ownerGone": "Das Konto des Besitzers wurde gelöscht, deshalb läuft der Workflow nicht mehr. Erstellen Sie eine Kopie, um ihn weiter zu nutzen. Er wird am {{date}} gelöscht."
       },
       "actions": {
         "more": "Weitere Aktionen für {{name}}",
@@ -15275,7 +15326,8 @@
         "lookInSearch": "Er geht jedes Dokument der Suche durch, die beim Start gewählt wird, bis zu 1.000.",
         "lookInProject": "Er durchsucht die Dokumente des Projekts, das beim Start gewählt wird. Ohne Suchwörter geht er alle durch, bis zu 1.000.",
         "lookForInProject": "Suchwörter. Lassen Sie das Feld leer, um jedes Dokument des Projekts durchzugehen.",
-        "lookInFixedProject": "Er durchsucht die Dokumente dieses Projekts. Ohne Suchwörter geht er alle durch, bis zu 1.000. Wer den Workflow ausführt, braucht Zugriff auf das Projekt."
+        "lookInFixedProject": "Er durchsucht die Dokumente dieses Projekts. Ohne Suchwörter geht er alle durch, bis zu 1.000. Wer den Workflow ausführt, braucht Zugriff auf das Projekt.",
+        "noSearch": "Dieser Schritt kann hier nicht laufen: Die Suche über alle Dokumente (iFinder) ist nicht eingerichtet. Wählen Sie ein Projekt, oder fügen Sie dem Start eine Eingabe vom Typ „Projekt“ hinzu."
       },
       "reads": {
         "input": "die Eingabe für „{{name}}“",
@@ -15497,7 +15549,8 @@
       "code": "Fehlercode",
       "resume": "Ab diesem Schritt fortsetzen",
       "runAgain": "Mit denselben Eingaben neu starten",
-      "modelRequest": "Das KI-Modell hat die Anfrage dieses Schritts nicht angenommen. Versuchen Sie im Workflow ein anderes Modell oder informieren Sie Ihre Administration."
+      "modelRequest": "Das KI-Modell hat die Anfrage dieses Schritts nicht angenommen. Versuchen Sie im Workflow ein anderes Modell oder informieren Sie Ihre Administration.",
+      "runTooLong": "Der Lauf hat länger gedauert, als dieser Workflow erlaubt, und wurde beendet. Setzen Sie den Lauf fort, damit er dort weitermacht, oder bitten Sie um eine längere Grenze im Workflow."
     },
     "startFailure": {
       "forbidden": "Sie dürfen diesen Workflow nicht ausführen. Bitten Sie Ihre Administration um Zugriff.",

@@ -37,6 +37,20 @@ changed something is never repeated ([below](#a-run-that-stopped-during-a-write)
 | A version 2 workflow that a signed-in person started | continues at the step it was at, also on another server ([Workflows](workflows.md#when-the-server-stops-during-a-run)) |
 | A version 2 workflow started by a schedule, a webhook or an anonymous visitor | continues at the step it was at when the server starts again |
 
+A kept chat that is open reconnects on its own. The text written so far stays, and the line "Connection lost.
+Reconnecting…" stands under it until the server is back:
+
+- The answer goes on in the same place, or the finished answer appears. No reload is needed.
+- When the message never reached the server, the chat says so and offers **Send again**.
+- After two minutes without the server, the chat stops trying and offers **Try again**.
+- In a temporary chat nothing can be fetched again: the text stays, and a line says that the
+  connection was lost.
+- An answer that cannot be continued shows its message about two minutes after the question at the
+  earliest: only then does the server close it.
+
+The same happens when a proxy or the network drops the connection. A proxy that keeps the
+connection to the browser open after the server stopped delays the line by up to a minute.
+
 An answer or a run continues only when:
 
 - the run ledger recorded it: on whenever a [storage provider](storage.md) is up, which every

@@ -31,6 +31,7 @@ import {
   getSettings as getAcknowledgementSettings
 } from '../../services/aiAcknowledgement/aiAcknowledgementService.js';
 import { getAiAcknowledgementRepository } from '../../services/aiAcknowledgement/AiAcknowledgementRepository.js';
+import { laterDay, loadActivityDays } from '../../services/userActivity.js';
 
 /** The local user database, as a path relative to `contents/`. */
 const USERS_FILE = 'config/users.json';
@@ -295,6 +296,7 @@ export default function registerAdminAuthRoutes(app) {
         });
       }
     }
+    const activityDays = await loadActivityDays();
     const sanitizedUsers = Object.fromEntries(
       Object.entries(usersData.users || {}).map(([id, user]) => {
         // users.json no longer holds acknowledgements; a leftover copy there is not shown.
@@ -304,6 +306,8 @@ export default function registerAdminAuthRoutes(app) {
           aiAcknowledgementsClearedAt: _legacyClearedAt,
           ...userWithoutPasswordHash
         } = user;
+        const lastActiveDate = laterDay(user.lastActiveDate, activityDays.get(id));
+        if (lastActiveDate) userWithoutPasswordHash.lastActiveDate = lastActiveDate;
         const record = acknowledgements.get(id)?.data;
         if (record) {
           userWithoutPasswordHash.aiAcknowledgements = currentEntries(

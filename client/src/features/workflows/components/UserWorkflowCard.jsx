@@ -43,7 +43,9 @@ function UserWorkflowCard({
   const stepCount = Math.max(0, (workflow.stepCount || 0) - 1);
 
   let whose;
-  if (workflow.scope === 'shared') {
+  if (permissions.suspended === 'ownerGone') {
+    whose = t('workflows.personal.card.noOwner', 'No owner');
+  } else if (workflow.scope === 'shared') {
     whose = t('workflows.personal.card.sharedBy', 'Shared by {{name}}', {
       name: workflow.ownerName || workflow.ownerId
     });
@@ -110,7 +112,20 @@ function UserWorkflowCard({
             <span>{whose}</span>
             {permissions.suspended && (
               <span className="mt-1 block text-warning">
-                {t('workflows.personal.card.suspended', 'Paused: the owner can no longer share it')}
+                {permissions.suspended === 'ownerGone'
+                  ? t(
+                      'workflows.personal.card.ownerGone',
+                      'The account of its owner was deleted, so it does not run any more. Make a copy to keep using it. It is deleted on {{date}}.',
+                      {
+                        date: new Date(workflow.deletesAt).toLocaleDateString(i18n.language, {
+                          dateStyle: 'medium'
+                        })
+                      }
+                    )
+                  : t(
+                      'workflows.personal.card.suspended',
+                      'Paused: the owner can no longer share it'
+                    )}
               </span>
             )}
           </>

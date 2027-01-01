@@ -12,19 +12,23 @@
  *   Extract, or a Start input of type list or files.
  * - An **Agent step** reads every result above it as named values,
  *   which the model gets as data: the Start inputs, the documents found, the
- *   answers a For each collected. The answers of the Agent steps above it are
+ *   answers a For each collected, the answer or the approved text of an Ask a
+ *   person step and the result of an Action. What a step in a Branch arm gives
+ *   goes only to steps of the same arm: a reader is skipped with the step it
+ *   reads. The answers of the Agent steps above it are
  *   already in its conversation, so they are not repeated. Inside a For each it
  *   also reads the current entry (`entry`) and the answers of the steps above
  *   it in the same entry.
  * - A **Write a report** step is an Agent step whose answer is a
  *   result of the run (`results.<name>` = `steps.<id>.output.text`).
- * - A For each whose last step is an Agent step collects that step's answers,
- *   so the step after it reads one answer per entry.
+ * - A For each collects the last text its body makes, an Agent step's answer or
+ *   the text a person approved, so the step after it reads one per entry.
  *
  * The stored workflow is an ordinary version 2 definition: the engine, the run
  * view and the admin editors read it as they read any other.
  */
 
+import { branchArms } from '../../../../../../shared/workflowBranches.js';
 import {
   addStep,
   defaultsOf,
@@ -108,18 +112,61 @@ function producer(name, ref, isList) {
 /** The Start inputs as values later steps read. */
 function inputProducers(steps) {
   const start = steps.find(step => step.kind === 'start');
-  // A picked search is read by Find documents, not handed to the assistant.
+  // A picked search or project is read by Find documents, not handed to the assistant.
   return Object.entries(start?.inputs || {})
-    .filter(([, input]) => input?.type !== 'search')
+    .filter(([, input]) => input?.type !== 'search' && input?.type !== 'project')
     .map(([name, input]) =>
       producer(name, `input.${name}`, input?.type === 'lines' || input?.type === 'files')
     );
 }
 
+/** Whether a person approves a text in a step, and may change it. */
+const isApproval = step => step.kind === 'ask-person' && step.answer === 'review';
+
 /** The value a step gives to the steps below it, or null. */
 function outputOf(step) {
+  const give = (name, field, isList = false) => ({
+    ...producer(name, `steps.${step.id}.output.${field}`, isList),
+    from: step.id
+  });
+  // Named as approved: the model also sees the text as it was before.
+  if (isApproval(step)) return give(`approved_${step.id}`, 'text');
+  if (step.kind === 'ask-person') return give(step.id, 'answer');
+  if (step.kind === 'action') return give(step.id, 'result');
   const field = LIST_OUTPUTS[step.kind];
-  return field ? producer(step.id, `steps.${step.id}.output.${field}`, true) : null;
+  return field ? give(step.id, field, true) : null;
+}
+
+/** Whether a step makes a text a For each can collect. */
+const makesText = step => step.kind === 'agent-step' || isApproval(step);
+
+/**
+ * Whether a step may be given the value of another: that one is in no Branch
+ * arm the step is not in itself. Else the step would be skipped with it.
+ *
+ * @param {Object[]} steps
+ * @returns {(reader: Object, entry: {from?: string}) => boolean}
+ */
+function armCheck(steps) {
+  const arms = branchArms(steps);
+  const byId = new Map(steps.map(step => [step.id, step]));
+  const around = id => {
+    const found = new Set();
+    const seen = new Set();
+    let current = id;
+    while (current && !seen.has(current)) {
+      seen.add(current);
+      const own = arms.get(current);
+      if (own) found.add(`${own.branch}:${own.arm}`);
+      current = own?.branch ?? byId.get(current)?.parent;
+    }
+    return found;
+  };
+  return (reader, entry) => {
+    if (!entry.from) return true;
+    const own = around(reader.id);
+    return [...around(entry.from)].every(arm => own.has(arm));
+  };
 }
 
 /** Named values from producers: `{ name: { ref } }`, undefined when there are none. */
@@ -224,11 +271,13 @@ export function wireSimpleSteps(workflow) {
   };
   const above = inputProducers(steps);
   let gone = new Set();
-  const given = list => list.filter(entry => !gone.has(entry.ref)).reverse();
+  const mayRead = armCheck(steps);
+  const given = (step, list) =>
+    list.filter(entry => !gone.has(entry.ref) && mayRead(step, entry)).reverse();
 
   for (const step of listOf(steps)) {
     if (step.kind === 'agent-step') {
-      setVariables(step, given(above));
+      setVariables(step, given(step, above));
     } else if (step.kind === 'for-each') {
       const { own, list, gone: goneHere } = plan.get(step.id);
       gone = goneHere;
@@ -237,18 +286,21 @@ export function wireSimpleSteps(workflow) {
       const inside = [...above, ENTRY];
       for (const bodyStep of body) {
         if (bodyStep.kind === 'agent-step') {
-          setVariables(bodyStep, given(inside));
-          inside.push(producer(bodyStep.id, `steps.${bodyStep.id}.output.text`, false));
+          setVariables(bodyStep, given(bodyStep, inside));
+          inside.push({
+            ...producer(bodyStep.id, `steps.${bodyStep.id}.output.text`, false),
+            from: bodyStep.id
+          });
         } else {
           const output = outputOf(bodyStep);
           if (output) inside.push(output);
         }
       }
-      // What it collects: the answer of the last step of its body, unless set by hand.
+      // What it collects: the last text made in its body, unless set by hand.
       const collected = /^steps\.([^.]+)\.output\.text$/.exec(loop.collect || '')?.[1];
       const collectOwn = !loop.collect || body.some(bodyStep => bodyStep.id === collected);
-      const last = body.at(-1);
-      if (collectOwn && last?.kind === 'agent-step') {
+      const last = body.findLast(makesText);
+      if (collectOwn && last) {
         loop = { ...loop, collect: `steps.${last.id}.output.text` };
       } else if (loop.collect && !body.some(bodyStep => bodyStep.id === collected) && collected) {
         loop = withField(loop, 'collect', undefined);
@@ -309,9 +361,11 @@ export const PICKED_SEARCH_LIMIT = 1000;
  * @param {Object} workflow
  * @param {{kind: string, report?: boolean}} choice - One of {@link SIMPLE_CHOICES}.
  * @param {string|null} [parent=null] - The For each whose body gets the step.
+ * @param {{ifinder: boolean, project: boolean}|null} [places=null] - Where documents can be
+ *   searched here; null while it is not known.
  * @returns {{workflow: Object, id: string}|{error: Object}}
  */
-export function addSimpleStep(workflow, choice, parent = null) {
+export function addSimpleStep(workflow, choice, parent = null, places = null) {
   const result = addStep(workflow, choice.kind, parent);
   if (result.error) return result;
   let next = result.workflow;
@@ -323,6 +377,9 @@ export function addSimpleStep(workflow, choice, parent = null) {
         step.id === result.id ? { ...step, content: 'full', limit: SIMPLE_FIND_LIMIT } : step
       )
     };
+    if (searchesInProject(places)) {
+      next = inProjectOfStart(next, result.id);
+    }
   }
   if (choice.report) {
     const results = { ...next.results };
@@ -362,6 +419,54 @@ export function readsOfSimpleStep(step) {
     .filter(Boolean);
 }
 
+/** Whether a new Find documents step searches in a project: iFinder is not set up, projects are. */
+const searchesInProject = places => Boolean(places && !places.ifinder && places.project);
+
+/** What Start calls the project it asks for. */
+const PROJECT_LABEL = Object.freeze({ en: 'Project', de: 'Projekt' });
+
+/** The name of the first project Start asks for, or null. */
+function projectInputOf(steps) {
+  const inputs = steps.find(step => step.kind === 'start')?.inputs || {};
+  return Object.keys(inputs).find(name => inputs[name]?.type === 'project') ?? null;
+}
+
+/**
+ * Lets a Find documents step search in the project picked at the start. Start
+ * asks for one when it does not yet.
+ *
+ * @param {Object} workflow
+ * @param {string} id - The Find documents step.
+ * @returns {Object} The workflow
+ */
+function inProjectOfStart(workflow, id) {
+  const steps = workflow.steps || [];
+  let name = projectInputOf(steps);
+  const asks = name !== null;
+  if (!asks) {
+    const taken = steps.find(step => step.kind === 'start')?.inputs || {};
+    name = 'project';
+    for (let number = 2; Object.hasOwn(taken, name); number += 1) name = `project_${number}`;
+  }
+  return {
+    ...workflow,
+    steps: steps.map(step => {
+      if (step.id === id) {
+        const { search: _search, profile: _profile, ...rest } = step;
+        return {
+          ...rest,
+          source: 'project',
+          project: { ref: `input.${name}` },
+          limit: PICKED_SEARCH_LIMIT
+        };
+      }
+      if (step.kind !== 'start' || asks) return step;
+      const project = { type: 'project', label: { ...PROJECT_LABEL }, required: true };
+      return { ...step, inputs: { ...step.inputs, [name]: project } };
+    })
+  };
+}
+
 /** The fields of a drafted step (`POST /api/user-workflows/_draft-steps`) on the step it adds. */
 function draftFields(step, draft, language) {
   const next = { ...step };
@@ -396,6 +501,9 @@ export function applyDraftSteps(workflow, drafts, parent = null, language = 'en'
         step.id === result.id ? draftFields(added, draft, language) : step
       )
     };
+    if (draft.where === 'project') {
+      next = inProjectOfStart(next, result.id);
+    }
     ids.push(result.id);
     if (draft.kind === 'forEach') {
       const inner = applyDraftSteps(next, draft.inside, result.id, language);
@@ -560,6 +668,7 @@ export function applyWorkflowDraft(
   const placed = new Set(out.map(step => step.id));
   const added = [];
   const changed = [];
+  const inProject = [];
   const results = { ...base.results };
   const push = step => {
     out.push(step);
@@ -596,6 +705,7 @@ export function applyWorkflowDraft(
     }
     push(draftFields(step, item, language));
     added.push(id);
+    if (item.where === 'project') inProject.push(id);
     if (choice.report) results[reportName(results)] = reportReference(id);
     if (choice.kind === 'for-each') {
       for (const inner of item.inside || []) one(inner, id);
@@ -613,10 +723,15 @@ export function applyWorkflowDraft(
     if (!placed.has(id)) push(byId.get(id));
   }
   const removed = all.filter(step => !placed.has(step.id)).length;
-  const normalized = normalizeStepWorkflow(
-    { ...base, steps: withoutLostArms(out), results },
-    { keepAfter: false, chain: true }
-  );
+  const placedInProjects = inProject.reduce((current, id) => inProjectOfStart(current, id), {
+    ...base,
+    steps: withoutLostArms(out),
+    results
+  });
+  const normalized = normalizeStepWorkflow(placedInProjects, {
+    keepAfter: false,
+    chain: true
+  });
   const wired = withHandWiring(wireSimpleSteps(normalized), handWired);
   return { workflow: wired, added, changed, removed };
 }

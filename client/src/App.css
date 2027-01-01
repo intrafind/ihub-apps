@@ -639,14 +639,18 @@ div .markdown-content .code-block-toolbar > div,
   /*
    * A form that is the whole page (the agent editor) is not a chat input:
    * stuck to the bottom it is laid over the page's title and what comes before.
+   * The same holds for a form inside a card of the chat (a sub-agent's
+   * question): stuck, it is laid over the question it answers.
    */
-  form.page-form {
+  form.page-form,
+  form.card-form {
     position: static;
     background: transparent;
     z-index: auto;
   }
 
-  [data-theme='dark'] form.page-form {
+  [data-theme='dark'] form.page-form,
+  [data-theme='dark'] form.card-form {
     background: transparent;
   }
 

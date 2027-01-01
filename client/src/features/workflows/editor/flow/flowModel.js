@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { branchNotesOf } from '../steps/branchNotes';
 import { holderOf, listOf, normalizeStepWorkflow, readsOf } from '../steps/stepListModel';
 
 /**
@@ -10,7 +11,9 @@ import { holderOf, listOf, normalizeStepWorkflow, readsOf } from '../steps/stepL
  * - Each step is a node; a For each is a frame that holds its body steps.
  * - A connection is an order: one for every step a step reads, waits for
  *   (`after`) or is routed to by a Branch arm. A top-level step that depends on
- *   nothing gets a connection from Start, which cannot be removed.
+ *   nothing gets a connection from Start, which cannot be removed. A step that
+ *   runs after a Branch arm whichever way the Branch goes also gets one from the
+ *   Branch, so the drawing does not look as if it ran for that arm only.
  * - Drawing a connection writes `after`; removing one removes it. A read or a
  *   Branch arm is changed in the step's form, never on the canvas.
  * - Positions are kept in the workflow's `layout` (`{ <stepId>: { x, y } }`;
@@ -277,13 +280,25 @@ function edgesInto(steps, step) {
       }
     ];
   }
-  return [...deps].map(([source, why]) => ({
+  const edges = [...deps].map(([source, why]) => ({
     id: `${source}->${step.id}`,
     source,
     target: step.id,
     data: { kind: why.kind, ...(why.arm ? { arm: why.arm } : {}) },
     deletable: why.kind === 'after'
   }));
+  // A step behind an arm that is in none also runs the other way: drawn from the Branch.
+  const { either } = branchNotesOf(steps, step);
+  if (either && !deps.has(either)) {
+    edges.push({
+      id: `${either}->${step.id}`,
+      source: either,
+      target: step.id,
+      data: { kind: 'either' },
+      deletable: false
+    });
+  }
+  return edges;
 }
 
 /** The workflow with new steps, kept in dependency order, `after` as drawn. */

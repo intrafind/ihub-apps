@@ -1089,6 +1089,25 @@ every place that names **Agent Operators** today, such as the approvers of a wor
 other group stays as it is, also the group **Agents**.
 **Learn more:** [Access control](../../access-control.md)
 
+## Workflows: a Run Has No Time Limit Unless You Set One
+
+**For:** admins · **Action:** none, unless you rely on the limit of 5 minutes
+
+**Affects you if:** you have workflows whose time limit nobody chose. iHub stopped their runs after
+5 minutes of work. Now such a run goes on until it is done. A limit you set yourself still stops the
+run. The time a run waits for a person does not count.
+
+The upgrade removes the limit of exactly 5 minutes from your workflow files, because iHub wrote it
+there by itself.
+
+**What to do:** to limit a workflow, open it under **Admin → Workflows**, go to its settings and fill
+in **Longest time a run may take (seconds)** (`config.maxExecutionTime`, in milliseconds). Do this
+also if you chose 5 minutes on purpose.
+
+**If you do nothing:** long runs finish instead of failing. A chat that starts such a workflow still
+waits 5 minutes for it.
+**Learn more:** [Workflows → The time limit of a run](../../workflows.md#the-time-limit-of-a-run)
+
 ## Workflows: Only the Owner Starts a Failed Run Again
 
 **For:** admins · **Action:** check, only if admins restart other people's workflow runs

@@ -159,6 +159,12 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   aiAcknowledgements: 'ai-acknowledgements',
   /**
+   * The last day each user was active (`services/userActivity.js`), spread over
+   * a fixed number of documents. Kept out of users.json so the first sign-in of
+   * a day does not rewrite the whole user file.
+   */
+  userActivity: 'user-activity',
+  /**
    * Skills users write themselves, one document per skill (instructions and
    * reference files inline), filed under the owner so "my skills" is an index
    * read. Global skills stay folders under `contents/skills/`.

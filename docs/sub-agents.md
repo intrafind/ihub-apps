@@ -25,8 +25,7 @@ This page is for admins and operators. What people see and do in the chat is in 
 A sub-agent does one part of a task for a chat on its own and reports back. The model of the chat
 decides when to hand work to one: for research that takes many steps or reads a lot, so that only the
 result comes back into the chat. It can start several sub-agents in the same step; they work side by
-side when read-only tool calls may run side by side (see below), and the answer waits for their
-reports.
+side, and the answer waits for their reports.
 
 ## What a sub-agent can do
 
@@ -169,8 +168,10 @@ and holds until a request sends `true`. The server then does not offer the `dele
 answer, whatever the app allows.
 
 While sub-agents work, the Stop button says how many it stops with the answer: **Stop answer and 2
-sub-agents**. Sub-agents started in the same step work side by side when **Admin → Features → Read-only tool
-calls side by side** (`parallelToolCalls`) is on; otherwise one after the other.
+sub-agents**. Sub-agents started in the same step work side by side: as many at once as may work for the person
+(**Sub-agents working at the same time per person**), ten at most. This needs no other feature. They
+work one after the other only on a model that opts out of calls side by side (`parallelToolCalls:
+false` in the model), or when the step also calls another tool.
 
 The **Notifications** page lists the sub-agents that work now under the answer that started them.
 
@@ -195,7 +196,8 @@ Then the chat continues by itself with the report.
   report back. Only the chat's owner sees **Stop**.
 - In the answer that started it, its row says **Continues in the background**.
 - The answer the report starts has the line **Started because a sub-agent finished**. Reports that
-  arrive together start one answer: **Started because 3 sub-agents finished**.
+  arrive together start one answer: **Started because 3 sub-agents finished**. The line names the
+  sub-agents, ten at most. A name opens the report of that sub-agent.
 - The report is stored as a file of the chat, as for any sub-agent.
 
 A sub-agent goes on in the background only when all of these hold. Otherwise the model is told so and
@@ -298,6 +300,10 @@ a read tool whose approval mode is **Always**. Its card shows in the chat, under
 
 - The card says it comes from a sub-agent and names its task, the app, and that it acts as you, with
   your rights. Text the sub-agent wrote is in a box labelled **Written by the sub-agent**.
+- The card says what the sub-agent may do: **Read only. It changes nothing.** When the sub-agent has
+  read web pages or other content from outside before it asked, the card says so. Then check what
+  it asks for with more care.
+- The card counts down how long the sub-agent still waits for you.
 - When several sub-agents ask at once, all cards stay visible, in the order they came ("1 of 3"). A
   chip beside the message box says how many wait, and **Show** brings the cards into view.
 - Your answer goes only to the sub-agent that asked. The others, and the answer, keep waiting for
@@ -305,11 +311,17 @@ a read tool whose approval mode is **Always**. Its card shows in the chat, under
 - **Approve & allow for this chat** is not offered on a sub-agent's card, and tools you allowed for the
   chat still ask when a sub-agent calls them.
 - A sub-agent is told never to ask for a password or another secret, and its card has no hidden
-  input. Do not type a secret into a sub-agent's question.
+  input. iHub does not show a question in which it recognizes a request for a password, a key, a
+  PIN or a similar code: the sub-agent is told to go on without it. An answer in which iHub finds
+  a key or password of this installation is not passed on to the sub-agent. Both checks can miss a
+  case, so do not type a secret into a sub-agent's question. Operators count both cases with
+  `ihub.subagents.questions_refused`, and each one is in **Admin → Audit Log**.
 - While a sub-agent waits for you, its time and the answer's time stand still, and it does not count
   as working against `maxConcurrentPerUser`.
 - You have 15 minutes to answer. After that, or when you stop the answer, the sub-agent goes on without
-  your answer and says so in its report.
+  your answer and says so in its report. A card whose time ran out stays in the chat without its
+  buttons and says **Not answered in time**. The sub-agent's row says how many questions were not
+  answered in time.
 
 A sub-agent cannot ask anybody when the chat is not open, for example when the answer runs on after
 you left. Then it goes on without the call or the answer.
@@ -375,7 +387,7 @@ as shipped, one answer can use at most:
 
 | Signal | Where | What it tells you |
 | ------ | ----- | ----------------- |
-| `ihub.subagents.started` | [Telemetry → Metrics](telemetry.md#metrics) | How much the feature is used, apart for sub-agents in the background. |
+| `ihub.subagents.started` | [Telemetry → Metrics](telemetry.md#metrics) | How much the feature is used. It counts every start, split by `ihub.subagent.mode`: the answer waits, or the sub-agent goes on in the background. |
 | `ihub.subagents.refused` | Metrics, by reason | Calls that started no sub-agent. A steady count for one limit means that limit is too low for the load. |
 | `ihub.subagents.ended` | Metrics, by state | How sub-agents end. Watch the share of `time` and `failed`. |
 | `ihub.subagents.duration` | Metrics | How long a sub-agent runs. Compare it with the time limit. |
@@ -393,7 +405,7 @@ The person sees the reason in the row, and `ihub.subagents.refused` counts it.
 | Reason | What it means | What you can do |
 | ------ | ------------- | --------------- |
 | `level_off` | The app, its model or the person's chat allows no sub-agents. | Set **Delegation to sub-agents** in the app, and check **Sub-agents** in the model. |
-| `per_answer` | The answer started as many sub-agents as its level allows. | Set the app to **Extensive**, or raise **Sub-agents per answer**. |
+| `per_answer` | The answer started as many sub-agents as its level allows. | Set the app to **Extensive**: **Normal** never allows more than 3. At **Extensive**, raise **Sub-agents per answer**. The model's setting and a group's limit still apply. |
 | `per_answer_tokens` | The sub-agents of the answer used their tokens together. | Raise **Tokens of all sub-agents of one answer**. |
 | `per_user` | As many sub-agents work for the person as may work at once. | Raise **Sub-agents working at the same time per person**, or the group's limit. |
 | `per_model`, `installation` | Too many sub-agents work with this model or on this installation. | Raise or clear the limit. It protects a model with few places. |
@@ -416,6 +428,19 @@ When sub-agents start but end badly, `ihub.subagents.ended` says how:
 To stop a sub-agent yourself, stop the answer under **Admin → Runs**. A sub-agent in the background
 has its own **Stop** there.
 
+### When the model is busy or down
+
+- **Every model call is tried again** a few times when the model returns an error that passes, as in
+  any chat.
+- **A backup model takes over** when the model stays busy or down and has a backup under
+  [Automatic Model Routing → When a model is busy or down](model-routing.md#when-a-model-is-busy-or-down).
+  A sub-agent can ask nobody, so it switches on its own, also where a chat would ask the person
+  first. The rules of a chat hold: never a model that is trusted less, and only one the person may use.
+- **Not where levels are enforced.** In an app whose model routing is **Enforce**, a sub-agent stays
+  on its model and ends as **Failed** when the model stays down.
+- `ihub.model.failovers` counts the switches, and the log line "A sub-agent moved to another model"
+  names the run and both models.
+
 ### Restarts and several server processes
 
 - **A restart ends the sub-agents that work.** A sub-agent whose answer waits for it ends with that
@@ -435,14 +460,16 @@ has its own **Stop** there.
 
 | What | Where it is | How long |
 | ---- | ----------- | -------- |
-| The task and the report of a sub-agent | A hidden chat that is not listed anywhere | Until the chat it worked for is deleted |
+| The task and the report of a sub-agent | A hidden chat that is not listed anywhere | Until the chat it worked for is deleted, or until it is older than chats are kept (`retentionDays`), whichever comes first |
 | The report as a file | The files of the chat | As long as the chat |
 | The steps of a sub-agent | The record of the run | As long as runs are kept (`runLog.retentionDays`, 90 days when not set) |
 | The record of a working background sub-agent | Storage, filed under the person | Until the sub-agent ends; deleted with the user |
 | The count of working sub-agents | Storage | Until each sub-agent ends, at the latest its time limit plus two minutes |
 | Audit entries and usage | **Admin → Audit Log**, **Admin → Usage Reports** | As their own retention sets |
 
-Deleting a chat deletes the hidden chats of its sub-agents and stops those that still work.
+Deleting a chat deletes the hidden chats of its sub-agents and stops those that still work. A chat
+remembers its newest 1,000 sub-agents for this. An older hidden chat stays until it is older than
+chats are kept.
 
 ## Not yet available
 

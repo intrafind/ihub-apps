@@ -13,7 +13,9 @@ import {
   initializeMetrics,
   METRIC_LABEL_KEYS,
   recordSubAgentEnded,
+  recordSubAgentQuestionRefused,
   recordSubAgentRefused,
+  SUB_AGENT_QUESTION_REFUSALS,
   recordSubAgentStarted,
   SUB_AGENT_MODES,
   SUB_AGENT_REFUSALS
@@ -50,6 +52,17 @@ describe('the metrics of sub-agents', () => {
       [1, { 'ihub.subagent.mode': 'wait' }],
       [1, { 'ihub.subagent.mode': 'background' }]
     ]);
+  });
+
+  it('count a question that was not shown, or an answer not passed on, by its reason', () => {
+    for (const reason of SUB_AGENT_QUESTION_REFUSALS) recordSubAgentQuestionRefused(reason);
+    recordSubAgentQuestionRefused('What is your password?');
+    assert.deepEqual(
+      recorded['ihub.subagents.questions_refused'].map(
+        ([, labels]) => labels['ihub.subagent.question_refusal']
+      ),
+      ['secret', 'answer_secret', 'other']
+    );
   });
 
   it('count a refusal by its reason', () => {

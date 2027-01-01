@@ -635,6 +635,13 @@
     }
   },
   "chat": {
+    "connection": {
+      "reconnecting": "Connection lost. Reconnecting…",
+      "failed": "The connection could not be restored. The answer may still be finished on the server.",
+      "retry": "Try again",
+      "notStored": "The connection was lost, and the server does not have your message.",
+      "sendAgain": "Send again"
+    },
     "routingReview": {
       "withdrawn": "Your request was withdrawn. The shared copy of the chat is deleted.",
       "withdrawClosed": "An administrator has already decided on this request, so it cannot be withdrawn.",
@@ -855,8 +862,6 @@
       "app": "App",
       "actsAsLabel": "Acts as",
       "actsAsUser": "You, with your rights",
-      "depthLabel": "Level",
-      "depth": "Sub-agent of this answer (level {{depth}})",
       "writtenByQuestion": "Written by the sub-agent",
       "stackLabel": "Waiting for you: sub-agents",
       "waitingApprovals_one": "{{count}} approval waiting",
@@ -870,6 +875,8 @@
       "yes": "Yes",
       "no": "No",
       "answer": "Your answer",
+      "searchOptions": "Search the options",
+      "noOptions": "No option matches.",
       "answerRequired": "Enter an answer, or skip the question.",
       "send": "Send answer",
       "count": {
@@ -882,6 +889,7 @@
         "waiting_other": "{{count}} waiting for you",
         "stopped": "{{count}} stopped",
         "failed": "{{count}} failed",
+        "background": "{{count}} in the background",
         "refused": "{{count}} not started"
       },
       "working": "Sub-agent working: {{title}}",
@@ -931,7 +939,8 @@
         "error": "The steps could not be loaded.",
         "retry": "Try again",
         "empty": "No steps yet.",
-        "none": "It used no tools."
+        "none": "It used no tools.",
+        "failed": "Failed"
       },
       "stopWith_one": "Stop answer and {{count}} sub-agent",
       "stopWith_other": "Stop answer and {{count}} sub-agents",
@@ -944,7 +953,24 @@
       "stop": "Stop",
       "stopNamed": "Stop sub-agent {{title}}",
       "backgroundList": "Sub-agents working in the background",
-      "backgroundShowAll": "{{count}} sub-agents · Show all"
+      "backgroundShowAll": "{{count}} sub-agents · Show all",
+      "mayLabel": "May",
+      "readsOnly": "Read only. It changes nothing.",
+      "hasReadLabel": "Has read",
+      "readOutside": "Content from outside, such as web pages. Check what it asks for.",
+      "timeLeft_one": "The sub-agent waits {{count}} more minute, then goes on without you.",
+      "timeLeft_other": "The sub-agent waits {{count}} more minutes, then goes on without you.",
+      "expiredQuestion": "Not answered in time. The sub-agent went on without your answer.",
+      "expiredApproval": "Not answered in time. The sub-agent went on without this call.",
+      "stackLabelDone": "Questions of the sub-agents",
+      "unanswered_one": "{{count}} question not answered in time",
+      "unanswered_other": "{{count}} questions not answered in time",
+      "previous": "Previous",
+      "next": "Next",
+      "pagerLabel": "Requests of the sub-agents",
+      "hideDone": "Hide the done ones",
+      "showDone_one": "Show {{count}} done",
+      "showDone_other": "Show {{count}} done"
     },
     "followUp": {
       "chip": "Follow-up {{when}}",
@@ -958,13 +984,25 @@
       "showLess": "Show less"
     },
     "wake": {
+      "announce": "The chat continues by itself.",
+      "announceAnswer": "The chat continued by itself.",
       "followUp": "Follow-up you asked for at {{time}}",
       "goalContinued": "Continued in a new run: the run before reached a limit",
       "other": "Started by itself, without a new message",
       "subAgent_one": "Started because a sub-agent finished",
       "subAgent_other": "Started because {{count}} sub-agents finished"
     },
-    "deletionNotice": "This chat will be deleted on {{date}}. Send a message to keep it."
+    "deletionNotice": "This chat will be deleted on {{date}}. Send a message to keep it.",
+    "work": {
+      "background_one": "{{count}} sub-agent working",
+      "background_other": "{{count}} sub-agents working",
+      "followUps_one": "{{count}} follow-up",
+      "followUps_other": "{{count}} follow-ups",
+      "messages_one": "{{count}} message waiting",
+      "messages_other": "{{count}} messages waiting",
+      "show": "Show",
+      "hide": "Hide"
+    }
   },
   "auth": {
     "logout": "Sign out",
@@ -3272,7 +3310,7 @@
       "groupMembership": "Group Membership",
       "groupMembershipDescription": "Assign this user to groups to control their permissions and access levels",
       "statusToggle": "Account active: {{name}}",
-      "deleteConfirm": "Delete this user? Their access ends immediately, and their API keys, connections, stored credentials, scheduled tasks, chats, prompts, skills, private agents and short links are removed. An agent they shared is paused and deleted after 30 days, unless you give it to a new owner. This cannot be undone. To stop someone from signing in and keep what they made, disable the account instead.",
+      "deleteConfirm": "Delete this user? Their access ends immediately, and their API keys, connections, stored credentials, scheduled tasks, chats, prompts, skills, private agents, personal workflows and short links are removed. An agent they shared is paused and deleted after 30 days, unless you give it to a new owner. A workflow they shared stops running and stays for 30 days, so that others can copy it. This cannot be undone. To stop someone from signing in and keep what they made, disable the account instead.",
       "aiAcknowledgement": {
         "menu": "AI acknowledgements",
         "export": "Export CSV",
@@ -8639,7 +8677,7 @@
       },
       "idReadOnly": "Workflow ID cannot be changed after creation",
       "maxExecutionTime": "Longest time a run may take (seconds)",
-      "maxExecutionTimeHelp": "The workflow is cancelled if it runs longer than this. Default 300 s (5 min), max 3600 s (1 h).",
+      "maxExecutionTimeHelp": "A run that works longer than this is stopped. The time it waits for a person does not count. Leave it empty for no limit. A chat waits 5 minutes when it is empty. At most 3600 s (1 h).",
       "enabled": "Enabled",
       "disabled": "Disabled",
       "jsonEditor": "Workflow as JSON",
@@ -8774,7 +8812,8 @@
         "inputType": "The input \"{{name}}\" of type \"{{type}}\" became text.",
         "selectWithoutOptions": "The select input \"{{name}}\" has no options: it became text.",
         "optionLabels": "The option labels of \"{{name}}\" are left out: the start dialog shows the values."
-      }
+      },
+      "maxExecutionTimeNone": "No limit"
     },
     "projects": {
       "knowledgeModes": {
@@ -14872,7 +14911,9 @@
         "moved": "Moved “{{step}}” to position {{position}}",
         "duplicated": "Copied “{{step}}”",
         "removed": "Removed “{{step}}”",
-        "connectionRemoved": "This removed the connection “{{from}}” → “{{to}}” drawn in the flow view."
+        "connectionRemoved": "This removed the connection “{{from}}” → “{{to}}” drawn in the flow view.",
+        "onlyYes": "“{{step}}” now runs only when “{{branch}}” is Yes",
+        "onlyNo": "“{{step}}” now runs only when “{{branch}}” is No"
       },
       "refusals": {
         "kindNotHere": "A {{kind}} step cannot be added here",
@@ -15162,7 +15203,14 @@
       "collectLast": "Everything the last step inside returns",
       "askedProject": "Asked at the start: “{{name}}”",
       "defaultProfile": "Default search profile",
-      "refineJudge": "Name searches for the topics that no document found so far covers."
+      "refineJudge": "Name searches for the topics that no document found so far covers.",
+      "branch": {
+        "onlyYes": "Only when “{{branch}}” is Yes",
+        "onlyNo": "Only when “{{branch}}” is No",
+        "either": "Runs whichever way “{{branch}}” goes, Yes or No.",
+        "makeYes": "Run only for Yes",
+        "makeNo": "Run only for No"
+      }
     },
     "flowEditor": {
       "viewSwitch": "Show the steps as",
@@ -15192,7 +15240,8 @@
         "cannotDisconnect": "This connection cannot be removed",
         "readStays": "“{{step}}” uses the result of “{{other}}”. Change that in its form.",
         "armStays": "Change the arms of “{{other}}” in its form."
-      }
+      },
+      "armEither": "Yes or No"
     },
     "personal": {
       "new": "New workflow",
@@ -15214,7 +15263,9 @@
         "sharedWith_one": "Shared with {{count}}",
         "sharedWith_other": "Shared with {{count}}",
         "private": "Only you",
-        "suspended": "Paused: the owner can no longer share it"
+        "suspended": "Paused: the owner can no longer share it",
+        "noOwner": "No owner",
+        "ownerGone": "The account of its owner was deleted, so it does not run any more. Make a copy to keep using it. It is deleted on {{date}}."
       },
       "actions": {
         "more": "More actions for {{name}}",
@@ -15276,7 +15327,8 @@
         "lookInSearch": "It goes through every document of the search picked at the start, up to 1,000.",
         "lookInProject": "It searches the documents of the project picked at the start. Without search words it goes through all of them, up to 1,000.",
         "lookForInProject": "Search words. Leave it empty to go through every document of the project.",
-        "lookInFixedProject": "It searches the documents of this project. Without search words it goes through all of them, up to 1,000. Whoever runs the workflow needs access to the project."
+        "lookInFixedProject": "It searches the documents of this project. Without search words it goes through all of them, up to 1,000. Whoever runs the workflow needs access to the project.",
+        "noSearch": "This step cannot run here: the search over all documents (iFinder) is not set up. Choose a project, or add an input of the type “Project” to Start."
       },
       "reads": {
         "input": "what is entered for “{{name}}”",
@@ -15498,7 +15550,8 @@
       "code": "Error code",
       "resume": "Resume from this step",
       "runAgain": "Run again with the same inputs",
-      "modelRequest": "The AI model did not accept the request of this step. Try another model in the workflow, or tell your administrator."
+      "modelRequest": "The AI model did not accept the request of this step. Try another model in the workflow, or tell your administrator.",
+      "runTooLong": "The run took longer than this workflow allows and was stopped. Resume the run to go on from where it was, or ask for a longer limit in the workflow."
     },
     "startFailure": {
       "forbidden": "You may not run this workflow. Ask your administrator for access.",
