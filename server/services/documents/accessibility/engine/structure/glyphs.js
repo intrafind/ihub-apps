@@ -101,10 +101,12 @@ export function glyphsOf({ characters, shapes }, pageBox) {
   const pictures = shapes.filter(shape => shape.isPicture).map(({ box }) => box);
   const placed = new Map();
   const counts = [0, 0, 0, 0];
-  for (const { text } of characters) {
-    if (!placed.has(text)) placed.set(text, { turn: turnOf(text.matrix), next: 0 });
-    const { turn } = placed.get(text);
+  for (const { text, box } of characters) {
+    if (!placed.has(text)) placed.set(text, { turn: turnOf(text.matrix), next: 0, widest: 0 });
+    const place = placed.get(text);
+    const { turn } = place;
     if (turn !== null) counts[turn] += 1;
+    place.widest = Math.max(place.widest, widthOf(TURNS[turn ?? 0].of(box)));
   }
   const turn = counts.indexOf(mostOf(counts));
   const glyphs = [];
@@ -130,8 +132,10 @@ export function glyphsOf({ characters, shapes }, pageBox) {
     const along = TURNS[own].of(box);
     let size = text.fontSize * Math.hypot(text.matrix[2], text.matrix[3]);
     const high = heightOf(along);
-    // Fonts made of drawings give sizes that say nothing.
-    if (!(size > 0) || (size > 4 * high && size > 40) || size < 0.35 * high)
+    // Fonts made of drawings give sizes that say nothing. Where the letters are as wide as the size
+    // tells, it is the height that is wrong: some fonts give one that is six times too large.
+    const isFit = place.widest > 0.2 * size && place.widest < 1.3 * size;
+    if (!(size > 0) || (size > 4 * high && size > 40) || (size < 0.35 * high && !isFit))
       size = 0.85 * high || 1;
     const glyph = {
       char,

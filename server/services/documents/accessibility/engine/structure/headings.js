@@ -409,9 +409,18 @@ export function markHeadings(blocks, bookmarks, tables = []) {
   // A name that comes again and again is that of a page or of a part of an entry.
   const names = candidates.filter(({ style }) => STANDING.test(style.text));
   const countOf = ({ style }) => names.filter(other => other.style.text === style.text).length;
+  // A gazette holds many statutes, each with a `§ 1` of its own, and its `§ 2` after it.
+  const paragraphs = candidates.filter(({ style }) => PARAGRAPH_ALONE.test(style.text));
+  const numberIn = entry => Number(/\d+/.exec(entry?.style.text || '')?.[0]);
+  const isInTurn = entry => {
+    const at = paragraphs.indexOf(entry);
+    if (at < 0) return false;
+    const own = numberIn(entry);
+    return numberIn(paragraphs[at - 1]) === own - 1 || numberIn(paragraphs[at + 1]) === own + 1;
+  };
   const standing = new Set(
-    names.filter(
-      entry => countOf(entry) === 1 && blocks[entry.index + 1]?.page === entry.block.page
+    [...names.filter(entry => countOf(entry) === 1), ...paragraphs.filter(isInTurn)].filter(
+      ({ index, block }) => blocks[index + 1]?.page === block.page
     )
   );
   const repeated = new Set(
@@ -451,6 +460,11 @@ export function markHeadings(blocks, bookmarks, tables = []) {
   // Bookmarks without levels name headings, not their order.
   if (!hasDepths) for (const entry of headings) entry.depth = undefined;
   setLevels(headings);
+  paragraphs.forEach((entry, at) => {
+    const before = paragraphs[at - 1];
+    if (!entry.block.level || !before?.block.level) return;
+    if (numberIn(entry) === numberIn(before) + 1) entry.block.level = before.block.level;
+  });
 }
 
 /**

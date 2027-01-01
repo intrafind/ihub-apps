@@ -32,6 +32,7 @@ import {
   placeLostPictures
 } from './engine/lostPictures.js';
 import { freeDataRows } from './engine/dataRows.js';
+import { sayMixedLetters } from './engine/mixedLetters.js';
 import { sayMaps } from './engine/mapWords.js';
 import { normalizePlan } from './engine/normalizePlan.js';
 import { limitedReads } from './engine/extraReads.js';
@@ -310,6 +311,7 @@ export async function repairPdf(bytes, options = {}) {
     plan.language ||= options.language || DEFAULT_LANGUAGE;
     plan.title ||= options.title || options.fileName?.replace(/\.pdf$/i, '') || 'Dokument';
     const unsaid = first ? sayStruckText(plan, pages) : [];
+    if (first) sayMixedLetters(plan, pages);
     if (first) sayRaisedNumbers(plan, pages);
     onProgress({ step: 'figures' });
     if (old.isKept) findPlaces(plan, pages);

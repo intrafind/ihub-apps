@@ -147,7 +147,10 @@ function readJoined({ program, glyphs, glyph, behind }) {
 export function joinedReader({ texts, about, runs = [] }) {
   const glyphs = new Map();
   for (const [code, text] of texts) {
-    if (/^\p{L}$/u.test(text) && !glyphs.has(text)) glyphs.set(text, about(code).glyph);
+    if (!/^\p{L}$/u.test(text)) continue;
+    // Of two glyphs that say `f` the narrow one is the letter alone.
+    const { glyph, width = 0 } = about(code);
+    if (!(glyphs.get(text)?.width <= width)) glyphs.set(text, { glyph, width });
   }
   return code => {
     const { program, glyph } = about(code);
@@ -155,6 +158,11 @@ export function joinedReader({ texts, about, runs = [] }) {
     const behind = runs.flatMap(run =>
       run.flatMap((each, at) => (each === code ? [texts.get(run[at + 1]) ?? ''] : []))
     );
-    return readJoined({ program, glyphs, glyph, behind });
+    return readJoined({
+      program,
+      glyphs: new Map([...glyphs].map(([text, own]) => [text, own.glyph])),
+      glyph,
+      behind
+    });
   };
 }

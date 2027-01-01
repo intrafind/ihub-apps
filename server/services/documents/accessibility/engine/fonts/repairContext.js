@@ -55,6 +55,45 @@ function hashOf(bytes) {
 
 const SOFT_HYPHEN = '\u00ad';
 
+/** `fi` and `fl` in one glyph, for which some programs write down only the `f`. */
+const LETTERS_IN_ONE = /^(?:f[fijlt]{1,2}|[ct]t|st|tt?[iz]|ch|ck)$/;
+/** A glyph so much wider than the letter it says is more than this letter. */
+const MUCH_WIDER = 1.3;
+
+/**
+ * The letters of a glyph that the font names as several and the file says to be the first of them.
+ *
+ * @returns {string|null}
+ */
+function lettersLeftOut(said, glyphName) {
+  if (!said || said.length > 2 || !glyphName) return null;
+  const listed = isListed(glyphName) ? listedText(glyphName).normalize('NFKC') : null;
+  const named = listed ?? glyphName.replace(/_/g, '');
+  return LETTERS_IN_ONE.test(named) && named !== said && named.startsWith(said) ? named : null;
+}
+
+/**
+ * Says whether a code stands among capitals: it draws `F`, and the file says `f`, as in a word set in
+ * capitals. No letter is missing then. Such a file says others of its capitals small, too, so that
+ * not every neighbour is one.
+ */
+function isAmongCapitals(code, { texts, runs }) {
+  const isCapital = text => /^\p{Lu}$/u.test(text ?? '');
+  const isSmall = text => /^\p{Ll}/u.test(text ?? '');
+  let capitals = 0;
+  let small = 0;
+  for (const run of runs) {
+    for (const [at, each] of run.entries()) {
+      if (each !== code) continue;
+      const before = texts.get(run[at - 1]);
+      const behind = texts.get(run[at + 1]);
+      if (isCapital(behind) || (isCapital(before) && !isSmall(behind))) capitals += 1;
+      else if (isSmall(behind)) small += 1;
+    }
+  }
+  return capitals > 2 * small;
+}
+
 export class RepairContext {
   constructor(doc, usage, fontProgram) {
     this.doc = doc;
@@ -230,6 +269,7 @@ export class RepairContext {
       stated.set(code, now);
       let text = isUseful(now) && !isPrivate(now) ? now : null;
       if (!text && isUseful(now)) text = readableText(now, fontName);
+      text = lettersLeftOut(text, glyphName) ?? text;
       for (const guess of text ? [] : guesses()) {
         if (isUseful(guess) && !isPrivate(guess)) text = guess;
         if (text) break;
@@ -260,6 +300,16 @@ export class RepairContext {
       read.push(code);
       isWrong = true;
       named += 1;
+    }
+    for (const code of this.#halfSaid({ texts, about, use })) {
+      if (isAmongCapitals(code, { texts, runs: use.runs })) continue;
+      const text = joinedReader({ texts, about, runs: use.runs })(code);
+      if (text?.startsWith(texts.get(code))) {
+        texts.set(code, text);
+        read.push(code);
+        isWrong = true;
+        named += 1;
+      } else unknown.push(code);
     }
     const verdict = reading?.verdictOn?.(code => texts.get(code));
     if (verdict) {
@@ -295,6 +345,23 @@ export class RepairContext {
     if (isWrong) this.fix('text-of-characters', named);
     this.fix('text-read-by-shape', read.length);
     this.writeTextsOf({ font, texts, map, existing: isWrong ? existing : null });
+  }
+
+  /**
+   * Codes that say `f` and draw more than it: the font has another glyph for the plain letter, and
+   * this one is wider by half a letter.
+   */
+  #halfSaid({ texts, about, use }) {
+    const plain = [...texts].filter(([code, text]) => text === 'f' && use.visible.has(code));
+    if (plain.length < 2) return [];
+    const widthOf = code => about(code).width || 0;
+    const own = plain.reduce(
+      (best, [code]) => (widthOf(code) < widthOf(best) ? code : best),
+      plain[0][0]
+    );
+    return plain
+      .map(([code]) => code)
+      .filter(code => code !== own && widthOf(code) > MUCH_WIDER * widthOf(own));
   }
 
   /** Writes down what the codes of a font say, with those that the file does not use. */

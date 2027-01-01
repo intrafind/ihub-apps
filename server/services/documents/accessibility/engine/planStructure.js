@@ -17,7 +17,8 @@ import {
   shareInside,
   addTo,
   leastOf,
-  mostOf
+  mostOf,
+  linesOf
 } from './structure/glyphs.js';
 import { bookmarksOf, metaTitleOf } from './structure/outline.js';
 import {
@@ -34,6 +35,7 @@ import { markHeadings, textOf } from './structure/headings.js';
 import { isTorn, labelCells, labelFields } from './structure/labels.js';
 import { declaredLanguage, mainLanguage } from './structure/language.js';
 import { headOf, nodeMaker } from './structure/nodes.js';
+import { hasOddNumbers } from './structure/levelWords.js';
 import { layPage, readPage } from './structure/page.js';
 import { dropRepeated, markRunning } from './structure/running.js';
 import { nameTables, nameUnits, partsOf } from './structure/tableNames.js';
@@ -97,6 +99,10 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
     if (doubt > DOUBTFUL || isTorn(own)) reasons[index].push('unsure-order');
     if (isUnsureTable) reasons[index].push('unsure-table');
     if (state.isScan || isPartScan(state)) reasons[index].push('scanned');
+    // What we read ourselves was compared with a second reading.
+    const isOfFile = (state.isLevelled || state.isRecognised) && !state.page.isRead;
+    if (isOfFile && hasOddNumbers(linesOf(state.glyphs).lines.map(({ text }) => text)))
+      reasons[index].push('unsure-numbers');
     addTo(blocks, own);
   }
 

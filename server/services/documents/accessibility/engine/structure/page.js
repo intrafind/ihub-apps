@@ -37,6 +37,7 @@ import { cellFinder, cellsOf, compact, isFramed } from './grid.js';
 import { noteMark } from './flow.js';
 import { paragraphsOf, readingOrder } from './layout.js';
 import { basesOf, isFullText, isMelted } from './levelRows.js';
+import { levelWords } from './levelWords.js';
 import { marginsOf } from './margins.js';
 import { joinPieces, outlinedBlocks, outlinedLines, withOutlined } from './outlines.js';
 import { partedAtNames, withLevelValues, withRowsInGaps, withRowsOfFields } from './rowGaps.js';
@@ -612,6 +613,10 @@ export function readPage(page, index) {
   const { pageBox, annotations = [] } = page;
   const read = glyphsOf(page, pageBox);
   const { turn, glyphs } = read;
+  const isLevelled = levelWords(
+    glyphs,
+    page.shapes.filter(({ isPicture }) => isPicture)
+  );
   const parts = shapesOf(page, turn);
   dropWhite(glyphs, parts);
   dropDrawnAgain(glyphs);
@@ -651,6 +656,7 @@ export function readPage(page, index) {
     forms,
     letters,
     isScan,
+    isLevelled,
     isRecognised: read.recognised > 20 && read.recognised > 0.5 * letters
   };
 }
