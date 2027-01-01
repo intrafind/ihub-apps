@@ -14,6 +14,7 @@
  *
  * @module services/documents/accessibility/engine/structure/layout
  */
+import { areCards } from './cards.js';
 import {
   around,
   isBold,
@@ -366,7 +367,7 @@ function isRowwise(columns, notes) {
   const rest = others.flat();
   const all = columns.flat();
   if (all.some(({ atom }) => atom)) return false;
-  if (areBlocks(columns)) return false;
+  if (areBlocks(columns) || areCards(columns)) return false;
   if (isFigures(first, rest)) return true;
   if (columns.length === 2 && isBesideNote(first, rest)) return false;
   // Prices and sums at the right edge belong to the line beside them, whatever that is.
@@ -1246,7 +1247,8 @@ function orderOf(items, context, notes, depth = 0) {
   const tableIn = group => {
     const own = group.bands.flatMap(band => band.items);
     const columns = columnsOf(own, guttersOf(group.spans, room));
-    const plain = areLists(columns) ? null : textTableOf(own, columns, context);
+    const plain =
+      areLists(columns) || areCards(columns) ? null : textTableOf(own, columns, context);
     const texts = plain && textsBeside(plain.atom, own, context.level);
     if (texts) return { ...group, texts };
     const { table: words } = wordsIn(columns);

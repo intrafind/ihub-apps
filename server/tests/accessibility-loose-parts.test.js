@@ -10,6 +10,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDict, PDFDocument, PDFName, StandardFonts, rgb } from 'pdf-lib';
 import { namelessRows } from '../services/documents/accessibility/engine/namelessRows.js';
+import { gathererOf } from '../services/documents/accessibility/engine/readingView.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 
 const INTRO = 'This page was made for a test and says nothing about any real place or person.';
@@ -348,4 +349,135 @@ describe('a later part of a table without the names of its rows', () => {
       assert.ok(reasonsOf(result).includes('unsure-table'));
     });
   }
+});
+
+describe('texts beside each other', () => {
+  const columns = ({ write }, texts, places, { top = 700, size = 10 } = {}) =>
+    texts.forEach((lines, at) =>
+      lines.forEach((text, line) => {
+        if (text) write(text, places[at], top - 13 * line, { size });
+      })
+    );
+
+  it('are read one person after the other', async () => {
+    const result = await repaired(page =>
+      columns(
+        page,
+        [
+          ['Anna Example', 'Head of the office', 'Phone 01234 5678-10', 'E-mail anna@example.org'],
+          ['Ben Sample', 'Clerk', 'Phone 01234 5678-20', 'E-mail ben@example.org'],
+          ['Cora Model', 'Clerk', 'Phone 01234 5678-30', 'E-mail cora@example.org']
+        ],
+        [60, 220, 380]
+      )
+    );
+    assert.equal(tablesOf(result).length, 0);
+    const text = textsOf(result).replace(/\s+/g, ' ');
+    assert.match(text, /Anna Example.*anna@example\.org.*Ben Sample.*ben@example\.org.*Cora Model/);
+  });
+
+  it('are read with the title that stands in the middle of one of them', async () => {
+    const result = await repaired(page => {
+      columns(
+        page,
+        [
+          ['Large hall', '3,700 seats', 'Ice rink', '4,500 places', 'Stadium', '20,400 places'],
+          ['Guests', '25,000 a year', '', 'Nights', '61,000 a year', 'Beds'],
+          ['Visitors', '12,000 a year', 'Tours', '310 a year', 'Rooms', '18 rooms']
+        ],
+        [60, 220, 380]
+      );
+      page.write('Hostel', 220, 674, { size: 17 });
+    });
+    const text = textsOf(result).replace(/\s+/g, ' ');
+    assert.match(text, /Large hall.*20,400 places.*Guests.*Hostel Nights 61,000 a year.*Visitors/);
+  });
+
+  it('are a table when many of them are numbers, with large letters in between, too', async () => {
+    const result = await repaired(page => {
+      columns(
+        page,
+        [
+          ['Large hall', 'Ice rink', 'Stadium', 'Pool', 'Library'],
+          ['3,700', '4,500', '', '900', '310'],
+          ['25,000', '61,000', '12,000', '8,100', '9,400']
+        ],
+        [60, 220, 380]
+      );
+      page.write('None', 220, 674, { size: 17 });
+    });
+    assert.equal(tablesOf(result).length, 1);
+  });
+
+  it('are read one after the other when their lines look like rows', async () => {
+    const places = [60, 220, 380];
+    const texts = [
+      [
+        'Postal address:',
+        'Office of the District',
+        'Waste Department',
+        'P.O. Box 10 03',
+        '12345 Sampletown'
+      ],
+      [
+        'Visitors:',
+        'Office of the District',
+        'Waste Department',
+        'Station Road 9',
+        '12345 Sampletown'
+      ],
+      [
+        'Opening hours:',
+        'Mon, Fri 9:00 to 12:00',
+        'Tue 9:00 to 12:00',
+        'Wed closed',
+        'Thu 9:00 to 15:00'
+      ]
+    ];
+    const result = await repaired(page => {
+      columns(page, texts, places, { top: 700 });
+      for (let row = 0; row < 5; row += 1)
+        for (const x of places) page.box(x - 4, 696 - 13 * row, 160, 13);
+    });
+    assert.equal(tablesOf(result).length, 0);
+    const text = textsOf(result).replace(/\s+/g, ' ');
+    assert.match(text, /P\.O\. Box 10 03 12345 Sampletown Visitors:.*Station Road 9/);
+  });
+
+  it('are still a table when the addresses are rows with a number', async () => {
+    const places = [60, 100, 250, 400];
+    const result = await repaired(({ write, box }) =>
+      [
+        ['No.', 'Name', 'Street', 'Town'],
+        ['1', 'Primary School', 'Mill Lane 4', '12345 Sampletown'],
+        ['2', 'Town Library', 'Market 11', '12345 Sampletown'],
+        ['3', 'Museum', 'Station Road 9', '12346 Upper Town'],
+        ['4', 'Music School', 'Park Road 2', '12346 Upper Town']
+      ].forEach((cells, row) =>
+        cells.forEach((text, at) => {
+          box(places[at] - 4, 700 - 18 * row, (places[at + 1] ?? 530) - places[at], 18);
+          write(text, places[at], 705 - 18 * row, { isBold: !row });
+        })
+      )
+    );
+    assert.equal(tablesOf(result).length, 1);
+    assert.equal(rowsOf(tablesOf(result)[0]).length, 5);
+  });
+
+  it('keep the number of a note with the note', async () => {
+    const result = await repaired(({ write }) => {
+      write('4.', 60, 120, { size: 7 });
+      write('The survey asked about the place where people live.', 78, 120, {
+        size: 7
+      });
+      write('5.', 60, 110, { size: 7 });
+      write('See the page of the office and its table of places.', 78, 110, {
+        size: 7
+      });
+      write('Most of them like their town.', 78, 92, { size: 11 });
+    });
+    const gather = gathererOf(result.pages);
+    const text = result.plan.children.map(node => gather(node).text).join(' ');
+    assert.match(text, /4\.\s*The survey.*5\.\s*See the page/);
+  });
 });

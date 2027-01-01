@@ -34,6 +34,7 @@ import {
 import { markHeadings, textOf } from './structure/headings.js';
 import { isTorn, labelCells, labelFields } from './structure/labels.js';
 import { declaredLanguage, mainLanguage } from './structure/language.js';
+import { cardsApart } from './structure/cards.js';
 import { headOf, nodeMaker } from './structure/nodes.js';
 import { hasOddNumbers } from './structure/levelWords.js';
 import { layPage, readPage } from './structure/page.js';
@@ -89,7 +90,8 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
     hasScans && letters < 300 && pictures.some(({ box }) => shareInside(sheet, box) > 0.85);
   for (const state of states) {
     const { index } = state;
-    const { blocks: laid, doubt, isUnsureTable } = layPage(state);
+    const { blocks: found, doubt, isUnsureTable } = layPage(state);
+    const laid = found.flatMap(cardsApart);
     const melted = laid.filter(({ kind }) => kind === 'table').filter(partMeltedRows);
     const named = nameTables(takeNamesBeside(laid), visibleRules(state.parts));
     const own = nameLaterParts(gatherRests(named, state.parts.sheet));
