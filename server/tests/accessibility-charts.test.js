@@ -1144,6 +1144,22 @@ describe('a chart nobody took for a picture', () => {
     assert.ok(figure.box[2] < 345);
   });
 
+  it('keeps a table beside it that has lines of its own', () => {
+    const page = sheet();
+    bars(page);
+    const texts = ['Jahr', 'Zahl', '2008', '36', '2013', '36', '2018', '27'].map((text, at) =>
+      page.write(text, 350 + 120 * (at % 2), 596 - 25 * Math.floor(at / 2))
+    );
+    const grid = { color: [0, 0, 0] };
+    for (const x of [345, 465, 575]) page.draw([x, 512, x + 0.9, 612], grid);
+    for (const y of [512, 537, 562, 587, 611]) page.draw([345, y, 576, y + 0.9], grid);
+    const table = asTable(page, texts, [345, 512, 576, 612]);
+    const found = page.gather();
+    assert.ok(found.plan.children.includes(table));
+    const [figure] = figuresOf(found);
+    assert.ok(figure.box[2] < 345);
+  });
+
   /** Half a page of water, and on it bars that are small pictures over the lines of their axis. */
   const onPhoto = ({ isRuled = true } = {}) => {
     const page = sheet();

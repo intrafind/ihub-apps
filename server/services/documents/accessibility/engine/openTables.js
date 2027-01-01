@@ -8,7 +8,7 @@
  *
  * @module services/documents/accessibility/engine/openTables
  */
-import { join, middleOf, shareIn } from './boxes.js';
+import { heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
 import { linesOf } from './legends.js';
 
 /** Points around a chart in which its names, its legend and its title stand. */
@@ -20,10 +20,34 @@ const ON_TABLE = 0.3;
 const AROUND = 0.8;
 /** Letters of a cell that can hold a number of the axis and a name. */
 const SHORT = 60;
+/** Lines of a table that is ruled by itself: points, how many there are, and how long. */
+const THIN = 1.5;
+const FEWEST_RULES = 3;
+const LONG_RULE = 0.5;
+/** Of its cells. Between the lines of a chart most places are empty. */
+const MOST_CELLS = 0.6;
 
 const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
 const cellsOf = node =>
   node.role === 'TD' || node.role === 'TH' ? [node] : (node.children || []).flatMap(cellsOf);
+
+/** A table with lines of its own between its rows and its columns, and with words in its cells. */
+function isRuled(table, page) {
+  const cells = cellsOf(table);
+  const full = cells.filter(cell => page.lettersOf(cell).length);
+  if (full.length < MOST_CELLS * cells.length) return false;
+  const pieces = page.shapes
+    .filter(({ isPicture }) => !isPicture)
+    .flatMap(({ box, rects }) => rects || [box])
+    .filter(box => shareIn(box, table.box) > 0.5);
+  return [widthOf, heightOf].every((thick, axis) => {
+    const long = axis ? widthOf : heightOf;
+    const rules = pieces.filter(
+      box => thick(box) < THIN && long(box) > LONG_RULE * long(table.box)
+    );
+    return new Set(rules.map(box => Math.round(middleOf(box, axis)))).size >= FEWEST_RULES;
+  });
+}
 
 /** The texts of a short cell that stand apart from each other: `0` and the name under the bars. */
 function piecesOf(content, page) {
@@ -78,7 +102,7 @@ export function openTables(nodes, charts, page, nextId) {
       .filter(({ box }) => shareIn(box, table.box) > ON_TABLE)
       .map(({ box, axis }) => (axis ? join(box, axis) : box))
       .map(([left, bottom, right, top]) => [left - ROOM, bottom - ROOM, right + ROOM, top + ROOM]);
-    if (!zones.length) return [];
+    if (!zones.length || (!isAround && isRuled(table, page))) return [];
     const letters = page.lettersOf(table).filter(({ code }) => code > 32);
     const isAtChart = ({ box }) =>
       zones.some(
