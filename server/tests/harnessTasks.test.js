@@ -45,7 +45,20 @@ describe('the tasks of the harness comparison', () => {
     ]) {
       expect(matches(datePattern('2027-03-22'), text)).toBe(true);
     }
-    expect(matches(datePattern('2027-03-22'), '23. März 2027')).toBe(false);
+    for (const text of [
+      '23. März 2027',
+      '22 March 2028',
+      'March 22, 2028',
+      '22.03.2028',
+      '22.03.28'
+    ]) {
+      expect(matches(datePattern('2027-03-22'), text)).toBe(false);
+    }
+    expect(matches(datePattern('2027-03-22'), 'am 22. März, 2 Personen')).toBe(true);
+    expect(matches(amountPattern(857.2), '857,20')).toBe(true);
+    expect(matches(amountPattern(857.2), '1 857,20')).toBe(false);
+    expect(matches(amountPattern(75, { rounded: false }), '75.99')).toBe(false);
+    expect(matches(amountPattern(75, { rounded: false }), '**75,00 €**')).toBe(true);
   });
 
   it('reads the ids of the last result line', () => {

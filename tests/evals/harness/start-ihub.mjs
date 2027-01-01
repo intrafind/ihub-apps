@@ -35,7 +35,6 @@ const option = (name, fallback) => {
 const setup = option('setup', 'full');
 const contents = option('contents', `contents-e2e-harness-${setup}`);
 const port = option('port', setup === 'full' ? '3512' : '3511');
-const models = JSON.parse(fs.readFileSync(path.resolve(option('models')), 'utf8'));
 const keysFrom = option('keys-from') ? path.resolve(option('keys-from')) : null;
 
 /** What an admin can switch on today that gives the model more to work with. */
@@ -45,6 +44,8 @@ process.chdir(root);
 process.env.CONTENTS_DIR = contents;
 removeDisposableContents(root, contents);
 if (args.includes('--clean')) process.exit(0);
+if (!option('models')) throw new Error('Needs --models <file>');
+const models = JSON.parse(fs.readFileSync(path.resolve(option('models')), 'utf8'));
 await seedE2eContents({ root, contentsDir: contents });
 
 const at = (...parts) => path.join(root, contents, ...parts);

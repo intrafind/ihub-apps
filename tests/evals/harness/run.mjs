@@ -16,6 +16,7 @@
  * A task that already has a record without an error is skipped, so a stopped run goes on.
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { RUNNERS, promptOf } from './runners.mjs';
@@ -44,12 +45,29 @@ for (let attempt = 1; attempt <= repeat; attempt += 1) {
   for (const task of tasks) jobs.push({ task, attempt });
 }
 
+/** What makes two records comparable: the product, its set-up and the same task. */
+function configOf(task) {
+  const setup = ['harness', 'model', 'app', 'file-app'].map(name => option(name)).filter(Boolean);
+  const given = crypto.createHash('sha256').update(promptOf(task));
+  for (const file of task.files) given.update(`\n${file.name}\n${file.content}`);
+  return [...setup, given.digest('hex').slice(0, 12)].join(' ');
+}
+
 async function work() {
   for (let job = jobs.shift(); job; job = jobs.shift()) {
     const { task, attempt } = job;
     const name = `${task.id}.${attempt}`;
     const record = path.join(out, `${name}.json`);
-    if (fs.existsSync(record) && !JSON.parse(fs.readFileSync(record, 'utf8')).error) continue;
+    const config = configOf(task);
+    if (fs.existsSync(record)) {
+      const kept = JSON.parse(fs.readFileSync(record, 'utf8'));
+      if (kept.config && kept.config !== config) {
+        throw new Error(
+          `${record} comes from "${kept.config}", not from "${config}". Use another --lane or --out.`
+        );
+      }
+      if (!kept.error) continue;
+    }
     const keepIn = path.join(out, 'files', name);
     fs.rmSync(keepIn, { recursive: true, force: true });
     const startedAt = new Date().toISOString();
@@ -70,7 +88,7 @@ async function work() {
     fs.mkdirSync(out, { recursive: true });
     fs.writeFileSync(
       record,
-      `${JSON.stringify({ task: task.id, kind: task.kind, split: task.split, lane, attempt, startedAt, prompt: promptOf(task), ...result, checks }, null, 1)}\n`
+      `${JSON.stringify({ task: task.id, kind: task.kind, split: task.split, lane, attempt, config, startedAt, prompt: promptOf(task), ...result, checks }, null, 1)}\n`
     );
     const missed = checks.results.filter(check => !check.passed).map(check => check.name);
     console.log(

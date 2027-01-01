@@ -38,7 +38,11 @@ export function amountPattern(value, { rounded = true } = {}) {
     /\B(?=(\d{3})+(?!\d))/g,
     String.raw`[.,'\s\u00a0\u202f]?`
   );
-  return String.raw`(?<![\d.,])(?:${exact}${rounded ? `|${whole}` : ''})(?![\d]|[.,]\d)`;
+  // "1 857.20" is not 857.20: three digits after a space may be the end of a longer number.
+  const before = /^\d{3}(?!\d)/.test(euros)
+    ? String.raw`(?<![\d.,]|(?<![\d.,])\d{1,3}[ \u00a0\u202f])`
+    : String.raw`(?<![\d.,])`;
+  return String.raw`${before}(?:${exact}${rounded ? `|${whole}` : ''})(?![\d]|[.,]\d)`;
 }
 
 const MONTHS = [
@@ -56,17 +60,18 @@ const MONTHS = [
   ['december', 'dezember', 'dec']
 ];
 
-/** Every way an ISO date may be written in an English or German text, with or without the year. */
+/** Every way an ISO date may be written in an English or German text, without a year or with the right one. */
 export function datePattern(iso) {
   const [year, month, day] = iso.split('-').map(Number);
   const names = `(?:${MONTHS[month - 1].join('|')})\\.?`;
   const d = `0?${day}`;
   const m = `0?${month}`;
+  const noOtherYear = String.raw`(?!,?\s+(?!${year}\b)\d{4}\b)`;
   return [
     iso,
-    String.raw`\b${d}(?:st|nd|rd|th)?\.?\s+(?:of\s+)?${names}`,
-    String.raw`${names}\s+${d}(?:st|nd|rd|th)?\b`,
-    String.raw`\b${d}\.\s?${m}\.(?:\s?(?:${year}|${year % 100}))?`,
+    String.raw`\b${d}(?:st|nd|rd|th)?\.?\s+(?:of\s+)?${names}(?![a-zä])${noOtherYear}`,
+    String.raw`${names}\s+${d}(?:st|nd|rd|th)?\b${noOtherYear}`,
+    String.raw`\b${d}\.\s?${m}\.(?:\s?(?:${year}|${year % 100})\b)?(?!\d|\s?\d{4}\b)`,
     String.raw`\b${d}/${m}/${year}\b`,
     String.raw`\b${m}/${d}/${year}\b`
   ].join('|');

@@ -91,13 +91,16 @@ function ask(reader, prompt) {
       clearTimeout(timer);
       fs.rmSync(cwd, { recursive: true, force: true });
       const verdict = jsonOf(out);
-      if (['A', 'B', 'tie'].includes(verdict?.winner)) resolve(verdict);
+      if (isVerdict(verdict)) resolve(verdict);
       else reject(new Error(`exit ${code}, no verdict: ${(out || err).slice(0, 200)}`));
     });
     child.stdin.on('error', () => {});
     child.stdin.end(prompt);
   });
 }
+
+const isVerdict = value =>
+  ['A', 'B', 'tie'].includes(value?.winner) && typeof value.reason === 'string';
 
 /** The winner of a pair read in both orders: `a`, `b` or `tie`. */
 export function combine(straight, swapped) {

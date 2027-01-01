@@ -239,12 +239,16 @@ export async function runAgy(task, { model, timeoutMs, keepIn }) {
 
 const sessions = new Map();
 
+/** Everything around the model's turn (sign-in, upload, reading the result) ends within a minute. */
+const aside = () => AbortSignal.timeout(60_000);
+
 async function signIn(base) {
   if (sessions.has(base)) return sessions.get(base);
   const response = await fetch(`${base}/api/auth/local/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username: DEMO_ADMIN.username, password: DEMO_ADMIN.password })
+    body: JSON.stringify({ username: DEMO_ADMIN.username, password: DEMO_ADMIN.password }),
+    signal: aside()
   });
   const token = response.headers
     .getSetCookie()
@@ -291,7 +295,8 @@ export async function runIhub(task, { base, app, fileApp, model, timeoutMs, keep
     const response = await fetch(`${base}/api/chats/${chatId}/files`, {
       method: 'POST',
       headers: { cookie },
-      body: form
+      body: form,
+      signal: aside()
     });
     if (!response.ok)
       throw new Error(`Upload of ${file.name}: HTTP ${response.status} ${await response.text()}`);
@@ -324,6 +329,12 @@ export async function runIhub(task, { base, app, fileApp, model, timeoutMs, keep
     for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) text += chunk;
   } catch (failure) {
     error = failure.name === 'TimeoutError' ? 'timeout' : failure.message;
+    // A kept chat goes on without its reader: end it, so it does not run beside the next task.
+    await fetch(`${base}/api/apps/${appId}/chat/${chatId}/stop`, {
+      method: 'POST',
+      headers: { cookie },
+      signal: aside()
+    }).catch(() => {});
   }
   const seconds = (Date.now() - started) / 1000;
   const frames = framesOf(text);
@@ -352,21 +363,29 @@ export async function runIhub(task, { base, app, fileApp, model, timeoutMs, keep
       error = error || `run ${data.status}: ${cut(data.error || data.reason || '')}`;
     }
   }
-  const get = async pathname => {
-    const response = await fetch(`${base}${pathname}`, { headers: { cookie } });
-    return response.ok ? response : null;
+  // A result that cannot be read back is noted; the answer and the steps stay.
+  const notRead = [];
+  const get = async (pathname, read = 'json') => {
+    try {
+      const response = await fetch(`${base}${pathname}`, { headers: { cookie }, signal: aside() });
+      if (response.ok) return await response[read]();
+      notRead.push(`${pathname}: HTTP ${response.status}`);
+    } catch (failure) {
+      notRead.push(`${pathname}: ${failure.message}`);
+    }
+    return null;
   };
-  const chat = await (await get(`/api/chats/${chatId}`))?.json();
+  const chat = await get(`/api/chats/${chatId}`);
   const last = (chat?.messages || [])
     .filter(message => message.role === 'assistant')
     .at(-1)?.content;
-  const spent = await (await get(`/api/chats/${chatId}/usage`))?.json();
+  const spent = await get(`/api/chats/${chatId}/usage`);
   const files = [];
-  for (const item of (await (await get(`/api/chats/${chatId}/artifacts`))?.json())?.items || []) {
+  for (const item of (await get(`/api/chats/${chatId}/artifacts`))?.items || []) {
     const name = item.name || item.fileName || item.title || item.id;
-    const response = await get(`/api/chats/${chatId}/artifacts/${item.id}`);
-    if (!response) continue;
-    const buffer = Buffer.from(await response.arrayBuffer());
+    const content = await get(`/api/chats/${chatId}/artifacts/${item.id}`, 'arrayBuffer');
+    if (!content) continue;
+    const buffer = Buffer.from(content);
     files.push(await readOutput(name, buffer));
     fs.mkdirSync(keepIn, { recursive: true });
     fs.writeFileSync(path.join(keepIn, path.basename(name)), buffer);
@@ -388,6 +407,7 @@ export async function runIhub(task, { base, app, fileApp, model, timeoutMs, keep
     seconds,
     chatId,
     runId: frames.find(frame => frame.type === 'run/started')?.runId,
+    ...(notRead.length > 0 ? { notRead } : {}),
     eventTypes: [...new Set(frames.map(frame => frame.type))],
     ...(error ? { error } : {})
   };

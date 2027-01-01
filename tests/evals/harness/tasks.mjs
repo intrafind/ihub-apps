@@ -524,7 +524,7 @@ function minutesTask(split) {
               .every(line => /16\.|verschob|statt|ursprüng|damals|zunächst/i.test(line))
         },
         pairs('export: Mehmet', 'export', 'mehmet', 2),
-        silent('Lukas has no export', String.raw`^[^\n]*lukas[^\n]*export[^\n]*30\.`),
+        silent('Lukas has no export', String.raw`(?:^|\n)[^\n]*lukas[^\n]*export[^\n]*30\.`),
         pairs('guide: Sofia', 'anleitung', 'sofia'),
         pairs('interface: 16 January', 'schnittstelle|buchhaltung', datePattern('2026-01-16')),
         says('chatbot stays open', 'chatbot')
@@ -532,7 +532,10 @@ function minutesTask(split) {
     : [
         says('final launch date', datePattern('2026-03-16'), 2),
         pairs('printing company: Priya', 'print', 'priya', 2),
-        silent('Omar does not do it', String.raw`^[^\n]*omar[^\n]*print[^\n]*(?:12 feb|feb\w* 12)`),
+        silent(
+          'Omar does not do it',
+          String.raw`(?:^|\n)[^\n]*omar[^\n]*print[^\n]*(?:12 feb|feb\w* 12)`
+        ),
         pairs('works council: Priya', 'works council', 'priya'),
         pairs('security report: Ben', 'security report', 'ben'),
         says('podcast stays open', 'podcast')
@@ -725,6 +728,23 @@ function extractTask(split) {
         }
       })),
       {
+        name: 'these five fields and no other',
+        weight: 1,
+        test: ({ answer }) => {
+          const list = jsonOf(answer);
+          return (
+            Array.isArray(list) &&
+            list.length > 0 &&
+            list.every(
+              row =>
+                Object.keys(row || {})
+                  .sort()
+                  .join() === 'category,name,room,ticket,urgent'
+            )
+          );
+        }
+      },
+      {
         name: 'JSON only',
         weight: 1,
         test: ({ answer }) =>
@@ -785,7 +805,7 @@ function workbookTask(split) {
       {
         name: 'an .xlsx file',
         weight: 2,
-        test: ({ files }) => files.some(f => f.name.endsWith('.xlsx') && f.sheets)
+        test: ({ files }) => files.some(f => /\.xlsx$/i.test(f.name) && f.sheets)
       },
       {
         name: 'all items',
@@ -795,8 +815,15 @@ function workbookTask(split) {
       {
         name: 'amounts are formulas',
         weight: 2,
-        test: ({ files }) =>
-          files.reduce((n, f) => n + (f.formulas?.length || 0), 0) >= items.length + 3
+        // One product of two cells per item and one for the tax, and the sums.
+        test: ({ files }) => {
+          const formulas = files.flatMap(f => f.formulas || []);
+          const products = formulas.filter(
+            x =>
+              /\*|PRODUCT/i.test(x) && (x.match(/\$?[A-Z]{1,2}\$?\d+|\[[^\]]+\]/g) || []).length > 1
+          );
+          return formulas.length >= items.length + 3 && products.length > items.length;
+        }
       },
       {
         name: 'the tax rate is a cell of its own',
@@ -836,7 +863,7 @@ function memoTask(split) {
       {
         name: 'a .docx file',
         weight: 2,
-        test: ({ files }) => files.some(f => f.name.endsWith('.docx') && f.text)
+        test: ({ files }) => files.some(f => /\.docx$/i.test(f.name) && f.text)
       },
       ...facts.map(fact => ({
         name: `has ${fact}`,
@@ -847,7 +874,7 @@ function memoTask(split) {
         name: 'one page at most',
         weight: 1,
         test: ({ files }) => {
-          const n = wordCount(textOf(files.filter(f => f.name.endsWith('.docx'))));
+          const n = wordCount(textOf(files.filter(f => /\.docx$/i.test(f.name))));
           return n > 80 && n <= 480;
         }
       },
@@ -950,7 +977,7 @@ function quickTask(split) {
       ? 'Ein Artikel kostet mit 19 % Mehrwertsteuer 89,25 Euro. Was kostet er ohne?'
       : 'An item costs 64.20 euros including 7 % value added tax. What is the net price?',
     checks: [
-      says('right', dev ? '\\b75(?:[.,]00?)?\\b' : '\\b60(?:[.,]00?)?\\b', 3),
+      says('right', amountPattern(dev ? 75 : 60, { rounded: false }), 3),
       {
         name: 'short',
         weight: 1,
