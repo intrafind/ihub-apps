@@ -528,6 +528,97 @@ function headAbove(blocks, index, table) {
   return own;
 }
 
+/** Points, in letters of the names: how far above the first row they end, and how high they are. */
+const NEAR_HEAD = 3.2;
+const MOST_NAMES = 9;
+const isCount = texts => texts.length > 2 && texts.every((text, at) => text === String(at + 1));
+
+/**
+ * The same where the names have several lines each: then they stand level with their first lines and
+ * not with their last ones, and each one is a paragraph over its column. All columns with numbers
+ * need a name of their own, or nothing is sure.
+ *
+ * @returns {Object[]} The texts that are in the table now.
+ */
+function namesAbove(blocks, index, table) {
+  const found = table.columns > 2 && table.rows > 1 ? placesIn(table) : null;
+  if (!found || table.headRows > 1 || table.isMelted) return [];
+  const { places, left, right, top } = found;
+  const inRow = at => table.cells.filter(({ row }) => row === at);
+  const first = inRow(0).filter(isFilled);
+  if (first.some(({ colSpan, rowSpan }) => colSpan > 1 || rowSpan > 1)) return [];
+  const isValue = text => isNumeric(text) && !DAY_OR_YEAR.test(text);
+  const numbered = Array.from({ length: table.columns }, (_, column) => column).filter(column => {
+    const own = table.cells.filter(cell => cell.column === column && isFilled(cell)).map(wordsIn);
+    return own.length > 1 && own.filter(isValue).length > 0.6 * own.length;
+  });
+  const values = first.filter(({ column }) => numbered.includes(column)).map(wordsIn);
+  if (numbered.length < 2 || !values.length || !values.every(isValue)) return [];
+  // `1`, `2`, `3` below the names count the columns.
+  const isCounted = isCount(values);
+  if (table.headRows && !isCounted) return [];
+  const names = [];
+  const counts = [];
+  for (let at = index - 1; at >= 0; at -= 1) {
+    const block = blocks[at];
+    if (block.kind !== 'text' || block.isTurned || block.mark) break;
+    const { lines } = block;
+    const [u0, v0, u1, v1] = around(lines.map(own => [own.u0, own.base, own.u1, own.v1]));
+    const { size } = lines[0];
+    const isInside =
+      lines.every(({ turn }) => !turn) &&
+      u0 > left - 2 * size &&
+      u1 < right + 2 * size &&
+      v0 > top &&
+      v1 < top + MOST_NAMES * size;
+    const below = isInside ? columnsOver({ u0, u1, size }, places) : [];
+    // The name of the rows stands over their numbers and signs as well.
+    const over = below.some(column => numbered.includes(column)) ? below : below.slice(-1);
+    const text = lines.map(line => line.text).join(' ');
+    if (!isCounted && over.length === 1 && /^\d{1,2}$/.test(text)) {
+      counts.push({ block, lines, column: over[0], box: [u0, v0, u1, v1], text });
+      continue;
+    }
+    const isName = over.length === 1 && /\p{L}{2}/u.test(text) && text.length < 60;
+    if (!isName || names.some(name => name.column === over[0])) break;
+    names.push({ block, lines, column: over[0], box: [u0, v0, u1, v1], size });
+  }
+  if (names.length < 3) return [];
+  // They stand beside each other, and the longest one ends right above the first row.
+  const [start, end] = [
+    leastOf(names.map(({ box }) => box[3])),
+    mostOf(names.map(({ box }) => box[1]))
+  ];
+  const low = leastOf(names.map(({ box }) => box[1]));
+  counts.sort((a, b) => a.column - b.column);
+  const isBelow = counts.every(({ box }) => box[3] < low + 1 && box[1] > top);
+  if (counts.length && !(isBelow && isCount(counts.map(({ text }) => text)))) return [];
+  const hasCounts = isCounted || counts.length > 0;
+  const near = (hasCounts ? 2 : 1) * NEAR_HEAD * names[0].size;
+  if (start < end || low - top > near) return [];
+  const isNamed = column => names.some(name => name.column === column);
+  if (!numbered.every(isNamed)) return [];
+  const rows = counts.length ? [names, counts] : [names];
+  for (const cell of table.cells) cell.row += rows.length;
+  table.rows += rows.length;
+  table.headRows = hasCounts ? 2 : 1;
+  const cellsOf = (own, row) =>
+    Array.from({ length: table.columns }, (_, column) => {
+      const name = own.find(each => each.column === column);
+      return {
+        row,
+        rowSpan: 1,
+        column,
+        colSpan: 1,
+        box: name?.box ?? null,
+        blocks: name ? [name.block] : []
+      };
+    });
+  table.cells.unshift(...rows.flatMap(cellsOf));
+  table.box = around([table.box, ...names.map(({ box }) => box)]);
+  return rows.flat().map(({ block }) => block);
+}
+
 const DAY_OR_YEAR = /^(?:\d{1,2}\.\s?\d{1,2}\.\s?)?(?:19|20)\d\d(?:\/\d\d(?:\d\d)?)?$/;
 
 /**
@@ -609,6 +700,7 @@ export function nameTables(blocks, rules = []) {
     for (const cell of block.cells) sortLevel(cell);
     for (const own of groupsAbove(blocks, index, block)) gone.add(own);
     for (const own of headAbove(blocks, index, block)) gone.add(own);
+    for (const own of namesAbove(blocks, index, block)) gone.add(own);
     const title = takeTitle(block) || takeOver(block);
     partGroups(block);
     const parts = splitHeads(block);

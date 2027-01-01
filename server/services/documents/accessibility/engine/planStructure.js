@@ -39,6 +39,7 @@ import { hasOddNumbers } from './structure/levelWords.js';
 import { layPage, readPage } from './structure/page.js';
 import { dropRepeated, markRunning } from './structure/running.js';
 import { partMeltedRows } from './structure/meltedRows.js';
+import { takeNamesBeside } from './structure/namesBeside.js';
 import { nameTables, nameUnits, partsOf } from './structure/tableNames.js';
 import { gatherRests } from './structure/tableRests.js';
 import { isNumeric } from './structure/textTable.js';
@@ -89,7 +90,7 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
     const { index } = state;
     const { blocks: laid, doubt, isUnsureTable } = layPage(state);
     const melted = laid.filter(({ kind }) => kind === 'table').filter(partMeltedRows);
-    const named = nameTables(laid, visibleRules(state.parts));
+    const named = nameTables(takeNamesBeside(laid), visibleRules(state.parts));
     const own = gatherRests(named, state.parts.sheet);
     setPage(own, index, state.turn);
     const { sheet } = state.parts;
