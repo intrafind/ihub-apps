@@ -323,7 +323,10 @@ function joinRaised(runs) {
     let nearest = Infinity;
     const look = host => {
       if (gone.has(host) || host.turn !== run.turn || host.size > 3.5 * run.size) return;
+      const gap = Math.max(run.u0 - host.u1, host.u0 - run.u1);
+      if (gap > 0.45 * host.size) return;
       const lift = (run.base - host.base) / host.size;
+      if (lift < -0.35 || lift > 0.85) return;
       // The digit of m² stands right behind its letter; a scan gives its size and height roughly.
       const isPower =
         /^[23]$/.test(run.text) &&
@@ -332,8 +335,6 @@ function joinRaised(runs) {
         lift > 0.2;
       if (run.size > (isPower ? 1.05 : 0.86) * host.size) return;
       if (lift < -0.35 || lift > (isPower ? 0.85 : 0.62)) return;
-      const gap = Math.max(run.u0 - host.u1, host.u0 - run.u1);
-      if (gap > 0.45 * host.size) return;
       // Between two words of a line, not above or below its letters.
       if (host.drawn.some(({ u0, u1 }) => u0 < run.u1 - 0.8 && u1 > run.u0 + 0.8)) return;
       if (Math.abs(gap) < nearest) {
@@ -356,27 +357,58 @@ function joinRaised(runs) {
   return runs.filter(run => !gone.has(run));
 }
 
+/** Side of the squares that `placesOf` sorts runs into, in points. */
+const SQUARE = 8;
+
+/**
+ * The runs of one text by their place. A map draws the same sign ten thousand times, and looking
+ * through all of them for each new one took minutes.
+ */
+function placesOf() {
+  const squares = new Map();
+  const at = value => Math.floor(value / SQUARE);
+  return {
+    add(run) {
+      const key = `${at(run.u0)} ${at(run.base)}`;
+      if (!squares.has(key)) squares.set(key, []);
+      squares.get(key).push(run);
+    },
+    /** All runs not further than `reach` in both directions, and some more. */
+    near({ u0, base }, reach) {
+      // Very large letters reach over more squares than there are runs.
+      if (!(reach < 16 * SQUARE)) return [...squares.values()].flat();
+      const found = [];
+      for (let x = at(u0 - reach); x <= at(u0 + reach); x += 1)
+        for (let y = at(base - reach); y <= at(base + reach); y += 1)
+          found.push(...(squares.get(`${x} ${y}`) || []));
+      return found;
+    }
+  };
+}
+
 /** Bold made by drawing twice: the second one is not read. */
 function withoutDoubles(runs) {
   const kept = [];
   const byText = new Map();
   const doubles = [];
   for (const run of runs) {
-    const others = byText.get(run.text) || [];
-    const twin = others.find(
-      other =>
-        Math.abs(other.u0 - run.u0) < 0.15 * run.size &&
-        Math.abs(other.base - run.base) < 0.15 * run.size &&
-        Math.abs(other.size - run.size) < 0.1 * run.size
-    );
+    if (!byText.has(run.text)) byText.set(run.text, placesOf());
+    const places = byText.get(run.text);
+    const twin = places
+      .near(run, 0.15 * run.size)
+      .find(
+        other =>
+          Math.abs(other.u0 - run.u0) < 0.15 * run.size &&
+          Math.abs(other.base - run.base) < 0.15 * run.size &&
+          Math.abs(other.size - run.size) < 0.1 * run.size
+      );
     if (twin && !run.drawn[0].form) {
       doubles.push(run);
       for (const glyph of twin.drawn) glyph.isDouble = true;
       continue;
     }
     kept.push(run);
-    others.push(run);
-    byText.set(run.text, others);
+    places.add(run);
   }
   return { kept, doubles };
 }

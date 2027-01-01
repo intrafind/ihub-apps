@@ -2264,11 +2264,11 @@ export function layPage(state) {
         const goesOn = ({ base, u0, size }) =>
           loose.some(
             line =>
-              !labels.includes(line) &&
               Math.abs(line.u0 - u0) < 3 &&
               Math.abs(line.size - size) < 0.5 &&
               base - line.base > 0 &&
-              base - line.base < 1.7 * size
+              base - line.base < 1.7 * size &&
+              !labels.includes(line)
           );
         const hasLegend = legend.length > 2 && !legend.some(goesOn);
         const isShare = ({ text }) => /^[\d.,]+\s?%$/.test(text);

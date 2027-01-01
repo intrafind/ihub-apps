@@ -170,6 +170,19 @@ describe('lists and headings', () => {
   });
 });
 
+describe('words drawn twice for bold', () => {
+  it('are read once wherever they stand', async () => {
+    const places = Array.from({ length: 24 }, (_, at) => [60 + at * 1.37, 760 - at * 22.3]);
+    const { text } = await repaired([595, 842], ({ left }) => {
+      for (const [x, y] of places) {
+        left('Hinweis zum Antrag', x, y);
+        left('Hinweis zum Antrag', x + 0.4, y + 0.3);
+      }
+    });
+    assert.equal(text.match(/Hinweis/g).length, places.length);
+  });
+});
+
 describe('a space with a code of its own', () => {
   it('belongs to the words around it', async () => {
     const { context } = await PDFDocument.create();
