@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Test to verify that native Google Search grounding and function calling
- * cannot be combined in the same request. This validates the fix for the
- * issue where Google's API rejects requests that combine google_search with
+ * Older Gemini models cannot combine native Google Search grounding and
+ * function calling in one request (Gemini 3 and later can, see
+ * googleToolCombination.test.js). This validates the fix for the issue where
+ * Google's API rejects requests that combine google_search with
  * functionDeclarations.
  *
  * Native search is resolved and injected directly by google.js via the
@@ -83,8 +84,8 @@ assert.deepStrictEqual(
 );
 assert.ok(warnCalled, 'Should log a warning when skipping function tools');
 assert.ok(
-  warnMessage.includes('Google API limitation'),
-  'Warning should mention Google API limitation'
+  warnMessage.includes('takes no function tools'),
+  'Warning should say that the tools are left out'
 );
 assert.ok(
   warnMeta?.skippedTools?.includes('read_url'),

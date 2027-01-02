@@ -173,8 +173,9 @@ describe('Google Gemini', () => {
     assert.equal(req.body.toolConfig, undefined);
   });
 
-  it('sets no tool config next to native search, which drops the function declarations', async () => {
-    const req = await GoogleAdapter.createCompletionRequest(model, messages, 'key', {
+  it('sets no tool config next to native search on a model that drops the function declarations', async () => {
+    const older = { ...model, modelId: 'gemini-2.5-pro' };
+    const req = await GoogleAdapter.createCompletionRequest(older, messages, 'key', {
       tools,
       toolChoice: 'required',
       nativeWebSearch: { provider: 'google' }

@@ -8086,6 +8086,7 @@
       "loadError": "Error loading skills",
       "uploading": "Uploading...",
       "importSkill": "Import Skill",
+      "filterStatus": "Filter by status",
       "filterAll": "All Skills",
       "filterEnabled": "Enabled Only",
       "filterDisabled": "Disabled Only",

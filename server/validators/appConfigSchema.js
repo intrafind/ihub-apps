@@ -127,6 +127,10 @@ const websearchSchema = z
     // engine's id). A named engine that is not available means no tool-based
     // search; it never falls back to another one.
     provider: zSafeId.min(1).max(64).optional().prefault('auto'),
+    // Keep the models that cannot call tools selectable in this app. They answer
+    // without web search, skills and every other tool. Unset = only models that
+    // can call tools.
+    allowModelsWithoutTools: z.boolean().optional(),
     useNativeSearch: z.boolean().optional().prefault(true),
     maxResults: z.number().int().min(1).max(20).optional().prefault(5),
     extractContent: z.boolean().optional().prefault(true),

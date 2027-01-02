@@ -14,6 +14,7 @@ import {
 } from '../search/websearchConfig.js';
 import { AUTO_ENGINE, WEB_SEARCH_ACTION } from '../search/webSearchEngines.js';
 import { mayUseIntegration } from '../integrations/integrationAccess.js';
+import { googleSearchTakesTools } from '../../adapters/toolCalling/googleToolCombination.js';
 import logger from '../../utils/logger.js';
 import { loadTools } from './catalog.js';
 
@@ -44,13 +45,25 @@ export const DEFAULT_NATIVE_WEB_SEARCH_MAX_USES = 5;
  * search, so the page reader can be offered with it: the model searches with
  * the provider and opens a result, or a URL the user pasted, with the reader.
  *
- * Google is not one of them. Gemini drops every function declaration next to
- * `google_search` (see adapters/google.js); combining the two is a preview
- * feature for Gemini 3 only, and needs the server-side tool calls circulated
- * back through the conversation, which the adapter does not do.
+ * Google depends on the model: see {@link nativeSearchTakesTools}.
  * @type {Set<string>}
  */
 export const NATIVE_SEARCH_WITH_PAGE_READER = new Set(['anthropic', 'openai-responses']);
+
+/**
+ * Whether a request with this native search can offer function tools as well.
+ * On Google only Gemini 3 and later can; other Google models get the search
+ * alone.
+ *
+ * @param {{provider?: string}|null|undefined} directive - native search directive, none = no native search
+ * @param {Object} [model] - Full model config
+ * @returns {boolean}
+ */
+export function nativeSearchTakesTools(directive, model) {
+  if (!directive) return true;
+  if (directive.provider === 'google') return googleSearchTakesTools(model);
+  return NATIVE_SEARCH_WITH_PAGE_READER.has(directive.provider);
+}
 
 /**
  * The engine a native web search directive falls back to when the provider
@@ -352,7 +365,7 @@ function withPageReader(searchTool, allTools) {
  * @param {Object} [model] - Full model config (per-model native search opt-out)
  * @param {Object} [user] - The acting user; the engine's group grant applies
  * @returns {Array} No tools, the search tool followed by the page reader, or — with
- *   native search on a provider in {@link NATIVE_SEARCH_WITH_PAGE_READER} — the reader alone
+ *   native search that takes tools ({@link nativeSearchTakesTools}) — the reader alone
  */
 export function resolveWebsearchTool(app, modelProvider, allTools, websearchEnabled, model, user) {
   if (!app.websearch?.enabled) return [];
@@ -367,7 +380,7 @@ export function resolveWebsearchTool(app, modelProvider, allTools, websearchEnab
   // It needs no engine.
   const native = resolveAppNativeWebSearch(app, modelProvider, websearchEnabled, model);
   if (native) {
-    if (!NATIVE_SEARCH_WITH_PAGE_READER.has(native.provider)) return [];
+    if (!nativeSearchTakesTools(native, model)) return [];
     const reader = allTools.find(t => t.id === READ_URL_TOOL_ID);
     return reader ? [reader] : [];
   }

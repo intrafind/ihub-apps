@@ -152,6 +152,7 @@ describe('which tools a turn gets', () => {
     assert.deepEqual(inventory, {
       sources: true,
       files: true,
+      tables: false,
       artifacts: true,
       handoff: false,
       workflows: false
@@ -174,6 +175,7 @@ describe('which tools a turn gets', () => {
     assert.deepEqual(inventory, {
       sources: true,
       files: false,
+      tables: false,
       artifacts: false,
       handoff: false,
       workflows: false
@@ -435,6 +437,32 @@ describe('a turn of a stored chat', () => {
     for (const id of ['chat_sources_read', 'chat_files_read', 'chat_artifacts_read']) {
       assert.ok(ids.includes(id), `${id} is offered`);
     }
+  });
+
+  it('offers to calculate with a table from the turn that brings it on', async () => {
+    const { chatId, report } = await seedChat();
+    await prepare(chatId, report);
+    const builder = new RequestBuilder();
+    builder.apiKeyVerifier = { verifyApiKey: async () => ({ success: true, apiKey: 'k' }) };
+    const result = await builder.prepareChatRequest({
+      appId: 'chat',
+      modelId: 'm',
+      messages: [
+        {
+          role: 'user',
+          content: 'Total?',
+          fileData: [{ fileId: 'file_1', fileName: 'sales.csv', content: 'a\n1\n' }]
+        }
+      ],
+      language: 'en',
+      processMessageTemplates: async list => list,
+      user: ADA,
+      chatId: 'chat-not-stored-yet'
+    });
+    assert.deepEqual(
+      result.data.tools.map(tool => tool.id).filter(id => id.startsWith('chat_')),
+      ['chat_files_query']
+    );
   });
 
   it('keeps an earlier file inline while it fits', async () => {

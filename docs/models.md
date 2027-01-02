@@ -1027,6 +1027,7 @@ Apps with `websearch.useNativeSearch` (the default) use the provider's built-in 
 | `enabled`          | Boolean | `true`                | Set to `false` to never request native search on this model (for example an Anthropic-compatible gateway without the server tool). Apps then use Brave Search on this model                                                        |
 | `toolVersion`      | String  | `web_search_20250305` | Anthropic only. `web_search_20250305` (basic — every Claude model, Vertex AI, Foundry), `web_search_20260209` (dynamic filtering, Claude 4.6 and later), `web_search_20260318` (dynamic filtering plus response inclusion)          |
 | `dynamicFiltering` | Boolean | `false`               | Anthropic only. Let Claude filter search results in code before they enter the context window (Claude 4.6 and later on the Claude API). When off, newer tool versions are called directly (`allowed_callers: ["direct"]`)             |
+| `withTools`        | Boolean | by model name         | Google only. Whether the model takes the app's tools next to Google Search. Unset, Gemini 3 and later do; older Gemini models and Gemma do not. Set to `false` if your Google endpoint rejects the combination |
 
 ```json
 {

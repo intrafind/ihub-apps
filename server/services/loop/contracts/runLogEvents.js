@@ -415,7 +415,9 @@ export const messageAssistantData = z.object({
   usage: usageSchema.optional(),
   finishReason: z.string().nullable().prefault(null),
   hasImages: z.boolean().optional(),
-  groundingMetadata: z.any().optional()
+  groundingMetadata: z.any().optional(),
+  // The turn as the provider sent it, where a resume has to send it back unchanged.
+  providerContent: z.any().optional()
 });
 
 /**

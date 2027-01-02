@@ -505,6 +505,24 @@ test('Run again: refused for a call with a result, an unknown id or a changed tr
   );
 });
 
+test("the provider's own parts of the answer come back, for Run again with the new call id", async () => {
+  const answer = assistant([['close_ticket', { key: 'A' }, 'c1']]);
+  const search = { toolResponse: { id: 's1', response: { found: 'x' } } };
+  const callPart = id => ({ functionCall: { id, name: 'close_ticket', args: { key: 'A' } } });
+  answer.data.providerContent = { provider: 'google', blocks: [search, callPart('c1')] };
+  const journal = [header({ messages: base, step: 1 }), answer];
+  const resumed = await planResume({ events: journal, files: noFiles, toolOf });
+  assert.deepEqual(resumed.messages.at(-1).providerContent, answer.data.providerContent);
+  const again = await planRunAgain({
+    events: [...journal, toolCall('close_ticket', 'c1')],
+    files: noFiles,
+    toolOf,
+    callId: 'c1',
+    newCallId: 'rerun_1'
+  });
+  assert.deepEqual(again.messages.at(-1).providerContent.blocks, [search, callPart('rerun_1')]);
+});
+
 test('Run again: a second write without a result in the same answer is not repeated with it', async () => {
   const journal = [
     header({ messages: base, step: 1 }),
