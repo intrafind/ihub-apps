@@ -1200,6 +1200,7 @@ async function finishChild({
     ...(reason ? { reason } : {}),
     ...(report ? { report } : {}),
     openQuestions,
+    ...(surface?.unanswered > 0 ? { unanswered: surface.unanswered } : {}),
     ...(outcome?.tokens ? { tokens: outcome.tokens } : {}),
     // Only a sub-agent that reported informs the answer.
     ...(outcome?.status === 'ok' ? { basis: reportedBasis(outcome.basis) } : {})

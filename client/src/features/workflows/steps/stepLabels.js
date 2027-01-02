@@ -69,6 +69,20 @@ export function stepTitle(t, step, language) {
 }
 
 /**
+ * The name of one output of a step. Ask a person gives the text as approved
+ * beside the answer, so the two need different words.
+ *
+ * @param {Function} t
+ * @param {Object} step
+ * @param {string} output - Such as `documents`.
+ * @returns {string}
+ */
+export function outputName(t, step, output) {
+  const key = step?.kind === 'ask-person' && output === 'text' ? 'approvedText' : output;
+  return t(`workflows.stepEditor.outputs.${key}`, output);
+}
+
+/**
  * What a reference reads, in words (`input.topic` → "Input “topic”"), "Find documents → documents",
  * "the item". The reference itself when it is none of those.
  *

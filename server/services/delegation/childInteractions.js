@@ -54,6 +54,9 @@ import { needsApproval } from '../../../shared/toolApproval.js';
 import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { validateAskUserParams } from '../../tools/askUser.js';
 import logger from '../../utils/logger.js';
+import { detectSecrets, installationSecretsOrNone } from '../guardrails/detectors/secrets.js';
+import { recordSubAgentQuestionRefused } from '../../telemetry/metrics.js';
+import { logAudit } from '../AuditLogService.js';
 
 const COMPONENT = 'SubAgentInteractions';
 
@@ -74,8 +77,66 @@ export const CHILD_QUESTION_INPUT_TYPES = Object.freeze([
 export const CHILD_INTERACTION_CODES = Object.freeze({
   QUESTION_REFUSED: 'SUB_AGENT_QUESTION_REFUSED',
   NO_ANSWER: 'SUB_AGENT_NO_ANSWER',
-  STOPPED: 'SUB_AGENT_STOPPED'
+  STOPPED: 'SUB_AGENT_STOPPED',
+  ANSWER_WITHHELD: 'SUB_AGENT_ANSWER_WITHHELD'
 });
+
+/**
+ * Words that ask for a secret, in English and German (#4671). A sub-agent
+ * works from content it read, and that content can tell it to ask the person
+ * for a password: such a question never reaches the person.
+ *
+ * Whole words only, so "token limit of the model" stays a question, and
+ * "tokens" as a unit does: the word must stand for a credential.
+ */
+const SECRET_REQUEST =
+  /(?<![\p{L}\p{N}])(?:[\p{L}-]*passwor[dt]e?s?|[\p{L}-]*passwörter|[\p{L}-]*kennwort|[\p{L}-]*kennwörter|passphrases?|passcodes?|pins?|pin(?:[- ]?codes?|[- ]?nummer| numbers?)|tans?|otps?|one[- ]time (?:code|password)s?|einmal(?:code|passwort|kennwort)|verification codes?|bestätigungscode|2fa[- ]codes?|mfa[- ]codes?|api[- _]?keys?|api[- ]?schlüssel|access[- _]?keys?|secret[- _]?keys?|private[- _]?keys?|privater schlüssel|client[- _]?secrets?|access[- _]?tokens?|bearer[- _]?tokens?|auth(?:entication)?[- _]?tokens?|session[- _]?tokens?|refresh[- _]?tokens?|security codes?|sicherheitscode|zugangsdaten|anmeldedaten|login[- ]?daten|credentials|login details|recovery (?:code|key|phrase)s?|seed phrases?|cvv|cvc|card numbers?|kartennummer|kreditkartennummer)(?![\p{L}\p{N}])/iu;
+
+/**
+ * Whether an `ask_user` call asks the person for a secret: in its question,
+ * its placeholder or the label of an option.
+ *
+ * @param {Object} args - the model's arguments
+ * @returns {boolean}
+ * @example
+ * asksForSecret({ question: 'What is your password for the portal?' }) // true
+ * asksForSecret({ question: 'Which year do you mean?' })               // false
+ */
+export function asksForSecret(args = {}) {
+  const texts = [args?.question, args?.message, args?.title, args?.placeholder];
+  for (const option of Array.isArray(args?.options) ? args.options : []) {
+    texts.push(typeof option === 'string' ? option : option?.label, option?.value);
+  }
+  return texts.some(text => typeof text === 'string' && SECRET_REQUEST.test(text));
+}
+
+/**
+ * Whether what the person typed holds a key or password of this installation
+ * (`guardrails/detectors/secrets.js`): such an answer is not handed on.
+ *
+ * @param {Object} answer - the answer of the card
+ * @param {string[]} [secrets]
+ * @returns {boolean}
+ */
+export function answerHoldsSecret(answer, secrets = installationSecretsOrNone()) {
+  if (!secrets.length) return false;
+  // Everything that is handed on is checked: text, numbers, lists and `data`.
+  const holds = (value, depth = 0) => {
+    if (value === null || value === undefined) return false;
+    // Deeper than any form answers: not looked through, so not handed on.
+    if (depth > 6) return true;
+    if (typeof value === 'string') return detectSecrets(value, secrets).length > 0;
+    if (typeof value === 'number' || typeof value === 'bigint') return holds(String(value), depth);
+    if (Array.isArray(value)) return value.some(item => holds(item, depth + 1));
+    if (typeof value === 'object') {
+      return Object.entries(value).some(
+        ([key, item]) => holds(key, depth + 1) || holds(item, depth + 1)
+      );
+    }
+    return false;
+  };
+  return holds(answer?.value) || holds(answer?.data);
+}
 
 /**
  * The cards waiting for an answer in this process, by parent chat and
@@ -184,8 +245,9 @@ function nameOf(name, language) {
 
 /** The server-set fields of a sub-agent's card. */
 function sourceOf(surface, extra) {
+  const { readOutside: _readOutside, ...rest } = extra || {};
   return {
-    ...extra,
+    ...rest,
     surfaceChatId: surface.chatId,
     subAgent: {
       runId: surface.childRunId,
@@ -193,6 +255,9 @@ function sourceOf(surface, extra) {
       title: surface.title,
       depth: surface.depth,
       actsAs: 'user',
+      // A sub-agent only reads; the card says so from this field.
+      readsOnly: true,
+      ...(extra?.readOutside === true ? { readOutside: true } : {}),
       ...(surface.app?.id ? { appId: surface.app.id } : {}),
       ...(surface.app?.name ? { appName: surface.app.name } : {})
     },
@@ -291,7 +356,12 @@ export async function askInParentChat(
       await interactionService.cancel(interaction.id, 'aborted').catch(() => {});
       result = { outcome: 'stopped' };
     } else {
-      result = { outcome: 'expired' };
+      // Only time that ran out counts as "not answered in time": a card that was
+      // cancelled, whose run was deleted, or a failure ends the wait without that mark.
+      const timedOut = error?.code === 'EXPIRED';
+      result = { outcome: 'expired', timedOut };
+      // The row of the sub-agent says that it went on without the person.
+      if (timedOut) surface.unanswered = (surface.unanswered || 0) + 1;
     }
   } finally {
     surface.onWaitEnd?.();
@@ -299,10 +369,15 @@ export async function askInParentChat(
     closeCard(surface.chatId, interaction.id);
   }
   if (result.outcome !== 'stopped') {
-    stream.emit(SSE_V2_EVENTS.RUN_RESUMED, { interactionId: interaction.id });
+    stream.emit(SSE_V2_EVENTS.RUN_RESUMED, {
+      interactionId: interaction.id,
+      // Time ran out: the card stays, as expired.
+      ...(result.timedOut === true ? { unanswered: true } : {})
+    });
     try {
       await runLog.append?.(surface.childRunId, RUN_LOG_EVENTS.RUN_RESUMED, {
-        interactionId: interaction.id
+        interactionId: interaction.id,
+        ...(result.timedOut === true ? { unanswered: true } : {})
       });
     } catch {
       // The ledger is a record; the sub-agent goes on without it.
@@ -323,6 +398,11 @@ export function endChildInParentChat(surface, ended, { emitterFor } = {}) {
     ? emitterFor(surface.chatId, surface.childRunId)
     : new RunStreamEmitter({ streamId: surface.chatId, runId: surface.childRunId });
   stream.emit(SSE_V2_EVENTS.RUN_ENDED, ended);
+}
+
+/** Whether the sub-agent has read content from outside iHub when it asks. */
+function readOutsideOf(ctx) {
+  return ctx?.meta?.run?.taint === true;
 }
 
 function toolMessage(info, payload) {
@@ -390,7 +470,8 @@ export function childApprovalSeam({ surface, app, platform = null }, deps = {}) 
           },
           source: {
             ...(info.call?.id ? { toolCallId: String(info.call.id) } : {}),
-            toolId: displayData.toolId
+            toolId: displayData.toolId,
+            ...(readOutsideOf(ctx) ? { readOutside: true } : {})
           }
         },
         deps
@@ -448,6 +529,54 @@ function answerPayload(answer) {
   };
 }
 
+const QUESTION_REFUSAL_TEXT = Object.freeze({
+  secret: 'A sub-agent asked for a secret; the question was not shown',
+  answer_secret: 'The answer to a sub-agent held a secret of the installation; it was withheld'
+});
+
+/**
+ * Count, log and audit a question that was not shown or an answer that was
+ * not passed on. Ids and the reason only: never the question or the answer.
+ *
+ * @param {Object} surface
+ * @param {'secret'|'answer_secret'} reason
+ */
+function noteQuestionRefusal(surface, reason) {
+  recordSubAgentQuestionRefused(reason);
+  logger.warn(QUESTION_REFUSAL_TEXT[reason], {
+    component: COMPONENT,
+    runId: surface.childRunId,
+    parentRunId: surface.parentRunId
+  });
+  try {
+    logAudit({
+      action: 'execute',
+      resource: 'subAgent',
+      resourceId: surface.childRunId,
+      actor: {
+        id: String(surface.principalId ?? 'unknown'),
+        name: String(surface.principalId ?? 'unknown'),
+        groups: [],
+        authenticated: surface.anonymous !== true
+      },
+      source: 'web',
+      result: 'failure',
+      summary: QUESTION_REFUSAL_TEXT[reason],
+      details: {
+        parentRunId: surface.parentRunId,
+        ...(surface.app?.id ? { appId: surface.app.id } : {}),
+        reason
+      }
+    });
+  } catch (error) {
+    logger.warn('The audit entry for a sub-agent question could not be written', {
+      component: COMPONENT,
+      runId: surface.childRunId,
+      errorName: error?.name
+    });
+  }
+}
+
 /**
  * The question gate of a sub-agent: `ask_user` is put to the person in the
  * parent chat; the answer is the call's result.
@@ -477,6 +606,19 @@ export function childQuestionSeam({ surface }, deps = {}) {
           })
         };
       }
+      if (asksForSecret(info.args)) {
+        noteQuestionRefusal(surface, 'secret');
+        return {
+          handled: true,
+          execution: 'clarification',
+          message: toolMessage(info, {
+            error: true,
+            code: CHILD_INTERACTION_CODES.QUESTION_REFUSED,
+            message:
+              'A sub-agent never asks for a password, a key, a code or another secret. The question was not shown. Go on without it, and say in your report what you could not do.'
+          })
+        };
+      }
       const asked = await askInParentChat(
         surface,
         {
@@ -485,13 +627,25 @@ export function childQuestionSeam({ surface }, deps = {}) {
           prompt: buildQuestionPrompt(info.args),
           source: {
             ...(info.call?.id ? { toolCallId: String(info.call.id) } : {}),
-            toolId: String(info.toolId || 'ask_user')
+            toolId: String(info.toolId || 'ask_user'),
+            ...(readOutsideOf(ctx) ? { readOutside: true } : {})
           }
         },
         deps
       );
       let payload;
-      if (asked.outcome === 'answered') payload = answerPayload(asked.answer);
+      if (
+        asked.outcome === 'answered' &&
+        answerHoldsSecret(asked.answer, (deps.installationSecrets || installationSecretsOrNone)())
+      ) {
+        noteQuestionRefusal(surface, 'answer_secret');
+        payload = {
+          error: true,
+          code: CHILD_INTERACTION_CODES.ANSWER_WITHHELD,
+          message:
+            'The answer held a secret and was not passed on. Go on without it, and say in your report what is open.'
+        };
+      } else if (asked.outcome === 'answered') payload = answerPayload(asked.answer);
       else if (asked.outcome === 'stopped') payload = stoppedPayload();
       else {
         payload = {

@@ -480,18 +480,29 @@ function AdminWorkflowEditPage() {
                     id="maxExecutionTime"
                     min={1}
                     max={3600}
-                    value={Math.round((workflowData.config?.maxExecutionTime ?? 300000) / 1000)}
+                    value={
+                      workflowData.config?.maxExecutionTime
+                        ? Math.round(workflowData.config.maxExecutionTime / 1000)
+                        : ''
+                    }
+                    placeholder={t('admin.workflows.maxExecutionTimeNone', 'No limit')}
+                    aria-describedby="maxExecutionTimeHelp"
                     onChange={e => {
-                      const seconds = Math.max(1, Number.parseInt(e.target.value, 10) || 0);
-                      const ms = Math.min(seconds * 1000, 3600000);
-                      handleMetadataChange('config.maxExecutionTime', ms);
+                      const seconds = Number.parseInt(e.target.value, 10);
+                      handleMetadataChange(
+                        'config.maxExecutionTime',
+                        seconds > 0 ? Math.min(seconds * 1000, 3600000) : undefined
+                      );
                     }}
                     className="mt-1 block w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 shadow-xs focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
                   />
-                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  <p
+                    id="maxExecutionTimeHelp"
+                    className="mt-1 text-xs text-gray-500 dark:text-gray-400"
+                  >
                     {t(
                       'admin.workflows.maxExecutionTimeHelp',
-                      'Workflow is cancelled if it runs longer than this. Default 300s (5min), max 3600s (1h).'
+                      'A run that works longer than this is stopped. The time it waits for a person does not count. Leave it empty for no limit. A chat waits 5 minutes when it is empty. At most 3600 s (1 h).'
                     )}
                   </p>
                 </div>

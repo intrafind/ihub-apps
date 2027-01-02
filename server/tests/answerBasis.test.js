@@ -407,3 +407,7 @@ test('seam: a sub-agent that reported adds what it used and itself to the answer
   recordOutcome(childRunIdOf('chat-run-1', 'call_3'), { state: 'failed', reason: 'error' });
   assert.deepEqual(runDelegateSeam({ callId: 'call_3' }).added, []);
 });
+
+test('an answer about a workflow run of the chat names the run', () => {
+  assert.deepEqual(answerBasisOf({ knowledgeSources: ['workflowRun'] }), [{ kind: 'workflowRun' }]);
+});

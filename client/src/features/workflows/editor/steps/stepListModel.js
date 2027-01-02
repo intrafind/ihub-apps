@@ -439,11 +439,15 @@ const refuse = (key, fallback, params = {}) => ({ error: { key, fallback, params
 const nameOf = step => step?.id;
 
 /**
- * Adds a step of a kind at the end of a list.
+ * Adds a step of a kind to a list: at its end, or where `options` says.
  *
  * @param {Object} workflow
  * @param {string} kind
  * @param {string|null} [parent=null] - The For each whose body gets the step.
+ * @param {Object} [options] - Also those of `normalizeStepWorkflow`.
+ * @param {string|null} [options.before] - The step of the same list that comes after the new one.
+ * @param {{branch: string, arm: 'ifTrue'|'ifFalse'}|null} [options.arm] - The way a Branch must
+ *   go for the new step to run.
  * @returns {{workflow: Object, id: string}|{error: Object}}
  */
 export function addStep(workflow, kind, parent = null, options = {}) {
@@ -461,8 +465,14 @@ export function addStep(workflow, kind, parent = null, options = {}) {
     const last = body.length ? body.at(-1).id : parent;
     at = steps.findIndex(entry => entry.id === last) + 1;
   }
+  const { before = null, arm = null, ...rest } = options;
+  const next = before ? steps.findIndex(entry => entry.id === before) : -1;
+  if (next >= 0) at = next;
+  const routed = steps.map(entry =>
+    entry.id === arm?.branch ? { ...entry, [arm.arm]: [...(entry[arm.arm] || []), id] } : entry
+  );
   return {
-    workflow: withSteps(workflow, [...steps.slice(0, at), step, ...steps.slice(at)], options),
+    workflow: withSteps(workflow, [...routed.slice(0, at), step, ...routed.slice(at)], rest),
     id
   };
 }

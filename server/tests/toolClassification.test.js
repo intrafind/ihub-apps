@@ -67,6 +67,8 @@ const SHIPPED = {
   chat_handoff_read: ['read', 'returns the conversation handed over to this agent chat'],
   chat_sources_list: ['read', 'lists the sources earlier answers of this chat found'],
   chat_sources_read: ['read', 'returns the stored text of one source'],
+  chat_workflows_list: ['read', 'lists the workflow runs behind earlier answers with their steps'],
+  chat_workflows_read: ['read', 'returns what one step of such a run read, searched and returned'],
   create_task: ['write', "adds a task to the run's task queue (workflow state)"],
   delegate: [
     'read',
@@ -221,8 +223,8 @@ function internalToolMarks() {
 describe('the shipped tool files declare their side effect', () => {
   const { tools, files } = shippedTools();
 
-  it('covers the 38 shipped files', () => {
-    assert.equal(files.length, 38, 'a tool file was added or removed: update the table');
+  it('covers the 39 shipped files', () => {
+    assert.equal(files.length, 39, 'a tool file was added or removed: update the table');
   });
 
   it('every tool, and every function of a tool, declares one', () => {
@@ -289,7 +291,7 @@ describe('the shipped definitions as the tool list carries them', () => {
     const carried = [
       ...loaded.filter(tool => tools.has(tool.id)),
       ...chatContextToolsFor({
-        inventory: { sources: true, files: true, artifacts: true },
+        inventory: { sources: true, files: true, artifacts: true, workflows: true },
         language: 'de'
       })
     ];
@@ -675,6 +677,8 @@ describe('resolveUntrustedInput', () => {
       'chat_handoff_read',
       'chat_sources_list',
       'chat_sources_read',
+      'chat_workflows_list',
+      'chat_workflows_read',
       'delegate',
       'read_chat',
       'read_url',

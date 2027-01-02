@@ -1089,6 +1089,25 @@ every place that names **Agent Operators** today, such as the approvers of a wor
 other group stays as it is, also the group **Agents**.
 **Learn more:** [Access control](../../access-control.md)
 
+## Workflows: a Run Has No Time Limit Unless You Set One
+
+**For:** admins · **Action:** none, unless you rely on the limit of 5 minutes
+
+**Affects you if:** you have workflows whose time limit nobody chose. iHub stopped their runs after
+5 minutes of work. Now such a run goes on until it is done. A limit you set yourself still stops the
+run. The time a run waits for a person does not count.
+
+The upgrade removes the limit of exactly 5 minutes from your workflow files, because iHub wrote it
+there by itself.
+
+**What to do:** to limit a workflow, open it under **Admin → Workflows**, go to its settings and fill
+in **Longest time a run may take (seconds)** (`config.maxExecutionTime`, in milliseconds). Do this
+also if you chose 5 minutes on purpose.
+
+**If you do nothing:** long runs finish instead of failing. A chat that starts such a workflow still
+waits 5 minutes for it.
+**Learn more:** [Workflows → The time limit of a run](../../workflows.md#the-time-limit-of-a-run)
+
 ## Workflows: Only the Owner Starts a Failed Run Again
 
 **For:** admins · **Action:** check, only if admins restart other people's workflow runs
@@ -1154,3 +1173,22 @@ system** to **Trusted (company content)** there. Deleting still asks.
 under **Notifications**.
 
 **Learn more:** [When a run asks before it changes something](../../workflows.md#when-a-run-asks-before-it-changes-something)
+
+## Workflows: the Workflows page starts a workflow in a chat where it can
+
+**For:** admins · **Action:** none — behaviour changes
+
+**Affects you if:** you attached workflows to an app. Until now, a workflow started from the
+**Workflows** page always opened on its own run page. Now its form offers a chat of that app first.
+Users can choose **On its own run page** instead, and iHub keeps their last choice.
+
+**What to do:**
+
+1. Tell your users that they can ask about the result in this chat.
+2. To keep a workflow out of chats, switch off its **Chat integration** under **Admin → Workflows**.
+   It then no longer works with `@` or as a tool of an app either.
+
+**If you do nothing:** workflows that no app lists start as before. For the others, the chat is
+preselected.
+
+**Learn more:** [Start a workflow in a chat](../../workflows.md#start-a-workflow-in-a-chat)

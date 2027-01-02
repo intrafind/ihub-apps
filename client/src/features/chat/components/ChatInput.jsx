@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import lazyWithRetry from '../../../utils/lazyWithRetry';
+import { holdReload } from '../../../shared/utils/reloadGuard';
 import Icon from '../../../shared/components/Icon';
 import { UnifiedUploader, CloudStoragePicker, AttachedFilesList } from '../../upload/components';
 import { pickerSkillToken } from '../../skills/utils/skillPicker';
@@ -149,6 +150,9 @@ function ChatInput({
   onEnabledToolsChange = null,
   // `@agent`: (agentId, task) => void; hands the chat over to the agent (a stored chat with a message).
   onHandOffToAgent = null,
+  // `@workflow` with more than one input: (workflow) => Promise<boolean>; true when the chat
+  // shows its form, so no mention is written.
+  onOpenWorkflowForm = null,
   websearchEnabled = false,
   onWebsearchEnabledChange = null,
   // Sub-agents (#4668): off means the person wants none in this chat.
@@ -837,6 +841,10 @@ function ChatInput({
   // a person typing in another field (the app search) keeps typing there. The
   // focus placed here is the page's, not the person's (`noteAutoFocus`): a card
   // that arrives a moment later, because the turn ended to ask, still takes it.
+  // Text not sent yet is lost when the page reloads itself.
+  const hasDraft = typeof value === 'string' && value.trim() !== '';
+  useEffect(() => (hasDraft ? holdReload() : undefined), [hasDraft]);
+
   const wasProcessingRef = useRef(isProcessing);
   useEffect(() => {
     const turnEnded = wasProcessingRef.current && !isProcessing;
@@ -1337,12 +1345,16 @@ function ChatInput({
             query={mentionQuery}
             app={app}
             onClose={() => setShowWorkflowSearch(false)}
-            onSelect={workflowId => {
-              // Replace the @partial at the end of value with @workflowId
-              const newValue = value.replace(/@[\w.-]*$/, `@${workflowId} `);
-              onChange({ target: { value: newValue } });
+            onSelect={async (workflowId, workflow) => {
               setShowWorkflowSearch(false);
-              setTimeout(() => focusInputAtEnd(), 0);
+              const formOpened = (await onOpenWorkflowForm?.(workflow)) === true;
+              // Replace the @partial at the end of value with @workflowId, or
+              // take it out where the workflow asks for its inputs in a form. What
+              // was typed while the workflow loaded stays as it is.
+              if (latestValueRef.current !== value) return;
+              const newValue = value.replace(/@[\w.-]*$/, formOpened ? '' : `@${workflowId} `);
+              onChange({ target: { value: newValue } });
+              if (!formOpened) setTimeout(() => focusInputAtEnd(), 0);
             }}
             integrations={mentionIntegrations}
             onSelectIntegration={rowId => {

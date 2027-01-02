@@ -45,6 +45,7 @@ jest.mock('../../../client/src/shared/hooks/useEventSource', () => ({
 jest.mock('../../../client/src/api', () => ({
   __esModule: true,
   sendAppChatMessage: jest.fn().mockResolvedValue({}),
+  fetchChat: jest.fn().mockResolvedValue(null),
   checkAppChatStatus: jest.fn().mockResolvedValue({ active: false }),
   withdrawRoutingReview: jest.fn().mockResolvedValue({})
 }));

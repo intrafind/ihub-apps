@@ -5,7 +5,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DELEGATION_LEVELS } from '../../../../../../shared/delegationLevels.js';
 import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
+import Icon from '../../../../shared/components/Icon';
 import { kindKeyOf, stepKindLabel } from '../../steps/stepLabels';
+import BranchNote from './BranchNote';
+import { putInArm } from './branchNotes';
 import DescribeStep from './DescribeStep';
 import StepForm from './StepForm';
 import {
@@ -20,6 +23,9 @@ import {
   updateStep
 } from './stepListModel';
 import { missingActionInputs } from './stepCatalog';
+import { rowsOf } from './stepListLayout';
+import { PartsLine, StepIcon } from './StepLook';
+import { stepSummary } from './stepSummary';
 import { valueChoicesFor } from './stepValues';
 import { SMALL_BUTTON_CLASS, SelectField, TextField } from './stepFields';
 import {
@@ -69,8 +75,52 @@ function localText(value, language) {
   return '';
 }
 
-/** The Add step button and its list of kinds. */
-export function AddStepMenu({ kinds = [], onAdd, label, id, choices = null, more = null }) {
+/** The buttons of a row: a picture each, named for screen readers and on hover. */
+function RowButton({ icon, label, buttonRef, ...props }) {
+  return (
+    <button
+      type="button"
+      ref={buttonRef}
+      aria-label={label}
+      title={label}
+      className="rounded-control p-1.5 text-fg-secondary hover:bg-subtle hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-40"
+      {...props}
+    >
+      <Icon name={icon} className="h-4 w-4" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** How far a row stands in, by the number of Branches around it. */
+const INDENTS = Object.freeze(['', 'ml-4 sm:ml-8', 'ml-8 sm:ml-16', 'ml-10 sm:ml-24']);
+const indentOf = depth => INDENTS[Math.min(depth, INDENTS.length - 1)];
+
+/** Which way of a Branch a row is on. */
+function ArmBadge({ arm }) {
+  const { t } = useTranslation();
+  return (
+    <span
+      aria-hidden="true"
+      className="shrink-0 rounded-full border border-line-control px-2 text-xs font-medium text-fg-secondary"
+    >
+      {arm === 'ifTrue'
+        ? t('workflows.stepEditor.comparedTypes.yes', 'Yes')
+        : t('workflows.stepEditor.comparedTypes.no', 'No')}
+    </span>
+  );
+}
+
+/** The Add step button and its list of kinds; `compact` is a plus between two steps. */
+export function AddStepMenu({
+  kinds = [],
+  onAdd,
+  label,
+  id,
+  choices = null,
+  more = null,
+  compact = false,
+  spokenLabel = label
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [showMore, setShowMore] = useState(false);
@@ -88,17 +138,24 @@ export function AddStepMenu({ kinds = [], onAdd, label, id, choices = null, more
     choices ??
     kinds.map(kind => ({
       key: kind,
+      icon: { kind },
       label: stepKindLabel(t, kind),
       help: t(`workflows.stepEditor.kindHelp.${kindKeyOf(kind)}`, KIND_HELP[kind]),
       pick: () => onAdd(kind)
     }));
   const extra = showMore && more ? more : [];
   return (
-    <div className="mt-2">
+    <div className={compact ? 'py-0.5' : 'mt-2'}>
       <button
         type="button"
         ref={toggleRef}
-        className={SMALL_BUTTON_CLASS}
+        className={
+          compact
+            ? 'flex h-6 w-6 items-center justify-center rounded-full text-fg-secondary hover:bg-subtle hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus'
+            : SMALL_BUTTON_CLASS
+        }
+        aria-label={compact || spokenLabel !== label ? spokenLabel : undefined}
+        title={compact ? label : undefined}
         aria-expanded={open}
         aria-controls={id}
         onClick={() => {
@@ -106,10 +163,10 @@ export function AddStepMenu({ kinds = [], onAdd, label, id, choices = null, more
           setOpen(value => !value);
         }}
       >
-        {label}
+        {compact ? <Icon name="plus" className="h-5 w-5" aria-hidden="true" /> : label}
       </button>
       {open && (
-        <ul id={id} className="mt-2 grid gap-1 sm:grid-cols-2">
+        <ul id={id} className="mb-2 mt-2 grid gap-1 sm:grid-cols-2">
           {[...entries, ...extra].map((entry, index) => (
             <li key={entry.key}>
               <button
@@ -125,10 +182,13 @@ export function AddStepMenu({ kinds = [], onAdd, label, id, choices = null, more
                   setOpen(false);
                   entry.pick();
                 }}
-                className="w-full rounded-control border border-line bg-surface px-2 py-1.5 text-left hover:bg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+                className="flex h-full w-full items-start gap-2 rounded-control border border-line bg-surface px-2 py-1.5 text-left hover:bg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
               >
-                <span className="block text-sm font-medium text-fg">{entry.label}</span>
-                <span className="block text-xs text-fg-muted">{entry.help}</span>
+                {entry.icon && <StepIcon {...entry.icon} />}
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-fg">{entry.label}</span>
+                  <span className="block text-xs text-fg-muted">{entry.help}</span>
+                </span>
               </button>
             </li>
           ))}
@@ -200,6 +260,7 @@ function StepListEditor({
   // In the simple view the references are the editor's own: a move or a removal
   // works on the workflow without them, and the change wires it again.
   const base = simple ? unwireSimpleSteps(workflow) : workflow;
+  const places = catalog?.places ?? null;
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const [openIds, setOpenIds] = useState(() => new Set());
@@ -296,10 +357,10 @@ function StepListEditor({
       return next;
     });
 
-  const add = (kind, parent, choice = null) => {
+  const add = (kind, parent, choice = null, place = {}) => {
     const result = choice
-      ? addSimpleStep(workflow, choice, parent)
-      : addStep(workflow, kind, parent);
+      ? addSimpleStep(workflow, choice, parent, places, place)
+      : addStep(workflow, kind, parent, place);
     if (
       apply(
         result,
@@ -348,27 +409,125 @@ function StepListEditor({
   };
 
   /** The simple Add step menu: the simple steps first, the other kinds behind "More". */
-  const simpleMenu = (parent, simpleChoices, kinds) => {
+  const simpleMenu = (parent, choices, kinds, place) => {
+    // A search nobody set up is not offered.
+    const canFind = !places || places.ifinder || places.project;
+    const simpleChoices = choices.filter(choice => canFind || choice.key !== 'find');
     const shown = new Set(simpleChoices.map(choice => choice.kind));
     return {
       choices: simpleChoices.map(choice => ({
         key: choice.key,
+        icon: { kind: choice.kind, report: choice.report },
         label: t(`workflows.simpleSteps.kinds.${choice.key}`, SIMPLE_NAMES[choice.key]),
         help: t(`workflows.simpleSteps.help.${choice.key}`, SIMPLE_HELP[choice.key]),
-        pick: () => add(choice.kind, parent, choice)
+        pick: () => add(choice.kind, parent, choice, place)
       })),
       more: kinds
-        .filter(kind => !shown.has(kind))
+        .filter(kind => !shown.has(kind) && (canFind || kind !== 'find-documents'))
         .map(kind => ({
           key: kind,
+          icon: { kind },
           label: stepKindLabel(t, kind),
           help: t(`workflows.stepEditor.kindHelp.${kindKeyOf(kind)}`, KIND_HELP[kind]),
-          pick: () => add(kind, parent)
+          pick: () => add(kind, parent, null, place)
         }))
     };
   };
 
-  const renderRow = (step, number, list) => {
+  /** What a screen reader hears when a step moved into an arm. */
+  const armMessage = (step, branchId, arm) => {
+    const params = {
+      step: nameOf(step),
+      branch: nameOf(steps.find(entry => entry.id === branchId))
+    };
+    return arm === 'ifTrue'
+      ? t(
+          'workflows.stepEditor.announce.onlyYes',
+          '“{{step}}” now runs only when “{{branch}}” is Yes',
+          params
+        )
+      : t(
+          'workflows.stepEditor.announce.onlyNo',
+          '“{{step}}” now runs only when “{{branch}}” is No',
+          params
+        );
+  };
+
+  const stepsById = new Map(steps.map(step => [step.id, step]));
+
+  /** What stands under a step: a plus, or a way of a Branch that runs nothing. */
+  const renderBelow = (step, { type, depth, before, arm }, parent) => {
+    const empty = type === 'empty';
+    const params = {
+      step: nameOf(step),
+      branch: arm ? nameOf(stepsById.get(arm.branch)) : ''
+    };
+    // Two Branches show the same short words: a screen reader also hears which one.
+    let spokenLabel;
+    let label = t('workflows.stepEditor.addBelow', 'Add a step below “{{step}}”', params);
+    if (arm?.arm === 'ifTrue') {
+      label = empty
+        ? t('workflows.stepEditor.addYes', 'Add a step for Yes')
+        : t(
+            'workflows.stepEditor.addBelowYes',
+            'Add a step below “{{step}}”, when “{{branch}}” is Yes',
+            params
+          );
+    } else if (arm) {
+      label = empty
+        ? t('workflows.stepEditor.addNo', 'Add a step for No')
+        : t(
+            'workflows.stepEditor.addBelowNo',
+            'Add a step below “{{step}}”, when “{{branch}}” is No',
+            params
+          );
+    }
+    if (empty) {
+      spokenLabel =
+        arm.arm === 'ifTrue'
+          ? t('workflows.stepEditor.addYesOf', 'Add a step for Yes of “{{branch}}”', params)
+          : t('workflows.stepEditor.addNoOf', 'Add a step for No of “{{branch}}”', params);
+    }
+    const key = `${step.id}-${type}-${depth}-${arm?.arm || 'all'}`;
+    const place = { before, arm };
+    const kinds = parent ? BODY_KINDS : ADDABLE_KINDS;
+    const choices = parent ? SIMPLE_BODY_CHOICES : SIMPLE_CHOICES;
+    const menu = (
+      <AddStepMenu
+        id={`add-at-${key}`}
+        kinds={kinds}
+        {...(simple ? simpleMenu(parent, choices, kinds, place) : {})}
+        compact={!empty}
+        label={label}
+        spokenLabel={spokenLabel}
+        onAdd={kind => add(kind, parent, null, place)}
+      />
+    );
+    if (!empty) {
+      return (
+        <div key={key} className={`${indentOf(depth)} pl-3`} data-testid={`add-${key}`}>
+          {menu}
+        </div>
+      );
+    }
+    return (
+      <div
+        key={key}
+        className={`${indentOf(depth)} mt-1 rounded-control border border-dashed border-line px-3 pb-2`}
+        data-testid={`empty-${arm.branch}-${arm.arm}`}
+      >
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+          <ArmBadge arm={arm.arm} />
+          {arm.arm === 'ifTrue'
+            ? t('workflows.stepEditor.emptyYes', 'Nothing runs only for Yes.')
+            : t('workflows.stepEditor.emptyNo', 'Nothing runs only for No.')}
+        </p>
+        {menu}
+      </div>
+    );
+  };
+
+  const renderRow = ({ step, notes, path, apart, below }, number, list) => {
     const open = openIds.has(step.id);
     const index = list.indexOf(step);
     const first = index === 0 || list[index - 1]?.kind === 'start';
@@ -380,35 +539,51 @@ function StepListEditor({
     const own = problems[step.id] || [];
     const formId = `step-form-${step.id}`;
     const isStart = step.kind === 'start';
-    return (
-      <li
-        key={step.id}
+    const summary = stepSummary(t, step, { workflow, stepsById, language, catalog });
+    const box = (
+      <div
         data-testid={`step-row-${step.id}`}
-        className="rounded-control border border-line bg-surface"
+        className={`${indentOf(path.length)} rounded-control border border-line bg-surface`}
       >
-        <div className="flex flex-wrap items-start gap-2 p-2">
+        {/* The title opens the step from anywhere on its row. */}
+        <div className="relative flex flex-wrap items-start gap-2 p-2">
           <span
             aria-hidden="true"
-            className="w-6 shrink-0 pt-1 text-right text-sm tabular-nums text-fg-muted"
+            className="min-w-6 shrink-0 pt-1.5 text-right text-sm tabular-nums text-fg-muted"
           >
             {number}.
           </span>
-          <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-medium text-fg">
-              <button
-                type="button"
-                ref={register(`edit-${step.id}`)}
-                aria-expanded={open}
-                aria-controls={formId}
-                onClick={() => toggle(step.id)}
-                className="text-left hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+          <StepIcon kind={step.kind} report={simple && isReportStep(workflow, step)} />
+          <div className="min-w-0 flex-1 basis-40">
+            <div className="flex flex-wrap items-center gap-x-2">
+              {path.length > 0 && <ArmBadge arm={path.at(-1).arm} />}
+              <h3 className="text-sm font-medium text-fg">
+                <button
+                  type="button"
+                  ref={register(`edit-${step.id}`)}
+                  aria-expanded={open}
+                  aria-controls={formId}
+                  onClick={() => toggle(step.id)}
+                  className="text-left after:absolute after:inset-0 after:content-[''] hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+                >
+                  <span className="sr-only">
+                    {t('workflows.stepEditor.stepNumber', 'Step {{number}}:', { number })}{' '}
+                  </span>
+                  {nameOf(step)}
+                </button>
+              </h3>
+              {nameOf(step) !== kindLabelOf(step) && (
+                <p className="text-xs text-fg-muted">{kindLabelOf(step)}</p>
+              )}
+            </div>
+            {summary.length > 0 && (
+              <p
+                className="line-clamp-2 break-words text-xs text-fg-secondary sm:line-clamp-1"
+                data-testid={`step-summary-${step.id}`}
               >
-                <span className="sr-only">
-                  {t('workflows.stepEditor.stepNumber', 'Step {{number}}:', { number })}{' '}
-                </span>
-                {nameOf(step)}
-              </button>
-            </h3>
+                <PartsLine parts={summary} />
+              </p>
+            )}
             {drafted.has(step.id) && (
               <p className="text-xs font-medium text-primary-fg" data-testid="drafted-step">
                 {t('workflows.describeStep.newBadge', 'Added from your description')}
@@ -425,15 +600,31 @@ function StepListEditor({
                   : t('workflows.conversation.changedBadge', 'Changed in the conversation')}
               </p>
             )}
-            {nameOf(step) !== kindLabelOf(step) && (
-              <p className="text-xs text-fg-muted">{kindLabelOf(step)}</p>
-            )}
             {missing.length > 0 && (
               <p className="text-xs text-warning">
                 {t('workflows.stepEditor.needs', 'Still needs: {{fields}}', {
                   fields: missing.join(', ')
                 })}
               </p>
+            )}
+            {!isStart && (
+              // Above the row's own button.
+              <div className="relative z-10 w-fit">
+                <BranchNote
+                  notes={notes}
+                  quiet={!apart}
+                  steps={steps}
+                  step={step}
+                  nameOf={nameOf}
+                  onPick={(branch, arm) =>
+                    apply(
+                      { workflow: putInArm(workflow, step.id, branch, arm) },
+                      armMessage(step, branch, arm),
+                      `edit-${step.id}`
+                    )
+                  }
+                />
+              </div>
             )}
             {own.map(message => (
               <p key={message} className="text-xs text-danger">
@@ -443,32 +634,28 @@ function StepListEditor({
           </div>
           {!isStart && (
             <fieldset
-              className="m-0 min-w-0 border-0 p-0 flex w-full flex-wrap gap-1 pl-8 sm:w-auto sm:pl-0"
+              className="relative z-10 m-0 flex min-w-0 border-0 p-0"
               aria-label={t('workflows.stepEditor.actionsFor', 'Actions for “{{step}}”', {
                 step: nameOf(step)
               })}
             >
-              <button
-                type="button"
-                ref={register(`up-${step.id}`)}
-                className={SMALL_BUTTON_CLASS}
+              <RowButton
+                icon="chevron-up"
+                label={t('workflows.stepEditor.moveUp', 'Move up')}
+                buttonRef={register(`up-${step.id}`)}
                 disabled={first}
                 onClick={() => move(step, -1)}
-              >
-                {t('workflows.stepEditor.moveUp', 'Move up')}
-              </button>
-              <button
-                type="button"
-                ref={register(`down-${step.id}`)}
-                className={SMALL_BUTTON_CLASS}
+              />
+              <RowButton
+                icon="chevron-down"
+                label={t('workflows.stepEditor.moveDown', 'Move down')}
+                buttonRef={register(`down-${step.id}`)}
                 disabled={last}
                 onClick={() => move(step, 1)}
-              >
-                {t('workflows.stepEditor.moveDown', 'Move down')}
-              </button>
-              <button
-                type="button"
-                className={SMALL_BUTTON_CLASS}
+              />
+              <RowButton
+                icon="document-duplicate"
+                label={t('workflows.stepEditor.duplicate', 'Duplicate')}
                 onClick={() => {
                   const result = simple
                     ? duplicateSimpleStep(base, step.id)
@@ -481,12 +668,10 @@ function StepListEditor({
                     result.id ? `edit-${result.id}` : null
                   );
                 }}
-              >
-                {t('workflows.stepEditor.duplicate', 'Duplicate')}
-              </button>
-              <button
-                type="button"
-                className={SMALL_BUTTON_CLASS}
+              />
+              <RowButton
+                icon="trash"
+                label={t('workflows.stepEditor.remove', 'Remove')}
                 onClick={() => {
                   const target = list[index - 1] || list[index + 1];
                   // The only step of a For each: the focus goes to the For each.
@@ -501,9 +686,7 @@ function StepListEditor({
                     focusKey
                   );
                 }}
-              >
-                {t('workflows.stepEditor.remove', 'Remove')}
-              </button>
+              />
             </fieldset>
           )}
         </div>
@@ -522,7 +705,7 @@ function StepListEditor({
           </div>
         )}
         {step.kind === 'for-each' && (
-          <div className="border-t border-line py-2 pl-8 pr-2">
+          <div className="border-t border-line py-2 pl-3 pr-2 sm:pl-8">
             <p className="text-xs font-medium text-fg-secondary">
               {t('workflows.stepEditor.forEachBody', 'For each item, run:')}
             </p>
@@ -538,6 +721,12 @@ function StepListEditor({
             />
           </div>
         )}
+      </div>
+    );
+    return (
+      <li key={step.id} className={below.length ? undefined : 'pb-2'}>
+        {box}
+        {below.map(entry => renderBelow(step, entry, step.parent ?? null))}
       </li>
     );
   };
@@ -552,8 +741,8 @@ function StepListEditor({
       );
     }
     return (
-      <ol className="mt-1 space-y-2" data-testid={parent ? `step-body-${parent}` : 'step-list'}>
-        {list.map((step, index) => renderRow(step, `${prefix}${index + 1}`, list))}
+      <ol className="mt-1" data-testid={parent ? `step-body-${parent}` : 'step-list'}>
+        {rowsOf(steps, parent).map((row, index) => renderRow(row, `${prefix}${index + 1}`, list))}
       </ol>
     );
   }
@@ -623,7 +812,7 @@ function StepListEditor({
         <p className="text-sm text-fg-muted">
           {t(
             'workflows.stepEditor.intro',
-            'The steps run from top to bottom. Open a step to change it.'
+            'The steps run from top to bottom. Open a step to change it. The plus adds a step in between.'
           )}
         </p>
         {refusal && (

@@ -318,6 +318,49 @@ export const E2E_SCRIPTS = {
     ),
     say('E2E script delegate-two-hold: done')
   ],
+  // tests/walkthrough/sub-agents-many.walkthrough.js: seven tasks in one step.
+  // Five sub-agents report, one fails at its model, and one task is too short
+  // for a sub-agent, so that call starts none.
+  'delegate-seven': [
+    callTools(
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 travel policy and report its hotel limits.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 travel policy and report its meal allowances per country.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 travel policy and report its rules for rental cars.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 travel policy and report its rules for train tickets.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 travel policy and report its rules for flights.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: { task: 'e2e-fail Find the 2025 travel policy and report its rules for taxis.' }
+      },
+      { name: 'delegate', args: { task: 'Find the policy.' } }
+    ),
+    say('E2E script delegate-seven: done')
+  ],
   // tests/e2e-agents/delegate.spec.js: one sub-agent whose model call fails
   // (`e2e-fail` in its task) next to one that reports.
   'delegate-fail': [
@@ -365,6 +408,29 @@ export const E2E_SCRIPTS = {
       }
     }),
     say('I will look at ticket IT-4711 again tomorrow at 9:00.')
+  ],
+  // tests/walkthrough/composer-work-strip.walkthrough.js: one answer lets a
+  // sub-agent go on in the background (it hangs at the model stub until it is
+  // stopped) and schedules a follow-up for tomorrow.
+  'background-and-followup': [
+    callTools(
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-hang:background-and-followup Read every supplier contract of 2025 and report which ones end this year.',
+          background: true
+        }
+      },
+      {
+        name: 'schedule_followup',
+        args: {
+          at: 'tomorrow 09:00',
+          prompt: 'Check whether ticket IT-4711 was closed and tell the user what changed.',
+          cancelOn: ['user_message']
+        }
+      }
+    ),
+    say('A sub-agent reads the supplier contracts, and I look at ticket IT-4711 again tomorrow.')
   ],
   // tests/walkthrough/agent-todo-list.walkthrough.js: an agent keeps a to-do
   // list for a task of three steps and updates it as it works.
@@ -588,6 +654,82 @@ export const E2E_SCRIPTS = {
       }
     }),
     say('Ticket SUP-1042 is created: Printer on the 3rd floor does not print.')
+  ],
+  // tests/walkthrough/sub-agent-asks-options.walkthrough.js: a sub-agent asks
+  // a question with twelve options, which the card offers as a list to search.
+  // tests/walkthrough/sub-agents-full-house.walkthrough.js: ten sub-agents
+  // in one answer. One fails, one task is too short to start, three ask a
+  // question and five go on in the background (they hang at the stub).
+  'delegate-ten': [
+    // The background ones in a step of their own: they return at once, and an
+    // answer that has read content from outside starts none in the background.
+    callTools(
+      ...['supplier', 'rental', 'insurance', 'service', 'licence'].map(kind => ({
+        name: 'delegate',
+        args: {
+          task: `e2e-hang:delegate-ten-${kind} Read every ${kind} contract of 2025 and report which ones end this year.`,
+          background: true
+        }
+      }))
+    ),
+    callTools(
+      {
+        name: 'delegate',
+        args: { task: 'e2e-fail Find the 2025 travel policy and report its rules for taxis.' }
+      },
+      { name: 'delegate', args: { task: 'Find the policy.' } },
+      ...['hotel limits', 'meal allowances', 'rules for rental cars'].map(topic => ({
+        name: 'delegate',
+        args: {
+          task: `e2e-script:delegate-ask-child Find the open claims about ${topic} of the year the user names, and report them.`
+        }
+      }))
+    ),
+    say('E2E script delegate-ten: done')
+  ],
+  'delegate-ask-options': [
+    callTools({
+      name: 'delegate',
+      args: {
+        task: 'e2e-script:delegate-ask-options-child Find the meal allowance of the country the user names, and report it.'
+      }
+    }),
+    say('E2E script delegate-ask-options: done')
+  ],
+  'delegate-ask-options-child': [
+    callTools({
+      name: 'ask_user',
+      args: {
+        question: 'Which country?',
+        input_type: 'select',
+        options: [
+          'Austria',
+          'Belgium',
+          'Denmark',
+          'Finland',
+          'France',
+          'Germany',
+          'Italy',
+          'Netherlands',
+          'Norway',
+          'Poland',
+          'Spain',
+          'Sweden'
+        ].map(label => ({ label, value: label.toLowerCase() }))
+      }
+    }),
+    say(
+      [
+        '## Findings',
+        'The meal allowance is 40 EUR a day.',
+        '## Evidence',
+        'The country the user named.',
+        '## Open questions',
+        'None.',
+        '## Not done',
+        'Nothing.'
+      ].join('\n')
+    )
   ],
   'delegate-ask-child': [
     callTools({

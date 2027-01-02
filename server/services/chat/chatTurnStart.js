@@ -49,7 +49,11 @@ import { isAnonymousUser } from '../loop/runIdentity.js';
 import { getIntegrationConnectionService } from '../integrations/auth/IntegrationConnectionService.js';
 import { resolveChatScopes, resolveChatSearches } from '../integrations/scopes/index.js';
 import { appendMcpAppContext, renderMcpAppContext } from '../mcp/mcpAppContext.js';
-import { startAgentProcedure, tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
+import {
+  startAgentProcedure,
+  startWorkflowFromForm,
+  tryHandleMentionWorkflow
+} from '../workflow/mentionWorkflow.js';
 import { candidateModels, observeSensitivity } from '../routing/observeTurn.js';
 import { failoverModeFor, failoverNeeds, mayTakeOver } from '../routing/failover.js';
 import { CLEARANCE_REFUSAL, enforceManualPick } from '../routing/enforceTurn.js';
@@ -1822,7 +1826,8 @@ function procedureOf(record) {
 }
 
 /**
- * Hand a message that mentions a workflow (`@workflow`) to that workflow, or
+ * Hand a message that mentions a workflow (`@workflow`) or carries its
+ * filled-in form (`workflowStart`) to that workflow, or
  * a message to a fixed agent to the agent's procedure.
  *
  * @param {Object} draft
@@ -1875,19 +1880,23 @@ export async function handOffToWorkflow(draft) {
   }
   // A project test hands nothing on: an @mention stays plain text, for
   // the workflow would run with its own projects (#3309).
-  const mention = draft.projectTest
-    ? { handled: false }
-    : await tryHandleMentionWorkflow({
-        messages: [request.message],
-        conversation: draft.conversation,
-        chatId: request.chatId,
-        appId: request.appId,
-        messageId: request.messageId,
-        modelId: draft.settings.modelId,
-        user: draft.user,
-        clientLanguage: draft.language,
-        persistence: draft.persistence
-      });
+  let mention = { handled: false };
+  if (!draft.projectTest) {
+    const turn = {
+      messages: [request.message],
+      conversation: draft.conversation,
+      chatId: request.chatId,
+      appId: request.appId,
+      messageId: request.messageId,
+      modelId: draft.settings.modelId,
+      user: draft.user,
+      clientLanguage: draft.language,
+      persistence: draft.persistence
+    };
+    // A filled-in form first: the text beside it may hold an `@` of its own.
+    mention = await startWorkflowFromForm({ ...turn, replacedMessage: draft.replacedMessage });
+    if (!mention.handled) mention = await tryHandleMentionWorkflow(turn);
+  }
   if (!mention.handled) return null;
   // A refusal carries its status; its body is `{ error, code }` or `{ message }`.
   if (mention.statusCode >= 400) {
@@ -2345,16 +2354,49 @@ function turnRunContext(turn) {
   return resolved.ok ? resolved.context : null;
 }
 
+/** Sub-agents a wake marker names at most, and the length of a name. */
+const MAX_WAKE_SUB_AGENTS = 10;
+const MAX_WAKE_TITLE_CHARS = 120;
+
+/**
+ * The sub-agent whose report a wake took in, from the fields the server set
+ * on the report (`delegation/report.js`): its run, the title the server gave
+ * it, how it ended and its stored report. Never the report's text.
+ *
+ * @param {WakeRequest} wake
+ * @returns {{runId: string, title?: string, state?: string, reportId?: string}|null}
+ */
+function wakeSubAgentOf(wake) {
+  const fields = wake?.fields && typeof wake.fields === 'object' ? wake.fields : {};
+  if (typeof fields.child !== 'string' || !fields.child) return null;
+  const text = value => (typeof value === 'string' && value ? value : null);
+  const title = text(fields.title);
+  return {
+    runId: fields.child,
+    ...(title ? { title: title.slice(0, MAX_WAKE_TITLE_CHARS) } : {}),
+    ...(text(fields.state) ? { state: fields.state } : {}),
+    ...(text(fields.report) ? { reportId: fields.report } : {})
+  };
+}
+
 /**
  * What the answer of a woken turn records of the event that woke it: ids,
- * the origin and the times, never its text.
+ * the origin and the times, never its text. A wake by reports also names the
+ * sub-agents that reported (`subAgents`, ten at most).
  *
  * @param {WakeRequest} wake
  * @returns {{eventId: string, origin: string, type: string, scheduledAt: string,
- *   dueAt?: string, reports?: number}}
+ *   dueAt?: string, reports?: number, subAgents?: Object[]}}
  */
 export function wakeMarkerOf(wake) {
   const more = Array.isArray(wake.more) ? wake.more.length : 0;
+  const subAgents =
+    wake.type === 'delegate.report'
+      ? [wake, ...(Array.isArray(wake.more) ? wake.more : [])]
+          .map(wakeSubAgentOf)
+          .filter(Boolean)
+          .slice(0, MAX_WAKE_SUB_AGENTS)
+      : [];
   return {
     eventId: wake.eventId,
     origin: wake.origin,
@@ -2363,6 +2405,7 @@ export function wakeMarkerOf(wake) {
     ...(wake.dueAt ? { dueAt: wake.dueAt } : {}),
     // How many sub-agent reports the wake took in.
     ...(wake.type === 'delegate.report' ? { reports: 1 + more } : {}),
+    ...(subAgents.length > 0 ? { subAgents } : {}),
     // Which new run of a goal this is (`agents/goalContinuation.js`).
     ...(wake.type === GOAL_CONTINUE_EVENT_TYPE && Number.isInteger(wake.fields?.continuation)
       ? { continuation: wake.fields.continuation }
@@ -2705,6 +2748,8 @@ async function runModelTurn(run) {
       ...(turn.runAgain ? { runAgain: turn.runAgain } : {}),
       // A woken turn: the event that woke it enters the transcript as data.
       ...(turn.wake ? { wake: turn.wake } : {}),
+      // What the run's start says of it: ids, origin and times, never its text.
+      ...(turn.wake ? { wakeMarker: wakeMarkerOf(turn.wake) } : {}),
       // A message instead of that choice: the model is told the outcome is unknown.
       ...(turn.afterAttention ? { afterAttention: turn.afterAttention } : {}),
       // The job is put back at a shutdown: an abort for it stores no answer.

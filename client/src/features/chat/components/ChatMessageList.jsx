@@ -86,6 +86,7 @@ function MessageLog({
 }) {
   const { t } = useTranslation();
   const chatContainerRef = useRef(null);
+  const answerRunning = messages.some(message => message.loading === true);
   const { uiConfig } = useUIConfig();
   // Links in answers: which addresses the chat's sources vouch for, and what to
   // do with the rest (`answers.unverifiedLinks`). One policy for every answer,
@@ -310,6 +311,7 @@ function MessageLog({
                 onOpenSourceInApp={onOpenSourceInApp}
                 linkPath={linkPath}
                 mcpAppHost={mcpAppHost}
+                answerRunning={answerRunning}
                 scheduleEnabledTools={scheduleEnabledTools}
                 scheduleIntegrationScopes={scheduleIntegrationScopes}
                 scheduleWebsearchEnabled={scheduleWebsearchEnabled}

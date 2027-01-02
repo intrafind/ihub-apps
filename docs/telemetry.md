@@ -509,6 +509,10 @@ Workflows:
   daily job that deletes agents without an owner after 30 days has the root span
   `agent_ownerless.sweep` with `ihub.agent_ownerless.count`, `.deleted` and `.failed`. It counts each
   deleted agent in `ihub.retention.deleted` as the kind `agent`. No agent or person is a label.
+- The daily job that deletes personal workflows without an owner after 30 days has the root span
+  `user_workflow_ownerless.sweep` with `ihub.user_workflow_ownerless.count`, `.deleted` and
+  `.failed`. It counts each deleted workflow in `ihub.retention.deleted` as the kind
+  `user_workflow`. No workflow or person is a label.
 - `ihub.agent.runs.waiting` - runs of agents that wait for a person, by `ihub.agent_wait.state`
   (`within`, `overdue` = longer than `agents.attention.waitingHours`). Reported every 10 minutes by
   the one process that holds the scheduler lock: use the maximum across workers. The check that
@@ -556,6 +560,11 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
 - `ihub.subagents.started` - counter of the sub-agents a `delegate` call started, by
   `ihub.subagent.mode`: `wait` (the answer waits for the report) or `background` (it goes on after
   the answer).
+- `ihub.subagents.questions_refused` - counter of the questions of a sub-agent that iHub did not
+  show, and of the answers it did not pass on, by `ihub.subagent.question_refusal`: `secret` (the
+  question asked for a password, a key or a code) and `answer_secret` (the answer held a secret of
+  the installation). The count says how often the checks matched, not why: a harmless question
+  that names a password counts too. A steady count is a reason to look at the audit entries.
 - `ihub.subagents.refused` - counter of the `delegate` calls that started no sub-agent, by
   `ihub.subagent.refusal`: `per_answer`, `per_answer_tokens`, `per_user`, `per_model` and `installation` (a limit was reached), `level_off` (the app
   may not delegate), `background_not_allowed`, `background_outside_content` (the answer had read
@@ -709,7 +718,8 @@ iHub product counters & gauges:
   one project), refreshed about every 10 seconds
 - `ihub.retention.deleted` - counter of what the retention sweeps deleted, by
   `ihub.retention.kind` (`chat`, `original_file`, `notification`, `announcement`, `agent`: an agent
-  without an owner, `agent_change`: a day of an agent's change record) and `ihub.retention.rule`
+  without an owner, `user_workflow`: a personal workflow without an owner, `agent_change`: a day of
+  an agent's change record) and `ihub.retention.rule`
   (`age`, `count`, `temporary`). A chat counts once with everything it takes along; an original file counts
   when its original is discarded and its text kept. Per process: sum across workers
 - `ihub.agents.end_questions` - counter of the questions how the task of an agent ended, asked when

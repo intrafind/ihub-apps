@@ -811,6 +811,12 @@ export function storableMessageExtras(message = {}) {
           : null
     };
   }
+  // The workflow whose filled-in form started the turn. The answers are the
+  // run's inputs, and the text repeats them for the reader.
+  const startedWorkflow = message.metadata?.workflowStart?.workflowId;
+  if (message.role === 'user' && typeof startedWorkflow === 'string' && startedWorkflow) {
+    metadata.workflowStart = { workflowId: startedWorkflow.slice(0, 200) };
+  }
   if (Object.keys(metadata).length > 0) out.metadata = metadata;
   // The content guardrails the person overruled to send a user turn: names,
   // kinds and counts, and their reason; never the text that matched.

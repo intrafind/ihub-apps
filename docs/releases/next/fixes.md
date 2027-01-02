@@ -420,6 +420,24 @@ With many features on, the collapsed sidebar was taller than the window and did 
 not reach your account menu. Now the icons scroll, and the language, theme and account buttons stay
 at the bottom. **Prompts** also appeared twice there and now appears once.
 
+## Chat: an answer goes on after the connection was lost
+
+**For:** users
+
+When the server restarted during an answer, the page wrote "Stream reading error" into it and
+stopped. You had to reload to see the rest. Now the text stays and the page reconnects by itself. It
+then shows the rest, or how the answer ended. If your message was not saved, you can send it again
+with one click.
+
+## Sign-in: fast with many accounts, also when everybody starts at once
+
+**For:** operators
+
+With thousands of accounts, signing in through an identity provider could take many seconds when
+many people started work at the same time. iHub rewrote the whole user file for each person's first
+sign-in of the day. Now it stores only the day, in a small file of its own, and new accounts that
+arrive together share a write. The **Last Active** dates in **Admin → Users** stay as they were.
+
 ## Workflows: a Jira action that fails stops its step
 
 **For:** admins · users

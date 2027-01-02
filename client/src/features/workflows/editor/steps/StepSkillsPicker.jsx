@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FIELD_LABEL_CLASS } from './stepFields';
+import { FIELD_LABEL_CLASS, SMALL_BUTTON_CLASS } from './stepFields';
 
 /** One skill: its name, and what it is for. */
 function SkillRow({ name, description, checked, onChange }) {
@@ -29,8 +30,9 @@ function SkillRow({ name, description, checked, onChange }) {
 }
 
 /**
- * The skills an Agent step works with. A skill the installation does not offer
- * (any more) stays in the list until it is unticked.
+ * The skills an Agent step works with: the picked ones, and a list that opens
+ * below them. A skill the installation does not offer (any more) stays until it
+ * is taken off.
  *
  * @param {Object} props
  * @param {string} props.label
@@ -42,6 +44,8 @@ function SkillRow({ name, description, checked, onChange }) {
  */
 function StepSkillsPicker({ label, hint, skills, catalog, onChange }) {
   const { t } = useTranslation();
+  const listId = useId();
+  const [open, setOpen] = useState(false);
   const selected = Array.isArray(skills) ? skills : [];
   const offered = catalog || [];
   const gone = selected
@@ -63,17 +67,58 @@ function StepSkillsPicker({ label, hint, skills, catalog, onChange }) {
     <fieldset className="space-y-2" data-testid="step-skills">
       <legend className={FIELD_LABEL_CLASS}>{label}</legend>
       <p className="text-xs text-fg-muted">{hint}</p>
-      <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-control border border-line">
-        {[...gone, ...offered].map(({ name, title, description }) => (
-          <SkillRow
-            key={name}
-            name={title || name}
-            description={description}
-            checked={selected.includes(name)}
-            onChange={on => toggle(name, on)}
-          />
-        ))}
-      </ul>
+      {selected.length > 0 && (
+        <ul className="flex flex-wrap gap-1">
+          {selected.map(name => {
+            const shown = gone.find(entry => entry.name === name)?.title || name;
+            return (
+              <li
+                key={name}
+                className="inline-flex max-w-full items-center gap-1 rounded-control bg-chip px-2 py-0.5 text-xs text-chip-fg"
+              >
+                <span className="min-w-0 break-words">{shown}</span>
+                <button
+                  type="button"
+                  className="rounded-control px-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+                  aria-label={t('workflows.stepEditor.tools.remove', 'Remove {{name}}', {
+                    name: shown
+                  })}
+                  onClick={() => toggle(name, false)}
+                >
+                  <span aria-hidden="true">✕</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <button
+        type="button"
+        className={SMALL_BUTTON_CLASS}
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        {open
+          ? t('workflows.stepEditor.tools.close', 'Close the list')
+          : t('workflows.stepEditor.chooseSkills', 'Choose skills')}
+      </button>
+      {open && (
+        <ul
+          id={listId}
+          className="max-h-72 divide-y divide-line overflow-y-auto rounded-control border border-line"
+        >
+          {[...gone, ...offered].map(({ name, title, description }) => (
+            <SkillRow
+              key={name}
+              name={title || name}
+              description={description}
+              checked={selected.includes(name)}
+              onChange={on => toggle(name, on)}
+            />
+          ))}
+        </ul>
+      )}
     </fieldset>
   );
 }

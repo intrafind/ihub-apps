@@ -47,8 +47,8 @@ export function createIndexCache() {
         entries.delete(entries.keys().next().value);
         evicted += 1;
       }
-      // A 10 MB text takes about 55 MB of heap as an index: hold the cache to a
-      // weight too, dropping the oldest, never the entry just added.
+      // A 10 MB text takes about 55 MB of heap as an index, German prose up to 95 MB:
+      // hold the cache to a weight too, dropping the oldest, never the entry just added.
       let weight = chars();
       for (const oldest of [...entries.keys()]) {
         if (weight <= maxChars || entries.size <= 1) break;

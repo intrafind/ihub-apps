@@ -18,6 +18,8 @@ import { OPTIONAL_COUNTERS } from '../loop/llmUsage.js';
 import { resolveTitleModel } from './chatTitles.js';
 import { chatCompactionSettings } from './chatPersistence.js';
 import modelDiscoveryService from '../ModelDiscoveryService.js';
+import { DELEGATE_TOOL_ID } from '../delegation/delegateToolIds.js';
+import { resolve as resolveLimits } from '../run/limits.js';
 
 /** The log component of a chat turn, whichever module writes the line. */
 export const COMPONENT = 'ChatService';
@@ -95,21 +97,54 @@ export function chatContextPolicies(model) {
  * most four at once (`segmentPlanner`, mode `readOnly`). A call that changes
  * something, asks a person or needs an approval makes its step serial again.
  *
+ * The sub-agents of one step are the exception (#4670): with the feature
+ * `subAgents` on, a step whose calls are all `delegate` calls starts them side
+ * by side, whatever `parallelToolCalls` says, as many at once as the person
+ * may have working (`subAgents.maxConcurrentPerUser`, 10 at most). More at once
+ * would only be refused. The opt-out of a model holds for them too.
+ *
  * @param {Object} params
  * @param {Object} params.app - the app (its `toolChoice`)
  * @param {Object} [params.model] - resolved model config
+ * @param {Object} [params.user] - the person the turn runs for (their sub-agent limit)
  * @param {Object} [params.features] - feature configuration (default: the cached one)
  * @returns {Object} `policies.tools`
  * @example
  * chatToolPolicies({ app: {}, model: { id: 'm' }, features: {} })
  * // → { parallel: false, choice: undefined }
  */
-export function chatToolPolicies({ app, model, features = configCache.getFeatures() }) {
-  const sideBySide =
-    isFeatureEnabled('parallelToolCalls', features) && model?.parallelToolCalls !== false;
+export function chatToolPolicies({ app, model, user, features = configCache.getFeatures() }) {
+  const optedOut = model?.parallelToolCalls === false;
+  const sideBySide = isFeatureEnabled('parallelToolCalls', features) && !optedOut;
+  const subAgentsAtOnce =
+    !optedOut && isFeatureEnabled('subAgents', features) ? subAgentsAtOnceFor(user) : 0;
+  const alwaysParallel =
+    subAgentsAtOnce > 1 ? { alwaysParallel: { [DELEGATE_TOOL_ID]: subAgentsAtOnce } } : {};
   return sideBySide
-    ? { parallel: true, parallelMode: 'readOnly', maxParallel: 4, choice: app?.toolChoice }
-    : { parallel: false, choice: app?.toolChoice };
+    ? {
+        parallel: true,
+        parallelMode: 'readOnly',
+        maxParallel: 4,
+        ...alwaysParallel,
+        choice: app?.toolChoice
+      }
+    : { parallel: false, ...alwaysParallel, choice: app?.toolChoice };
+}
+
+/** The most sub-agents one step starts at once, however high the limit per person is. */
+export const MAX_SUB_AGENTS_AT_ONCE = 10;
+
+/**
+ * How many sub-agents of one step start at once for a person: as many as may
+ * work for them at the same time, 10 at most.
+ *
+ * @param {Object} [user]
+ * @returns {number}
+ */
+function subAgentsAtOnceFor(user) {
+  const limit = resolveLimits('subAgent', user).maxConcurrentPerUser;
+  if (!Number.isFinite(limit)) return MAX_SUB_AGENTS_AT_ONCE;
+  return Math.max(0, Math.min(MAX_SUB_AGENTS_AT_ONCE, Math.floor(limit)));
 }
 
 /**

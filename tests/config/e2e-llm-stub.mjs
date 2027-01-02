@@ -42,6 +42,9 @@
  * - The grading of a Check step (recognised by its instructions) meets every
  *   criterion (see {@link checkGradingFor}); a criterion that says
  *   `e2e-check-unshaped` gets the default reply, so that Check fails.
+ * - A question about a skipped step of a workflow ("Why … skipped?") in a chat that
+ *   offers `chat_workflows_list` calls that tool and answers with the condition it
+ *   names (see {@link workflowQuestionFor}).
  * - The AI search of the redaction app (recognised by its instructions) names the
  *   values of {@link REDACTION_VALUES} that the document holds.
  * - `GET /v1/models` lists the stub's models.
@@ -771,6 +774,42 @@ export function checkGradingFor(body) {
   });
 }
 
+/** A question about a skipped step, in English or German. */
+const WHY_SKIPPED = /^(why .*skip|warum .*(übersprungen|ausgelassen))/i;
+
+/**
+ * The turns of a question about a skipped step of a workflow run, or `null` for
+ * any other request: first a call of `chat_workflows_list`, then an answer from
+ * what it returned.
+ *
+ * @param {Object} body - The chat request body
+ * @returns {{content?: string, toolCalls: Array}|null}
+ */
+export function workflowQuestionFor(body) {
+  const offered = (body?.tools || []).some(tool => tool.function?.name === 'chat_workflows_list');
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const asked = messages.findLastIndex(message => message.role === 'user');
+  const question = textOf(messages[asked]?.content).trim();
+  if (!offered || !WHY_SKIPPED.test(question)) return null;
+  const result = messages.slice(asked + 1).findLast(message => message.role === 'tool');
+  if (!result) {
+    return {
+      toolCalls: [{ id: `call_runs_${asked}`, name: 'chat_workflows_list', arguments: '{}' }]
+    };
+  }
+  const skipped = /"title":\s*"([^"]+)"[^{}]*"skippedBy":\s*\{[^{}]*"title":\s*"([^"]+)"/.exec(
+    textOf(result.content)
+  );
+  if (!skipped) return { content: 'No step was skipped.', toolCalls: [] };
+  const [, step, branch] = skipped;
+  return {
+    content: /^warum/i.test(question)
+      ? `Der Schritt **${step}** wurde übersprungen, weil die Bedingung „${branch}“ nicht zutraf.`
+      : `The step **${step}** was skipped because the condition “${branch}” did not hold.`,
+    toolCalls: []
+  };
+}
+
 function readBody(req) {
   return new Promise(resolve => {
     const chunks = [];
@@ -1386,7 +1425,7 @@ export function startLlmStub(
       draftFor(last, body) ??
       echo;
 
-    const plan = planFor(body, scripts);
+    const plan = planFor(body, scripts) || workflowQuestionFor(body);
     if (plan) {
       if (plan.hangKey || Number.isFinite(plan.slowMs)) await sendOverTime(res, body, plan);
       else sendScripted(res, body, plan);

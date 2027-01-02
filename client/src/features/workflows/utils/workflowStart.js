@@ -144,17 +144,26 @@ export function startFieldsOf(workflow) {
 
 /**
  * The values the dialog starts with: a checkbox shows what the run would take
- * when it is left alone, the default of its input or `false`.
+ * when it is left alone, the default of its input or `false`. Start data that is
+ * edited again goes back into the texts its fields show (the reverse of `startDataOf`).
  *
  * @param {Object} workflow
+ * @param {Object} [data] - Start data from `startDataOf`.
  * @returns {Object} Values by field name.
  */
-export function startValuesOf(workflow) {
-  if (!isStepWorkflow(workflow)) return {};
+export function startValuesOf(workflow, data = {}) {
+  if (!isStepWorkflow(workflow)) return { ...data };
   const start = workflow.steps.find(step => step.kind === 'start');
   const values = {};
   for (const [name, input] of Object.entries(start?.inputs || {})) {
     if (input.type === 'boolean') values[name] = input.default === true;
+    const given = data[name];
+    if (given === undefined || given === null) continue;
+    if (input.type === 'lines' && Array.isArray(given)) values[name] = given.join('\n');
+    else if (input.type === 'select') values[name] = String(given);
+    else if (input.type === 'data' && typeof given !== 'string') {
+      values[name] = JSON.stringify(given, null, 2);
+    } else values[name] = given;
   }
   return values;
 }

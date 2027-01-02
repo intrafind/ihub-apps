@@ -615,11 +615,11 @@ describe('flag on: the POST streams the turn', () => {
       `/api/apps/acme/chat/chat-1?resumeRun=${RUN_ID}&afterLedgerSeq=4`
     );
     expect(mockStreams[1].opts.method).toBeUndefined();
-    // What was drawn is rebuilt, not kept: one answer bubble, no doubled text.
+    // What was drawn stays until the stream sends it anew: one answer bubble.
     const assistants = result.current.messages.filter(m => m.role === 'assistant');
     expect(assistants).toHaveLength(1);
-    expect(assistants[0].content).not.toContain('Partial');
-    // The snapshot then puts the partial text back, once.
+    expect(assistants[0].content).toBe('Partial');
+    // The snapshot then replaces the text: nothing is doubled.
     await open(mockStreams[1]);
     await play(
       mockStreams[1],
@@ -671,7 +671,8 @@ describe('flag on: the POST streams the turn', () => {
     await end(stream);
     await flush();
     expect(mockStreams).toHaveLength(1);
-    expect(lastAssistant(kept.result).content).toContain('The connection was lost');
+    expect(lastAssistant(kept.result).content).toBe('Partial');
+    expect(lastAssistant(kept.result).connection).toEqual({ state: 'lost' });
     kept.unmount();
 
     // A surface that asked for a temporary chat in a chat the server keeps.
@@ -786,8 +787,9 @@ describe('flag on: the POST streams the turn', () => {
     expect(mockStreams).toHaveLength(1);
     const assistants = result.current.messages.filter(m => m.role === 'assistant');
     expect(assistants).toHaveLength(1);
-    expect(assistants[0].content).toContain('Partial');
-    expect(assistants[0].content).toContain('The connection was lost');
+    // The answer's own text is untouched; the line under it says what happened.
+    expect(assistants[0].content).toBe('Partial');
+    expect(assistants[0].connection).toEqual({ state: 'lost' });
     expect(result.current.processing).toBe(false);
   });
 
@@ -800,8 +802,9 @@ describe('flag on: the POST streams the turn', () => {
     expect(mockStreams).toHaveLength(1);
     const assistants = result.current.messages.filter(m => m.role === 'assistant');
     expect(assistants).toHaveLength(1);
-    expect(assistants[0].content).toContain('Partial');
-    expect(assistants[0].content).toContain('The connection was lost');
+    // The answer's own text is untouched; the line under it says what happened.
+    expect(assistants[0].content).toBe('Partial');
+    expect(assistants[0].connection).toEqual({ state: 'lost' });
     expect(result.current.processing).toBe(false);
   });
 

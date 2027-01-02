@@ -60,6 +60,9 @@ export const USER_WORKFLOW_ID_PREFIX = 'uwf_';
  */
 const ID_BYTES = 12;
 
+/** The owner of a shared workflow whose owner's account was deleted (`userWorkflowOwnership.js`). */
+export const NO_OWNER_ID = '__none__';
+
 /** Documents per `list` call while walking an index. */
 const PAGE_SIZE = 200;
 
@@ -535,9 +538,10 @@ export class UserWorkflowRepository {
       const ownerKey = shareTargetKey({ type: 'user', id: owner.id });
       const shares = (workflow.shares || []).filter(share => shareTargetKey(share) !== ownerKey);
       const dropped = shares.length !== (workflow.shares || []).length;
+      const { ownerLeft: _ownerLeft, ...kept } = workflow;
       const stored = await this._write(
         {
-          ...workflow,
+          ...kept,
           ownerId: owner.id,
           ownerName: owner.name,
           // The groups of the new owner are known on their first own request.
@@ -553,6 +557,52 @@ export class UserWorkflowRepository {
       );
       if (dropped) await this._removeMarkers(workflowId, [ownerKey]);
       return stored;
+    });
+  }
+
+  /**
+   * The owner's account is deleted: the workflow stays for the people it is
+   * shared with and is nobody's. It keeps no id or name of the owner, no
+   * triggers and no older revisions, which only the owner's own saves may hold.
+   *
+   * @param {string} workflowId - Workflow id.
+   * @param {Object} [options]
+   * @param {string} [options.now] - ISO clock, for tests.
+   * @returns {Promise<Object|null>}
+   */
+  async leaveOwnerless(workflowId, { now = new Date().toISOString() } = {}) {
+    if (!this.isAvailable() || !isUserWorkflowId(workflowId)) return null;
+    return this._withLock(workflowId, async () => {
+      const { workflow, etag } = await this._load(workflowId);
+      if (!workflow) return null;
+      const owner = String(workflow.ownerId);
+      const nobody = { id: NO_OWNER_ID, name: '' };
+      // Who created, saved or shared it, where that was the owner.
+      const withoutOwner = Object.fromEntries(
+        Object.entries(workflow).map(([key, value]) => [
+          key,
+          key.endsWith('By') && String(value?.id) === owner ? nobody : value
+        ])
+      );
+      // The history first: a run that failed here is repeated as a whole.
+      const versions = await collect(this.documents, USER_WORKFLOW_VERSIONS_NAMESPACE, {
+        ownerId: workflowId,
+        includeData: false
+      });
+      for (const doc of versions) {
+        await this.documents.delete(USER_WORKFLOW_VERSIONS_NAMESPACE, doc.key);
+      }
+      const next = {
+        ...withoutOwner,
+        ownerId: NO_OWNER_ID,
+        ownerName: '',
+        ownerPrincipal: null,
+        ownerPrincipalAt: null,
+        triggers: [],
+        ownerLeft: { at: now }
+      };
+      await this._writeVersion(next, 0);
+      return this._write(next, etag);
     });
   }
 

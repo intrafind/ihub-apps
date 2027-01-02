@@ -496,6 +496,162 @@ describe('the step list editor', () => {
     });
   });
 
+  it('says which steps run for one way of a Branch only, and makes one of the others run so', () => {
+    let current;
+    function Host() {
+      const [workflow, setWorkflow] = useState(() =>
+        normalizeStepWorkflow(
+          {
+            ...createStepWorkflowStarter({ id: 'arms' }),
+            steps: [
+              { id: 'start', kind: 'start' },
+              {
+                id: 'route',
+                kind: 'branch',
+                title: { en: 'Approved?' },
+                when: { exists: 'input.x' },
+                ifTrue: ['a']
+              },
+              { id: 'a', kind: 'agent-step', instructions: 'a' },
+              { id: 'send', kind: 'agent-step', title: { en: 'Send' }, instructions: 'b' }
+            ]
+          },
+          { chain: true }
+        )
+      );
+      current = workflow;
+      return (
+        <AnnouncerProvider>
+          <StepListEditor workflow={workflow} onChange={setWorkflow} />
+        </AnnouncerProvider>
+      );
+    }
+    render(<Host />);
+    expect(screen.getByTestId('runs-only-a')).toHaveTextContent('Only when “Approved?” is Yes');
+    const note = screen.getByTestId('runs-either-send');
+    expect(note).toHaveTextContent('Runs whichever way “Approved?” goes');
+    fireEvent.click(within(note).getByRole('button', { name: 'Run only for Yes' }));
+    expect(screen.getByTestId('runs-only-send')).toHaveTextContent('Only when “Approved?” is Yes');
+    expect(screen.queryByTestId('runs-either-send')).not.toBeInTheDocument();
+    expect(current.steps.find(step => step.id === 'route').ifTrue).toEqual(['a', 'send']);
+  });
+
+  describe('reads at a glance', () => {
+    /** An approval whose Branch runs two steps for Yes, none for No, and one after both. */
+    const approval = () =>
+      normalizeStepWorkflow(
+        {
+          ...createStepWorkflowStarter({ id: 'glance' }),
+          steps: [
+            {
+              id: 'start',
+              kind: 'start',
+              inputs: { mail: { type: 'text', label: { en: 'Mail' } } }
+            },
+            {
+              id: 'ask',
+              kind: 'ask-person',
+              title: { en: 'OK?' },
+              question: 'OK?',
+              answer: 'confirm'
+            },
+            {
+              id: 'route',
+              kind: 'branch',
+              title: { en: 'Approved?' },
+              when: { equals: [{ ref: 'steps.ask.output.answer' }, true] },
+              ifTrue: ['a', 'b']
+            },
+            {
+              id: 'a',
+              kind: 'agent-step',
+              title: { en: 'Answer' },
+              instructions: 'Answer {{mail}}',
+              variables: { mail: { ref: 'input.mail' } },
+              tools: ['web-search']
+            },
+            { id: 'b', kind: 'agent-step', title: { en: 'Send' }, instructions: 'Send it' },
+            {
+              id: 'end',
+              kind: 'write-result',
+              title: { en: 'Save' },
+              name: 'end.md',
+              template: '{{#each list}}\n- {{this.title}}\n{{/each}}',
+              variables: { list: 'chat.sources' }
+            }
+          ]
+        },
+        { chain: true }
+      );
+    const summary = id => screen.getByTestId(`step-summary-${id}`);
+    const order = workflow => workflow.steps.map(step => step.id);
+    const pickKind = (place, kind) =>
+      fireEvent.click(within(place).getByRole('button', { name: new RegExp(`^${kind}`) }));
+
+    it('says in a line what each step does, without template code', () => {
+      render(<Harness initial={approval()} />);
+      expect(summary('start')).toHaveTextContent('Asks for: Mail');
+      expect(summary('a')).toHaveTextContent('Answer Mail · Web search');
+      expect(summary('route')).toHaveTextContent('OK? is “Yes”');
+      expect(summary('end')).toHaveTextContent('end.md · Each entry of The chat → Sources');
+    });
+
+    it('shows a way of a Branch that runs nothing, and adds a step to it', () => {
+      let latest;
+      render(<Harness initial={approval()} onChange={next => (latest = next)} />);
+      expect(screen.queryByTestId('empty-route-ifTrue')).not.toBeInTheDocument();
+      const empty = screen.getByTestId('empty-route-ifFalse');
+      fireEvent.click(
+        within(empty).getByRole('button', { name: 'Add a step for No of “Approved?”' })
+      );
+      pickKind(empty, 'Check');
+      expect(latest.steps.find(step => step.id === 'route').ifFalse).toEqual(['check']);
+      expect(order(latest)).toEqual(['start', 'ask', 'route', 'a', 'b', 'check', 'end']);
+      expect(screen.queryByTestId('empty-route-ifFalse')).not.toBeInTheDocument();
+    });
+
+    it('adds a step between two others, on the same way of the Branch', () => {
+      let latest;
+      render(<Harness initial={approval()} onChange={next => (latest = next)} />);
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Add a step below “Answer”, when “Approved?” is Yes' })
+      );
+      pickKind(screen.getByTestId('add-a-add-1-ifTrue'), 'Check');
+      expect(order(latest)).toEqual(['start', 'ask', 'route', 'a', 'check', 'b', 'end']);
+      expect(latest.steps.find(step => step.id === 'route').ifTrue).toContain('check');
+      expect(latest.steps.find(step => step.id === 'b').after).toEqual(['check']);
+      expect(screen.getByRole('button', { name: 'Step 5: Check' })).toHaveFocus();
+    });
+
+    it('adds a step after both ways, outside the Branch', () => {
+      let latest;
+      render(<Harness initial={approval()} onChange={next => (latest = next)} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Add a step below “Send”' }));
+      pickKind(screen.getByTestId('add-b-add-0-all'), 'Check');
+      expect(order(latest)).toEqual(['start', 'ask', 'route', 'a', 'b', 'check', 'end']);
+      expect(latest.steps.find(step => step.id === 'route').ifTrue).toEqual(['a', 'b']);
+    });
+
+    it('adds a step inside a For each where its plus stands', () => {
+      let latest;
+      const initial = addStep(threeSteps(), 'check', 'each').workflow;
+      render(<Harness initial={initial} onChange={next => (latest = next)} />);
+      pickKind(
+        (() => {
+          const place = screen.getByTestId('add-extract-add-0-all');
+          fireEvent.click(within(place).getByRole('button'));
+          return place;
+        })(),
+        'Ask a person'
+      );
+      expect(latest.steps.filter(step => step.parent === 'each').map(step => step.id)).toEqual([
+        'extract',
+        'ask_person',
+        'check'
+      ]);
+    });
+  });
+
   it('returns the focus to Add step when Escape closes its list', () => {
     render(<Harness initial={threeSteps()} />);
     const toggle = screen.getAllByRole('button', { name: 'Add step' }).at(-1);

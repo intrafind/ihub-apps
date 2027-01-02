@@ -52,7 +52,7 @@ jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
 jest.mock('../../../client/src/api', () => {
   const api = {};
   for (const name of API_NAMES) api[name] = (...args) => mockApi[name](...args);
-  return { __esModule: true, ...api };
+  return { __esModule: true, ...api, fetchApps: () => Promise.resolve([]) };
 });
 
 jest.mock('../../../client/src/api/userIntegrationsApi', () => ({

@@ -51,6 +51,7 @@ export function endedChildOf(runId, info) {
     ...(outcome.reason ? { reason: outcome.reason } : {}),
     ...(outcome.report ? { report: { ...outcome.report } } : {}),
     ...(Number.isInteger(outcome.openQuestions) ? { openQuestions: outcome.openQuestions } : {}),
+    ...(outcome.unanswered > 0 ? { unanswered: outcome.unanswered } : {}),
     ...(outcome.tokens ? { tokens: { ...outcome.tokens } } : {}),
     ...(outcome.refusal ? { refusal: { ...outcome.refusal } } : {})
   };

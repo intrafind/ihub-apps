@@ -72,7 +72,8 @@ its answer. The plan becomes one of your workflows and opens here. See
 2. Give the workflow a name and, if you like, a description.
 3. Open **Start** and add the inputs the workflow asks for when it starts, such as a list of
    topics.
-4. Select **Add step** and pick what the step does. The steps run from top to bottom.
+4. Select **Add step** and pick what the step does. The steps run from top to bottom. The plus
+   between two steps adds one there.
 5. In each step, write in your own words what it should do.
 6. Select **Create workflow**.
 
@@ -80,7 +81,7 @@ You build a workflow from four kinds of steps:
 
 | Step | What it does |
 | --- | --- |
-| **Find documents** | Searches for documents with the words you give it. |
+| **Find documents** | Searches for documents with the words you give it: in iFinder, or in a [project](#work-through-a-project). |
 | **For each** | Runs the steps inside it once for each item the step above found, for example once for each document. |
 | **Agent step** | The assistant does what you write, for example "Summarise this contract in three bullets". |
 | **Write a report** | The assistant writes a report from everything above it. The report is the result of the run. |
@@ -90,6 +91,15 @@ its text it says what it uses. A **For each** step goes through the nearest list
 it: the documents found, or a Start input that is a list. The steps inside it see one entry at
 a time, not the whole list. The steps below it see what it collected. If you move or remove a
 step, the steps below it follow.
+
+Where documents can be searched depends on your installation. Without iFinder, **Find documents**
+searches in a project, and the workflow asks for the project at the start. Without iFinder and
+projects, the step is not offered, and the assistant tells you that it cannot search.
+
+A **Branch** decides which steps run, for example after an approval. Its steps stand indented under
+it, marked **Yes** or **No**. Select **Add a step for No** to say what happens after a rejection. A
+step below the Branch may say that it runs whichever way the Branch goes. Select **Run only for
+Yes** when it must not run after a rejection. The steps below an approval use the text as it was approved.
 
 A step that was connected by hand, for example in the full step editor, keeps its connections.
 
@@ -121,7 +131,7 @@ email, is left out, and a note under the box says so.
 ### Let the assistant use tools
 
 If your administrator allows it, an **Agent step** can search the web or use a connected
-system. Open **Options** in the step, select **Choose tools** and tick what it may use. The list
+system. Open the step, select **Choose tools** and tick what it may use. The list
 shows only what is allowed for personal workflows and what you may use yourself. Without
 anything allowed, there is no list.
 
@@ -209,3 +219,14 @@ workflow but no longer run it. The card says it is paused.
 - **Make a copy** puts a copy into your own workflows. You can change the copy.
 - **Delete** removes the workflow and its saved versions. People it was shared with lose it too.
   Runs that already happened stay.
+
+### When the owner leaves
+
+When an admin deletes the account of a person, the workflows they kept to themselves are deleted.
+A workflow they shared stays for 30 days:
+
+- It does not run any more. Its card says **No owner** and names the day it is deleted.
+- Select **Make a copy** to keep it. The copy belongs to you and runs as usual.
+
+An admin can also give the workflow to a new owner with the API:
+`PUT /api/user-workflows/{id}/owner`.

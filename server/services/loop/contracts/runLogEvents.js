@@ -262,7 +262,12 @@ export const runResumedData = z.object({
    */
   attempt: z.number().int().positive().optional(),
   /** `pickup` after a restart; `takeover` from a holder that showed no sign of life. */
-  reason: z.enum(['pickup', 'takeover']).optional()
+  reason: z.enum(['pickup', 'takeover']).optional(),
+  /**
+   * A sub-agent went on without the person: its card ran out of time
+   * (`delegation/childInteractions.js`). The card stays, as expired.
+   */
+  unanswered: z.literal(true).optional()
 });
 
 /**
@@ -448,6 +453,8 @@ export const childEndedSchema = z.object({
   reason: z.enum(CHILD_END_REASONS).optional(),
   report: z.object({ id: z.string(), name: z.string(), mimeType: z.string() }).optional(),
   openQuestions: z.number().int().nonnegative().optional(),
+  /** Questions and approvals it went on without, because the person did not answer in time. */
+  unanswered: z.number().int().positive().optional(),
   refusal: z
     .object({
       code: z.string(),
