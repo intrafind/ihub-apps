@@ -170,6 +170,19 @@ describe('running a query', () => {
     assert.equal((await run('SELECT * FROM sales')).more, true);
   });
 
+  it('finds a file with one table by its file name, also in the words of other databases', async () => {
+    for (const from of [
+      '"sales.csv"',
+      "'sales.csv'",
+      "read_csv_auto('/data/sales.csv', header=true)"
+    ]) {
+      const { rows, error } = await run(`SELECT sum(amount) FROM ${from}`);
+      assert.deepEqual(rows, [[15.5]], `${from}: ${error}`);
+    }
+    // The list of tables stays as it was described.
+    assert.deepEqual((await run('SELECT name FROM sqlite_master')).rows, [['sales']]);
+  });
+
   it('refuses everything but reading', async () => {
     for (const sql of [
       "ATTACH '/tmp/other.db' AS other",

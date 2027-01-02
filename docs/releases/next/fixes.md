@@ -488,3 +488,14 @@ given. Admins can change the limit in **Admin → Platform → Limits & retentio
 
 A local model could use its whole output limit for reasoning, and the answer stayed empty. iHub now
 asks the model once more without reasoning, so you get an answer.
+
+## Uploaded tables: the model can correct a failed calculation
+
+**For:** users
+
+When the model sent several calculations at once and all of them failed, iHub switched the tool off
+before the model could read the first error. The model then added up long tables by itself, slowly,
+or gave no answer. Now it sees the errors and can try again. A table is also found by the name of
+its file, such as `orders.csv`, as many models write it.
+
+**Learn more:** [Chat files → Calculate with uploaded tables](../../chat-files.md#calculate-with-uploaded-tables)

@@ -22,7 +22,8 @@ calculated, not estimated. The model writes one database query (SQL) and iHub ru
 `chat_files_query` tool. Nothing has to be switched on. The model must support tools, and the chat
 must be stored.
 
-- Each text file is one table, and so is each sheet of a workbook.
+- Each text file is one table, and so is each sheet of a workbook. A file with one table is also found
+  by its file name.
 - German and English numbers are both read, such as `1.234,56` and `1,234.56`. If a column can be
   read both ways, iHub takes the form of the table's other columns. If they don't show one, the
   column stays text, and the model is told so.

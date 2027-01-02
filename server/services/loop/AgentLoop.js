@@ -2322,7 +2322,7 @@ export class AgentLoop {
   /**
    * The circuit breaker for one call that ran:
    * counts its failure, and disables the tool for the rest of the segment once
-   * it failed too often in a row (or was rate-limited too often). Run once per
+   * it failed in too many steps in a row (or was rate-limited too often). Run once per
    * call, after its batch, in the model's call order.
    *
    * @private
@@ -2335,9 +2335,15 @@ export class AgentLoop {
     const key = toolId;
     if (verdict.failed) {
       if (verdict.rateLimited) ctx._rateLimitFails = bump(ctx._rateLimitFails, key);
-      ctx._consecutiveFails = bump(ctx._consecutiveFails, key);
+      // Calls of one step were all written before the model saw the first
+      // error, so together they are one try: it gets to correct them.
+      if (ctx._failedInStep?.get(key) !== iteration) {
+        ctx._consecutiveFails = bump(ctx._consecutiveFails, key);
+        ctx._failedInStep = new Map(ctx._failedInStep).set(key, iteration);
+      }
     } else {
       ctx._consecutiveFails = reset(ctx._consecutiveFails, key);
+      ctx._failedInStep?.delete(key);
     }
     const rl = ctx._rateLimitFails?.get(key) || 0;
     const streak = ctx._consecutiveFails?.get(key) || 0;

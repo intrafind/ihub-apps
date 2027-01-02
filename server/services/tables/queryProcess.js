@@ -43,6 +43,26 @@ function load(database, tables) {
   database.exec('COMMIT');
 }
 
+/**
+ * A model often names the file instead of the table: `FROM "orders.csv"`. A file
+ * that holds one table is found by its name too. The views are temporary, so the
+ * list of tables in `sqlite_master` stays as described.
+ */
+function nameByFile(database, tables) {
+  const taken = new Set(tables.map(table => table.name.toLowerCase()));
+  for (const { name, file } of tables) {
+    const key = file.toLowerCase();
+    if (taken.has(key) || tables.filter(t => t.file.toLowerCase() === key).length > 1) continue;
+    database.exec(`CREATE TEMP VIEW ${quoted(file)} AS SELECT * FROM main.${quoted(name)}`);
+  }
+}
+
+/** `read_csv('orders.csv')`, as other databases read a file, means the table of that file. */
+const withoutFileReads = sql =>
+  sql.replace(/\bread_(?:csv|csv_auto|xlsx)\s*\(\s*'([^']+)'[^()]*\)/gi, (_call, file) =>
+    quoted(file.split(/[\\/]/).at(-1))
+  );
+
 /** The rows that fit the limits. They are counted here, so nothing huge reaches the server. */
 function select(database, sql, { maxRows, maxChars }) {
   const statement = database.prepare(sql);
@@ -141,6 +161,7 @@ process.once('message', async ({ files, sql, maxRows, maxChars, xlsxUrl }) => {
       const database = new DatabaseSync(':memory:');
       database.exec(`PRAGMA hard_heap_limit = ${MEMORY_BYTES}`);
       load(database, tables);
+      nameByFile(database, tables);
       database.setAuthorizer((action, _first, second) =>
         ALLOWED.has(action) &&
         !(
@@ -150,7 +171,7 @@ process.once('message', async ({ files, sql, maxRows, maxChars, xlsxUrl }) => {
           ? constants.SQLITE_OK
           : constants.SQLITE_DENY
       );
-      answer = select(database, sql, { maxRows, maxChars });
+      answer = select(database, withoutFileReads(sql), { maxRows, maxChars });
     }
   } catch (error) {
     answer = { error: error.message, ...described(tables) };
