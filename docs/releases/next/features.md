@@ -762,12 +762,15 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - Work through hundreds of long documents: with **The whole text, one document at a time**, each text is loaded only when a **For each** or **Extract data** comes to it.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
+- See at a glance what each step does and which steps run for **Yes** and for **No**, and add a step between two others with the plus.
 - Pick a step's model, tools and action from lists; an action then shows one field for each input it takes.
 - Insert earlier results into a text from a list, and build conditions and returned fields row by row. No IDs, braces or JSON.
 - Let a **For each** repeat until a condition holds, limit a step's time, and search one fixed project or search profile.
 - Or say it: **Build or change it in a conversation** opens an assistant beside the list that adds, changes or removes steps.
 - Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
 - While your run works, its page shows under each step the searches, tools and connected systems it uses.
+
+![The steps of a workflow with a line on what each does, and the steps for Yes and No under a Branch](../../assets/screenshots/releases/workflow-step-list.png)
 
 **Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)
 

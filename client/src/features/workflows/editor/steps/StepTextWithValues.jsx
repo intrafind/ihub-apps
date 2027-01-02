@@ -3,15 +3,18 @@
 
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { PartsLine } from './StepLook';
 import { ResultOptions } from './StepResultPicker';
 import { SMALL_BUTTON_CLASS, TextField } from './stepFields';
+import { textParts } from './stepSummary';
 import { missingValuesOf, nameOfReference, templateOfValue, uniqueName } from './stepValues';
 
 /**
  * A text a step fills with values, such as the instructions of an Agent step.
  * "Insert a value" lists what the step can read; picking one names the value
  * and writes `{{name}}` where the cursor is, so nobody types the braces. A
- * name in the text without a value is pointed out.
+ * name in the text without a value is pointed out. Below the text stands how it
+ * reads, with the values by their names.
  *
  * @param {Object} props
  * @param {Object} props.step
@@ -40,7 +43,7 @@ function StepTextWithValues({
   rows = 6,
   mono
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const inputRef = useRef(null);
   const text = step[field] || '';
   const values = step.variables || {};
@@ -107,6 +110,15 @@ function StepTextWithValues({
           )
         }
       />
+      {text.includes('{{') && (
+        <p
+          className="mt-1 line-clamp-4 text-xs text-fg-secondary"
+          data-testid={`text-reads-${field}`}
+        >
+          {t('workflows.stepEditor.summary.reads', 'Reads as:')}{' '}
+          <PartsLine parts={textParts(t, text, values, stepsById, i18n.language)} />
+        </p>
+      )}
       {missing.length > 0 && (
         <p className="mt-0.5 text-xs text-warning" data-testid={`missing-values-${field}`}>
           {t(

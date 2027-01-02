@@ -3,7 +3,7 @@
 
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { referenceLabel, stepTitle } from '../../steps/stepLabels';
+import { outputName, referenceLabel, stepTitle } from '../../steps/stepLabels';
 import { FIELD_INPUT_CLASS, FIELD_LABEL_CLASS } from './stepFields';
 
 /** The words of a field below a result; the shape a model answered in is not named. */
@@ -23,7 +23,7 @@ function choiceLabel(t, choice, stepsById, language) {
     return `${referenceLabel(t, parent, stepsById, language)} → ${fieldLabel(t, path)}`;
   }
   const output = choice.ref.split('.')[3];
-  const name = t(`workflows.stepEditor.outputs.${output}`, output);
+  const name = outputName(t, stepsById.get(choice.stepId), output);
   return t('workflows.stepEditor.picker.stepOutput', '{{step}}: {{field}}', {
     step: stepTitle(t, stepsById.get(choice.stepId), language),
     field: !choice.path

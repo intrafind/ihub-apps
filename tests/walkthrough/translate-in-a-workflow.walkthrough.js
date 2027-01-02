@@ -84,8 +84,8 @@ defineWalkthrough({
         .filter({ hasText: text('kindHelp.agentStep') })
     );
     const form = page.locator('#step-form-agent_step');
-    await d.click(form.getByText(text('options'), { exact: true }));
     const skills = form.getByTestId('step-skills');
+    await d.click(skills.getByRole('button', { name: text('chooseSkills') }));
     await d.click(skills.getByRole('checkbox', { name: new RegExp(`^${SKILL}`) }));
     await skills.evaluate(element => element.scrollIntoView({ block: 'center' }));
     await d.pause();
@@ -93,7 +93,7 @@ defineWalkthrough({
       slug: '01-skill',
       title: 'An Agent step works with skills',
       description:
-        'The Options of an Agent step list the skills of the installation. With translate-document the step translates whole PowerPoint files.'
+        'Choose skills in an Agent step lists the skills of the installation. With translate-document the step translates whole PowerPoint files.'
     });
 
     // 2 · A person starts the workflow with a deck.

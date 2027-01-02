@@ -117,7 +117,7 @@ defineWalkthrough({
     await page.goto(`/workflows/mine/${workflowId}`);
     const list = page.getByTestId('step-list');
     await expect(list).toBeVisible({ timeout: 20_000 });
-    await d.click(list.getByRole('button', { name: /Find the notes/ }));
+    await d.click(list.getByRole('button', { name: /: Find the notes$/ }));
     const form = page.locator('#step-form-find');
     const where = form.getByLabel(t('workflows.simpleSteps.fields.lookIn'));
     await expect(where).toHaveValue('project:input.project');
