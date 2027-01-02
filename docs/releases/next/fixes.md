@@ -499,3 +499,15 @@ or gave no answer. Now it sees the errors and can try again. A table is also fou
 its file, such as `orders.csv`, as many models write it.
 
 **Learn more:** [Chat files → Calculate with uploaded tables](../../chat-files.md#calculate-with-uploaded-tables)
+
+## Local models on vLLM: tools get all the values the model chose
+
+**For:** users · admins
+
+With a model on vLLM, a tool could run without values the model wanted to send: a table
+calculation without its query, an iFinder search without the requested fields, a web page read in
+full although only a part was asked for. iHub asked vLLM for strict tool calls, and vLLM then
+dropped optional values that came in another order. iHub now asks for strict tool calls only where
+nothing can get lost. You do not need to change anything.
+
+**Learn more:** [Local LLM providers → Tool calls on vLLM](../../local-llm-providers.md#tool-calls-on-vllm)

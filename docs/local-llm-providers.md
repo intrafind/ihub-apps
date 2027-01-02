@@ -592,6 +592,13 @@ with the model: the thinking process appears separately above the answer.
 
 ---
 
+### Tool Calls on vLLM
+
+vLLM can hold a model to the exact form of a tool call (`strict`). It then takes the values of a call
+only in the order in which the tool lists them. If the model writes them in another order, vLLM drops
+the optional ones without an error. iHub therefore asks for `strict` only for tools that cannot lose a
+value this way. You do not need to set anything.
+
 ## Troubleshooting
 
 ### Common Connection Issues
