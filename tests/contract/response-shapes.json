@@ -4088,6 +4088,7 @@
           "contentMarking": "object",
           "contextWindow": "object",
           "dataHandling": "object",
+          "decideSearchFirst": "object",
           "default": "object",
           "description": "object",
           "enabled": "object",
