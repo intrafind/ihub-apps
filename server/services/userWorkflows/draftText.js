@@ -12,6 +12,9 @@ import { stripHiddenCharacters } from '../../../shared/visibleText.js';
 /** Ends a text that the model sees only in part. */
 export const CUT_MARK = ' […cut]';
 
+/** What the name of an action's input must be for a step to store a value for it. */
+export const INPUT_NAME = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
+
 /** A localized text in one language, else English, else the first there is. */
 export function localText(value, language) {
   if (typeof value === 'string') return value;

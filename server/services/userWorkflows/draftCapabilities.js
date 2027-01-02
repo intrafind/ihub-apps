@@ -20,7 +20,7 @@ import {
   userWorkflowCatalog,
   webSearchEnginesFor
 } from './userWorkflowCapabilities.js';
-import { clean, localText } from './draftText.js';
+import { INPUT_NAME, clean, localText } from './draftText.js';
 
 /** The entry of an Agent step's `tools` for the platform's web search, and the model's word for any. */
 export const WEB_SEARCH = 'web-search';
@@ -34,19 +34,31 @@ export const NO_CAPABILITIES = Object.freeze({
 });
 
 const DESCRIPTION_MAX = 200;
+const OPTION_MAX = 200;
+const OPTIONS_SHOWN_MAX = 30;
 
-/** One input of an action, as the model is told it. */
+/** Whether a text of a schema can be told as it is: on one line, and short. */
+const isPlain = (text, max) => typeof text === 'string' && text !== '' && clean(text, max) === text;
+
+/**
+ * One input of an action, as the model is told it. The schema may come from
+ * another server, and each text of it goes into the prompt: none breaks its line.
+ */
 function inputOf(name, property, required, language) {
   const type = Array.isArray(property?.type)
     ? property.type.find(entry => entry !== 'null')
     : property?.type;
   return {
     name,
-    type: typeof type === 'string' ? type : 'text',
+    type: isPlain(type, 20) ? type : 'text',
     required: required.has(name),
     description: clean(localText(property?.description, language), DESCRIPTION_MAX),
     ...(Array.isArray(property?.enum)
-      ? { options: property.enum.filter(entry => typeof entry === 'string').slice(0, 30) }
+      ? {
+          options: property.enum
+            .filter(entry => isPlain(entry, OPTION_MAX))
+            .slice(0, OPTIONS_SHOWN_MAX)
+        }
       : {})
   };
 }
@@ -63,9 +75,9 @@ function actionOf(tool, language) {
     // Without a schema any input is taken: nothing says which there are.
     inputs:
       properties && typeof properties === 'object'
-        ? Object.entries(properties).map(([name, property]) =>
-            inputOf(name, property, needed, language)
-          )
+        ? Object.entries(properties)
+            .filter(([name]) => INPUT_NAME.test(name))
+            .map(([name, property]) => inputOf(name, property, needed, language))
         : null
   };
 }

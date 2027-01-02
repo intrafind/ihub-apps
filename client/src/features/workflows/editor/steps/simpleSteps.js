@@ -624,6 +624,22 @@ function stepsToKeep(all, byId, placed, mustKeep, sentSteps) {
   return all.filter(step => keepIds.has(step.id)).map(step => step.id);
 }
 
+/** The steps without some of them, also in the ways of the Branch steps. */
+function withoutSteps(steps, ids) {
+  if (!ids.size) return steps;
+  return steps
+    .filter(step => !ids.has(step.id))
+    .map(step => {
+      if (step.kind !== 'branch') return step;
+      const ifFalse = (step.ifFalse || []).filter(id => !ids.has(id));
+      return withField(
+        { ...step, ifTrue: (step.ifTrue || []).filter(id => !ids.has(id)) },
+        'ifFalse',
+        ifFalse.length ? ifFalse : undefined
+      );
+    });
+}
+
 /** The fields that hold what a simple step reads and collects. */
 const WIRED_FIELDS = Object.freeze(['variables', 'items', 'collect']);
 
@@ -799,10 +815,10 @@ export function applyWorkflowDraft(
   };
 
   listIn(draft.steps, null);
+  const answered = new Set(placed);
   for (const id of stepsToKeep(all, byId, placed, mustKeep, sentSteps)) {
     if (!placed.has(id)) push(byId.get(id));
   }
-  const removed = all.filter(step => !placed.has(step.id)).length;
   let steps = withDraftWays(out, ways, mentioned, mustKeep);
   const mayRead = armCheck(steps);
   const isNew = new Set(added);
@@ -822,6 +838,11 @@ export function applyWorkflowDraft(
     const step = withDraftSources(known, id, item, mayRead, isNew.has(id), () => missed.add(id));
     steps = steps.map(entry => (entry.id === id ? step : entry));
   }
+  // A step kept only for one that now reads something else is gone after all.
+  const needed = new Set(stepsToKeep(steps, byId, answered, mustKeep, sentSteps));
+  const spare = [...placed].filter(id => !answered.has(id) && !needed.has(id));
+  steps = withoutSteps(steps, new Set(spare));
+  const removed = all.filter(step => !placed.has(step.id)).length + spare.length;
   steps = steps.map(step => (step.kind === 'branch' ? turnedBranch(step) : step));
   const changed = steps
     .filter(

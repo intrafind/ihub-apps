@@ -97,7 +97,7 @@ function failureInWords(t, language, steps, error) {
 }
 
 /** The run of the test: its state, a question it asks, its result and its steps with their values. */
-function TestRun({ executionId, steps, outdated, onAgain, onFix }) {
+function TestRun({ executionId, steps, outdated, onAgain, onFix, fixing }) {
   const { t, i18n } = useTranslation();
   const announce = useAnnounce();
   const { state, loading, error, respondToCheckpoint, cancelExecution, refetch } =
@@ -211,7 +211,11 @@ function TestRun({ executionId, steps, outdated, onAgain, onFix }) {
               variant="secondary"
               size="sm"
               className="mt-2"
-              onClick={() => onFix(failureInWords(t, i18n.language, steps, lastError))}
+              // Not `disabled`: pressing it starts the change, and it must keep the focus.
+              aria-disabled={fixing ? 'true' : undefined}
+              onClick={() => {
+                if (!fixing) onFix(failureInWords(t, i18n.language, steps, lastError));
+              }}
               data-testid="workflow-test-fix"
             >
               {t('workflows.test.fix', 'Fix it in the conversation')}
@@ -393,13 +397,14 @@ function WorkflowTestPanel({
           outdated={test.shape !== shape}
           onAgain={() => setTest(null)}
           onFix={
-            onFix && !disabled
+            onFix
               ? text => {
                   if (overlay) onClose();
                   onFix(text);
                 }
               : null
           }
+          fixing={disabled}
         />
       ) : (
         // No <form>: the file and search pickers of the fields open inside this

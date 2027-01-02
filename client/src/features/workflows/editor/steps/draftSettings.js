@@ -210,23 +210,37 @@ function textReferenceOf(step) {
   return step.kind === 'check' ? `steps.${step.id}.output.value` : null;
 }
 
-/** The reference of a step's result, or of a field of it. */
+/**
+ * The reference of a step's result, or of a field of it. Null for a field the
+ * result does not have, and for a step that gives none (a Branch).
+ */
 function referenceOfStep(step, field) {
   const output = `steps.${step.id}.output`;
   if (step.kind === 'agent-step') {
+    const schema = step.outputSchema;
     const root = field?.split('.')[0];
-    return root && Object.hasOwn(step.outputSchema?.properties || {}, root)
-      ? `${output}.data.${field}`
-      : `${output}.text`;
+    // A schema written by hand may not say which fields there are.
+    if (root && schema && (!schema.properties || Object.hasOwn(schema.properties, root))) {
+      return `${output}.data.${field}`;
+    }
+    return !field || field === 'text' ? `${output}.text` : null;
   }
   const main = MAIN_OUTPUTS[step.kind];
-  if (!field) return `${output}.${main}`;
-  if (['ask-person', 'check'].includes(step.kind)) {
-    return ['text', 'value'].includes(field)
-      ? textReferenceOf(step) || `${output}.${main}`
-      : `${output}.${main}`;
+  if (!main) return null;
+  if (!field || field === main) return `${output}.${main}`;
+  switch (step.kind) {
+    // One value, whatever the draft calls it, and the text it is about.
+    case 'ask-person':
+    case 'check':
+      return (['text', 'value'].includes(field) && textReferenceOf(step)) || `${output}.${main}`;
+    case 'action':
+      return `${output}.${main}.${field}`;
+    case 'write-result':
+      return ['name', 'text'].includes(field) ? `${output}.${main}.${field}` : null;
+    default:
+      // A list has no fields, only entries by their place.
+      return /^\d+(\.|$)/.test(field) ? `${output}.${main}.${field}` : null;
   }
-  return step.kind === 'action' ? `${output}.${main}.${field}` : `${output}.${main}`;
 }
 
 /** Where a step of the list stands, for finding what it may read. */
@@ -251,13 +265,17 @@ function resolve(place, source) {
   if (!source?.from) return null;
   const { reader, near, above, inputs } = place;
   const { from, field } = source;
+  const entry = () => ['item', field].filter(Boolean).join('.');
   const step =
-    above.find(entry => entry.id === from) || above.find(entry => isNamed(entry.title, from));
+    above.find(({ id }) => id === from) || above.find(({ title }) => isNamed(title, from));
   if (step) {
+    // A step cannot wait for the For each it is in: of that it reads the current entry.
+    if (step.id === reader.parent) return entry();
     if (near.includes(step)) return referenceOfStep(step, field);
     // Inside a For each only its own steps are read: outside, what it collected.
-    const loop = near.find(entry => entry.id === step.parent);
-    return loop ? referenceOfStep(loop) : null;
+    const loop = near.find(({ id }) => id === step.parent);
+    const whole = !field || field === 'text' || field === MAIN_OUTPUTS[step.kind];
+    return loop && whole ? referenceOfStep(loop) : null;
   }
   // By its name, its label, or the name the draft gave it before it was stored.
   const names = Object.keys(inputs);
@@ -265,7 +283,7 @@ function resolve(place, source) {
     names.find(name => sameText(name, from) || isNamed(inputs[name]?.label, from)) ??
     names.find(name => sameText(name, storedName(from)));
   if (input) return [`input.${input}`, field].filter(Boolean).join('.');
-  if (reader.parent && sameText('entry', from)) return ['item', field].filter(Boolean).join('.');
+  if (reader.parent && sameText('entry', from)) return entry();
   return null;
 }
 

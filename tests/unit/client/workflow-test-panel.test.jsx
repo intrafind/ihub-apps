@@ -235,6 +235,24 @@ describe('testing a workflow from its editor', () => {
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
+  it('keeps the button that started a change focused while the workflow changes', async () => {
+    useWorkflowExecution.mockReturnValue({
+      state: { status: 'failed', completedNodes: [], data: {}, errors: [{ message: 'Refused' }] },
+      refetch: jest.fn()
+    });
+    const onFix = jest.fn();
+    const { props, rerender } = renderPanel({ onFix });
+    fireEvent.change(screen.getByLabelText(/Topic/), { target: { value: 'Rivers' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start test' }));
+    const button = await screen.findByRole('button', { name: 'Fix it in the conversation' });
+    button.focus();
+    rerender(<WorkflowTestPanel {...props} disabled />);
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button);
+    expect(onFix).not.toHaveBeenCalled();
+  });
+
   it('keeps the entered values for another test', async () => {
     useWorkflowExecution.mockReturnValue({
       state: {

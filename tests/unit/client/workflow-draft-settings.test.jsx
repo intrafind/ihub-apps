@@ -257,6 +257,73 @@ describe('changing steps that exist in a conversation', () => {
     );
   });
 
+  it('reads the current entry when a step names the For each it is in', () => {
+    const { workflow, missed } = apply(starter(), [
+      { kind: 'find', title: 'Find', lookFor: 'contracts' },
+      {
+        kind: 'forEach',
+        title: 'Each contract',
+        inside: [
+          { kind: 'check', title: 'Complete?', criteria: ['It is signed.'], of: 'Each contract' },
+          {
+            kind: 'branch',
+            title: 'Long?',
+            if: { from: 'Each contract', field: 'title', contains: 'Lease' },
+            yes: [{ kind: 'assistant', title: 'Sum up', task: 'Sum it up.' }]
+          }
+        ]
+      }
+    ]);
+    expect(issuesOf(workflow)).toEqual([]);
+    expect(missed).toEqual([]);
+    expect(byTitle(workflow, 'Complete?').target).toBe('item');
+    expect(byTitle(workflow, 'Long?').when).toEqual({ contains: [{ ref: 'item.title' }, 'Lease'] });
+  });
+
+  it('leaves a field empty that the named step cannot give', () => {
+    const way = (title, from, field) => ({
+      kind: 'branch',
+      title,
+      if: { from, field, over: 1000 },
+      yes: [{ kind: 'assistant', title: `${title} yes`, task: 'x' }]
+    });
+    const { workflow, missed } = apply(starter(), [
+      { kind: 'find', title: 'Find', lookFor: 'invoices' },
+      {
+        kind: 'extract',
+        title: 'Read',
+        task: 'Read the amount.',
+        fields: [{ name: 'amount', type: 'number' }]
+      },
+      { kind: 'assistant', title: 'Add up', task: 'Add up.' },
+      way('List', 'Read', 'amount'),
+      way('Text', 'Add up', 'amount'),
+      way('Way', 'List', 'amount')
+    ]);
+    const empty = ['List', 'Text', 'Way'].map(title => byTitle(workflow, title));
+    for (const step of empty) expect(step.when).toEqual({ exists: { ref: '' } });
+    expect(missed).toEqual(empty.map(step => step.id));
+  });
+
+  it('removes a step the answer left out once its reader reads another one', () => {
+    const { workflow } = apply(starter(), [
+      { kind: 'assistant', title: 'Write', task: 'Write it.' },
+      { kind: 'check', title: 'Good?', criteria: ['It is short.'] }
+    ]);
+    const check = byTitle(workflow, 'Good?');
+    const again = { kind: 'assistant', title: 'Write v2', task: 'Write it better.' };
+    const after = apply(workflow, [again, { id: check.id, of: 'Write v2' }]);
+    expect(after.removed).toBe(1);
+    expect(after.workflow.steps.map(step => step.title?.en)).toEqual([
+      undefined,
+      'Write v2',
+      'Good?'
+    ]);
+    expect(issuesOf(after.workflow)).toEqual([]);
+    // A step that is still read stays.
+    expect(apply(workflow, [again, { id: check.id }]).removed).toBe(0);
+  });
+
   it('keeps a step conditional when the answer puts it where it cannot go', () => {
     const { workflow } = apply(starter(), [
       { kind: 'find', title: 'Find', lookFor: 'x' },

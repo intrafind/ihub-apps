@@ -460,8 +460,8 @@ function cleanWords(item, field) {
 }
 
 /** What a new step of an answer lacks to be one: a reason it is left out, or null. */
-function lacking(kind, added) {
-  switch (kind) {
+function lacking(item, added) {
+  switch (item.kind) {
     case 'find':
       return added.lookFor ? null : 'noWords';
     case 'assistant':
@@ -475,8 +475,9 @@ function lacking(kind, added) {
     case 'branch':
       return added.yes.length || added.no.length ? null : 'noWords';
     default:
-      // An action that is not set up was named as left out already.
-      return added.action ? null : 'silent';
+      // An action that is not set up was named as left out already, by its id.
+      if (added.action) return null;
+      return item.action === undefined ? 'action' : 'silent';
   }
 }
 
@@ -580,7 +581,7 @@ export function sanitizeWorkflowDraft(
       added.yes = listIn(item.yes, parent, depth + 1);
       added.no = listIn(item.no, parent, depth + 1);
     }
-    const reason = lacking(item.kind, added);
+    const reason = lacking(item, added);
     if (!reason) return added;
     budget += 1;
     return refuse(reason);

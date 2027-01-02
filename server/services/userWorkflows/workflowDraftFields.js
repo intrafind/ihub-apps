@@ -15,7 +15,7 @@
  */
 import { isDeepStrictEqual } from 'node:util';
 import { storedName } from '../../../shared/workflowNames.js';
-import { clean, cleanLines, localText, shortened, uncut } from './draftText.js';
+import { INPUT_NAME, clean, cleanLines, localText, shortened, uncut } from './draftText.js';
 import { WEB_SEARCH } from './draftCapabilities.js';
 
 export const TITLE_MAX = 100;
@@ -27,8 +27,10 @@ const VALUE_MAX = 4000;
 /** How much of one setting (a criterion, a value of an action) the model is shown. */
 const SHOWN_VALUE_MAX = 300;
 const FIELDS_MAX = 20;
-const CRITERIA_MAX = 20;
+/** The most criteria of a Check, options of a question and tools of a step that can be saved. */
+const CRITERIA_MAX = 30;
 const OPTIONS_MAX = 20;
+const STORED_TOOLS_MAX = 100;
 const SKILLS_MAX = 10;
 const TOOLS_MAX = 20;
 const INPUTS_MAX = 20;
@@ -199,7 +201,8 @@ export function moreKindLines() {
     '- "branch": goes one way or the other. Field "if": {"from": "<id or title of a step above, or the name of a Start input>", "field": "<a field of its result, if it has fields>", and one of "is", "isNot", "contains", "over", "under": the value}. Fields "yes" and "no": the lists of steps for each way; "no" may be empty.',
     '  After an "ask" the value is true or false for "yesno", the option for "choice", and "approve" or "reject" for "approve". After a "check" it is "pass" or "fail". To decide on what the assistant says, give the "assistant" step "fields" and compare one of them. A step that must run either way comes after the branch, not inside it.',
     '"fields" is a list of {"name": "<short English name>", "type": "yesno" | "text" | "number" | "choice" | "list", "options": [...] for a choice}. An "assistant" step may have it too, when a later step needs one value of its answer.',
-    'Inside "forEach" every kind is allowed but "forEach" and "report".',
+    'Inside "forEach" every kind is allowed but "forEach" and "report". There "from": "entry" is the current entry.',
+    'An "extract", a "find" and a "forEach" give lists: a "branch" cannot compare a field of them. To decide on one value, give an "assistant" step "fields".',
     'What the person enters when the workflow starts are the Start inputs: "inputs": [{"name": "<short English name>", "type": "text" | "number" | "boolean" | "select" | "lines" | "files", "label": "...", "required": true | false, "options": [...] for a select}]. "lines" is a list of texts, "files" are documents to upload. Every step can read them. Write only the inputs you add or change; you cannot remove one.'
   ];
 }
@@ -297,6 +300,10 @@ function byHand(step, field) {
 
 const SET_BY_HAND = '(set by hand, you cannot change it)';
 
+/** The tools of an Agent step, any web search by the model's word for it. */
+const shownTools = (step, capabilities) =>
+  (step?.tools || []).map(tool => (capabilities.webSearchIds.includes(tool) ? WEB_SEARCH : tool));
+
 /**
  * The settings of a step besides its words, as the model writes them, on one line.
  *
@@ -315,10 +322,7 @@ export function shownSettings(step, capabilities, language) {
   switch (step.kind) {
     case 'agent-step':
       if (step.tools?.length) {
-        add(
-          'tools',
-          step.tools.map(tool => (capabilities.webSearchIds.includes(tool) ? WEB_SEARCH : tool))
-        );
+        add('tools', shownTools(step, capabilities));
       }
       if (step.skills?.length) add('skills', step.skills);
       if (step.outputSchema) add('fields', fieldsOfSchema(step.outputSchema));
@@ -522,7 +526,7 @@ function cleanWith(value, action, existing, leave) {
   const inputs = action?.inputs ? new Map(action.inputs.map(input => [input.name, input])) : null;
   const cleaned = {};
   for (const [name, entry] of Object.entries(isObject(value) ? value : {}).slice(0, 50)) {
-    if (!/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.test(name)) continue;
+    if (!INPUT_NAME.test(name)) continue;
     const has = Object.hasOwn(existing, name);
     if (has && isDeepStrictEqual(entry, shownValue(existing[name]))) continue;
     const known = !inputs || inputs.has(name) || has;
@@ -548,13 +552,14 @@ function actionNamed(id, capabilities) {
 function cleanTools(value, existing, capabilities, leave) {
   const has = existing?.tools || [];
   const tools = [];
-  for (const entry of textList(value, 200, TOOLS_MAX)) {
+  for (const entry of textList(value, 200, has.length + TOOLS_MAX)) {
     if (has.includes(entry)) {
       tools.push(entry);
     } else if (entry === WEB_SEARCH) {
-      const own = has.find(tool => capabilities.webSearchIds.includes(tool));
-      const tool = own ?? capabilities.webSearch;
-      if (tool) tools.push(tool);
+      // One word for every engine the step has: all of them stay.
+      const own = has.filter(tool => capabilities.webSearchIds.includes(tool));
+      if (own.length) tools.push(...own);
+      else if (capabilities.webSearch) tools.push(capabilities.webSearch);
       else leave(WEB_SEARCH, 'webSearch');
     } else {
       const action = actionNamed(entry, capabilities);
@@ -562,7 +567,7 @@ function cleanTools(value, existing, capabilities, leave) {
       else leave(entry, 'action');
     }
   }
-  return [...new Set(tools)];
+  return [...new Set(tools)].slice(0, STORED_TOOLS_MAX);
 }
 
 /** The skills of an Agent step: those this person may use, and those the step has already. */
@@ -585,7 +590,7 @@ function cleanCriteria(value, existing) {
   if (!places) return null;
   const criteria = texts.map((text, index) => originals[places[index]] ?? uncut(text, originals));
   if (originals.length && criteria.includes(null)) return null;
-  return [...new Set(criteria.filter(Boolean))].slice(0, originals.length + CRITERIA_MAX);
+  return [...new Set(criteria.filter(Boolean))].slice(0, CRITERIA_MAX);
 }
 
 /** A question without placeholders but those of values the step has. */
@@ -645,10 +650,12 @@ export function cleanSettings(item, kind, { existing = null, capabilities, leave
   switch (kind) {
     case 'assistant':
     case 'report':
-      set(
-        'tools',
-        listField(item, 'tools', list => cleanTools(list, existing, capabilities, leave))
-      );
+      if (!repeats('tools', shownTools(existing, capabilities))) {
+        set(
+          'tools',
+          listField(item, 'tools', list => cleanTools(list, existing, capabilities, leave))
+        );
+      }
       set(
         'skills',
         listField(item, 'skills', list => cleanSkills(list, existing, capabilities, leave))
@@ -673,7 +680,7 @@ export function cleanSettings(item, kind, { existing = null, capabilities, leave
         option.value,
         ...Object.values(isObject(option.label) ? option.label : {})
       ]);
-      const options = optionList(item.options, has, OPTIONS_MAX);
+      const options = optionList(item.options, has, OPTIONS_MAX).slice(0, OPTIONS_MAX);
       let answer = ANSWERS[item.answer];
       // A choice without choices cannot be answered: the person types instead.
       if (answer === 'choice' && !options.length && existing?.answer !== 'choice') answer = 'text';
@@ -687,11 +694,13 @@ export function cleanSettings(item, kind, { existing = null, capabilities, leave
       break;
     case 'action': {
       const action = item.action === undefined ? null : actionNamed(item.action, capabilities);
-      if (action && action.id !== existing?.action) set('action', action.id);
+      const before = actionNamed(existing?.action, capabilities);
+      // The same action in the other notation is no change: its inputs stay.
+      if (action && action.id !== (before?.id ?? existing?.action)) set('action', action.id);
       else if (!action && item.action !== undefined && item.action !== existing?.action) {
         leave(clean(item.action, TITLE_MAX) || 'action', 'action');
       }
-      const used = action ?? actionNamed(existing?.action, capabilities);
+      const used = action ?? before;
       if (isObject(item.with)) {
         // Another action has inputs of its own.
         const has = (!settings.action && existing?.with) || {};

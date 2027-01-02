@@ -729,7 +729,7 @@ describe('sanitizeWorkflowDraft: steps of every kind', () => {
       STORED
     );
     assert.deepEqual(draft.steps, [
-      { id: 'write', tools: ['brave', 'old:tool'] },
+      { id: 'write' },
       { id: 'way', title: 'Way', yes: [{ id: 'send' }, { id: 'ok' }] }
     ]);
     assert.deepEqual(draft.inputs, []);
@@ -737,6 +737,69 @@ describe('sanitizeWorkflowDraft: steps of every kind', () => {
       draft.leftOut.map(({ reason }) => reason),
       ['byHand', 'byHand', 'inputType']
     );
+  });
+
+  it('keeps every tool a step has when the answer adds one', () => {
+    const tools = ['brave', 'staan', ...Array.from({ length: 25 }, (_, i) => `old:t${i}`)];
+    const workflow = {
+      steps: [...EMPTY.steps, { id: 'write', kind: 'agent-step', instructions: 'x', tools }]
+    };
+    const capabilities = { ...CAPABILITIES, webSearchIds: ['brave', 'staan'] };
+    const shown = ['web-search', 'web-search', ...tools.slice(2)];
+    const of = list =>
+      clean({ steps: [{ id: 'write', tools: list }] }, workflow, capabilities).steps[0];
+    assert.deepEqual(of(shown), { id: 'write' });
+    assert.deepEqual(of([...shown, 'jira:create']).tools, [...tools, 'jira:create']);
+    assert.deepEqual(of(['web-search']).tools, ['brave', 'staan']);
+  });
+
+  it('takes an action in the other notation as the same one', () => {
+    const workflow = {
+      steps: [
+        ...EMPTY.steps,
+        { id: 'send', kind: 'action', action: 'jira.create', with: { summary: 'Old', points: 2 } }
+      ]
+    };
+    for (const action of ['jira.create', 'jira:create']) {
+      const item = { id: 'send', action, with: { summary: 'New', points: 2 } };
+      assert.deepEqual(clean({ steps: [item] }, workflow).steps, [
+        { id: 'send', with: { summary: 'New' } }
+      ]);
+    }
+  });
+
+  it('names a new action without an id as left out', () => {
+    const draft = clean({ steps: [{ kind: 'action', title: 'Send the email' }] });
+    assert.deepEqual(draft.leftOut, [{ name: 'Send the email', reason: 'action' }]);
+  });
+
+  it('takes no more criteria and options than can be saved', () => {
+    const texts = (word, length) => Array.from({ length }, (_, i) => `${word} ${i}`);
+    const option = text => ({ value: text, label: { en: text, de: `${text} (de)` } });
+    const workflow = {
+      steps: [
+        ...EMPTY.steps,
+        { id: 'check', kind: 'check', criteria: texts('Rule', 15) },
+        {
+          id: 'ask',
+          kind: 'ask-person',
+          question: 'Which?',
+          answer: 'choice',
+          options: texts('Way', 5).map(option)
+        }
+      ]
+    };
+    const draft = clean(
+      {
+        steps: [
+          { id: 'check', criteria: texts('Rule', 40) },
+          { id: 'ask', options: texts('Way', 40) }
+        ]
+      },
+      workflow
+    );
+    assert.equal(draft.steps[0].criteria.length, 30);
+    assert.equal(draft.steps[1].options.length, 20);
   });
 
   it('puts a long criterion the model saw only in part back whole', () => {
