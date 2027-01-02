@@ -9,6 +9,9 @@
  * `dev` may be read while iHub is being improved, `held` only decides at the end
  * whether an improvement is real. Nobody tunes to a `held` task.
  *
+ * `practice-<n>` makes the kinds with random data again with other data, as often as needed:
+ * to check that a change helps beyond the `dev` tasks, and for runs to train a small model on.
+ *
  * A task is `{ id, kind, split, language, prompt, files, output?, web?, checks, rubric }`:
  * - `files` - `[{ name, content }]`, text files a person would attach
  * - `output` - the extension of a file the task asks for
@@ -40,8 +43,8 @@ const day = (year, month, date) => new Date(Date.UTC(year, month - 1, date));
 
 /* ------------------------------------------------------------------ figures */
 
-function salesTask(split) {
-  const random = rng(split === 'dev' ? 11 : 12);
+function salesTask(split, more = 0) {
+  const random = rng((split === 'dev' ? 11 : 12) + more);
   const german = split === 'held';
   const regions = german ? ['Nord', 'Süd', 'Ost', 'West'] : ['North', 'South', 'East', 'West'];
   const products = german
@@ -97,8 +100,8 @@ function salesTask(split) {
   };
 }
 
-function invoiceTask(split) {
-  const random = rng(split === 'dev' ? 21 : 22);
+function invoiceTask(split, more = 0) {
+  const random = rng((split === 'dev' ? 21 : 22) + more);
   const german = split === 'dev';
   const orders = [];
   for (let i = 0; i < 46; i += 1) {
@@ -290,9 +293,9 @@ const FILLER = [
   'No changes to the responsibilities were necessary in the period under report.'
 ];
 
-function reportTask(split) {
+function reportTask(split, more = 0) {
   const dev = split === 'dev';
-  const random = rng(dev ? 31 : 32);
+  const random = rng((dev ? 31 : 32) + more);
   const sites = dev
     ? ['Augsburg', 'Bremen', 'Cottbus', 'Dresden', 'Erfurt', 'Freiburg']
     : ['Göttingen', 'Hagen', 'Jena', 'Kassel', 'Lübeck', 'Mainz'];
@@ -599,9 +602,9 @@ function deadlineTask(split) {
 
 /* ------------------------------------------------------------ many documents */
 
-function suppliersTask(split) {
+function suppliersTask(split, more = 0) {
   const dev = split === 'dev';
-  const random = rng(dev ? 41 : 42);
+  const random = rng((dev ? 41 : 42) + more);
   const names = dev
     ? ['Adler', 'Birke', 'Corvus', 'Delta', 'Elbe', 'Falke', 'Ginster', 'Hansa', 'Iris', 'Juno']
     : ['Kranich', 'Linde', 'Merkur', 'Nova', 'Orion', 'Pinie', 'Quarz', 'Rubin', 'Saturn', 'Tanne'];
@@ -666,9 +669,9 @@ function suppliersTask(split) {
   };
 }
 
-function extractTask(split) {
+function extractTask(split, more = 0) {
   const dev = split === 'dev';
-  const random = rng(dev ? 51 : 52);
+  const random = rng((dev ? 51 : 52) + more);
   const people = dev
     ? [
         'Anna Kern',
@@ -1109,6 +1112,9 @@ const KINDS = [
   webTask
 ];
 
+/** The kinds whose data come from a seed. */
+const SEEDED = [salesTask, invoiceTask, reportTask, suppliersTask, extractTask];
+
 /**
  * Tasks from a file outside the repository, such as real questions that are nobody else's
  * business: a JSON list of `{ kind, language, prompt, rubric, files? }`. They have no checks
@@ -1124,12 +1130,22 @@ function ownTasks(file) {
   }));
 }
 
-/** Every task of a split (`dev`, `held`), of both (`all`), or of a `.json` file of one's own. */
+/**
+ * Every task of a split (`dev`, `held`), of both (`all`), of a set with other data
+ * (`practice-1`, `practice-2`, …), or of a `.json` file of one's own.
+ */
 export function tasksOf(split = 'dev') {
   if (split.endsWith('.json')) return ownTasks(split);
+  const practice = Number(/^practice-([1-9]\d{0,5})$/.exec(split)?.[1] ?? 0);
+  if (practice > 0) {
+    return SEEDED.map(make => {
+      const task = make(practice % 2 === 1 ? 'dev' : 'held', practice * 1000);
+      return { ...task, split, id: `${task.kind}-${split}` };
+    });
+  }
   // Any other name would build the half that is held back, unnoticed.
   if (!['dev', 'held', 'all'].includes(split)) {
-    throw new Error(`Unknown split "${split}": use dev, held, all or a .json file.`);
+    throw new Error(`Unknown split "${split}": use dev, held, all, practice-<n> or a .json file.`);
   }
   const splits = split === 'all' ? ['dev', 'held'] : [split];
   return splits.flatMap(name =>

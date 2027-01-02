@@ -14,6 +14,8 @@
  * - `--models` - a JSON list of model files, as in `contents/models/`
  * - `--system` - a JSON file `{ "en": "…", "de": "…" }` with other instructions for
  *   `harness-assistant`, to compare them with the shipped ones
+ * - `--changes` - a JSON list of changes to instructions and tool descriptions, as `improve.mjs`
+ *   writes them; they are made in the order of the list. Needs `--setup full`.
  * - `--keys-from` - a contents folder on this machine whose stored provider keys are used. They stay
  *   encrypted, and are deleted with the folder (`--clean` deletes it and starts nothing).
  *
@@ -27,6 +29,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { seedE2eContents } from '../../config/e2e-contents.mjs';
 import { removeDisposableContents } from '../../config/e2e-fresh-contents.mjs';
+import { applyChange } from './changes.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const args = process.argv.slice(2);
@@ -39,12 +42,15 @@ const contents = option('contents', `contents-e2e-harness-${setup}`);
 const port = option('port', setup === 'full' ? '3512' : '3511');
 const keysFrom = option('keys-from') ? path.resolve(option('keys-from')) : null;
 const systemFrom = option('system') ? path.resolve(option('system')) : null;
+const changesFrom = option('changes') ? path.resolve(option('changes')) : null;
 const clean = args.includes('--clean');
+if (changesFrom && setup !== 'full') throw new Error('--changes needs --setup full');
 if (!clean && !option('models')) throw new Error('Needs --models <file>');
 // Read first: they may lie in the folder that is deleted below.
 const models = clean ? [] : JSON.parse(fs.readFileSync(path.resolve(option('models')), 'utf8'));
 const ownSystem =
   !clean && systemFrom ? JSON.parse(fs.readFileSync(path.resolve(systemFrom), 'utf8')) : null;
+const changes = !clean && changesFrom ? JSON.parse(fs.readFileSync(changesFrom, 'utf8')) : [];
 
 /** What an admin can switch on today that gives the model more to work with. */
 const FEATURES = ['skills', 'toolSearch', 'parallelToolCalls', 'subAgents', 'userProjects'];
@@ -94,6 +100,7 @@ if (setup === 'full') {
     skills: ['docx', 'xlsx', 'pdf', 'pptx', 'files', 'web-artifacts'],
     delegation: 'normal'
   });
+  for (const change of changes) applyChange(at(), change);
 }
 
 const server = spawn(process.execPath, [path.join(root, 'server', 'server.js')], {

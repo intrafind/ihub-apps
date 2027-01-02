@@ -1,0 +1,201 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { applyChange, problemsOf, targetsOf } from '../../tests/evals/harness/changes.mjs';
+import {
+  causeOf,
+  decide,
+  exampleOf,
+  groupsOf,
+  proposalPrompt
+} from '../../tests/evals/harness/improve.mjs';
+import { tasksOf } from '../../tests/evals/harness/tasks.mjs';
+
+const APP = 'apps/harness-assistant.json#system';
+const run = (task, score, more = {}) => ({
+  task,
+  kind: task,
+  prompt: `Do ${task}`,
+  answer: 'Done.',
+  steps: [],
+  checks: { score, results: [{ name: 'right', passed: score === 1 }] },
+  ...more
+});
+const runs = (task, scores) => scores.map(score => run(task, score));
+
+describe('the texts the improvement loop may change', () => {
+  let contents;
+  beforeEach(() => {
+    contents = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-changes-'));
+    fs.mkdirSync(path.join(contents, 'apps'));
+    fs.mkdirSync(path.join(contents, 'tools'));
+    const write = (file, value) =>
+      fs.writeFileSync(path.join(contents, file), JSON.stringify(value));
+    write('apps/harness-assistant.json', {
+      description: { en: 'For people', de: 'Für Menschen' },
+      system: { en: 'Be brief. Be kind.', de: 'Sei kurz. Sei nett.' }
+    });
+    write('tools/search.json', {
+      name: { en: 'Search', de: 'Suche' },
+      description: { en: 'Finds pages', de: 'Findet Seiten' },
+      parameters: { properties: { query: { description: { en: 'Words', de: 'Wörter' } } } }
+    });
+  });
+  afterEach(() => fs.rmSync(contents, { recursive: true, force: true }));
+
+  const both = (en, de) => ({
+    edits: [
+      { target: `${APP}.en`, ...en },
+      { target: `${APP}.de`, ...de }
+    ]
+  });
+
+  it('are the instructions of the app and the descriptions of the tools', () => {
+    expect([...targetsOf(contents).keys()]).toEqual([
+      `${APP}.en`,
+      `${APP}.de`,
+      'tools/search.json#description.en',
+      'tools/search.json#description.de',
+      'tools/search.json#parameters.properties.query.description.en',
+      'tools/search.json#parameters.properties.query.description.de'
+    ]);
+  });
+
+  it('are replaced or appended to, in the order of the changes', () => {
+    applyChange(
+      contents,
+      both({ old: 'Be brief.', new: 'Cost: $& 5.' }, { old: '', new: 'Prüfe es.' })
+    );
+    const targets = targetsOf(contents);
+    expect(targets.get(`${APP}.en`)).toBe('Cost: $& 5. Be kind.');
+    expect(targets.get(`${APP}.de`)).toBe('Sei kurz. Sei nett.\nPrüfe es.');
+  });
+
+  it('refuse a change that is unclear, too long, in one language or about a test task', () => {
+    const targets = targetsOf(contents);
+    const good = both({ old: '', new: 'Check it.' }, { old: '', new: 'Prüfe es.' });
+    expect(problemsOf(good, targets)).toEqual([]);
+    expect(problemsOf(null, targets)).toHaveLength(1);
+    expect(problemsOf({ edits: [{ target: 'config/platform.json#x.en' }] }, targets)).toEqual([
+      'There is no text "config/platform.json#x.en".'
+    ]);
+    expect(problemsOf({ edits: [good.edits[0]] }, targets)[0]).toMatch(/system\.de must be/);
+    const twice = both({ old: 'Be', new: 'x' }, { old: '', new: 'y' });
+    expect(problemsOf(twice, targets)[0]).toMatch(/exactly once/);
+    const long = both({ old: '', new: 'x'.repeat(601) }, { old: '', new: 'y' });
+    expect(problemsOf(long, targets)[0]).toMatch(/more than 600/);
+    const taught = both({ old: '', new: 'Read orders.csv first.' }, { old: '', new: 'y' });
+    expect(problemsOf(taught, targets, tasksOf('dev'))[0]).toMatch(/orders\.csv/);
+  });
+});
+
+describe('the improvement loop', () => {
+  it('groups failed runs by cause, the largest group first', () => {
+    const failedTool = run('b', 0, {
+      steps: [
+        { kind: 'call', tool: 'webSearch', callId: '1' },
+        { kind: 'result', callId: '1', error: true, text: 'no' }
+      ]
+    });
+    const groups = groupsOf([
+      run('a', 1),
+      failedTool,
+      run('c', 0.5),
+      run('c', 0.5),
+      run('d', 0, { error: 'timeout' })
+    ]);
+    expect(groups.map(group => [group.cause, group.records.length])).toEqual([
+      ['c: wrong or incomplete without using a tool', 2],
+      ['got an error from webSearch', 1],
+      ['ran out of time', 1]
+    ]);
+    expect(causeOf(run('e', 0, { answer: ' ' }))).toBe('gave no answer');
+  });
+
+  it('keeps a change only when more runs are right and nothing gets clearly worse', () => {
+    // Sorted by id, "a" and "c" are shown to the proposer, "b" and "d" are not.
+    const before = [
+      ...runs('a', [0, 0, 0]),
+      ...runs('b', [1, 1, 1]),
+      ...runs('c', [0, 0, 1]),
+      ...runs('d', [1, 1, 0])
+    ];
+    const after = (a, b, c, d) => [
+      ...runs('a', a),
+      ...runs('b', b),
+      ...runs('c', c),
+      ...runs('d', d)
+    ];
+    const good = decide(before, after([1, 1, 0], [1, 1, 1], [0, 1, 0], [1, 1, 0]));
+    expect(good).toMatchObject({ keep: true, reasons: [] });
+    expect(good.gained).toBeCloseTo(2);
+
+    const oneMore = decide(before, after([1, 0, 0], [1, 1, 1], [0, 0, 1], [1, 1, 0]));
+    expect(oneMore.keep).toBe(false);
+
+    const lost = decide(before, after([1, 1, 1], [1, 1, 1], [1, 1, 1], [0, 0, 0]));
+    expect(lost.reasons).toContain('d got worse');
+
+    const unseen = decide(before, after([1, 1, 1], [1, 1, 0], [1, 1, 1], [1, 1, 0]));
+    expect(unseen.reasons).toEqual(['the tasks that were not shown got worse']);
+  });
+
+  it('shows the proposer the failed run, the texts of the used tools and what was tried', () => {
+    const failed = run('a', 0, { steps: [{ kind: 'call', tool: 'search', args: { query: 'x' } }] });
+    const targets = new Map([
+      [`${APP}.en`, 'Be brief.'],
+      ['tools/search.json#description.en', 'Finds pages'],
+      ['tools/other.json#description.en', 'Not used']
+    ]);
+    const prompt = proposalPrompt({ cause: 'a cause', records: [failed] }, targets, [
+      { reason: 'an old idea' }
+    ]);
+    for (const part of [
+      'Do a',
+      'CALL search',
+      'right',
+      'Be brief.',
+      'Finds pages',
+      'an old idea'
+    ]) {
+      expect(prompt).toContain(part);
+    }
+    expect(prompt).not.toContain('Not used');
+  });
+
+  it('turns a right run into an example with every message before the answer', () => {
+    const startedAt = '2027-01-02T01:00:00.000Z';
+    const at = Date.parse(startedAt);
+    const record = run('a', 1, { startedAt, seconds: 20, attempt: 1, model: 'm' });
+    const ask = { role: 'user', content: [{ type: 'text', text: 'Do a\n\nFiles' }] };
+    const call = { role: 'assistant', tool_calls: [{ id: '1' }] };
+    const result = { role: 'tool', tool_call_id: '1', content: 'found' };
+    const dumps = [
+      { at: at + 1000, body: { messages: [ask] } },
+      { at: at + 9000, body: { messages: [ask, call, result], tools: [{ type: 'function' }] } },
+      { at: at + 12000, body: { messages: [{ role: 'user', content: 'Name this chat' }] } },
+      // The same task in its next attempt.
+      { at: at + 90000, body: { messages: [ask, call, result, call, result] } }
+    ];
+    expect(exampleOf(record, dumps)).toMatchObject({
+      tools: [{ type: 'function' }],
+      messages: [ask, call, result, { role: 'assistant', content: 'Done.' }]
+    });
+    expect(exampleOf(record, [{ at: at + 1000, body: { contents: [] } }])).toBeNull();
+  });
+
+  it('has practice tasks with other data, as often as needed', () => {
+    const first = tasksOf('practice-1');
+    expect(first).toHaveLength(5);
+    expect(new Set(first.map(task => task.id)).size).toBe(5);
+    const known = new Set(tasksOf('all').map(task => JSON.stringify(task.files)));
+    for (const task of [...first, ...tasksOf('practice-2'), ...tasksOf('practice-3')]) {
+      expect(known.has(JSON.stringify(task.files))).toBe(false);
+      known.add(JSON.stringify(task.files));
+    }
+    expect(() => tasksOf('practice-0')).toThrow(/Unknown split/);
+  });
+});

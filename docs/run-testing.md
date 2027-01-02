@@ -654,3 +654,31 @@ node tests/evals/harness/report.mjs
 - **Privacy.** Claude Code runs in a sandbox, without reading outside the task's folder. Of your environment variables with keys, it gets only its own sign-in (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`). Google's command line uses its own sandbox; what it may read has not been checked.
 
 An answer differs from run to run. Read the recorded steps of a lost comparison before you change an instruction.
+
+### The improvement loop
+
+`improve.mjs` looks for the cause of failed tasks and tries to remove it. It changes one instruction or tool description, runs every task again, and keeps the change only when the tasks go better. Use it to make iHub work better with a small or local model.
+
+```bash
+node tests/evals/harness/improve.mjs --models models.json --model qwen3.6-35b \
+  --splits dev,practice-1 --rounds 3
+```
+
+One round has three steps:
+
+1. Every task runs three times (`--repeat`) in a fresh iHub.
+2. A model reads up to three failed runs with the same cause and proposes one change. By default it is the tested model; `--proposer` names another one. It sees only half of the tasks. With `--change <file>` you try a change of your own.
+3. Every task runs again with the change. It stays when at least two more runs are fully right, no task loses more than one run, and the tasks the model did not see do not get worse.
+
+The results are in `harness-report/improve/`:
+
+| File | Content |
+|---|---|
+| `kept.json` | The changes that stayed. Try them with `start-ihub.mjs --changes`, then put them into the files under `server/defaults/` by hand, with a migration. |
+| `log.json` | Every change that was tried, with its result for each task. |
+| `runs.jsonl` | Every run that was fully right: the messages and tools the model got, and its answer. You can train an adapter for a small model on it. Needs a model with an OpenAI-compatible API. |
+
+- **More tasks.** `practice-1`, `practice-2` and so on are five of the tasks with other data. Use them so that a change does not fit one file only.
+- **Own model only.** Train a model on its own runs, or on those of a model whose licence allows it. The terms of commercial providers often forbid it.
+- **Final check.** The loop does not accept the `held` tasks. Run them once at the end, with and without the changes.
+- **Chance.** Three runs of a task are few. Repeat a kept change with a higher `--repeat` before you ship it.
