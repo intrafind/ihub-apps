@@ -444,3 +444,29 @@ arrive together share a write. The **Last Active** dates in **Admin → Users** 
 
 An **Action** step that could not comment on a Jira issue or change its status counted as done, and the
 workflow went on. The step now fails and shows the reason, or follows its setting for errors.
+
+## Gemini: changing an Excel or PowerPoint file works
+
+**For:** users
+
+When you asked Gemini to change a workbook or a presentation it had made, the change could fail several
+times. Gemini then built the whole file again. Now it makes only the change you asked for.
+
+## Skills: the import button and the skill cards work by keyboard and screen reader
+
+**For:** admins · users
+
+In **Admin → Skills**, you can now open the file picker of **Import Skill** with the keyboard, and a
+screen reader names the search field and the status filter. In the library, a screen reader now reads
+each skill card as text with separate buttons, not as one large button.
+
+## Web search: every result reaches the model once
+
+**For:** users · admins
+
+With Brave, Staan or SearXNG, the list of results went to the model twice, and long pages were cut
+after their start. Now each result is sent once, and from a long page the model gets the sections
+that match the search. The model is also told to search again when a fact is missing, and not to
+write placeholders or source numbers without a source.
+
+**Learn more:** [Web tools → Multi-step research](../../web-tools.md#multi-step-research)

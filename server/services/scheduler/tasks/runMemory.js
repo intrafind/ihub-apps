@@ -10,8 +10,8 @@
  * when the model can call tools at all — the tools to read the notes and the
  * earlier runs.
  *
- * Whether the model can call tools is not a given. Gemini with Google search
- * drops every function tool from the request, and a model without tool support
+ * Whether the model can call tools is not a given. An older Gemini (before 3)
+ * with Google search drops every function tool from the request, and a model without tool support
  * may refuse a request that carries any. Such a run still gets its notes and
  * the instruction (told that the notes are its only record), and its notes are
  * still updated afterwards, because that does not depend on the model calling
@@ -20,6 +20,7 @@
  * @module services/scheduler/tasks/runMemory
  */
 import { loadTools } from '../../tools/catalog.js';
+import { nativeSearchTakesTools } from '../../tools/webSearchResolver.js';
 import logger from '../../../utils/logger.js';
 import { modelSupportsTools } from '../../../../shared/modelCapabilities.js';
 import { readMemory, readMemoryForPrompt } from '../../memory/memoryService.js';
@@ -41,9 +42,8 @@ export const HISTORY_TOOL_IDS = Object.freeze(['list_task_runs', 'get_task_run']
 export function modelCanCallTools(prepared) {
   return (
     modelSupportsTools(prepared?.model) &&
-    // With Google native search the adapter sends only `google_search` and
-    // drops every function tool.
-    prepared?.llmOptions?.nativeWebSearch?.provider !== 'google'
+    // Older Google models send only the search and no function tool.
+    nativeSearchTakesTools(prepared?.llmOptions?.nativeWebSearch, prepared?.model)
   );
 }
 

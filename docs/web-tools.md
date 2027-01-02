@@ -33,7 +33,7 @@ Each search engine is an integration of its own, of type `web-search`, installed
 
 | Tool         | Purpose                                                                                                                                                                                  |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **read_url** | Open a web page or PDF by URL and read its main content as Markdown (offered automatically with web search, with any engine and next to native search on Anthropic and OpenAI Responses) |
+| **read_url** | Open a web page or PDF by URL and read its main content as Markdown (offered automatically with web search, with any engine and next to native search on Anthropic, OpenAI Responses and Gemini 3 and later) |
 
 ## Unified Web Search Configuration
 
@@ -53,7 +53,8 @@ Add a `websearch` object to your app configuration:
     "enabled": true,
     "provider": "auto",
     "useNativeSearch": true,
-    "maxResults": 5,
+    "maxResults": 10,
+    "maxPages": 3,
     "extractContent": true,
     "contentMaxLength": 3000,
     "enabledByDefault": false
@@ -68,8 +69,10 @@ Add a `websearch` object to your app configuration:
 | `enabled`          | Boolean           | `false`  | Enable web search for this app                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `provider`         | String            | `"auto"` | Engine used when native search does not apply: `"auto"` or the id of an engine installation (`"brave"`, `"staan"`, `"searxng"`, a third-party engine's id). `"auto"` takes the first engine that is enabled and that the user's groups grant, in the order Brave, Staan, SearXNG, then any other engine by id. A named engine that is missing, disabled or not granted means no tool-based search (native search still works); it never falls back to another engine |
 | `required`         | Boolean           | `false`  | Hide the app while its engine is not available: on `"auto"` while no engine is installed and enabled, on a named engine while that one is missing or disabled. Off, the app stays available and searches natively where the model can                                                                                                                                                                                                                                |
+| `allowModelsWithoutTools` | Boolean | `false` | Keep models that cannot call tools selectable in the app. They answer without web search, skills and other tools. On in the shipped **Chat** app, so a local model without tool calling still works there. No effect in an app that binds an integration |
 | `useNativeSearch`  | Boolean           | `true`   | Prefer native search (Google Search for Gemini, OpenAI Web Search for GPT, Anthropic Web Search for Claude) when available                                                                                                                                                                                                                                                                                                                                           |
-| `maxResults`       | Number            | `5`      | Maximum number of search results (1-20)                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `maxResults`       | Number            | `10`      | Maximum number of search results (1-20). With an engine that has no `maxPages` of its own (a third-party one), `5` |
+| `maxPages` | Number | `3` | How many result pages a search reads with `extractContent` (1-20). A page that cannot be read is replaced by the next result; the other results come with their excerpt only |
 | `extractContent`   | Boolean           | `true`   | Extract full page content from search results                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `contentMaxLength` | Number            | `3000`   | Maximum extracted content length per page (500-50,000 characters)                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `enabledByDefault` | Boolean           | `false`  | Whether web search is active by default (users can toggle it in the chat)                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -144,11 +147,11 @@ result, or a URL the user pasted, and read it in full.
 The page reader is also offered next to **Anthropic** and **OpenAI Responses**
 native search, whose requests accept function tools alongside the provider's
 search — with or without an engine: the provider searches, the reader opens a
-result or a pasted URL. It is not offered next to **Google** native search.
-Gemini drops every function declaration next to `google_search`; combining the
-two is a preview feature for Gemini 3 models only and requires the server-side
-tool calls to be circulated back through the conversation, which the adapter
-does not do yet. The reader is a platform tool of the web search feature
+result or a pasted URL. Next to **Google** native search it is offered on Gemini
+3 and later, like every other tool of the app. Older Gemini models and Gemma
+accept either the search or tools: with web search on, they get the search
+alone. `nativeWebSearch.withTools` in the
+[model configuration](models.md#native-web-search) overrides this per model. The reader is a platform tool of the web search feature
 (`server/defaults/tools/read_url.json`), not an engine's action: an admin
 switches it off for the whole platform with `"webSearch": { "pageReader": false }` in
 `platform.json` (a restart applies it; migration V230 sets it where a disabled
@@ -197,13 +200,16 @@ adds a short research instruction to the end of the system prompt:
 - for a list or a table, find the items first (one search for an authoritative list or ranking),
   then the details per item, from a page that holds many of them at once;
 - run several searches with different wording (and in another language where that helps);
-- search again with more precise terms when results are thin or disagree;
-- open the most relevant pages and read them in full when the search excerpts are not enough
+- check after each search what is still missing, and search again with more precise terms, or open
+  the most relevant page and read it, when a fact is missing or results are thin or disagree
   (with an engine, and next to Anthropic and OpenAI native search, through the page reader,
   `read_url`);
-- check key claims against more than one source;
-- combine the findings into one answer, citing the source of each statement right after it;
-- stop once the question is answered, without searching for things the model already knows.
+- check key claims against more than one source, and prefer the primary source (the maker, the law,
+  the official documentation or statistics);
+- combine the findings into one answer, citing the best source of each figure, price, date
+  and claim the answer depends on, once and right after it;
+- stop once the question is answered; general knowledge that does not change needs no search, but
+  figures, prices, dates, deadlines, legal rules and versions do.
 
 It is only added when web search is actually on for the turn (the user toggle, or
 `enabledByDefault` when the user did not touch it). With web search off, the "web search is
@@ -229,8 +235,8 @@ How much the model can act on it depends on the search path:
   show up as several tool calls in the turn.
 - **OpenAI and Anthropic native search**: the provider runs the searches; the model can search
   several times per model call (Anthropic up to `maxSearches`).
-- **Google native search**: the adapter sends Google Search grounding without any function
-  tools, so the guidance only steers how Gemini uses its own grounding.
+- **Google native search**: Gemini searches on its own. Gemini 3 and later can also use the
+  app's other tools in the same answer; older models get the search alone.
 
 The default **Web Chat** app's prompt was reworded to match. Migration V124 updates an existing
 `contents/apps/web-chat.json` only in the languages whose prompt is still exactly the old shipped
@@ -337,7 +343,7 @@ _page read limit reached for this turn, answer with what you have, and tell the
 user they can continue in the next message_. The chat shows the refused read as
 **Not read** with the same explanation. The pages the search tool fetches for
 its own excerpts (`extractContent`) do not count; they stay capped by
-`maxResults`. The cap applies to chats. An app invoked as a tool from a chat
+`maxPages`. The cap applies to chats. An app invoked as a tool from a chat
 runs its own turn and counts against its own `maxPageReads`, not the caller's.
 Agents and workflows keep their own budgets.
 
@@ -716,6 +722,7 @@ web search feature, read from `server/defaults/tools/read_url.json` (see
 - `query` (string, required): Search query
 - `extractContent` (boolean, optional): Extract full content from top results (default: configured by app)
 - `maxResults` (number, optional): Maximum results to return (default: configured by app, max: 10)
+- `maxPages` (number, optional): With `extractContent`, how many readable result pages to return the text of (default: configured by app, max: 20)
 - `contentMaxLength` (number, optional): Maximum content length per page (default: configured by app)
 - `focus` (string, optional): The question being researched. With `extractContent`, a result page longer than `contentMaxLength` contributes the sections that answer it, verbatim, instead of its first `contentMaxLength` characters — see [Focused reading](#focused-reading-focus)
 - `language` (string, optional): Language or locale for the results, e.g. `en`, `de` or `en-GB` (default: the user's language — see [Search Language](#search-language))
@@ -740,6 +747,7 @@ app's `websearch` config. It takes **domain scoping** as a request parameter
 - `query` (string, required): Search query. Supports the `site:` and `-site:` operators; trimmed to 400 characters
 - `extractContent` (boolean, optional): Extract full content from top results (default: configured by app)
 - `maxResults` (number, optional): Maximum results to return (default: configured by app, max: 40). Staan serves 10 results per request, so more than 10 costs one extra request per further 10
+- `maxPages` (number, optional): With `extractContent`, how many readable result pages to return the text of (default: configured by app, max: 20)
 - `contentMaxLength` (number, optional): Maximum content length per page (default: configured by app)
 - `focus` (string, optional): The question being researched. With `extractContent`, a result page longer than `contentMaxLength` contributes the sections that answer it, verbatim, instead of its first `contentMaxLength` characters — see [Focused reading](#focused-reading-focus)
 - `language` (string, optional): Language or locale for the results, e.g. `en`, `de`, `en-GB` (default: `en-us`)
@@ -764,6 +772,7 @@ without the model seeing a different contract.
 - `query` (string, required): Search query
 - `extractContent` (boolean, optional): Extract full content from top results (default: configured by app)
 - `maxResults` (number, optional): Maximum results to return (default: configured by app, max: 20)
+- `maxPages` (number, optional): With `extractContent`, how many readable result pages to return the text of (default: configured by app, max: 20)
 - `contentMaxLength` (number, optional): Maximum content length per page (default: configured by app)
 - `focus` (string, optional): The question being researched; see [Focused reading](#focused-reading-focus)
 - `language` (string, optional): Language or locale for the results, e.g. `en`, `de`, `de-CH` (default: the user's language)
@@ -781,6 +790,19 @@ third-party engine returns the same shape, see
 `{ title, url, description, hostname }` plus, where the provider returns them,
 `publishedDate` (ISO 8601), `age`, `snippets` and `favicon`. The chat's source
 cards are drawn from these fields.
+
+With `extractContent`, the search also reads the best result pages. The model gets every result
+once, with what came of its page:
+
+| The result has | Meaning |
+| --- | --- |
+| `contentExtracted: true` and `content` | The page was read. `truncated` says that the page has more text; `read_url` opens it. |
+| `contentExtracted: false` and `extractionErrorCode` | The page could not be read, for example because the site blocks automated access. |
+| neither | The page was not tried. The result has its excerpt and up to three `snippets`. |
+
+Pages are read in the order of the results until `maxPages` of them gave text. A page that cannot
+be read, or takes longer than 3 seconds, is replaced by the next result. After 12 seconds the search
+goes on with the pages it has. The `favicon` goes to the source cards only, not to the model.
 
 `freshness` and `includeDomains` work with every provider. A provider that
 filters natively gets its own parameter (Brave `freshness`, Staan
@@ -813,13 +835,14 @@ id). The contract:
   `<installation id>__search`; only shipped definitions keep fixed tool ids.
 - `search` takes **`query`** (string, required). It may take **`maxResults`**
   (integer), **`extractContent`** (boolean) and **`contentMaxLength`**
-  (integer): when the parameter schema declares them, the app's
-  `websearch.maxResults`, `extractContent` and `contentMaxLength` become their
+  (integer), and **`maxPages`** (integer): when the parameter schema declares them, the app's
+  `websearch.maxResults`, `extractContent`, `contentMaxLength` and `maxPages` become their
   defaults, clamped to the schema's `minimum` / `maximum`. Further optional
   parameters (`language`, `freshness`, `includeDomains`) are passed through as
   the model sends them.
 - It returns the result shape of the shipped engines: `{ results: [{ title,
 url, description, hostname, publishedDate?, favicon? }] }`, optionally with
+  the page text on a hit (`contentExtracted: true`, `content`) or in a list beside it,
   `extractedContent: [{ url, contentExtracted, content }]`. The chat's sources
   panel reads the hits from it. A third-party engine's hits are kept
   **private** (not shared with a chat share), because iHub cannot know that it
@@ -873,7 +896,7 @@ Google Search grounding, OpenAI Web Search, and Anthropic Web Search are **not**
 
 | Provider               | Native capability                                                                                                        | How it works                                                                                                                                                                                       |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Google Gemini          | Google Search grounding                                                                                                  | Mutually exclusive with function calling (Gemini API limitation) — function tools are dropped when native search is active for that request                                                        |
+| Google Gemini          | Google Search grounding                                                                                                  | Gemini 3 and later: together with the app's function tools. Older Gemini models and Gemma: search only, the function tools are dropped for that request (Gemini API limitation)                                                        |
 | OpenAI (Responses API) | OpenAI Web Search                                                                                                        | Combinable with function tools in the same request                                                                                                                                                 |
 | Anthropic Claude       | Anthropic's server-side [web search tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) | Combinable with function tools; Claude runs the search itself and returns results and citations in the same response, without a round trip through iHub; billed separately by Anthropic per search |
 
@@ -890,7 +913,7 @@ None of these take any parameters — they're automatically enabled when `websea
 - `offset` (integer, optional): Character offset to start reading at — the previous result's `nextOffset`, to read on in a long page (default: 0)
 - `focus` (string, optional): The question being researched, in a few words (trimmed, cut at 500 characters). On the first read of a page longer than `maxLength`, the result holds the sections that answer it instead of the first window — see [Focused reading](#focused-reading-focus). Ignored when `offset` is set and for pages that fit in `maxLength`
 
-**Availability**: A platform tool of the web search feature, not an engine's action: the shipped definition `server/defaults/tools/read_url.json` is read in place (initial setup does not copy it into `contents/tools/`). It is offered automatically next to the engine's search tool whenever an app has web search on, and next to Anthropic and OpenAI native search — with or without an engine (see [How Provider Resolution Works](#how-provider-resolution-works)). A workflow node can also list it in `tools` directly; it is only offered once. To stop offering it, put a tool file `contents/tools/read_url.json` with `"enabled": false` (it takes the place of the shipped definition, as for the other platform tools); migration V204 writes one where the `websearch` installation had the page reader switched off. In chats, `websearch.maxPageReads` caps how often one answer may call it (see [Page Read Limit](#page-read-limit)).
+**Availability**: A platform tool of the web search feature, not an engine's action: the shipped definition `server/defaults/tools/read_url.json` is read in place (initial setup does not copy it into `contents/tools/`). It is offered automatically next to the engine's search tool whenever an app has web search on, and next to the native search of Anthropic, OpenAI and Gemini 3 or later — with or without an engine (see [How Provider Resolution Works](#how-provider-resolution-works)). A workflow node can also list it in `tools` directly; it is only offered once. To stop offering it, put a tool file `contents/tools/read_url.json` with `"enabled": false` (it takes the place of the shipped definition, as for the other platform tools); migration V204 writes one where the `websearch` installation had the page reader switched off. In chats, `websearch.maxPageReads` caps how often one answer may call it (see [Page Read Limit](#page-read-limit)).
 
 **Certificates**: The model cannot switch certificate checking off. Invalid certificates are accepted only when the platform's `ssl.ignoreInvalidCertificates` setting allows it; domains in the SSL whitelist also bypass the SSRF check below.
 
@@ -933,7 +956,7 @@ The result also carries `focus` (the question as used) and `excerpted: true`; `t
 - **Sources:** the sections the model was given appear as the passages of the page's source in the sources panel (private, like every page the reader opens). They have no numbered markers: a citation points to the page. A section cut short to fit the length shows only the start the model saw.
 - **Counts as one page read** for `maxPageReads`. PDFs, the 400,000-character cap, caching and bot-protection results behave as before.
 
-**Search results (`extractContent`).** The search tools of all three engines take the same optional `focus`. With `extractContent` and a `focus`, each result page longer than `contentMaxLength` is read the same way, within `contentMaxLength`: the best-matching sections, verbatim, each with its heading — but no outline (ten results would carry ten of them), and the `note` of such a page says to open it with `read_url` to read more. A page where no section matches, a page that fits, a search without `focus` and a search without `extractContent` are exactly what they were. The sections the model was given are the passages of that result in the sources panel, with the privacy of the search's other hits (public for the shipped engines). The model chooses `focus`; nothing sets it from the search query, and there is no app setting for it. No config change is needed: the engines' parameters ship with iHub.
+**Search results (`extractContent`).** The search tools of all three engines take the same optional `focus`. With `extractContent`, each result page that is read and is longer than `contentMaxLength` is read the same way, within `contentMaxLength`: the best-matching sections, verbatim, each with its heading — but no outline. When the model sends no `focus`, the search query is used. A page where no section matches is read from its start, and a page that fits is returned whole. The sections the model was given are the passages of that result in the sources panel, with the privacy of the search's other hits (public for the shipped engines). There is no app setting for `focus`. No config change is needed: the engines' parameters ship with iHub.
 
 ## Complete Example
 
@@ -962,7 +985,8 @@ Here is a complete app configuration with web search enabled:
     "enabled": true,
     "provider": "auto",
     "useNativeSearch": true,
-    "maxResults": 5,
+    "maxResults": 10,
+    "maxPages": 3,
     "extractContent": true,
     "contentMaxLength": 3000,
     "enabledByDefault": false

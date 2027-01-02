@@ -253,7 +253,43 @@
         "de": "string",
         "en": "string"
       },
-      "type": "string"
+      "type": "string",
+      "upload": {
+        "allowMultiple": "boolean",
+        "audioUpload": {
+          "enabled": "boolean",
+          "maxFileSizeMB": "number",
+          "supportedFormats": "array"
+        },
+        "enabled": "boolean",
+        "fileUpload": {
+          "comments": "string",
+          "enabled": "boolean",
+          "maxFileSizeMB": "number",
+          "speakerNotes": "string",
+          "supportedFormats": "array",
+          "trackedChanges": "string"
+        },
+        "imageUpload": {
+          "enabled": "boolean",
+          "maxFileSizeMB": "number",
+          "resizeImages": "boolean",
+          "supportedFormats": "array"
+        }
+      },
+      "websearch": {
+        "allowModelsWithoutTools": "boolean",
+        "contentMaxLength": "number",
+        "enabled": "boolean",
+        "enabledByDefault": "boolean",
+        "extractContent": "boolean",
+        "maxPages": "number",
+        "maxResults": "number",
+        "maxSearches": "number",
+        "provider": "string",
+        "required": "boolean",
+        "useNativeSearch": "boolean"
+      }
     }
   },
   "GET /api/admin/apps/:appId/_dependants": {
@@ -313,7 +349,27 @@
           "de": "string",
           "en": "string"
         },
-        "type": "string"
+        "type": "string",
+        "upload": {
+          "allowMultiple": "boolean",
+          "audioUpload": "object",
+          "enabled": "boolean",
+          "fileUpload": "object",
+          "imageUpload": "object"
+        },
+        "websearch": {
+          "allowModelsWithoutTools": "boolean",
+          "contentMaxLength": "number",
+          "enabled": "boolean",
+          "enabledByDefault": "boolean",
+          "extractContent": "boolean",
+          "maxPages": "number",
+          "maxResults": "number",
+          "maxSearches": "number",
+          "provider": "string",
+          "required": "boolean",
+          "useNativeSearch": "boolean"
+        }
       },
       "children": [],
       "parent": "null"
@@ -5406,7 +5462,47 @@
         "de": "string",
         "en": "string"
       },
-      "type": "string"
+      "type": "string",
+      "upload": {
+        "allowMultiple": "boolean",
+        "audioUpload": {
+          "enabled": "boolean",
+          "maxFileSizeMB": "number",
+          "supportedFormats": "array"
+        },
+        "enabled": "boolean",
+        "fileUpload": {
+          "comments": "string",
+          "enabled": "boolean",
+          "maxFileSizeMB": "number",
+          "speakerNotes": "string",
+          "supportedFormats": "array",
+          "trackedChanges": "string"
+        },
+        "imageUpload": {
+          "enabled": "boolean",
+          "maxFileSizeMB": "number",
+          "resizeImages": "boolean",
+          "supportedFormats": "array"
+        }
+      },
+      "websearch": {
+        "allowModelsWithoutTools": "boolean",
+        "contentMaxLength": "number",
+        "enabled": "boolean",
+        "enabledByDefault": "boolean",
+        "extractContent": "boolean",
+        "maxPages": "number",
+        "maxResults": "number",
+        "maxSearches": "number",
+        "provider": "string",
+        "required": "boolean",
+        "useNativeSearch": "boolean"
+      },
+      "websearchAvailability": {
+        "native": ["string"],
+        "script": "boolean"
+      }
     }
   },
   "GET /api/apps/:appId/chat/:chatId": {

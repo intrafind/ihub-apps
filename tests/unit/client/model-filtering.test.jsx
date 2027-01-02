@@ -34,6 +34,14 @@ describe('filterModelsForApp', () => {
     );
   });
 
+  it('keeps models without tools when the web search allows them, never beside an integration', () => {
+    const websearch = { enabled: true, allowModelsWithoutTools: true };
+    expect(ids(filterModelsForApp(models, { id: 'chat', websearch }))).toEqual(ids(models));
+    expect(
+      ids(filterModelsForApp(models, { id: 'chat', websearch, integrations: { jira: {} } }))
+    ).toEqual(['chooser', 'forced']);
+  });
+
   it('matches a settings.model.filter value as is, or any entry of an array', () => {
     const app = filter => ({ id: 'a', settings: { model: { filter } } });
 

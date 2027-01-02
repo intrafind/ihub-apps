@@ -32,20 +32,6 @@ function SkillCard({ skill, userSkillsEnabled, onOpen, onDuplicate, onEdit }) {
       data-testid="skill-card"
       data-skill-id={skill.id}
       className="group relative bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xs hover:shadow-md hover:border-purple-300 dark:hover:border-purple-600 transition-all duration-200 transform hover:-translate-y-0.5 cursor-pointer"
-      onClick={() => onOpen(skill)}
-      onKeyDown={e => {
-        if (e.target !== e.currentTarget) return;
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onOpen(skill);
-        }
-      }}
-      role="button"
-      tabIndex={0}
-      aria-label={t('skills.actions.detailsNamed', {
-        defaultValue: 'Show skill {{name}}',
-        name: skill.name
-      })}
     >
       <div className="p-4 h-full flex flex-col">
         <div className="flex items-start space-x-3 mb-2">
@@ -53,8 +39,20 @@ function SkillCard({ skill, userSkillsEnabled, onOpen, onDuplicate, onEdit }) {
             <Icon name="sparkles" className="w-4 h-4 text-purple-600 dark:text-purple-400" />
           </div>
           <div className="flex-1 min-w-0">
-            <h3 className="font-semibold font-mono text-gray-900 dark:text-gray-100 text-sm leading-5 mb-1 truncate">
-              {skill.name}
+            <h3 className="font-semibold font-mono text-gray-900 dark:text-gray-100 text-sm leading-5 mb-1">
+              {/* Stretched button: its ::after covers the whole card, so the card is
+                  clickable without being a button that contains buttons. */}
+              <button
+                type="button"
+                onClick={() => onOpen(skill)}
+                aria-label={t('skills.actions.detailsNamed', {
+                  defaultValue: 'Show skill {{name}}',
+                  name: skill.name
+                })}
+                className="block max-w-full truncate text-left focus:outline-hidden after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-focus"
+              >
+                {skill.name}
+              </button>
             </h3>
             <div className="flex flex-wrap items-center gap-1">
               <span className="px-1.5 py-0.5 text-xs text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-900/50 rounded-full">
@@ -80,13 +78,10 @@ function SkillCard({ skill, userSkillsEnabled, onOpen, onDuplicate, onEdit }) {
           {skill.description}
         </p>
 
-        <div className="flex flex-wrap gap-2 mt-auto justify-start">
+        <div className="relative z-10 flex flex-wrap gap-2 mt-auto justify-start">
           <button
             type="button"
-            onClick={e => {
-              e.stopPropagation();
-              onOpen(skill);
-            }}
+            onClick={() => onOpen(skill)}
             className="px-3 py-1.5 text-xs border border-purple-600 text-purple-700 dark:border-purple-400 dark:text-purple-300 rounded-lg hover:bg-purple-50 dark:hover:bg-purple-900/40 transition-colors flex items-center justify-center gap-1"
           >
             <Icon name="information-circle" size="sm" />
@@ -95,10 +90,7 @@ function SkillCard({ skill, userSkillsEnabled, onOpen, onDuplicate, onEdit }) {
           {canCopy && (
             <button
               type="button"
-              onClick={e => {
-                e.stopPropagation();
-                onDuplicate(skill);
-              }}
+              onClick={() => onDuplicate(skill)}
               className="px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors flex items-center justify-center gap-1"
               aria-label={copyLabel}
               title={copyLabel}
@@ -110,10 +102,7 @@ function SkillCard({ skill, userSkillsEnabled, onOpen, onDuplicate, onEdit }) {
           {userSkillsEnabled && skill.permissions?.canEdit && (
             <button
               type="button"
-              onClick={e => {
-                e.stopPropagation();
-                onEdit(skill);
-              }}
+              onClick={() => onEdit(skill)}
               className="px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors flex items-center justify-center"
               aria-label={t('common.edit', 'Edit')}
               title={t('common.edit', 'Edit')}

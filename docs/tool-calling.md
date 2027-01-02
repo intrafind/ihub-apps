@@ -1289,7 +1289,8 @@ iHub Apps ships with a set of pre-configured built-in tools that cover the most 
     "enabled": true,
     "provider": "auto",
     "useNativeSearch": true,
-    "maxResults": 5,
+    "maxResults": 10,
+    "maxPages": 3,
     "extractContent": true,
     "contentMaxLength": 3000,
     "enabledByDefault": false
@@ -1310,7 +1311,8 @@ iHub Apps ships with a set of pre-configured built-in tools that cover the most 
 | `enabled` | Boolean | `false` | Enable web search for this app |
 | `provider` | String | `"auto"` | `"auto"` or the id of an installed engine: `"brave"`, `"staan"` or a third-party engine's id |
 | `useNativeSearch` | Boolean | `true` | Prefer native search for Gemini/OpenAI/Anthropic models |
-| `maxResults` | Number | `5` | Maximum search results (1-20) |
+| `maxResults` | Number | `10` | Maximum number of search results (1-20). With an engine that has no `maxPages` of its own (a third-party one), `5` |
+| `maxPages` | Number | `3` | How many result pages a search reads with `extractContent` (1-20). A page that cannot be read is replaced by the next result; the other results come with their excerpt only |
 | `extractContent` | Boolean | `true` | Extract full page content from results |
 | `contentMaxLength` | Number | `3000` | Max extracted content per page (500-50,000) |
 | `enabledByDefault` | Boolean | `false` | Whether search is active by default for users |
@@ -1352,7 +1354,7 @@ iHub's own tools keep the ids they always had; there are no tool files for them 
 
 - **Asking the user and scheduled tasks — the iHub integration.** `ask_user` and the scheduled-task tools `schedule_task`, `list_scheduled_tasks`, `update_scheduled_task`, `delete_scheduled_task`, `run_scheduled_task_now`, `list_task_runs`, `get_task_run` are the actions of the always-installed built-in integration **iHub** (`com.intrafind/ihub`, installation `ihub` under **Admin → Integrations**). The installation cannot be removed or disabled; its **Settings** switch single actions off for every app (the former `enabled: false` of a tool file); groups grant it on **Admin → Groups**. Apps bind the installation (`"integrations": { "ihub": { "actions": ["ask_user"] } }`); the tool ids stay. `ask_user` survives a chat's tool narrowing, the scheduling tools follow the scheduled-tasks gate, `list_task_runs` and `get_task_run` are only ever added to a scheduled run.
 - **Project knowledge — projects.** `knowledge_search`, `knowledge_read` and `knowledge_list` come with every request that reaches a project (a linked, attached or workflow project the user may use) while the projects feature is on, and never otherwise. A chat turn whose prompt holds all documents of its projects gets none of them. No integration binding adds, removes or switches them off; the definition ships with iHub (`server/defaults/tools/knowledge.json`, read in place) and a `contents/tools/knowledge.json` is not read. See [Projects → The knowledge tools](projects.md#the-knowledge-tools).
-- **Earlier turns of a chat — stored chats.** `chat_sources_list` / `chat_sources_read`, `chat_files_list` / `chat_files_read` and `chat_artifacts_list` / `chat_artifacts_read` let the model look up the sources earlier answers found, the files uploaded to the chat and the files its turns created. Each pair comes with a turn of a stored chat that has something of its kind and sends its history, and never otherwise. `chat_workflows_list` / `chat_workflows_read` do the same for the workflow runs of the chat: steps, searches, documents, conditions and errors, for the person the run belongs to. `chat_handoff_read` reads the conversation a person handed over to an agent chat, from that chat's first turn on. Like the knowledge tools, no integration binding adds or removes them; the definitions ship with iHub (`server/defaults/tools/chat_*.json`, read in place). See [Chat Persistence → What earlier turns give the model](chat-persistence.md#what-earlier-turns-give-the-model).
+- **Earlier turns of a chat — stored chats.** `chat_sources_list` / `chat_sources_read`, `chat_files_list` / `chat_files_read` and `chat_artifacts_list` / `chat_artifacts_read` let the model look up the sources earlier answers found, the files uploaded to the chat and the files its turns created. `chat_files_query` calculates with uploaded tables, from the turn that brings the first one on. Each pair comes with a turn of a stored chat that has something of its kind and sends its history, and never otherwise. `chat_workflows_list` / `chat_workflows_read` do the same for the workflow runs of the chat: steps, searches, documents, conditions and errors, for the person the run belongs to. `chat_handoff_read` reads the conversation a person handed over to an agent chat, from that chat's first turn on. Like the knowledge tools, no integration binding adds or removes them; the definitions ship with iHub (`server/defaults/tools/chat_*.json`, read in place). See [Chat Persistence → What earlier turns give the model](chat-persistence.md#what-earlier-turns-give-the-model).
 - **Agent workspace and evidence — workflows.** `write_artifact`, `read_memory`, `write_memory`, `read_inbox`, `write_inbox`, `create_task`, `list_tasks`, `mark_task_done` and `evidence_collect`, `evidence_validateQuotesFastPath`, `evidence_composeReport` are plain tools, not integration actions, and are not listed on the Integrations page. Workflow nodes name them in `systemTools` by exact id or base id (`"evidence"`), and a scheduled run with memory gets `read_memory` / `write_memory`. Apps cannot offer them and the inbound MCP gateway does not expose them.
 - **Documentation**: [Ask User Tool](ask-user-tool.md), [Projects](projects.md), [Scheduled Tasks](scheduled-tasks.md)
 

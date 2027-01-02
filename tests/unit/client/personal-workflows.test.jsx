@@ -340,7 +340,7 @@ describe('UserWorkflowEditorPage for a new workflow', () => {
     expect(await within(conversation).findByText('I built 2 steps.')).toBeInTheDocument();
     expect(within(conversation).getByText('2 steps added.')).toBeInTheDocument();
     expect(screen.getAllByTestId('conversation-step')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: /Find contracts/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /: Find contracts$/ })).toBeInTheDocument();
     const [request] = api.draftUserWorkflow.mock.calls[0];
     expect(request.messages).toEqual([
       { role: 'user', text: 'Find supplier contracts and report the risks' }

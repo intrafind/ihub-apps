@@ -189,6 +189,7 @@ const ALLOWED_METRIC_LABELS = new Set([
   // how a daily cleanup of that record ended: closed set, `ok` or `failed`
   'ihub.agent_change.cleanup_outcome',
   // how the wait of a PDF conversion for a place ended: PDF_CONVERSION_WAIT_OUTCOMES
+  'ihub.table_query.wait_outcome',
   'ihub.pdf_conversion.wait_outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
@@ -464,6 +465,8 @@ let agentWaitingRunsGauge = null;
 let agentWaitingRuns = null;
 let agentChangesCleanupHistogram = null;
 let agentChatIndexDurationHistogram = null;
+let tableQueryQueuedCounter = null;
+let tableQueryWaitHistogram = null;
 let pdfConversionQueuedCounter = null;
 let pdfConversionWaitHistogram = null;
 let retentionDeletedCounter = null;
@@ -2501,6 +2504,16 @@ function initializeOperationsInstruments(meter) {
     description:
       'Completions of the per-person copy of an agent chat index, by outcome (per process: sum across workers)',
     unit: '{completion}'
+  });
+  tableQueryQueuedCounter = meter.createUpDownCounter('ihub.table_query.queued', {
+    description:
+      'Queries over uploaded tables waiting for a place (per process: sum across workers)',
+    unit: '{query}'
+  });
+  tableQueryWaitHistogram = meter.createHistogram('ihub.table_query.wait.duration', {
+    description: 'Time a query over uploaded tables waited for a place, by how the wait ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: WORK_DURATION_BUCKETS }
   });
   pdfConversionQueuedCounter = meter.createUpDownCounter('ihub.pdf_conversion.queued', {
     description: 'PDF conversions waiting for a place (per process: sum across workers)',
@@ -4864,6 +4877,38 @@ export function recordRoutingAssessment({ mode, outcome, levelRank, detectorErro
       });
     }
   });
+}
+
+/**
+ * A query over uploaded tables began (+1) or stopped (-1) waiting for a place.
+ *
+ * @param {number} delta
+ */
+export function recordTableQueryQueued(delta) {
+  if (!tableQueryQueuedCounter) return;
+  safely('queued table queries', () => tableQueryQueuedCounter.add(delta));
+}
+
+/** How the wait of a table query ended: it started, too many waited, or its turn was stopped. */
+export const TABLE_QUERY_WAIT_OUTCOMES = Object.freeze([
+  'started',
+  'refused',
+  'cancelled',
+  'other'
+]);
+const TABLE_QUERY_WAIT_OUTCOME_SET = new Set(TABLE_QUERY_WAIT_OUTCOMES);
+
+/**
+ * @param {'started'|'refused'|'cancelled'} outcome
+ * @param {number} seconds
+ */
+export function recordTableQueryWait(outcome, seconds) {
+  if (!tableQueryWaitHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  safely('table query wait', () =>
+    tableQueryWaitHistogram.record(seconds, {
+      'ihub.table_query.wait_outcome': inSet(outcome, TABLE_QUERY_WAIT_OUTCOME_SET)
+    })
+  );
 }
 
 /**

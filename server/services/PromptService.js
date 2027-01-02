@@ -535,7 +535,12 @@ class PromptService {
       setKnownTokenParts(
         processedMsg,
         normalizeFiles(msg.fileData)
-          .filter(file => file.omitted !== true && typeof file.content === 'string')
+          .filter(
+            file =>
+              file.omitted !== true &&
+              file.excerpt === undefined &&
+              typeof file.content === 'string'
+          )
           .map(file => ({ text: file.content.trim(), tokens: file.tokens }))
       );
       return processedMsg;

@@ -75,16 +75,25 @@ function sheetIndexOf(sheets, ref, where) {
     .toLowerCase();
   const index = sheets.findIndex(sheet => String(sheet?.name || '').toLowerCase() === name);
   if (index < 0) {
+    // A number as text ("2") counts as one, unless a sheet is called that.
+    const number = /^\d+$/.test(name) ? Number(name) : 0;
+    if (number >= 1 && number <= sheets.length) return number - 1;
     const names = sheets
       .map((sheet, i) => JSON.stringify(sheet?.name || 'Sheet ' + (i + 1)))
       .join(', ');
+    if (!name) {
+      throw invalid(
+        `${where} is missing: give the name or number of the sheet. The workbook has: ${names}.`
+      );
+    }
     throw invalid(`${where}: no sheet "${ref}". The workbook has: ${names}.`);
   }
   return index;
 }
 
 /** A list of rows from an operation. */
-function rowsOf(value, where) {
+function rowsOf(given, where) {
+  const value = parseStructured(given, where, 'a list of rows');
   if (!Array.isArray(value) || value.length === 0) {
     throw invalid(`${where} must be a non-empty list of rows, as in create_xlsx.`);
   }
@@ -92,7 +101,8 @@ function rowsOf(value, where) {
 }
 
 /** A sheet object from an operation. */
-function sheetOf(value, where) {
+function sheetOf(given, where) {
+  const value = parseStructured(given, where, 'a sheet object');
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw invalid(`${where} must be a sheet object, as in create_xlsx.`);
   }
@@ -109,7 +119,8 @@ function cellsOfRow(row) {
 }
 
 /** Write a block of values into a sheet, starting at `cell`; row 1 is the header. */
-function setCells(sheet, cell, values, where) {
+function setCells(sheet, cell, given, where) {
+  const values = parseStructured(given, `${where}.values`, 'a list of rows');
   if (!Array.isArray(values) || values.length === 0 || !values.every(Array.isArray)) {
     throw invalid(`${where}.values must be a list of rows, each a list of values: [["a", 1]].`);
   }
@@ -227,7 +238,7 @@ const SHEET_OPS = {
   },
   addSheet(book, change, where) {
     if (book.length >= MAX_SHEETS) throw invalid(`A workbook has at most ${MAX_SHEETS} sheets.`);
-    const sheet = sheetOf(change.sheet, `${where}.sheet`);
+    const sheet = sheetOf(change.with ?? change.sheet, `${where}.with`);
     const after =
       change.after === undefined
         ? book.length

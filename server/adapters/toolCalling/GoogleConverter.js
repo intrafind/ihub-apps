@@ -20,6 +20,7 @@ import {
 } from './GenericToolCalling.js';
 import { isPlausibleToolName, describeInvalidToolName } from './toolNameValidator.js';
 import { extractThoughtSignature } from './thoughtSignatures.js';
+import { collectTurnParts, isServerToolPart } from './googleToolCombination.js';
 import logger from '../../utils/logger.js';
 import { parseJsonAsync } from '../../utils/asyncJson.js';
 import { resolveGroundingMetadataLinks } from '../../utils/groundingRedirects.js';
@@ -158,8 +159,8 @@ const GOOGLE_FUNCTION_CALLING_MODES = new Map([
  * `required` (or `any`) becomes function calling mode `ANY` (the model must
  * call one of the declared functions), `none` `NONE`, and a named function
  * `ANY` limited to that name. `auto` is Gemini's default, so nothing is sent.
- * `ANY` needs function declarations in the request: it cannot be combined with
- * the native `google_search` tool, which already excludes them.
+ * `ANY` needs function declarations in the request and cannot be combined with
+ * the native `google_search` tool.
  *
  * @param {string|Object} [toolChoice] - Generic or OpenAI-style tool choice
  * @returns {{functionCallingConfig: {mode: string, allowedFunctionNames?: string[]}}|undefined}
@@ -300,7 +301,7 @@ export async function convertGoogleResponseToGeneric(data, streamId = 'default')
   const result = createGenericStreamingResponse();
 
   if (!streamingState.has(streamId)) {
-    streamingState.set(streamId, { toolCallIndex: 0 });
+    streamingState.set(streamId, { toolCallIndex: 0, turnParts: [] });
   }
   const state = streamingState.get(streamId);
 
@@ -324,6 +325,13 @@ export async function convertGoogleResponseToGeneric(data, streamId = 'default')
         cacheReadTokens: u.cachedContentTokenCount,
         reasoningTokens: u.thoughtsTokenCount
       });
+    }
+
+    const turnParts = parsed.candidates?.[0]?.content?.parts;
+    if (Array.isArray(turnParts)) collectTurnParts(state.turnParts, turnParts);
+    // A turn in which Google ran a search is sent back exactly as received.
+    if (parsed.candidates?.[0]?.finishReason && state.turnParts.some(isServerToolPart)) {
+      result.providerContent = { provider: 'google', blocks: state.turnParts };
     }
 
     // Handle full response object (non-streaming) - detect by presence of finishReason at the top level
@@ -377,6 +385,7 @@ export async function convertGoogleResponseToGeneric(data, streamId = 'default')
             if (part.thoughtSignature) {
               metadata.thoughtSignature = part.thoughtSignature;
             }
+            if (part.functionCall.id) metadata.googleCallId = part.functionCall.id;
             const toolCallIndex = state.toolCallIndex++;
             result.tool_calls.push(
               createGenericToolCall(
@@ -452,6 +461,7 @@ export async function convertGoogleResponseToGeneric(data, streamId = 'default')
             if (part.thoughtSignature) {
               metadata.thoughtSignature = part.thoughtSignature;
             }
+            if (part.functionCall.id) metadata.googleCallId = part.functionCall.id;
             const toolCallIndex = state.toolCallIndex++;
             result.tool_calls.push(
               createGenericToolCall(

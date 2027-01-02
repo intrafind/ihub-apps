@@ -30,10 +30,20 @@
         "maxResults": {
           "type": "integer",
           "description": {
-            "en": "Maximum number of results to return / pages to extract content from (default: 10)",
-            "de": "Maximale Anzahl der zurückzugebenden Ergebnisse / Seiten, von denen Inhalte extrahiert werden (Standard: 10)"
+            "en": "Maximum number of results to return (default: 10)",
+            "de": "Maximale Anzahl der zurückzugebenden Ergebnisse (Standard: 10)"
           },
           "default": 10,
+          "minimum": 1,
+          "maximum": 20
+        },
+        "maxPages": {
+          "type": "integer",
+          "description": {
+            "en": "With extractContent: how many readable result pages to return the text of (default: 3)",
+            "de": "Zusammen mit extractContent: von wie vielen lesbaren Ergebnisseiten der Text zurückgegeben wird (Standard: 3)"
+          },
+          "default": 3,
           "minimum": 1,
           "maximum": 20
         },
@@ -116,12 +126,22 @@
         "maxResults": {
           "type": "integer",
           "description": {
-            "en": "Maximum number of results to return / pages to extract content from (default: 10). Staan returns 10 results per request, so asking for more than 10 issues one extra request per further 10, up to 40.",
-            "de": "Maximale Anzahl der zurückzugebenden Ergebnisse / Seiten, von denen Inhalte extrahiert werden (Standard: 10). Staan liefert 10 Ergebnisse pro Anfrage; mehr als 10 erfordert je weitere 10 eine zusätzliche Anfrage, bis maximal 40."
+            "en": "Maximum number of results to return (default: 10). Staan returns 10 results per request, so asking for more than 10 issues one extra request per further 10, up to 40.",
+            "de": "Maximale Anzahl der zurückzugebenden Ergebnisse (Standard: 10). Staan liefert 10 Ergebnisse pro Anfrage; mehr als 10 erfordert je weitere 10 eine zusätzliche Anfrage, bis maximal 40."
           },
           "default": 10,
           "minimum": 1,
           "maximum": 40
+        },
+        "maxPages": {
+          "type": "integer",
+          "description": {
+            "en": "With extractContent: how many readable result pages to return the text of (default: 3)",
+            "de": "Zusammen mit extractContent: von wie vielen lesbaren Ergebnisseiten der Text zurückgegeben wird (Standard: 3)"
+          },
+          "default": 3,
+          "minimum": 1,
+          "maximum": 20
         },
         "contentMaxLength": {
           "type": "integer",
@@ -212,10 +232,20 @@
         "maxResults": {
           "type": "integer",
           "description": {
-            "en": "Maximum number of results to return / pages to extract content from (default: 10, at most 20).",
-            "de": "Maximale Anzahl der zurückzugebenden Ergebnisse / Seiten, von denen Inhalte extrahiert werden (Standard: 10, höchstens 20)."
+            "en": "Maximum number of results to return (default: 10)",
+            "de": "Maximale Anzahl der zurückzugebenden Ergebnisse (Standard: 10)"
           },
           "default": 10,
+          "minimum": 1,
+          "maximum": 20
+        },
+        "maxPages": {
+          "type": "integer",
+          "description": {
+            "en": "With extractContent: how many readable result pages to return the text of (default: 3)",
+            "de": "Zusammen mit extractContent: von wie vielen lesbaren Ergebnisseiten der Text zurückgegeben wird (Standard: 3)"
+          },
+          "default": 3,
           "minimum": 1,
           "maximum": 20
         },

@@ -57,6 +57,7 @@ function AdminSkillsPage() {
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState('');
   const headingRef = useRef(null);
+  const importInputRef = useRef(null);
   // Id of the latest list request (see loadSkills).
   const loadRequestRef = useRef(0);
   const { requestConfirm, dialogProps: confirmDialogProps } = useConfirmAction();
@@ -318,16 +319,20 @@ function AdminSkillsPage() {
               <div className="mt-4 sm:mt-0 sm:ml-16 sm:flex-none">
                 <div className="flex flex-wrap gap-2">
                   {/* Import / Upload skill button */}
-                  <div className="relative">
+                  <div>
+                    {/* Hidden: the button opens the file picker, so it also works by keyboard. */}
                     <input
+                      ref={importInputRef}
                       type="file"
                       accept=".zip"
                       onChange={handleImportSkill}
-                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      className="hidden"
+                      aria-label={t('admin.skills.importSkillTitle', 'Import Skill (.zip)')}
                       disabled={uploading}
                     />
                     <button
                       type="button"
+                      onClick={() => importInputRef.current?.click()}
                       className="inline-flex items-center justify-center rounded-md border border-transparent bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
                       disabled={uploading}
                       title={t('admin.skills.importSkillTitle', 'Import Skill (.zip)')}
@@ -412,6 +417,7 @@ function AdminSkillsPage() {
                       type="text"
                       className="block w-full pl-10 pr-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md leading-5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-fg-subtle focus:outline-hidden focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                       placeholder={t('admin.skills.searchPlaceholder', 'Search skills...')}
+                      aria-label={t('admin.skills.searchPlaceholder', 'Search skills...')}
                       value={searchTerm}
                       onChange={e => setSearchTerm(e.target.value)}
                     />
@@ -421,6 +427,7 @@ function AdminSkillsPage() {
                   <select
                     value={filterEnabled}
                     onChange={e => setFilterEnabled(e.target.value)}
+                    aria-label={t('admin.skills.filterStatus', 'Filter by status')}
                     className="block w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-hidden focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                   >
                     <option value="all">{t('admin.skills.filterAll', 'All Skills')}</option>

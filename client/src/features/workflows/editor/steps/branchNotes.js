@@ -14,21 +14,53 @@ import { holderOf, listOf, readsOf, updateStep } from './stepListModel';
  */
 
 /**
+ * Reads the notes of many steps of one workflow: what the steps read and the
+ * conditions of a list are worked out once, not once per step.
+ *
  * @param {Object[]} steps
- * @param {Object} step
- * @returns {{only: Array<{branch: string, arm: 'ifTrue'|'ifFalse'}>, either: string|null, movable: boolean}}
+ * @returns {(step: Object) => {only: Array<{branch: string, arm: 'ifTrue'|'ifFalse'}>, either: string|null, movable: boolean}}
  *   `either` is the outermost Branch the step runs after whichever way it goes;
  *   `movable` says whether the step can be put in an arm of it.
  */
-export function branchNotesOf(steps, step) {
-  const parent = step.parent ?? null;
+export function branchNotesReader(steps) {
   const byId = new Map(steps.map(entry => [entry.id, entry]));
-  const list = listOf(steps, parent);
-  const readsIn = id =>
-    [...readsOf(byId.get(id) || {})]
-      .map(read => holderOf(byId, read, parent))
-      .filter(holder => holder && holder !== id);
-  const conditionsOf = stepConditions(list, readsIn);
+  const lists = new Map();
+  const listInfo = parent => {
+    if (!lists.has(parent)) {
+      const list = listOf(steps, parent);
+      const reads = new Map();
+      const readsIn = id => {
+        if (!reads.has(id)) {
+          const holders = [...readsOf(byId.get(id) || {})]
+            .map(read => holderOf(byId, read, parent))
+            .filter(holder => holder && holder !== id);
+          reads.set(id, holders);
+        }
+        return reads.get(id);
+      };
+      lists.set(parent, {
+        readsIn,
+        conditionsOf: stepConditions(list, readsIn),
+        arms: branchArms(list)
+      });
+    }
+    return lists.get(parent);
+  };
+  return step => notesOf(step, byId, listInfo(step.parent ?? null));
+}
+
+/**
+ * The notes of one step, see `branchNotesReader`.
+ *
+ * @param {Object[]} steps
+ * @param {Object} step
+ */
+export function branchNotesOf(steps, step) {
+  return branchNotesReader(steps)(step);
+}
+
+function notesOf(step, byId, { readsIn, conditionsOf, arms }) {
+  const parent = step.parent ?? null;
   const own = conditionsOf(step.id);
   const before = [...(step.after || []), ...readsIn(step.id)].filter(
     id => byId.has(id) && (byId.get(id).parent ?? null) === parent
@@ -42,7 +74,7 @@ export function branchNotesOf(steps, step) {
     only: [...own].map(([branch, arm]) => ({ branch, arm })),
     either,
     // A step is in the arm of at most one Branch.
-    movable: either !== null && !branchArms(list).has(step.id)
+    movable: either !== null && !arms.has(step.id)
   };
 }
 
