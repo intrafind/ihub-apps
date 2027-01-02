@@ -10,7 +10,7 @@
  */
 import { around } from '../boxes.js';
 import { textIn } from '../letters.js';
-import { levelsOf } from '../runs.js';
+import { inRuns } from '../runs.js';
 import { isBold, last, median, shareBefore, leastOf, mostOf } from './glyphs.js';
 
 /** The name of a table, with its number. */
@@ -29,7 +29,10 @@ export const isNumeric = text => /\d|^[-–—x*.]$/i.test(text) && NUMERIC.test
 /** Lines beside each other, from the top; each knows its column. */
 function levelsIn(columns) {
   const lines = columns.flatMap((items, column) => items.map(({ line }) => ({ line, column })));
-  return levelsOf(lines, 0.4, ({ line }) => line).map(entries => ({
+  lines.sort((a, b) => b.line.base - a.line.base);
+  const isLevel = ([{ line: first }], { line }) =>
+    first.base - line.base < 0.4 * Math.max(first.size, line.size);
+  return inRuns(lines, isLevel).map(entries => ({
     base: entries[0].line.base,
     size: entries[0].line.size,
     entries,

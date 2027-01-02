@@ -9,7 +9,7 @@
  */
 import { around, heightOf, isInside } from '../boxes.js';
 import { textIn } from '../letters.js';
-import { inRuns, levelsOf } from '../runs.js';
+import { inGroups, inRuns, levelsOf } from '../runs.js';
 import { isBold, last, linesOf, median, leastOf, mostOf } from './glyphs.js';
 import { gridRules, gridsOf, mergedRules, visibleRules } from './shapes.js';
 import { isWholeUnit } from './tableNames.js';
@@ -428,7 +428,11 @@ function keepHeads({ glyphs, parts }) {
       Math.min(u1, line.u1) > Math.max(u0, line.u0);
     if (isGone(line) && lines.some(other => !isGone(other) && goesOn(other))) keep(line);
   }
-  const levels = levelsOf(lines, 0.4).map(own => ({ ...own[0], lines: own }));
+  // In the order of the page, so that a raised letter does not make the level.
+  const isLevel = ([first], { base }) => Math.abs(first.base - base) < 0.4 * first.size;
+  const levels = inGroups(lines, isLevel)
+    .map(own => ({ ...own[0], lines: own }))
+    .sort((a, b) => b.base - a.base);
   const lowest = levels.findLastIndex(({ lines }) => lines.some(isGone));
   if (lowest < 0) return;
   const isRow = ({ lines: own }) => own.length > 2;
