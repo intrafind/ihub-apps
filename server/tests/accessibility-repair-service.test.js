@@ -45,7 +45,7 @@ const { sweepRepairs } = await import(`${SERVICE}/repairRetention.js`);
 const { recipeOf } = await import('../services/run/jobs/JobStore.js');
 const { FileFailure, repairInWorker } = await import(`${SERVICE}/repairInWorker.js`);
 const { checkOf, checkWithVeraPdf } = await import(`${SERVICE}/veraPdfCheck.js`);
-const { DEFAULT_REPAIR_SETTINGS } = await import(`${SERVICE}/repairSettings.js`);
+const { repairSettings } = await import(`${SERVICE}/repairSettings.js`);
 
 const REPAIRS = '/api/services/documents/accessibility-repairs';
 const PDF = Buffer.from('%PDF-1.7 original');
@@ -470,8 +470,8 @@ describe('a PDF accessibility repair', () => {
         const { body, status } = await upload(files);
         return [status, body.code];
       };
-      const bomb = await zipOf({ 'a.pdf': Buffer.alloc(3 * 1024 * 1024) });
-      assert.deepEqual(await code({ 'a.zip': bomb }, { maxUnpackedMB: 2 }), [
+      const bomb = await zipOf({ 'a.pdf': Buffer.alloc(5 * 1024 * 1024) });
+      assert.deepEqual(await code({ 'a.zip': bomb }, { maxUploadMB: 1 }), [
         413,
         'REPAIR_TOO_LARGE'
       ]);
@@ -1120,7 +1120,7 @@ describe('the check with veraPDF', () => {
 });
 
 describe('the process of a file', () => {
-  const settings = { ...DEFAULT_REPAIR_SETTINGS };
+  const settings = repairSettings();
   const moduleOf = async source => {
     const file = path.join(os.tmpdir(), `engine-${Math.random().toString(36).slice(2)}.mjs`);
     await fs.writeFile(file, source);

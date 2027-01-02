@@ -337,13 +337,11 @@ is right. Look at the listed pages in any case.
 | Longest repair of one file | the same page (`pdfAccessibility.maxMinutesPerFile`) | 10 minutes |
 | Reading of scanned pages | `pdfAccessibility.readScans` in `platform.json` | On |
 | Second look at each page by a model | `pdfAccessibility.reviewPages` in `platform.json` | On |
-| Largest upload | `pdfAccessibility.maxUploadMB` in `platform.json` | 500 MB |
-| Largest archive when unpacked | `pdfAccessibility.maxUnpackedMB` in `platform.json` | 2,048 MB |
+| Largest upload. Its archives may hold four times as much when unpacked | `pdfAccessibility.maxUploadMB` in `platform.json` | 500 MB |
 | Largest file | `pdfAccessibility.maxFileMB` in `platform.json` | 100 MB |
-| JavaScript memory for one file | `pdfAccessibility.workerMemoryMB` in `platform.json` | 1,024 MB |
 
 Each file is repaired in a process of its own, which gets none of the server's settings and keys. iHub ends the
-process at the time limit, or when it holds twice its JavaScript memory (2 GB with the default). Plan for this
+process at the time limit, or when it holds 2 GB of memory. Plan for this
 memory times the files at the same time and the repairs at the same time: 8 GB at most with the defaults. Most
 files need less than 0.5 GB. On a small server, set both numbers to 1.
 

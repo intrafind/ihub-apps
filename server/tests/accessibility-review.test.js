@@ -36,7 +36,7 @@ import {
   markedPagesOf
 } from '../services/documents/accessibility/service/pagePictures.js';
 import { repairInWorker } from '../services/documents/accessibility/service/repairInWorker.js';
-import { DEFAULT_REPAIR_SETTINGS } from '../services/documents/accessibility/service/repairSettings.js';
+import { repairSettings } from '../services/documents/accessibility/service/repairSettings.js';
 import {
   correctPage,
   pageBlocksOf,
@@ -2083,7 +2083,7 @@ describe('the second look in a repair', () => {
         async () => Buffer.from(logo),
         { fileName: 'a.pdf' },
         {
-          settings: DEFAULT_REPAIR_SETTINGS,
+          settings: repairSettings(),
           review,
           describe: async ({ pictures }) => {
             asked.push(...pictures);
