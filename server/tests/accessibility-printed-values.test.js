@@ -35,6 +35,17 @@ async function fileOf(...makers) {
 const sentences = write => {
   for (let at = 0; at < 4; at += 1) write(SENTENCE, 60, 780 - at * 14);
 };
+/** Everything of a plan in the order of reading: `[role, words]`. */
+function readingOf({ plan }) {
+  const found = [];
+  const visit = node => {
+    if (node.children?.length) node.children.forEach(visit);
+    else found.push([node.role, node.role === 'Figure' ? node.alt || '' : node.text || '']);
+  };
+  plan.children.forEach(visit);
+  return found;
+}
+
 /** A page of texts for a plan: `write` returns the node of a text. */
 function sheet() {
   const characters = [];
@@ -350,5 +361,30 @@ describe('the title of a page with a picture below it', () => {
   it('stays a text at another place, in other letters, or with few pages like it', () => {
     for (const other of [{ x: 90 }, { size: 11 }, { heads: 2 }])
       assert.deepEqual(planWith(other), ['Figure', 'P']);
+  });
+});
+
+describe('the message of an office program in place of a picture', () => {
+  const MESSAGE = 'Das Bild kann nicht angezeigt werden.';
+  const readWith = async size => {
+    const bytes = await fileOf(({ write }) => {
+      sentences(write);
+      write(MESSAGE, 60, 400, { size });
+    });
+    const result = await repairPdf(bytes, {});
+    return {
+      text: JSON.stringify(readingOf(result)),
+      reasons: result.report.needsPerson.flatMap(({ reasons }) => reasons)
+    };
+  };
+
+  it('is not read when nobody can see it, and is no lost text', async () => {
+    const { text, reasons } = await readWith(1.2);
+    assert.doesNotMatch(text, /nicht angezeigt/);
+    assert.ok(!reasons.includes('silent-text'), String(reasons));
+  });
+
+  it('is read when it is as large as other text', async () => {
+    assert.match((await readWith(10)).text, /nicht angezeigt/);
   });
 });

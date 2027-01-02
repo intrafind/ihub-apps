@@ -39,6 +39,7 @@ import { sayMixedLetters } from './engine/mixedLetters.js';
 import { sayMaps } from './engine/mapWords.js';
 import { looseCharts } from './engine/looseCharts.js';
 import { namelessRows } from './engine/namelessRows.js';
+import { dropMissingPictures } from './engine/missingPictures.js';
 import { joinNestedFigures, readTextPictures, textsIn } from './engine/nestedFigures.js';
 import { normalizePlan } from './engine/normalizePlan.js';
 import { limitedReads } from './engine/extraReads.js';
@@ -349,6 +350,7 @@ export async function repairPdf(bytes, options = {}) {
       dropBoxLetters(plan, pages);
       moveFieldsApart(plan, pages);
     }
+    if (first) dropMissingPictures(plan, pages);
     if (first && !old.isKept) markPageTitles(plan, pages);
     if (first) freeDataRows(plan, pages);
     normalizePlan(plan, pages);
