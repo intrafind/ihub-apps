@@ -14671,6 +14671,7 @@
       "again": "Erneut testen",
       "cancel": "Test abbrechen",
       "cancelFailed": "Der Test konnte nicht abgebrochen werden. Bitte versuchen Sie es erneut.",
+      "fix": "Im Gespräch beheben lassen",
       "outdated": "Sie haben den Workflow nach dem Start dieses Tests geändert. Testen Sie erneut, um die Änderung zu sehen."
     },
     "live": "Live",
@@ -15424,7 +15425,25 @@
       "hintChange": "Zum Beispiel: „Liste auch die Enddaten der Verträge auf“ oder „Entferne die Zusammenfassung“. Eingabe sendet, Umschalt+Eingabe beginnt eine neue Zeile.",
       "open": "Im Gespräch erstellen oder ändern",
       "close": "Gespräch schließen",
-      "closed": "Das Gespräch ist geschlossen."
+      "closed": "Das Gespräch ist geschlossen.",
+      "leftOut": "Weggelassen: {{things}}.",
+      "leftOutThing": "„{{name}}“ ({{reason}})",
+      "leftOutReasons": {
+        "kind": "einen solchen Schritt gibt es nicht",
+        "place": "ein solcher Schritt ist dort nicht möglich",
+        "search": "es ist keine Dokumentensuche eingerichtet",
+        "limit": "zu viele Schritte auf einmal",
+        "noWords": "es war nicht klar, was er tun soll",
+        "webSearch": "die Websuche steht Ihnen nicht zur Verfügung",
+        "action": "diese Aktion steht Ihnen nicht zur Verfügung",
+        "skill": "dieser Skill steht Ihnen nicht zur Verfügung",
+        "input": "die Aktion hat keine solche Eingabe",
+        "inputType": "die Eingabe kann nicht von diesem Typ sein",
+        "byHand": "es wurde von Hand genauer eingestellt"
+      },
+      "unfinished": "Von Ihnen noch auszufüllen: {{steps}}.",
+      "fixTestStep": "Der Test ist beim Schritt „{{step}}“ mit diesem Fehler stehen geblieben: {{error}}\nBitte ändere den Workflow so, dass er funktioniert.",
+      "fixTest": "Der Test ist mit diesem Fehler stehen geblieben: {{error}}\nBitte ändere den Workflow so, dass er funktioniert."
     },
     "run": {
       "startedAt": "Gestartet {{time}}",

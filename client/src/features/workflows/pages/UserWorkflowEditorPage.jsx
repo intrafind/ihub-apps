@@ -181,10 +181,20 @@ function PersonalWorkflowEditor({ workflowId }) {
     onChange: setDraft,
     draft: draftFromConversation,
     language: i18n.language,
-    keepLanguages: !isNew
+    keepLanguages: !isNew,
+    tools: loadedCatalog.tools
   });
   const { changeByHand, drafting, reset: resetConversation, usedChat, chatSaved } = conversation;
+  const { ask } = conversation;
   const builtBy = usedChat ? 'chat' : 'list';
+  // A failed test goes to the conversation, which opens for it.
+  const fixInConversation = useCallback(
+    text => {
+      setConversing(true);
+      ask(text);
+    },
+    [ask]
+  );
   const editedTriggers = triggersDraft ?? savedTriggers;
   const triggerStates = useMemo(
     () => Object.fromEntries((savedTriggers || []).map(item => [item.id, item])),
@@ -388,6 +398,8 @@ function PersonalWorkflowEditor({ workflowId }) {
                       onBusyChange={conversation.setDrafting}
                       disabled={saving}
                       onClose={() => setConversing(false)}
+                      request={conversation.request}
+                      onRequestTaken={conversation.requestTaken}
                     />
                   </div>
                 )}
@@ -461,6 +473,7 @@ function PersonalWorkflowEditor({ workflowId }) {
               errorMessage={error => userWorkflowErrorMessage(error, t)}
               onProblems={showTestProblems}
               disabled={drafting}
+              onFix={fixInConversation}
               onClose={closeTest}
             />
           </Suspense>

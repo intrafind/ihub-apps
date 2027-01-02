@@ -30,6 +30,13 @@
 
 import { branchArms } from '../../../../../../shared/workflowBranches.js';
 import {
+  DRAFT_KINDS,
+  turnedBranch,
+  withDraftInputs,
+  withDraftSettings,
+  withDraftSources
+} from './draftSettings';
+import {
   addStep,
   defaultsOf,
   duplicateStep,
@@ -541,7 +548,48 @@ function withDraftChanges(old, item, language) {
   if (item.task && old.kind === 'agent-step' && item.task !== old.instructions) {
     step = { ...step, instructions: item.task };
   }
-  return step;
+  return withDraftSettings(step, item, language);
+}
+
+/** The ids of the steps a draft names, at every level. */
+function idsInDraft(items, found = new Set()) {
+  for (const item of items || []) {
+    if (!item || typeof item !== 'object') continue;
+    if (typeof item.id === 'string') found.add(item.id);
+    for (const list of ['inside', 'yes', 'no']) idsInDraft(item[list], found);
+  }
+  return found;
+}
+
+/** The two ways of a Branch: the field of the draft, and the one that is stored. */
+const WAYS = Object.freeze([
+  ['yes', 'ifTrue'],
+  ['no', 'ifFalse']
+]);
+
+/**
+ * The Branch steps with the steps of each way. A way the draft lists holds what
+ * it lists; one it does not list keeps its steps, but for those the draft put
+ * into another Branch. A step that had to stay although the draft left it out,
+ * or put it where it cannot go (`stayed`), stays in its way, so it never runs unasked.
+ */
+function withDraftWays(steps, ways, mentioned, stayed) {
+  const present = new Set(steps.map(step => step.id));
+  const chosen = new Set([...ways.values()].flatMap(way => Object.values(way).flat()));
+  return steps.map(step => {
+    if (step.kind !== 'branch') return step;
+    const next = { ...step };
+    for (const [, arm] of WAYS) {
+      const listed = ways.get(step.id)?.[arm];
+      const before = (step[arm] || []).filter(id => present.has(id) && !chosen.has(id));
+      const ids = listed
+        ? [...listed, ...before.filter(id => stayed.has(id) || !mentioned.has(id))]
+        : before;
+      if (ids.length || arm === 'ifTrue') next[arm] = ids;
+      else delete next[arm];
+    }
+    return next;
+  });
 }
 
 /**
@@ -576,6 +624,22 @@ function stepsToKeep(all, byId, placed, mustKeep, sentSteps) {
   return all.filter(step => keepIds.has(step.id)).map(step => step.id);
 }
 
+/** The steps without some of them, also in the ways of the Branch steps. */
+function withoutSteps(steps, ids) {
+  if (!ids.size) return steps;
+  return steps
+    .filter(step => !ids.has(step.id))
+    .map(step => {
+      if (step.kind !== 'branch') return step;
+      const ifFalse = (step.ifFalse || []).filter(id => !ids.has(id));
+      return withField(
+        { ...step, ifTrue: (step.ifTrue || []).filter(id => !ids.has(id)) },
+        'ifFalse',
+        ifFalse.length ? ifFalse : undefined
+      );
+    });
+}
+
 /** The fields that hold what a simple step reads and collects. */
 const WIRED_FIELDS = Object.freeze(['variables', 'items', 'collect']);
 
@@ -601,18 +665,6 @@ function withHandWiring(workflow, handWired) {
   return { ...workflow, steps };
 }
 
-/** The Branch steps without the names of steps that are gone from their arms. */
-function withoutLostArms(steps) {
-  const ids = new Set(steps.map(step => step.id));
-  const present = arm => arm.filter(id => ids.has(id));
-  return steps.map(step => {
-    if (step.kind !== 'branch') return step;
-    const next = { ...step, ifTrue: present(step.ifTrue || []) };
-    if (step.ifFalse) next.ifFalse = present(step.ifFalse);
-    return next;
-  });
-}
-
 /** A localized text with one language set: the others kept, or dropped with `alone`. */
 function localizedWith(value, language, text, alone) {
   const others = !alone && value && typeof value === 'object' ? value : {};
@@ -622,11 +674,13 @@ function localizedWith(value, language, text, alone) {
 /**
  * Applies a whole-workflow draft (`POST /api/user-workflows/_draft`) to the
  * workflow as the person has it now. The draft lists every step in order: an
- * entry with an `id` keeps that step (with the title, task or search words it
- * changes; for a For each, the `inside` it changes, else its body as it is),
- * an entry with a `kind` adds a new simple step, and a step the draft leaves
- * out is removed. A draft without steps changes only the name and the
- * description. The result is wired like steps added by hand.
+ * entry with an `id` keeps that step (with the title, words and settings it
+ * changes; for a For each, the `inside` it changes, and for a Branch the `yes`
+ * and `no`, else its steps as they are), an entry with a `kind` adds a new
+ * step, and a step the draft leaves out is removed. A draft without steps
+ * changes only the name, the description and the Start inputs. The simple
+ * steps are wired like steps added by hand; what the other steps read, the
+ * draft names and {@link withDraftSources} finds.
  *
  * Only a step the request showed the model can be left out: a step the
  * person added while the answer was on its way stays, at the end of its list.
@@ -634,7 +688,7 @@ function localizedWith(value, language, text, alone) {
  * kept step still reads, and the For each of a kept step, stay too.
  *
  * @param {Object} workflow
- * @param {{steps: Object[]|null, name?: string, description?: string}} draft
+ * @param {{steps: Object[]|null, inputs?: Object[], name?: string, description?: string}} draft
  * @param {string} [language='en'] - The language of the titles, the name and the description.
  * @param {Object[]} [sentSteps] - The steps sent with the request; all steps of the workflow
  *   when not given. A step with an id that was not sent, or that now names a step of another
@@ -644,7 +698,9 @@ function localizedWith(value, language, text, alone) {
  *   would wire in another way: for a workflow of the full editor, where a person chose them.
  * @param {boolean} [options.keepLanguages=false] - Keep the name and the description in the
  *   other languages: for a saved workflow, not for the placeholder name of a new one.
- * @returns {{workflow: Object, added: string[], changed: string[], removed: number}}
+ * @returns {{workflow: Object, added: string[], changed: string[], removed: number,
+ *   missed: string[]}} `missed`: the steps with a field left empty, because the draft names
+ *   something for it that is not above the step.
  */
 export function applyWorkflowDraft(
   workflow,
@@ -659,74 +715,143 @@ export function applyWorkflowDraft(
     const text = localizedWith(next[field], language, draft[field], !keepLanguages);
     next = { ...next, [field]: text };
   }
-  if (!Array.isArray(draft?.steps)) return { workflow: next, added: [], changed: [], removed: 0 };
-
   const handWired = keepHandWiring ? handWiredSteps(next) : new Map();
+  if (!Array.isArray(draft?.steps)) {
+    const ids = [];
+    const steps = (next.steps || []).map(step => {
+      if (step.kind !== 'start') return step;
+      const start = withDraftInputs(step, draft?.inputs, language);
+      if (start !== step) ids.push(step.id);
+      return start;
+    });
+    if (ids.length) next = withHandWiring(wireSimpleSteps({ ...next, steps }), handWired);
+    return { workflow: next, added: [], changed: ids, removed: 0, missed: [] };
+  }
+
   const base = withHandWiring(unwireSimpleSteps(next), handWired);
   const all = base.steps || [];
   const byId = new Map(all.map(step => [step.id, step]));
-  const out = all.filter(step => step.kind === 'start');
+  const out = all
+    .filter(step => step.kind === 'start')
+    .map(step => withDraftInputs(step, draft.inputs, language));
   const placed = new Set(out.map(step => step.id));
+  const mentioned = idsInDraft(draft.steps);
   const added = [];
-  const changed = [];
+  // The draft entry of each step it adds or changes, and the ways of each Branch it lists.
+  const items = new Map();
+  const ways = new Map();
   const inProject = [];
   const results = { ...base.results };
   const push = step => {
     out.push(step);
     placed.add(step.id);
   };
+  const listIn = (list, parent) => list.map(item => one(item, parent)).filter(Boolean);
+  const placeWays = (id, item, parent) => {
+    const listed = {};
+    for (const [way, arm] of WAYS) {
+      if (Array.isArray(item[way])) listed[arm] = listIn(item[way], parent);
+    }
+    ways.set(id, listed);
+  };
 
   // Steps the answer cannot remove: ones it put at another level, ones it never saw.
   const mustKeep = new Set();
+  /** A step as it is, with the steps in it that the draft names nowhere. */
+  const keepWhole = step => {
+    if (placed.has(step.id)) return;
+    push(step);
+    keepInside(step);
+  };
+  const keepInside = (step, item = {}) => {
+    if (step.kind === 'for-each' && !Array.isArray(item.inside)) {
+      listOf(all, step.id).forEach(keepWhole);
+    }
+    if (step.kind !== 'branch') return;
+    for (const [way, arm] of WAYS) {
+      if (Array.isArray(item[way])) continue;
+      for (const id of step[arm] || []) {
+        if (byId.has(id) && !mentioned.has(id)) keepWhole(byId.get(id));
+      }
+    }
+  };
   const keep = (item, parent) => {
     const old = byId.get(item.id);
-    if (!old || placed.has(old.id)) return;
+    if (!old || placed.has(old.id)) return null;
     if ((old.parent ?? null) !== parent) {
       mustKeep.add(old.id);
-      return;
+      return null;
     }
-    const step = withDraftChanges(old, item, language);
-    push(step);
-    if (step !== old) changed.push(step.id);
-    if (old.kind !== 'for-each') return;
-    if (Array.isArray(item.inside)) {
-      for (const inner of item.inside) one(inner, old.id);
-    } else {
-      for (const inner of listOf(all, old.id)) if (!placed.has(inner.id)) push(inner);
-    }
+    push(withDraftChanges(old, item, language));
+    items.set(old.id, item);
+    if (old.kind === 'for-each' && Array.isArray(item.inside)) listIn(item.inside, old.id);
+    if (old.kind === 'branch') placeWays(old.id, item, parent);
+    keepInside(old, item);
+    return old.id;
   };
 
   const create = (item, parent) => {
     const choice = SIMPLE_CHOICES.find(entry => entry.key === item?.kind);
-    if (!choice || (parent && !SIMPLE_BODY_CHOICES.includes(choice))) return;
-    const id = newStepId([...all, ...out], choice.kind);
-    let step = { id, kind: choice.kind, ...(parent ? { parent } : {}), ...defaultsOf(choice.kind) };
-    if (choice.kind === 'find-documents') {
+    const kind = choice?.kind ?? DRAFT_KINDS[item?.kind];
+    if (!kind || (parent && choice && !SIMPLE_BODY_CHOICES.includes(choice))) return null;
+    const id = newStepId([...all, ...out], kind);
+    let step = { id, kind, ...(parent ? { parent } : {}), ...defaultsOf(kind) };
+    if (kind === 'find-documents') {
       step = { ...step, content: 'full', limit: SIMPLE_FIND_LIMIT };
     }
-    push(draftFields(step, item, language));
+    push(withDraftSettings(draftFields(step, item, language), item, language));
     added.push(id);
+    items.set(id, item);
     if (item.where === 'project') inProject.push(id);
-    if (choice.report) results[reportName(results)] = reportReference(id);
-    if (choice.kind === 'for-each') {
-      for (const inner of item.inside || []) one(inner, id);
-    }
+    if (choice?.report) results[reportName(results)] = reportReference(id);
+    if (kind === 'for-each') listIn(item.inside || [], id);
+    if (kind === 'branch') placeWays(id, item, parent);
+    return id;
   };
 
   const one = (item, parent) => {
-    if (!item || typeof item !== 'object') return;
-    if (typeof item.id === 'string') keep(item, parent);
-    else create(item, parent);
+    if (!item || typeof item !== 'object') return null;
+    return typeof item.id === 'string' ? keep(item, parent) : create(item, parent);
   };
 
-  for (const item of draft.steps) one(item, null);
+  listIn(draft.steps, null);
+  const answered = new Set(placed);
   for (const id of stepsToKeep(all, byId, placed, mustKeep, sentSteps)) {
     if (!placed.has(id)) push(byId.get(id));
   }
-  const removed = all.filter(step => !placed.has(step.id)).length;
+  let steps = withDraftWays(out, ways, mentioned, mustKeep);
+  const mayRead = armCheck(steps);
+  const isNew = new Set(added);
+  // What a For each goes through is wired last, but says what its entries hold.
+  const lists = new Map(
+    wireSimpleSteps({ ...base, steps })
+      .steps.filter(step => step.kind === 'for-each')
+      .map(step => [step.id, step.items])
+  );
+  const missed = new Set();
+  for (const [id, item] of items) {
+    if (lists.has(id)) continue;
+    // One after the other: a step below may read a field that one above has only now.
+    const known = steps.map(entry =>
+      lists.has(entry.id) ? { ...entry, items: lists.get(entry.id) } : entry
+    );
+    const step = withDraftSources(known, id, item, mayRead, isNew.has(id), () => missed.add(id));
+    steps = steps.map(entry => (entry.id === id ? step : entry));
+  }
+  // A step kept only for one that now reads something else is gone after all.
+  const needed = new Set(stepsToKeep(steps, byId, answered, mustKeep, sentSteps));
+  const spare = [...placed].filter(id => !answered.has(id) && !needed.has(id));
+  steps = withoutSteps(steps, new Set(spare));
+  const removed = all.filter(step => !placed.has(step.id)).length + spare.length;
+  steps = steps.map(step => (step.kind === 'branch' ? turnedBranch(step) : step));
+  const changed = steps
+    .filter(
+      step => !isNew.has(step.id) && JSON.stringify(step) !== JSON.stringify(byId.get(step.id))
+    )
+    .map(step => step.id);
   const placedInProjects = inProject.reduce((current, id) => inProjectOfStart(current, id), {
     ...base,
-    steps: withoutLostArms(out),
+    steps,
     results
   });
   const normalized = normalizeStepWorkflow(placedInProjects, {
@@ -734,5 +859,5 @@ export function applyWorkflowDraft(
     chain: true
   });
   const wired = withHandWiring(wireSimpleSteps(normalized), handWired);
-  return { workflow: wired, added, changed, removed };
+  return { workflow: wired, added, changed, removed, missed: [...missed] };
 }

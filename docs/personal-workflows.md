@@ -41,8 +41,37 @@ If an answer changed more than you wanted, select **Undo last change** to put th
 they were before it. Undo takes back only the last answer, and only until you change a step by
 hand.
 
-If the assistant needs to know more, it asks you a question instead of changing the steps. It
-leaves out what steps cannot do, such as sending email, and says so.
+If the assistant needs to know more, it asks you a question instead of changing the steps.
+
+The assistant can build these things for you:
+
+| Say, for example | What you get |
+| --- | --- |
+| "Ask me for the customer's name first" | An input in **Start** |
+| "Let me approve the letter before you go on" | An **Ask a person** step |
+| "If the risk is high, warn me, else write a note" | A **Branch** with steps for both ways |
+| "Read the end date of each contract" | An **Extract data** step |
+| "Check that the text names its sources" | A **Check** step |
+| "Look it up on the web" | An **Agent step** with web search |
+| "Create a ticket with the summary" | An **Action** of a connected system |
+| "Use our house style skill" | An **Agent step** with that skill |
+
+It offers only the web search, connected systems and skills that are set up and that you may use.
+
+Two lines below an answer tell you what to look at:
+
+- **Left out** names what you asked for and did not get, with the reason.
+- **Still to fill in by you** names steps that cannot run yet, for example an action without a
+  project. Open the step and fill in what it needs.
+
+The assistant cannot make a workflow start by itself. Save the workflow, then use
+**When it runs** on the same page.
+
+### Let the assistant fix a failed test
+
+When a test stops with an error, select **Fix it in the conversation** below the error. The
+assistant gets the name of the step and the error, and changes the step or tells you what to do.
+Then test again.
 
 To build the steps yourself, select **Start with an empty list**.
 

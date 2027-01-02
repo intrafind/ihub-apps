@@ -118,7 +118,12 @@ When you save, the server checks the whole workflow. A problem with one step sho
 
 Select **Build or change it in a conversation** beside **List** and **Flow** in the step editor. Write what should change, for example "Then list the open questions". The assistant adds, changes or removes steps, marks them in the list, and says what it did. Nothing is saved until you select **Save Changes**, and **Undo last change** takes the last answer back.
 
-- The assistant can add four kinds of steps: **Find documents**, **For each**, **Agent step**, and an Agent step whose answer is a result of the run. It cannot add steps of other kinds or change their settings, but it keeps them, and it can rename, move or remove them.
+- The assistant can add and change steps of every kind but **Write result**, and the inputs of **Start**. It keeps **Write result** steps, and can rename, move or remove them.
+- It offers web search, actions of connected systems and skills only when they are set up and you may use them. It sees the names, descriptions and inputs of at most 40 actions and 40 skills: with more, those nearest to your words.
+- **Left out** below an answer names what it did not build, with the reason. **Still to fill in by you** names the steps that cannot run yet.
+- A branch with several conditions, or a result with nested fields, stays as you set it: change it in the step's form.
+- When a test fails, **Fix it in the conversation** in the test panel sends the step and the error to the assistant.
+- It cannot remove an input of **Start** or set when the workflow runs.
 - Steps you connected by hand keep their connections. A new step gets the results of the steps above it.
 - An instruction longer than 4,000 characters is never rewritten. In a workflow with very long instructions in many steps, this can hold for shorter ones too. Change such an instruction in the step's form.
 - As with every edit in the list, the list order becomes the run order. A flow with parallel branches then runs one step after another.
