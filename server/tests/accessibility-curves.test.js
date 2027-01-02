@@ -188,7 +188,7 @@ describe('what the file says of a picture', () => {
     const say = near => wordsOf(answer, { near, facts: { labels }, language: 'en' }).alt;
     assert.match(
       say(''),
-      /Share in %.*The picture also says: “Results of December 2003”; “Source: Town of Sampleton”\./
+      /The picture also says: “Share in %”; “Results of December 2003”; “Source: Town of Sampleton”\./
     );
     assert.doesNotMatch(say('Source: Town of Sampleton'), /Source/);
   });
@@ -217,13 +217,9 @@ describe('a description without its guess about north', () => {
   const labels = ['Gym', 'Pond', 'Gate'].map(text => ({ text, isNumber: false }));
   const say = own => wordsOf(answer, { facts: { labels: own }, language: 'en' });
 
-  it('needs no person when each word in the picture is said', () => {
-    assert.ok(say(labels).confidence > 0.7);
-    assert.doesNotMatch(say(labels).alt, /south/);
-  });
-
-  it('needs one when a word is missing, or when the file has no letters to compare', () => {
-    assert.ok(say([...labels, { text: 'Bus stop', isNumber: false }]).confidence < 0.7);
-    assert.ok(say([]).confidence < 0.7);
+  it('goes to a person', () => {
+    const { alt, confidence } = say(labels);
+    assert.doesNotMatch(alt, /south/);
+    assert.ok(confidence < 0.7);
   });
 });

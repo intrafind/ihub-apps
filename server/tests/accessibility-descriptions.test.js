@@ -462,39 +462,6 @@ describe('an answer about a chart', () => {
     assert.doesNotMatch(alt, /fehl/);
   });
 
-  it('says two measures of many places place by place', () => {
-    const values = Array.from({ length: 40 }, (_, at) => [
-      entry('Hauptstädte', `Stadt ${at} – Vertrauen in die Menschen`, `${10 + at}`, 'estimate'),
-      entry('Hauptstädte', `Stadt ${at} – Sicherheit in der Nacht`, `${20 + at}`, 'estimate')
-    ]).flat();
-    const { alt } = wordsOf(answer(values), { facts: {} });
-    assert.match(
-      alt,
-      /Hauptstädte, Vertrauen in die Menschen und Sicherheit in der Nacht: Stadt 0 10 und 20; /
-    );
-    assert.match(alt, /Stadt 39 49 und 59\.$/);
-  });
-
-  it('keeps the highest, the lowest, the first and the last value of a list that is too long', () => {
-    const numbers = Array.from({ length: 150 }, (_, at) => (at === 70 ? 95 : at === 90 ? 2 : 50));
-    const values = numbers.map((number, at) =>
-      entry('Bund', `${at}. Woche mit einem recht langen Namen`, `${number}`, 'estimate')
-    );
-    const { alt, confidence } = wordsOf(answer(values), { facts: {} });
-    assert.ok(alt.length <= 2000);
-    for (const [at, number] of [
-      [0, 50],
-      [70, 95],
-      [90, 2],
-      [149, 50]
-    ]) {
-      assert.ok(alt.includes(` ${at}. Woche mit einem recht langen Namen etwa ${number}`), `${at}`);
-    }
-    const said = alt.match(/Woche/g).length;
-    assert.ok(said < 150 && alt.endsWith(' Einige weitere Werte fehlen hier.'));
-    assert.ok(confidence < 0.7);
-  });
-
   it('says how many values are missing', () => {
     const more = ['2023', '2024'].map(year => entry('Mieter', year, '77'));
     assert.match(say([...all, ...more]).alt, /2 weitere Werte fehlen hier\.$/);
@@ -513,7 +480,7 @@ describe('an answer about a chart', () => {
     const cut = say(long);
     // The numbers of this chart stand in the file, so it gets more room.
     assert.ok(cut.alt.length > 11000 && cut.alt.length <= MAX_ALT_LENGTH);
-    assert.match(cut.alt, /Eigentümer: 2008 24; .* Einige weitere Werte fehlen hier\.$/);
+    assert.match(cut.alt, / Einige weitere Werte fehlen hier\./);
   });
 
   it('names the series of which no value could be kept', () => {
@@ -889,28 +856,6 @@ describe('an answer about a picture with text', () => {
     );
     const whole = 'Karte: Ende 2017 war Platz für 9.500 Wohnungen, 2.900 davon in Lücken.';
     assert.equal(tell(whole), whole);
-  });
-
-  it('says how many numbers stand on a map, with the highest and the lowest', () => {
-    const mapOf = numbers => ({
-      isMap: true,
-      labels: numbers.map(text => ({ text: `${text}`, place: [1, 1], isNumber: true }))
-    });
-    const tell = (numbers, description) =>
-      wordsOf(
-        { kind: 'content', description, sure: true },
-        { facts: mapOf(numbers), language: 'de' }
-      ).alt;
-    const numbers = [84, 750, 15, 800, 112, 65, 350, 98, 98];
-    const named = 'Die größten Vorhaben haben 800 und 750 Wohnungen.';
-    assert.equal(
-      tell(numbers, named),
-      `${named} Zahlen im Bild: 9, die höchste ist 800, die niedrigste 15.`
-    );
-    // Nobody says what they count: they can be the numbers of houses.
-    assert.equal(tell(numbers, 'Lageplan der Siedlung.'), 'Lageplan der Siedlung.');
-    const places = 'Stadtplan: 1 Kirche, 2 Markt.';
-    assert.equal(tell([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], places), places);
   });
 
   it('keeps two numbers apart that touch at two points of a map', () => {
@@ -1323,23 +1268,6 @@ describe('the words of a chart', () => {
     assert.match(alt, /Ziel 14/);
   });
 
-  it('say what the axis counts, and set the amount of a name apart from its value', () => {
-    const labels = [label('Unternehmen in %'), ...['12', '15', '18'].map(text => label(text))];
-    const say = (values, description) =>
-      wordsOf(answer(values, description), { facts: { labels } });
-    const values = row('', ['12', '15', '18']);
-    assert.match(
-      say(values, 'Der Anteil steigt.').alt,
-      /Werte \(Unternehmen in %\)|Unternehmen in %/
-    );
-    assert.equal(
-      say(values, 'Der Anteil der Unternehmen steigt.').alt.match(/Unternehmen/g).length,
-      1
-    );
-    const named = say([entry('', 'Strom: 205 Mio. t', '12')], 'Der Anteil der Unternehmen steigt.');
-    assert.match(named.alt, /Strom \(205 Mio\. t\) 12/);
-  });
-
   it('take a few values far apart for no axis', () => {
     const at = (value, y) => ({ text: `${value}`, size: 8, box: [0, y, 10, y + 8] });
     const axis = [0, 1, 2, 3, 4].map(value => at(value, 20 * value));
@@ -1561,20 +1489,11 @@ describe('an answer about a map', () => {
     assert.deepEqual(long.seen, ['Abnahme', 'Zunahme']);
   });
 
-  it('keeps an entry that stands elsewhere on the page, or in a font with wrong letters', () => {
-    const labels = [
-      ...facts.labels,
-      { text: '6FKLH\u0089VSRUWDQODJH', isNumber: false, place: [0, 0] }
-    ];
-    const own = { ...facts, labels, onPage: 'Uferweg für Räder' };
-    const legend = ['Uferweg für Räder', 'Schießsportanlage'].map(text => ({
-      group: 'Legende',
-      text,
-      sign: 'grüne Linie'
-    }));
-    const { alt } = say({ legend: [...map().legend, ...legend] }, own);
-    assert.match(alt, /Uferweg für Räder \(grüne Linie\)\. ?|Uferweg für Räder \(grüne Linie\);/);
-    assert.match(alt, /Schießsportanlage \(grüne Linie\)/);
+  it('keeps an entry that stands elsewhere on the page', () => {
+    const own = { ...facts, onPage: 'Uferweg für Räder' };
+    const entry = { group: 'Legende', text: 'Uferweg für Räder', sign: 'grüne Linie' };
+    const { alt } = say({ legend: [...map().legend, entry] }, own);
+    assert.match(alt, /Uferweg für Räder \(grüne Linie\)/);
     assert.doesNotMatch(alt, /Legende: Legende|fehl/);
     const gone = say(
       { legend: [...map().legend, { group: '', text: 'Weinberg', sign: 'x' }] },
@@ -1583,49 +1502,12 @@ describe('an answer about a map', () => {
     assert.match(gone.alt, /Ein weiterer Eintrag der Legende fehlt hier\./);
   });
 
-  it('knows an entry of two lines in such a font, whatever it has for an umlaut', () => {
-    const shifted = text =>
-      [...text].map(letter => String.fromCharCode(letter.charCodeAt(0) - 29)).join('');
-    const lines = [
-      `${shifted('Landschaftsschutz')}\u0010`,
-      `${shifted('Gr')}\u0081${shifted('nzug')}`
-    ];
-    const labels = [
-      ...facts.labels,
-      ...lines.map(text => ({ text, isNumber: false, place: [0, 0] }))
-    ];
-    const saying = text =>
-      say(
-        { legend: [...map().legend, { group: '', text, sign: 'grüne Fläche' }] },
-        { ...facts, labels }
-      ).alt;
-    assert.match(saying('Landschaftsschutz Grünzug'), /Landschaftsschutz Grünzug \(grüne Fläche\)/);
-    assert.doesNotMatch(saying('Landschaftsschutz Weinberg'), /Weinberg/);
-  });
-
   it('says a size of the legend that is only drawn, and a person looks at it', () => {
     const said = say({
       legend: [...map().legend, { group: '', text: '1.000', sign: 'großer Kreis' }]
     });
     assert.match(said.alt, /1\.000 \(großer Kreis\)/);
     assert.equal(isSure(said), false);
-  });
-
-  it('quotes sentences of a map, and no loose names, signs or numbers of its grid', () => {
-    const more = ['"', '!', '5524000', 'Diese Karte zeigt nur die größeren Orte'];
-    const labels = [
-      ...facts.labels,
-      ...more.map(text => ({ text, isNumber: false, place: [0, 0] }))
-    ];
-    const { alt } = say({}, { ...facts, labels });
-    assert.match(alt, /Text im Bild: „Diese Karte zeigt nur die größeren Orte“\./);
-    assert.doesNotMatch(alt, /5524000|["!]|Bergheim/);
-    const grid = Array.from({ length: 12 }, (_, at) => [`${2540 + at}000`, '"']).flat();
-    const plain = wordsOf(
-      { kind: 'content', description: 'Karte ohne Titel.', sure: true },
-      { facts: { labels: grid.map(text => ({ text, place: [0, 0] })) } }
-    );
-    assert.equal(plain.alt, 'Karte ohne Titel.');
   });
 
   it('takes the legend of a map that is only a picture as it was read', () => {

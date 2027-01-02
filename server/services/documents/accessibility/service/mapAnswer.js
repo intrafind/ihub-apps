@@ -36,12 +36,6 @@ const LONG_VALUES = 1500;
 /** Letters of a name, and of an entry of a legend with its remarks. */
 const LONGEST = 200;
 const LONGEST_ENTRY = 400;
-/** Letters of a text that can prove a shift, the last one that is moved, and the first real sign. */
-const FEWEST_SHIFTED = 6;
-const LAST_PLAIN = 126;
-const FIRST_SIGN = 32;
-/** Spaces, and what such a font has in place of a letter without a sign. */
-const NO_LETTER = /[\s\u0000-\u001f\u007f-\u009f]/g;
 /** A name of a class that is said again and again: its remarks are said once, in the legend. */
 const SHORT_CLASS = 60;
 const REMARKS = /\s[–→]\s|[.;]\s/u;
@@ -63,34 +57,6 @@ const wordsOnly = text =>
 const withoutCount = text => text.replace(/\(\s?\d[\d.\s]*\)/g, '');
 const listOf = value => (Array.isArray(value) ? value : []);
 
-/** The letters of a word as such a font has them. It can have any sign, or none, for `ä` and `ß`. */
-function shiftedWord(word, step) {
-  const signs = [...word].map(letter => {
-    const code = letter.codePointAt(0);
-    if (code > LAST_PLAIN) return '.?';
-    // What falls among the signs that are none was left out.
-    return code - step > FIRST_SIGN
-      ? String.fromCodePoint(code - step).replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')
-      : '';
-  });
-  return new RegExp(signs.join(''), 'u');
-}
-
-/**
- * Whether the labels have this text in a font whose letters all stand the same step beside the
- * right ones: `6FKLHVSRUW` for `Schießsport`. The lines of the text can be labels of their own.
- */
-function isShifted(labels, text) {
-  const words = text.match(/\p{L}{3,}/gu) || [];
-  const plain = [...words.join('')].filter(letter => letter.codePointAt(0) <= LAST_PLAIN);
-  if (plain.length < FEWEST_SHIFTED) return false;
-  const own = labels.map(label => label.text.replace(NO_LETTER, '')).filter(Boolean);
-  const steps = new Set(own.map(label => words[0].codePointAt(0) - label.codePointAt(0)));
-  return [...steps].some(
-    step => step > 0 && words.every(word => own.some(label => shiftedWord(word, step).test(label)))
-  );
-}
-
 /**
  * Whether the page has a text: in one piece, or each of its words, as the lines of an entry can lie
  * apart in the file.
@@ -103,8 +69,7 @@ function finderIn(facts, near) {
   return text => {
     if (all.includes(lettersOf(text))) return true;
     const words = text.match(MEANT) || [];
-    if (words.length > 1 && words.every(word => all.includes(lettersOf(word)))) return true;
-    return isShifted(labels, text);
+    return words.length > 1 && words.every(word => all.includes(lettersOf(word)));
   };
 }
 
