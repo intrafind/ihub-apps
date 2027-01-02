@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/service/mapValues
  */
 import { gapsOf, join, middleOf, widthOf } from '../engine/boxes.js';
+import { areKeys } from './words.js';
 
 /** Numbers of one look, and the share of them that must have a place. Else they are no values. */
 const FEWEST = 4;
@@ -47,12 +48,6 @@ const numberIn = text =>
       .replace(/\./g, '')
       .replace(',', '.')
   );
-
-/** Numbers that count up from one are keys of a list. */
-function areKeys(numbers) {
-  const own = new Set(numbers.map(({ text }) => numberIn(text)));
-  return [...own].every(Number.isInteger) && own.size >= 0.6 * Math.max(...own);
-}
 
 /** The areas of a picture, filled from the texts that stand on them. */
 class Areas {
@@ -180,7 +175,7 @@ function looksOf(numbers) {
   return looks.filter(
     ({ numbers: own }) =>
       own.length >= FEWEST &&
-      !areKeys(own) &&
+      !areKeys(own.map(({ text }) => numberIn(text))) &&
       own.filter(({ isYear }) => isYear).length <= MOST_YEARS * own.length
   );
 }

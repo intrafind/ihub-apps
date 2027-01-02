@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/service/curveCheck
  */
 import { valueOf } from '../engine/chartFacts.js';
+import { lettersOf } from './words.js';
 
 const YEAR = /^(?:19|20)\d\d$/;
 /** Of the height of the axis: so far off a value read by eye can be, and from here on it is wrong. */
@@ -19,8 +20,6 @@ const SAME_HEIGHT = 0.06;
 const MISSED = 0.15;
 /** Points: how even the years below a chart stand. */
 const EVEN = 2;
-
-const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 /** The height of a curve at a place, or nothing beside its ends. */
 function heightAt(course, x) {

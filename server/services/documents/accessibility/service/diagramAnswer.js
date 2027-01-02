@@ -11,6 +11,7 @@
  */
 
 import { joinedLines } from '../engine/joinedBoxes.js';
+import { isSame, lettersOf, tidy } from './words.js';
 
 /** Letters of the name of a box that was said in full before. */
 const SHORT_NAME = 90;
@@ -26,9 +27,6 @@ const PHONE =
   /[,;]?\s*(?:Tel(?:efon)?|Fon|Fax|Phone|Raum|Zimmer|Zi|Room)\b[.:]*\s*\+?[\d(][\d\s()/–-]*/giu;
 const ONLY_NUMBER = /^[\d\s()/–-]{4,}$/;
 
-const tidy = text =>
-  typeof text === 'string' ? text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim() : '';
-const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const withoutPoint = text => text.replace(/[.;:,\s]+$/u, '');
 
 const joined = lines => tidy(joinedLines(lines));
@@ -413,7 +411,7 @@ export function seenDiagram(answer, { labels = [] }, words) {
       under: withoutPoint(tidy(under)),
       isSeen: sure === true
     }))
-    .filter(({ box, under }) => isKnown(box) && isKnown(under) && !isSameBox(box, under));
+    .filter(({ box, under }) => isKnown(box) && isKnown(under) && !isSame(box, under));
   if (!links.length) return null;
   const byUpper = Map.groupBy(
     links.filter(({ isSeen }) => isSeen),
@@ -426,7 +424,6 @@ export function seenDiagram(answer, { labels = [] }, words) {
   if (open.length) parts.push(words.openBoxes(open.join('; ')));
   return { text: parts.join(' '), isSure: false };
 }
-const isSameBox = (one, other) => lettersOf(one) === lettersOf(other);
 
 /** What the model reads about the boxes: their numbers and words, and what was measured. */
 export function diagramText(diagram) {

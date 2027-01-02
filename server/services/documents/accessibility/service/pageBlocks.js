@@ -11,6 +11,7 @@
 import { MAX_ALT_LENGTH } from '../../../../../shared/pdfAccessibility/repair.js';
 import { applyReview, isMixed } from '../engine/applyReview.js';
 import { blocksOf, unitsOf } from '../engine/reviewBlocks.js';
+import { everyNode } from '../planNodes.js';
 import { picturesOf } from './pictures.js';
 
 /** Letters of a cell that are shown: enough to know it again. */
@@ -73,13 +74,6 @@ export function pageBlocksOf(plan, pages) {
 
 const wordsOf = ({ descriptions = [] }) => new Map(descriptions);
 
-function everyFigure(nodes, visit) {
-  for (const node of nodes) {
-    if (node.role === 'Figure') visit(node);
-    if (node.children) everyFigure(node.children, visit);
-  }
-}
-
 /**
  * A page as its corrector sees it. The `id` of a block is its number on the
  * page, as in a correction.
@@ -91,7 +85,9 @@ function everyFigure(nodes, visit) {
 export function pageViewOf({ index, hasTextBefore, blocks, hidden }, content) {
   const words = wordsOf(content);
   const own = new Map();
-  everyFigure(content.plan.children, ({ id, alt }) => own.set(id, alt));
+  everyNode(content.plan.children, ({ id, role, alt }) => {
+    if (role === 'Figure') own.set(id, alt);
+  });
   const notRead = [];
   const read = [];
   for (const { number, id, isRunning: _, ...block } of blocks) {

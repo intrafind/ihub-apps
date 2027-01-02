@@ -11,6 +11,7 @@
  */
 import { peaksLeftOut } from './curveCheck.js';
 import { guessesCompass, unsaidNumbers } from './pictureAnswer.js';
+import { isSame, lettersOf, tidy } from './words.js';
 
 /** A description with fewer words that its title and the page do not say already is only a title. */
 const FEWEST_OWN_WORDS = 3;
@@ -20,10 +21,7 @@ const KIND =
   /^(?:karte|plan|lageplan|stadtplan|übersichtskarte|diagramm|\p{L}*diagramm|grafik|schaubild|abbildung|darstellung|titel|zeigt|zeigen|dargestellt|darstellt|eine[rmns]?|über|nach|sind|wird|werden|dieser?|picture|chart|diagram|graph|shows?|showing|with|this|title)$/u;
 const LONGEST_NAME = 80;
 
-const tidy = text => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '');
-const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const listIn = (answer, key) => (Array.isArray(answer[key]) ? answer[key] : []);
-const isSame = (one, other) => lettersOf(tidy(one)) === lettersOf(tidy(other));
 /** Words of a file go to the model as they are, but short and without a sign of the markup. */
 const named = names =>
   names.map(name => `"${tidy(name).replaceAll('<', '').slice(0, LONGEST_NAME)}"`).join(', ');

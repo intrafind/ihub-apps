@@ -10,6 +10,7 @@
  */
 
 import { isLegendHeading } from '../engine/legends.js';
+import { isSame, lettersOf, tidy } from './words.js';
 
 /** With fewer letters of its own in the file a map is a picture, and nothing can be compared. */
 const FEWEST_LETTERS = 60;
@@ -53,15 +54,11 @@ const PRINTED = /\(?[-−–+±]?\d[\d.,]*\s?[%‰€]?\)?/gu;
 /** Letters of a word that says something. */
 const MEANT = /\p{L}{3,}|\d[\d.,]*/gu;
 
-const tidy = text =>
-  typeof text === 'string' ? text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim() : '';
-const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const wordsOnly = text =>
   tidy(text)
     .toLowerCase()
     .replace(/[^\p{L}\p{N}-]+/gu, ' ')
     .trim();
-const isSame = (one, other) => lettersOf(one) === lettersOf(other);
 /** `2 bis unter 4 (28)`: how many areas have this class. */
 const withoutCount = text => text.replace(/\(\s?\d[\d.\s]*\)/g, '');
 const listOf = value => (Array.isArray(value) ? value : []);

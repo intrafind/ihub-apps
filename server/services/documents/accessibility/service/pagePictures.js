@@ -10,6 +10,7 @@
 import { PNG } from 'pngjs';
 import { factsOf } from '../engine/chartFacts.js';
 import { usePdfium } from '../engine/readDocument.js';
+import { pageOf } from '../planNodes.js';
 import { classesAt } from './areaClasses.js';
 import { valuesOn } from './mapValues.js';
 
@@ -93,15 +94,6 @@ function cut(image, { x, y, right, bottom }) {
     );
   }
   return PNG.sync.write(png);
-}
-
-const pageOf = node => node.content?.[0]?.page ?? pageOfChildren(node);
-function pageOfChildren(node) {
-  for (const child of node.children || []) {
-    const page = pageOf(child);
-    if (page !== undefined) return page;
-  }
-  return undefined;
 }
 
 /** The texts of the plan with their places. */

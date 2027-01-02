@@ -69,19 +69,13 @@ import { dropBlankTables, partTables } from './engine/twoTables.js';
 import { addTextLayer, pageOfWords, scanOf, withPicturePlace } from './engine/textLayer.js';
 import { readWrongLetters, writeLetters } from './engine/wrongLetters.js';
 import { RepairRefusal } from './errors.js';
+import { everyNode } from './planNodes.js';
 
 const DEFAULT_LANGUAGE = 'de-DE';
 /** Problems of fonts that change how letters look, not what they say. */
 const LOOKS = new Set(['font-replaced', 'font-weight', 'font-width']);
 /** The outlines of letters look like other ones than the file says. */
 const AGAINST = 'text-against-outline';
-
-const everyNode = (nodes, visit) => {
-  for (const node of nodes) {
-    visit(node);
-    if (node.children) everyNode(node.children, visit);
-  }
-};
 
 /** Pictures get their words from a person or a model, and are named when nobody has any. */
 async function describe(plan, pages, describeFigures) {

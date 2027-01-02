@@ -7,28 +7,12 @@
  * @module services/documents/accessibility/service/pictures
  */
 
-const childrenOf = node => node.children || [];
-
-function everyNode(nodes, visit) {
-  for (const node of nodes) {
-    visit(node);
-    everyNode(childrenOf(node), visit);
-  }
-}
-
-function pageOf(node) {
-  if (node.content?.length) return node.content[0].page;
-  for (const child of childrenOf(node)) {
-    const page = pageOf(child);
-    if (page !== undefined) return page;
-  }
-  return undefined;
-}
+import { everyNode, pageOf } from '../planNodes.js';
 
 function boxOf(node) {
   if (node.box) return node.box;
   const page = pageOf(node);
-  const boxes = childrenOf(node)
+  const boxes = (node.children || [])
     .filter(child => pageOf(child) === page)
     .map(boxOf)
     .filter(Boolean);

@@ -26,6 +26,7 @@ import {
 } from '../../../../utils/pagination.js';
 import { ServiceError } from '../../../../utils/ServiceError.js';
 import { personPrincipalRefOf } from '../../../run/jobs/JobStore.js';
+import { everyNode } from '../planNodes.js';
 import {
   FILE_CONTENTS,
   getAccessibilityRepairRepository
@@ -272,12 +273,9 @@ export class AccessibilityRepairService {
   async edit(user, id, fileId, { title, language, pictures = [], checkedPages }) {
     const { content: known } = await this.content(user, id, fileId);
     const figures = new Set();
-    const collect = nodes =>
-      nodes.forEach(node => {
-        if (node.role === 'Figure') figures.add(node.id);
-        if (node.children) collect(node.children);
-      });
-    collect(known.plan.children);
+    everyNode(known.plan.children, node => {
+      if (node.role === 'Figure') figures.add(node.id);
+    });
     if (pictures.some(picture => !figures.has(picture.id))) {
       throw new ServiceError('BAD_REQUEST', 'The file has no such picture');
     }

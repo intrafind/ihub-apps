@@ -16,6 +16,7 @@ import { SCALE_BAR } from '../engine/gatherMaps.js';
 import { againstCurves } from './curveCheck.js';
 import { measuredDiagram, seenDiagram } from './diagramAnswer.js';
 import { mapWords } from './mapAnswer.js';
+import { areKeys, isSame, lettersOf, tidy } from './words.js';
 
 /** `repairPdf` asks a person below 0.7. */
 const SURE = 0.9;
@@ -285,10 +286,6 @@ const wordsIn = language => WORDS[String(language).slice(0, 2).toLowerCase()] ||
 const PYRAMID =
   /(?<!\p{L})(?:(?:Alters|Bevölkerungs)\p{L}*pyramiden?|(?:age|population) pyramids?)(?!\p{L})/iu;
 
-const tidy = text =>
-  typeof text === 'string' ? text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim() : '';
-const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-
 /** Only says what the words around it say already, or names no value. */
 const saysNoValue = (alt, near) => !VALUE.test(alt) || lettersOf(near).includes(lettersOf(alt));
 
@@ -303,9 +300,6 @@ const numbersOf = text =>
 /** Sentences; the point of `2. Quartal`, `Nr. 5` or `12.956` ends none. */
 const sentencesOf = text =>
   text.split(/(?<=[^\d\s]{3}[.!?]|\d{3,}[.!?]|[%€)“”"][.!?])\s+(?=[\p{Lu}„"“])/u);
-
-/** Whether two names say the same: `Mieter` and `Mieterhaushalte (in %)` do not. */
-const isSameName = (one, other) => lettersOf(one) === lettersOf(other);
 
 /** A name in a label with its value: `Gymnasien; 33,5 %`, `Raps (22 %)`. */
 const LEAST_NAME = 3;
@@ -359,7 +353,7 @@ const isCutOff = ({ text, category }, value) =>
   Boolean(category) &&
   /^[-−–]?\d+,$/.test(text) &&
   value.value.startsWith(text) &&
-  isSameName(category, value.category);
+  isSame(category, value.category);
 
 /** Whether the numbers of a chart are letters in the file, and not only in its picture. */
 function canBeCompared(values, labels, shown) {
@@ -405,8 +399,8 @@ function checkedValues(values, { labels = [], legend = [] }) {
     return ['series', 'category'].some(
       key =>
         label[key] &&
-        !said.some(name => isSameName(label[key], name)) &&
-        said.some(name => [...known[key]].some(other => isSameName(other, name)))
+        !said.some(name => isSame(label[key], name)) &&
+        said.some(name => [...known[key]].some(other => isSame(other, name)))
     );
   };
   const used = new Set();
@@ -448,7 +442,7 @@ function checkedValues(values, { labels = [], legend = [] }) {
     // Of two equal numbers, the one that the file ties to this name.
     const isOwn = ({ series, category }) =>
       [series, category].some(
-        name => name && [value.series, value.category].some(said => isSameName(said, name))
+        name => name && [value.series, value.category].some(said => isSame(said, name))
       );
     const rank = entry => (isOwn(entry) ? 0 : entry.series || entry.category ? 2 : 1);
     const isCut = entry => Number(entry.size !== size);
@@ -470,7 +464,7 @@ function checkedValues(values, { labels = [], legend = [] }) {
     used.add(label);
     // The file knows the name, the model only a part of it.
     const nameOf = (key, other) =>
-      value[key] || (isSameName(label[key] || '', value[other]) ? '' : label[key]) || '';
+      value[key] || (isSame(label[key] || '', value[other]) ? '' : label[key]) || '';
     const named = {
       ...value,
       // In a round table the file knows both names of each number.
@@ -488,12 +482,12 @@ function checkedValues(values, { labels = [], legend = [] }) {
       label => label.isAtCurve && !used.has(label) && label.size === valueOf(value.value)
     );
     const names = [value.series, value.category];
-    const at = names.findIndex(name => [...known.series].some(other => isSameName(other, name)));
+    const at = names.findIndex(name => [...known.series].some(other => isSame(other, name)));
     if (ties.length !== 1 || at < 0) continue;
     const [label] = ties;
     const named = { ...value, series: label.series, category: names[1 - at] };
     const isSaid = kept.some(
-      other => isSameName(other.series, named.series) && isSameName(other.category, named.category)
+      other => isSame(other.series, named.series) && isSame(other.category, named.category)
     );
     if (isSaid) continue;
     used.add(label);
@@ -534,7 +528,7 @@ function checkedValues(values, { labels = [], legend = [] }) {
   kept = kept.map(value => {
     const names = [value.series, value.category].filter(Boolean);
     if (value.value !== null || !names.length) return value;
-    const isOf = ({ series }) => series && names.some(name => isSameName(series, name));
+    const isOf = ({ series }) => series && names.some(name => isSame(series, name));
     const ties = own.filter(label => isOf(label) && (names.length === 1 || !used.has(label)));
     // Of two values nobody could read, no one knows which one the number is.
     const [tie] = ties;
@@ -543,7 +537,7 @@ function checkedValues(values, { labels = [], legend = [] }) {
       kept.filter(
         other =>
           other.value === null &&
-          [other.series, other.category].some(name => tie && isSameName(name, tie.series))
+          [other.series, other.category].some(name => tie && isSame(name, tie.series))
       ).length === 1;
     if (ties.length !== 1 || !isOnlyOne || tie.category || used.has(tie)) return value;
     used.add(ties[0]);
@@ -595,7 +589,7 @@ const isLikeName = (one, other) => {
  */
 function isSaidOtherwise(bar, values, measured) {
   const isOfSeries = ({ series, category }) =>
-    !bar.series || isSameName(series, bar.series) || isSameName(category, bar.series);
+    !bar.series || isSame(series, bar.series) || isSame(category, bar.series);
   const own = values.filter(isOfSeries);
   const others = values.filter(value => !own.includes(value));
   return (
@@ -614,7 +608,7 @@ function withMeasured(values, { measured = [] }, words) {
     const said = [value.series, value.category].filter(Boolean);
     return [bar.series, bar.category]
       .filter(Boolean)
-      .every(name => said.some(other => isSameName(other, name)));
+      .every(name => said.some(other => isSame(other, name)));
   };
   const known = value => measured.find(bar => isOf(value, bar));
   // An answer that knows none of the bars speaks of something else.
@@ -649,12 +643,12 @@ function gapsIn(values, { legend = [] }, { open }) {
   const most = Math.max(0, ...[...rows.values()].map(({ length }) => length));
   if (rows.has('') || most < FEWEST_IN_SERIES) return [];
   const isAllWritten = !open.length && values.every(({ from }) => from === 'label');
-  const own = legend.filter(name => [...rows.keys()].some(series => isSameName(series, name)));
+  const own = legend.filter(name => [...rows.keys()].some(series => isSame(series, name)));
   // The entries of a legend can also be the names on the axis, and `Umsatz` is `Umsatz (Mio. €)`.
   const isKnown = name =>
     values.some(value =>
       [value.series, value.category].some(
-        said => isSameName(said, name) || isSameName(said.replace(/\s\([^)]*\)$/, ''), name)
+        said => isSame(said, name) || isSame(said.replace(/\s\([^)]*\)$/, ''), name)
       )
     );
   const without = own.length
@@ -678,7 +672,7 @@ function gapsIn(values, { legend = [] }, { open }) {
       other =>
         other.series !== series &&
         rows.get(other.series)?.length > 1 &&
-        isSameName(other.category, category)
+        isSame(other.category, category)
     );
   const sparse = [...rows]
     .filter(([, own]) => own.length === 1 && own[0].category !== lastYear && !isOwnName(own[0]))
@@ -1221,12 +1215,6 @@ function isAllSaid(alt, { labels = [] }, near) {
   });
 }
 
-/** Numbers that count up from one are the keys of a legend. */
-function areKeys(sizes) {
-  const own = new Set(sizes);
-  return [...own].every(Number.isInteger) && own.size >= 0.6 * Math.max(...own);
-}
-
 /**
  * How many numbers stand at the marks of a map, with the highest and the lowest one. Only where the
  * model names some of them for what they count: numbers of houses and plots have no highest one.
@@ -1263,12 +1251,12 @@ function measured({ bars }, words) {
 /** Values read by eye that say another bar is the highest or the lowest one. */
 function againstMeasured(values, { bars }) {
   const isOf = (value, series, name) =>
-    (!series || [value.series, value.category].some(own => isSameName(own, series))) &&
-    [value.series, value.category].some(own => isSameName(own, name));
+    (!series || [value.series, value.category].some(own => isSame(own, series))) &&
+    [value.series, value.category].some(own => isSame(own, name));
   return (bars?.rows || []).flatMap(({ series, highest, lowest }) => {
     const own = values.filter(
       ({ value, series: one, category }) =>
-        value !== null && (!series || [one, category].some(name => isSameName(name, series)))
+        value !== null && (!series || [one, category].some(name => isSame(name, series)))
     );
     const sizes = own.map(({ value }) => valueOf(value));
     // Of bars to the left the longest one has the lowest number.
