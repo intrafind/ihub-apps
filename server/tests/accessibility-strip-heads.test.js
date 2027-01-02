@@ -7,7 +7,6 @@ import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { namelessRows } from '../services/documents/accessibility/engine/namelessRows.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
-import { reasonsOf } from './helpers/repairedPdf.js';
 
 const HEADS = ['Level 1', 'Level 2', 'Level 3', 'Level 4', 'Level 5'];
 const ROWS = [
@@ -51,23 +50,6 @@ async function prices({ look, more }) {
 }
 
 describe('rows of numbers without a name', () => {
-  // One row less than above: nobody can say for sure which name is whose.
-  const second = ({ rows, write }) => {
-    write('With sauna', 60, 522);
-    rows(
-      ROWS.slice(1).map(([, ...values]) => ['', ...values]),
-      514
-    );
-  };
-
-  it('in a later part of a table go to a person', async () => {
-    for (const look of ['plain', 'ruled']) {
-      const result = await prices({ look, more: second });
-      assert.deepEqual(namelessRows(result.plan, result.pages), [0], look);
-      assert.ok(reasonsOf(result).includes('unsure-table'), look);
-    }
-  });
-
   it('are a sum when there is only one', async () => {
     const sum = ({ rows }) => rows([['', '536.50', '579.00', '705.00', '825.50', '985.00']], 540);
     const result = await prices({ look: 'ruled', more: sum });

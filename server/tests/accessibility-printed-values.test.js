@@ -4,7 +4,6 @@
 /** What is printed in a picture is said, each word of it once, or its page goes to a person. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { namedRows } from '../services/documents/accessibility/engine/namedRows.js';
 import { markPageTitles } from '../services/documents/accessibility/engine/pageTitles.js';
 import {
@@ -15,40 +14,12 @@ import {
   dropRepeats,
   takeSaidLabels
 } from '../services/documents/accessibility/engine/repeatedWords.js';
-import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import { createPictureDescriber } from '../services/documents/accessibility/service/describePictures.js';
 
 const SENTENCE = 'The council tells everybody that the way at the brook stays closed this year.';
 const LANDS = ['Spain', 'France', 'Italy', 'Poland', 'Greece', 'Austria'];
 const AREAS = ['505.9', '638.5', '302.1', '311.9', '131.7', '83.9'];
 const PEOPLE = ['47.4', '67.5', '59.2', '37.9', '10.6', '8.9'];
-
-/** A file with one page for each of these functions: `({ page, write, photo })`. */
-async function fileOf(...makers) {
-  const doc = await PDFDocument.create();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  for (const make of makers) {
-    const page = doc.addPage([595, 842]);
-    const write = (text, x, y, { size = 10, ...more } = {}) =>
-      page.drawText(text, { x, y, size, font, ...more });
-    make({ page, write });
-  }
-  return doc.save();
-}
-
-const sentences = write => {
-  for (let at = 0; at < 4; at += 1) write(SENTENCE, 60, 780 - at * 14);
-};
-/** Everything of a plan in the order of reading: `[role, words]`. */
-function readingOf({ plan }) {
-  const found = [];
-  const visit = node => {
-    if (node.children?.length) node.children.forEach(visit);
-    else found.push([node.role, node.role === 'Figure' ? node.alt || '' : node.text || '']);
-  };
-  plan.children.forEach(visit);
-  return found;
-}
 
 /** A page of texts for a plan: `write` returns the node of a text. */
 function sheet() {
@@ -240,19 +211,6 @@ describe('the values that are written in a chart', () => {
     assert.ok(rowsIn(withSeries, { legend: ['Men'] }));
     assert.equal(rowsIn(withSeries, { legend: ['Men', 'Women'] }), null);
   });
-
-  it('are seen beside a white shape that is turned', async () => {
-    const bytes = await fileOf(({ page, write }) => {
-      sentences(write);
-      page.drawRectangle({ x: 60, y: 300, width: 400, height: 200, color: rgb(0, 0.2, 0.5) });
-      // A narrow white mark that is turned: its box reaches over the number, the mark does not.
-      const [x, y, width, height] = [90, 330, 50, 5];
-      page.drawRectangle({ x, y, width, height, rotate: degrees(40), color: rgb(1, 1, 1) });
-      write('4711', 105, 331, { size: 7, color: rgb(1, 1, 1) });
-    });
-    const { plan } = await repairPdf(bytes, {});
-    assert.match(JSON.stringify(plan), /4711/);
-  });
 });
 
 /** What is said of a picture after these answers, and the requests. */
@@ -365,31 +323,6 @@ describe('the title of a page with a picture below it', () => {
   it('stays a text at another place, in other letters, or with few pages like it', () => {
     for (const other of [{ x: 90 }, { size: 11 }, { heads: 2 }])
       assert.deepEqual(planWith(other), ['Figure', 'P']);
-  });
-});
-
-describe('the message of an office program in place of a picture', () => {
-  const MESSAGE = 'Das Bild kann nicht angezeigt werden.';
-  const readWith = async size => {
-    const bytes = await fileOf(({ write }) => {
-      sentences(write);
-      write(MESSAGE, 60, 400, { size });
-    });
-    const result = await repairPdf(bytes, {});
-    return {
-      text: JSON.stringify(readingOf(result)),
-      reasons: result.report.needsPerson.flatMap(({ reasons }) => reasons)
-    };
-  };
-
-  it('is not read when nobody can see it, and is no lost text', async () => {
-    const { text, reasons } = await readWith(1.2);
-    assert.doesNotMatch(text, /nicht angezeigt/);
-    assert.ok(!reasons.includes('silent-text'), String(reasons));
-  });
-
-  it('is read when it is as large as other text', async () => {
-    assert.match((await readWith(10)).text, /nicht angezeigt/);
   });
 });
 

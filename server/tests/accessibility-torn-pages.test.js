@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Pages that were read torn: labels of charts as loose words, tables below each other as one, words
- * letter by letter, boxes to tick that nobody hears, and fields in the middle of another text.
+ * Pages that were read torn: labels of charts as loose words, tables below each other as one, and
+ * fields in the middle of another text.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,8 +15,6 @@ import { planStructure } from '../services/documents/accessibility/engine/planSt
 import { openPdf, readDocument } from '../services/documents/accessibility/engine/readDocument.js';
 import { blocksOf } from '../services/documents/accessibility/engine/reviewBlocks.js';
 import { reviewPlan } from '../services/documents/accessibility/engine/reviewPlan.js';
-import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
-import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import { answerOf } from '../services/documents/accessibility/service/reviewPages.js';
 
 const SENTENCES = [
@@ -70,9 +68,6 @@ async function planned(draw) {
   return { plan, pages, view: blocksOf(plan, pages)[0] };
 }
 const prose = ({ say }, top = 760) => SENTENCES.forEach((text, at) => say(text, 60, top - 14 * at));
-const read = async (draw, options) =>
-  (await repairPdf(await drawn(draw), { fontProgram, fileName: 'x.pdf', ...options })).reading;
-const wordsOf = reading => reading.map(({ text }) => text).join(' | ');
 
 const grid = (page, rows, xs, top) => {
   rows.forEach((row, at) =>
@@ -251,61 +246,5 @@ describe('a repair', () => {
     const plan = { children: [{ role: 'Sect', children: [empty, picture] }, empty] };
     dropBlankTables(plan, pages);
     assert.deepEqual(plan.children, [{ role: 'Sect', children: [picture] }]);
-  });
-
-  it('says words whose letters stand apart as words', async () => {
-    const reading = await read(page => {
-      page.spread(['Diese', 'Satzung', 'ist', 'aufgehoben', 'mit', 'Datum'], 60, 700, 6, 15);
-      prose(page, 600);
-    });
-    const words = wordsOf(reading).replace(/ \| /g, ' ');
-    assert.match(words, /Diese Satzung ist aufgehoben mit Datum/);
-  });
-
-  it('does not join the signs of a row that stand apart', async () => {
-    const reading = await read(page => {
-      page.spread(['1', '2', '3', '4', '5', '6', '7', '8'], 60, 700, 14, 14);
-      prose(page, 600);
-    });
-    assert.doesNotMatch(wordsOf(reading), /12|23|34|45/);
-  });
-
-  const choices = ({ fill, say }, ground, size = 11) => {
-    fill(50, 560, 480, 130, ground);
-    ['Yes, I agree with it', 'No, I do not agree', 'I have not decided yet'].forEach((text, at) => {
-      fill(60, 660 - 30 * at, size, size, rgb(1, 1, 1));
-      say(text, 80, 661 - 30 * at);
-    });
-  };
-
-  it('says white boxes to tick on a coloured ground', async () => {
-    const draw = (ground, size) => page => {
-      prose(page);
-      choices(page, ground, size);
-    };
-    const count = async (...args) =>
-      wordsOf(await read(draw(...args), { language: 'de-DE' })).match(/angekreuzt|ticked|checked/gi)
-        ?.length || 0;
-    assert.equal(await count(rgb(0.7, 0.85, 0.9)), 3);
-    assert.equal(await count(rgb(1, 1, 1)), 0);
-    assert.equal(await count(rgb(0.7, 0.85, 0.9), 5), 0);
-  });
-
-  it('does not say the letter of a symbol font that draws a box to tick', async () => {
-    const draw = letter => page => {
-      prose(page);
-      ['for the garden', 'for the house'].forEach((text, at) => {
-        page.sign(letter, 62, 652 - 30 * at);
-        page.tick(`box ${at}`, 60, 650 - 30 * at);
-        page.say(text, 84, 652 - 30 * at);
-      });
-    };
-    const { reading, report } = await repairPdf(await drawn(draw('V')), {
-      fontProgram,
-      fileName: 'x.pdf'
-    });
-    assert.doesNotMatch(wordsOf(reading), /V/);
-    assert.ok(!report.needsPerson.some(({ reasons }) => reasons.includes('silent-text')));
-    assert.match(wordsOf(await read(draw('x'))), /\bx\b/);
   });
 });

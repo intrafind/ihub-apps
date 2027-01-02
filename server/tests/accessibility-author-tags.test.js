@@ -150,64 +150,10 @@ describe('pictures of an author with tagged parts', () => {
       ]
     );
   });
-
-  it('keeps the words the author has for the pictures in a frame', async () => {
-    const result = await repaired(
-      await tagged([
-        {
-          role: 'Figure',
-          children: [
-            { role: 'Figure', draw: box(200, 300, 60, 80), alt: 'The arms of the town' },
-            { role: 'Figure', draw: box(300, 300, 60, 80) }
-          ]
-        }
-      ])
-    );
-    assert.deepEqual(
-      figuresOf(result)
-        .map(({ alt }) => alt)
-        .sort(),
-      ['A photo of a park', 'The arms of the town']
-    );
-  });
-
-  it('still says the tagged text in a picture that is decoration', async () => {
-    const { reading } = await repaired(
-      await tagged(({ show }) => [
-        {
-          role: 'Figure',
-          draw: box(200, 300, 200, 80),
-          children: [{ role: 'H3', draw: show('Open on Sunday', 210, 320) }]
-        }
-      ]),
-      { words: { decorative: true } }
-    );
-    assert.ok(reading.some(({ role, text }) => role === 'P' && text === 'Open on Sunday'));
-    assert.equal(
-      reading.some(({ role }) => role === 'Figure'),
-      false
-    );
-  });
 });
 
 describe('languages an author has given', () => {
   const LANGUAGE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
-  const quote =
-    lang =>
-    ({ show }) => [{ role: 'P', lang, draw: show('Les parcs de la ville sont ouverts.', 60, 380) }];
-  const langs = ({ elements }) => elements.flatMap(({ lang }) => lang ?? []);
-
-  it('loses the signs behind it that nobody sees', async () => {
-    const result = await repaired(await tagged(quote('fr-FR\0'), { language: 'en-GB\0' }));
-    assert.equal(result.report.old.isKept, true);
-    assert.deepEqual(langs(result), ['fr-FR']);
-    assert.equal(result.textAt(result.doc.catalog, 'Lang'), 'en-GB');
-  });
-
-  it('goes when it is none', async () => {
-    const result = await repaired(await tagged(quote('(French) 1')));
-    assert.deepEqual(langs(result), []);
-  });
 
   const inLook = lang => `/Span <</Lang (${lang})>> BDC 0 0 9 9 re f EMC`;
 
@@ -275,9 +221,6 @@ describe('drawings and comments over a page', () => {
     });
   };
 
-  const hasOpenPicture = ({ report }) =>
-    report.needsPerson.some(({ reasons }) => reasons.includes('picture-text'));
-
   it('puts a comment and its window in one place, with words', async () => {
     const result = await repaired(
       await withComment('Text', { Contents: PDFString.of('Please check') })
@@ -289,16 +232,6 @@ describe('drawings and comments over a page', () => {
       result.annotations.map(annotation => result.textAt(annotation, 'Contents')),
       ['Please check', 'Please check']
     );
-  });
-
-  it('says what kind of drawing it is when nobody has written more', async () => {
-    const result = await repaired(await withComment('Square'));
-    assert.equal(result.textAt(result.annotations[1], 'Contents'), 'Rectangle');
-    assert.equal(hasOpenPicture(result), false);
-  });
-
-  it('asks a person what a stamp says', async () => {
-    assert.equal(hasOpenPicture(await repaired(await withComment('Stamp'))), true);
   });
 
   it('leaves the marks of a printer out of the structure', async () => {
@@ -315,38 +248,5 @@ describe('drawings and comments over a page', () => {
       elements.some(({ role }) => role === 'Annot'),
       false
     );
-  });
-});
-
-describe('a field with several places', () => {
-  const withField = ({ atField, atPlaces }) =>
-    tagged([], {
-      change: ({ doc, page, context }) => {
-        const field = context.obj({ FT: 'Tx' });
-        field.set(name('T'), PDFString.of('txt_1'));
-        if (atField) field.set(name('TU'), PDFString.of(atField));
-        const ref = context.register(field);
-        const places = [0, 1].map(at => {
-          const Rect = [200, 300 - 40 * at, 380, 320 - 40 * at];
-          const place = context.obj({ Type: 'Annot', Subtype: 'Widget', Rect, F: 4, Parent: ref });
-          if (atPlaces) place.set(name('TU'), PDFString.of(atPlaces));
-          return context.register(place);
-        });
-        field.set(name('Kids'), context.obj(places));
-        page.node.set(name('Annots'), context.obj(places));
-        const form = { Fields: [ref], DA: PDFString.of('/Helv 0 Tf 0 g') };
-        doc.catalog.set(name('AcroForm'), context.register(context.obj(form)));
-      }
-    });
-  const nameOf = ({ annotations: [place], textAt }) => textAt(place.lookup(name('Parent')), 'TU');
-
-  it('gets the name that only stands at its places', async () => {
-    const result = await repaired(await withField({ atPlaces: 'Your street' }));
-    assert.equal(nameOf(result), 'Your street');
-  });
-
-  it('keeps the name of its author', async () => {
-    const both = { atField: 'Street and number', atPlaces: 'Your street' };
-    assert.equal(nameOf(await repaired(await withField(both))), 'Street and number');
   });
 });

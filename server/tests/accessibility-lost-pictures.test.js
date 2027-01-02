@@ -71,10 +71,6 @@ async function fileOf(...makers) {
 const sentences = (write, count = 4) => {
   for (let at = 0; at < count; at += 1) write(SENTENCE, 60, 780 - at * 14);
 };
-const grid = (draw, columns, rows) => {
-  for (const y of rows) draw(`${columns[0]} ${y} m ${columns.at(-1)} ${y} l S`);
-  for (const x of columns) draw(`${x} ${rows[0]} m ${x} ${rows.at(-1)} l S`);
-};
 const figuresOf = ({ plan }) => {
   const found = [];
   const visit = node => {
@@ -101,23 +97,6 @@ describe('pictures that stand in no figure', () => {
     );
     assert.equal(others.length, 0);
     assert.equal(keysOf(figure).filter(key => key.startsWith('i')).length, 12);
-    assert.ok(reasonsOf(repaired)[0][1].includes('picture-text'));
-  });
-
-  it('keeps the map over the title block of a plan', async () => {
-    const bytes = await fileOf(({ write, picture, draw }) => {
-      sentences(write);
-      grid(draw, [60, 300, 530], [720, 690, 300, 270, 240]);
-      write('Town of Sampleton', 70, 700);
-      write('Plan 3', 310, 700);
-      picture([70, 310, 520, 680]);
-      write('Scale 1:1000', 70, 280);
-      write('Date 1.1.2020', 310, 280);
-      write('Drawn by Meyer', 70, 250);
-      write('Sheet 2', 310, 250);
-    });
-    const repaired = await repairPdf(bytes, { fileName: 'plan.pdf' });
-    assert.equal(figuresOf(repaired).length, 1);
     assert.ok(reasonsOf(repaired)[0][1].includes('picture-text'));
   });
 

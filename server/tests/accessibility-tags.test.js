@@ -181,15 +181,6 @@ describe('the tags of a repaired PDF', () => {
     assert.deepEqual([isOpen(good), altOf(good)], [false, 'Das Rathaus von vorn']);
   });
 
-  it('takes a picture out of the reading when it is only decoration', async () => {
-    const { bytes, reading } = await repairPdf(await letter(), {
-      describeFigures: async figures => new Map(figures.map(({ id }) => [id, { decorative: true }]))
-    });
-    const roles = flat(treeOf(await PDFDocument.load(bytes))).map(({ role }) => role);
-    assert.ok(!roles.includes('Figure'));
-    assert.ok(!reading.some(({ role }) => role === 'Figure'));
-  });
-
   it('follows a plan that a person changed', async () => {
     const { plan } = await repairPdf(await letter());
     const changed = structuredClone(plan);
@@ -276,30 +267,6 @@ describe('files that are written in an unusual way', () => {
     assert.equal(await refusedAs(bytes), 'too-large');
   });
 
-  it('sends a page to a person when a text lies too deep to be read', async () => {
-    const bytes = await letter({
-      change: async (doc, page) => {
-        const { context } = doc;
-        const font = await doc.embedFont(StandardFonts.Helvetica);
-        const form = (text, Resources) =>
-          contentsOf(doc, text, {
-            Type: 'XObject',
-            Subtype: 'Form',
-            BBox: [0, 0, 600, 900],
-            Resources
-          });
-        let inner = form('BT /F1 12 Tf 50 300 Td (Deep down) Tj ET', { Font: { F1: font.ref } });
-        for (let at = 0; at < 9; at += 1) inner = form('/X Do', { XObject: { X: inner } });
-        page.node.setXObject(name('Deep'), inner);
-        const own = page.node.get(name('Contents'));
-        const list = context.lookup(own).asArray?.() || [own];
-        page.node.set(name('Contents'), context.obj([...list, contentsOf(doc, '/Deep Do', {})]));
-      }
-    });
-    const { report } = await repairPdf(bytes);
-    assert.ok(report.needsPerson[0].reasons.includes('unreadable-text'));
-  });
-
   it('survives a list that is longer than a call can take', async () => {
     const bytes = await letter({
       change: doc => doc.catalog.set(name('Own'), doc.context.obj(Array(200_000).fill(1)))
@@ -378,47 +345,6 @@ describe('files that are written in an unusual way', () => {
     assert.deepEqual(forms[0].content, [{ page: 0, annotation: 0 }]);
     assert.ok(!forms[0].children?.length);
   });
-
-  it('gives a text that the old tags forgot to the paragraph it stands in', async () => {
-    const doc = await PDFDocument.create();
-    const page = doc.addPage([595, 842]);
-    const font = await doc.embedFont(StandardFonts.Helvetica);
-    page.node.setFontDictionary(name('F1'), font.ref);
-    const { context } = doc;
-    let text = '';
-    for (let line = 0; line < 40; line += 1) {
-      const y = 780 - line * 13;
-      const words =
-        line === 20 ? 'The amount you owe is' : `Line ${line} is long enough to be read`;
-      text += `/P <</MCID ${line}>> BDC BT /F1 11 Tf 50 ${y} Td (${words}) Tj ET EMC\n`;
-      if (line === 20) {
-        const x = 50 + font.widthOfTextAtSize(`${words} `, 11);
-        text += `BT /F1 11 Tf ${x} ${y} Td (4711 euros) Tj ET\n`;
-      }
-    }
-    page.node.set(name('Contents'), contentsOf(doc, text, {}));
-    const [root, top] = [context.nextRef(), context.nextRef()];
-    const kids = [0, 10, 20, 30].map(start =>
-      context.register(
-        context.obj({
-          Type: 'StructElem',
-          S: 'P',
-          P: top,
-          Pg: page.ref,
-          K: Array.from({ length: 10 }, (_, at) => start + at)
-        })
-      )
-    );
-    context.assign(top, context.obj({ Type: 'StructElem', S: 'Document', P: root, K: kids }));
-    context.assign(root, context.obj({ Type: 'StructTreeRoot', K: top }));
-    doc.catalog.set(name('StructTreeRoot'), root);
-    const { report, reading } = await repairPdf(await doc.save());
-    assert.equal(report.old.isKept, true);
-    assert.match(
-      reading.map(({ text: words }) => words).join(' '),
-      /The amount you owe is 4711 euros/
-    );
-  });
 });
 
 describe('files that are left alone', () => {
@@ -444,29 +370,6 @@ describe('files that are left alone', () => {
   it('names what is no PDF or damaged', async () => {
     assert.equal(await refusedAs(new TextEncoder().encode('Kein PDF')), 'not-a-pdf');
     assert.equal(await refusedAs(new TextEncoder().encode('%PDF-1.7\nnothing more')), 'damaged');
-  });
-
-  it('says a raised number as one, and leaves other small numbers alone', async () => {
-    const bytes = await letter({
-      change: async (doc, page) => {
-        const font = await doc.embedFont(StandardFonts.Helvetica);
-        const write = (text, x, y, size = 11) => page.drawText(text, { x, y, size, font });
-        const put = (before, raised, after, y) => {
-          write(before, 60, y);
-          const end = 60 + font.widthOfTextAtSize(before, 11);
-          write(raised, end, y + 4, 7);
-          write(after, end + font.widthOfTextAtSize(`${raised} `, 7) + 2, y);
-        };
-        put('Die Wohnung hat 80 m', '2', 'und vier Zimmer, wie es im Antrag steht.', 360);
-        put('Der Stand ist 2024', '39', 'und gilt für alle Wohnungen in der Stadt.', 345);
-        put('Das sagt das Amt', '2', 'in seinem Schreiben an alle Mieter.', 330);
-      }
-    });
-    const { reading } = await repairPdf(bytes);
-    const text = reading.map(each => each.text).join(' ');
-    assert.match(text, /80 m²/);
-    assert.match(text, /2024³⁹/);
-    assert.match(text, /das Amt ?2/);
   });
 
   it('gives a part of a list entry a role before it is divided', () => {

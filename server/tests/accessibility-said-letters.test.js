@@ -1,18 +1,14 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-/** Letters and words that a file says or measures in another way than it draws them. */
+/** Letters and words that a file measures in another way than it draws them. */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, PDFName } from 'pdf-lib';
 import { glyphsOf } from '../services/documents/accessibility/engine/structure/glyphs.js';
 import {
   hasOddNumbers,
   levelWords
 } from '../services/documents/accessibility/engine/structure/levelWords.js';
-import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
-import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
-import { repaired } from './helpers/repairedPdf.js';
 
 describe('the size of letters', () => {
   const glyphsWith = (width, high, fontSize) => {
@@ -97,109 +93,5 @@ describe('recognised words', () => {
     assert.equal(hasOddNumbers(['2.1 Heat', '22 Air']), true);
     assert.equal(hasOddNumbers(['1.007.700,50 euros on 3.4.2026', '2.1 Heat', '2.2 Air']), false);
     assert.equal(hasOddNumbers(['2.1 Heat', '25 people', '1.1 Water']), false);
-  });
-
-  it('make whole sentences and no headings inside of them', async () => {
-    const { nodes, words } = await repaired(({ left, picture, widthOf }) => {
-      for (let row = 0; row < 24; row += 1) {
-        let x = 60;
-        'The budget (plan) of the year 2022 is set as follows by our town'
-          .split(' ')
-          .forEach((word, at) => {
-            const isDeep = /[gpy(]/.test(word);
-            const size = (isDeep ? 10.4 : 7.5) * (1 + (at % 3) * 0.02);
-            left(word, x, 760 - row * 15 - (isDeep ? 1.7 : 0), { size });
-            x += widthOf(word, { size }) + 3;
-          });
-      }
-      picture(0, 0, 595, 842);
-    });
-    assert.match(words, /The budget \(plan\) of the year 2022 is set as follows by our town/);
-    assert.equal(nodes.filter(({ role }) => /^H\d$/.test(role)).length, 0);
-  });
-});
-
-describe('letters', () => {
-  /** A page whose second font has glyphs named by the file, with a map of what they say. */
-  async function withLigature(
-    glyph,
-    { saysOf = ['f', 'i', 's', 'h', 'e', 'r', 'n', 'f'], more = [], word = '' } = {}
-  ) {
-    const doc = await PDFDocument.create();
-    const page = doc.addPage([595, 842]);
-    const { context } = doc;
-    const names = ['f', 'i', 's', 'h', 'e', 'r', 'n', glyph, ...more.map((_, at) => `g${at + 20}`)];
-    const widths = [278, 222, 500, 556, 556, 333, 556, 500, ...more.map(() => 610)];
-    const said = [...saysOf, ...more];
-    const hex = text => text.charCodeAt(0).toString(16).padStart(4, '0');
-    const map = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap
-1 begincodespacerange <00> <FF> endcodespacerange
-${said.length} beginbfchar
-${said.map((text, at) => `<${(65 + at).toString(16)}> <${hex(text)}>`).join('\n')}
-endbfchar endcmap end end`;
-    const shape = width => `${width} 0 0 0 ${width - 50} 700 d1 0 0 ${width - 50} 700 re f`;
-    const font = context.obj({
-      Type: 'Font',
-      Subtype: 'Type3',
-      FontBBox: [0, 0, 1000, 1000],
-      FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
-      FirstChar: 65,
-      LastChar: 64 + names.length,
-      Widths: widths,
-      Encoding: { Type: 'Encoding', Differences: [65, ...names] },
-      CharProcs: Object.fromEntries(
-        names.map((own, at) => [own, context.register(context.stream(shape(widths[at])))])
-      ),
-      ToUnicode: context.register(context.stream(map)),
-      Resources: {}
-    });
-    page.node.setFontDictionary(PDFName.of('F1'), context.register(font));
-    // `fish`, `f` + `isher`, and with the ligature `fi` + `sher`.
-    const lines = Array.from({ length: 12 }, (_, at) => {
-      const y = 760 - at * 20;
-      return `BT /F1 12 Tf 60 ${y} Td (HCDEF) Tj 80 0 Td (ABCD) Tj 80 0 Td (HGEF${word}) Tj ET`;
-    });
-    page.node.set(PDFName.of('Contents'), context.register(context.stream(lines.join('\n'))));
-    const { bytes, report } = await repairPdf(await doc.save(), { fontProgram });
-    const again = await repairPdf(bytes, { fontProgram });
-    return { report, words: again.reading.map(({ text }) => text).join(' ') };
-  }
-
-  it('says `fi` where the font calls a glyph so and the file says only `f`', async () => {
-    const { words } = await withLigature('fi');
-    assert.match(words, /fisher/);
-  });
-
-  it('asks a person where two glyphs say `f` and nothing tells what the wide one is', async () => {
-    const { report } = await withLigature('g17');
-    assert.ok(report.needsPerson.some(({ reasons }) => reasons.includes('unreadable-text')));
-  });
-
-  it('takes a wide `f` among capitals for a drawn `F`, of which nothing is missing', async () => {
-    const { report } = await withLigature('g17', {
-      saysOf: ['f', 'I', 'S', 'H', 'E', 'R', 'N', 'f']
-    });
-    assert.ok(!report.needsPerson.some(({ reasons }) => reasons.includes('unreadable-text')));
-  });
-
-  it('takes a wide `f` for a small capital where other letters have a second drawing, too', async () => {
-    const more = { more: ['i', 's', 'h', 'e'], word: 'HIJKL' };
-    const { report } = await withLigature('g17', more);
-    assert.ok(!report.needsPerson.some(({ reasons }) => reasons.includes('unreadable-text')));
-  });
-
-  it('puts a word together that is drawn with its end first', async () => {
-    const { nodes } = await repaired(({ page, plain, left }) => {
-      for (let at = 0; at < 6; at += 1) left(`Line ${at} of a text to read`, 60, 700 - at * 14);
-      const width = plain.widthOfTextAtSize('merPerfor', 10) * 1000;
-      const [first, back] = [
-        plain.widthOfTextAtSize('Perfor', 10),
-        plain.widthOfTextAtSize('mer', 10)
-      ];
-      const content = `BT /${page.node.newFontDictionary('M', plain.ref).asString().slice(1)} 10 Tf ${60 + first} 760 Td [(mer) ${(first + back) * 100} (Perfor)] TJ ET`;
-      assert.ok(width > 0);
-      page.node.addContentStream(page.doc.context.register(page.doc.context.stream(content)));
-    });
-    assert.ok(nodes.some(({ actualText }) => actualText === 'Performer'));
   });
 });

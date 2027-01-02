@@ -1,13 +1,12 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-/** Pages drawn for the tests of the PDF repair, and what is heard of them afterwards. */
-import assert from 'node:assert/strict';
+/** Pages drawn for the tests and the golden cases of the PDF repair. */
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { repairPdf } from '../../services/documents/accessibility/repairPdf.js';
 
 /** One grey dot, to be drawn as large as a picture. */
-export const DOT =
+const DOT =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqAcAAIUAgUW0RjgAAAAASUVORK5CYII=';
 
 /**
@@ -70,50 +69,12 @@ export const textIn = node =>
 export const figuresOf = ({ plan }) =>
   plan.children.flatMap(allIn).filter(({ role }) => role === 'Figure');
 export const reasonsOf = ({ report }) => report.needsPerson.flatMap(({ reasons }) => reasons);
-/** Each table as its rows, each row as its cells; `cellOf` says what is shown of a cell. */
-export const tablesOf = ({ plan }, cellOf) =>
-  plan.children
-    .flatMap(allIn)
-    .filter(({ role }) => role === 'Table')
-    .map(table =>
-      allIn(table)
-        .filter(({ role }) => role === 'TR')
-        .map(({ children }) => children.map(cellOf))
-    );
-
-/** A cell as `Words`, the head of a column as `*Words`, and `<2>` before it where it spans two. */
-export const starred = (cell, wordsOf = textIn) =>
-  `${cell.role === 'TH' ? '*' : ''}${wordsOf(cell)}`;
-
-/**
- * Draws one page for each of `draws`, repairs the file and returns what the repair says, with the
- * usual questions answered: `nodes`, `words` as they are heard, `text` of the plan, `tables`,
- * `reasons` for a person to look.
- */
-export async function repaired(
-  draws,
-  { cellOf = cell => starred(cell), picture, ...options } = {}
-) {
-  const file = await fileOf(
-    async addPage => {
-      for (const [no, draw] of [draws].flat().entries()) await draw({ ...addPage(), no });
-    },
-    { picture }
-  );
-  return heardOf(file, { cellOf, ...options });
-}
-
-/** The same for a file that is there already. */
-export async function heardOf(file, { cellOf = cell => starred(cell), ...options } = {}) {
-  const result = await repairPdf(file, { fileName: 'test.pdf', ...options });
-  return {
-    ...result,
-    nodes: result.plan.children.flatMap(allIn),
-    words: flat(result.reading.map(({ text }) => text).join(' ')),
-    text: flat(result.plan.children.map(textIn).join(' ')),
-    tables: tablesOf(result, cellOf),
-    reasons: reasonsOf(result)
-  };
+/** Draws one page, and returns what the repair says: `text` of the plan and `reasons` for a person. */
+export async function repaired(draw) {
+  const result = await repairPdf(await fileOf(addPage => draw(addPage())), {
+    fileName: 'test.pdf'
+  });
+  return { ...result, text: textIn(result.plan), reasons: reasonsOf(result) };
 }
 
 /** A page with two lines of prose and what `draw` adds to it; `write` sets small letters. */
@@ -125,12 +86,3 @@ export const pictureBelowProse = draw =>
     write('and nobody has to wait for longer than a few minutes at the counter.', 60, 766, 11);
     return draw({ ...tools, write });
   });
-
-/** Fails unless the parts come one after the other. */
-export function assertOrder(text, parts) {
-  const places = parts.map(part => text.indexOf(part));
-  assert.ok(
-    places.every((place, at) => place >= 0 && (!at || place > places[at - 1])),
-    `${parts.map((part, at) => `${part}: ${places[at]}`).join(', ')}\n${text}`
-  );
-}

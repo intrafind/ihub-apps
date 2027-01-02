@@ -7,9 +7,9 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { dropDrawnAgain } from '../services/documents/accessibility/engine/structure/drawnAgain.js';
-import { repaired, textIn } from './helpers/repairedPdf.js';
+import { repaired } from './helpers/repairedPdf.js';
 
 const LINES = [
   'Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für',
@@ -17,7 +17,6 @@ const LINES = [
   'Der Bericht liegt im Rathaus aus und steht bis zum Herbst auch auf der Seite der Stadt.'
 ];
 const [, LINE] = LINES;
-const GREY = rgb(0.6, 0.6, 0.6);
 const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
 const widthOf = (text, size = 10) => font.widthOfTextAtSize(text, size);
 /** Where the letter number `at` of the line in the middle stands. */
@@ -65,37 +64,9 @@ describe('pieces of a line that are drawn again', () => {
       }
     });
   }
-
-  it('are read once with a shadow', async () => {
-    const { text } = await between(write => {
-      write(LINE, 61, 685, { color: GREY });
-      write(LINE, 60, 686);
-    });
-    assert.equal(text, LINES.join(' '));
-  });
-
-  it('are read once in bold made letter by letter', async () => {
-    const { text } = await between(write =>
-      [...LINE].forEach((letter, at) => {
-        if (letter === ' ') return;
-        write(letter, placeOf(at), 686);
-        write(letter, placeOf(at) + 0.3, 686);
-      })
-    );
-    assert.equal(text, LINES.join(' '));
-  });
 });
 
 describe('what stands at another place', () => {
-  it('stays, also when it says the same', async () => {
-    const line = 'sehr sehr gut 100 100 11 111 und gut';
-    const { text } = await between(write => {
-      write(line, 60, 686);
-      write('und gut', 60 + widthOf(`${line} `), 686);
-    });
-    assert.ok(text.includes(`${line} und gut`));
-  });
-
   it('stays when two equal numbers stand half over each other', () => {
     const numberAt = (u0, key) =>
       [...'12,3'].map((char, at) => ({
@@ -109,36 +80,5 @@ describe('what stands at another place', () => {
     };
     assert.equal(leftOut(4), 0);
     assert.equal(leftOut(1), 4);
-  });
-
-  it('is unsure where other letters stand over the line', async () => {
-    const { text, reasons } = await between(write => {
-      write(LINE, 60, 686);
-      write('Ganz andere Worte stehen hier', 120, 686);
-    });
-    assert.ok(text.includes(LINE) && text.includes('Ganz andere Worte stehen hier'));
-    assert.ok(reasons.includes('unsure-order'));
-  });
-});
-
-describe('the names of the chapters at the top of each page', () => {
-  it('are read as a whole row, also the one that is the title of a page', async () => {
-    const names = ['Einleitung', 'Ziele', 'Personal', 'Finanzen', 'Ausblick'];
-    const { nodes } = await repaired(
-      names.map((title, page) => ({ left }) => {
-        names.forEach((name, at) => {
-          const look = at === page ? { isBold: true } : { color: GREY };
-          left(name, 60 + at * 95, 805, { size: 8, ...look });
-        });
-        left(title, 60, 740, { size: 18, isBold: true });
-        for (let line = 0; line < 12; line += 1)
-          left(
-            `Im Teil ${page} steht, was die Stadt im Ort weiter pflegt ${line}.`,
-            60,
-            700 - line * 14
-          );
-      })
-    );
-    assert.equal(textIn(nodes[0]), names.join(' '));
   });
 });

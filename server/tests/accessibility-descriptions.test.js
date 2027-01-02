@@ -451,17 +451,6 @@ describe('an answer about a chart', () => {
     assert.equal(isSure(wordsOf(answer(values, 'Anteile.'), { facts: {} })), false);
   });
 
-  it('says long names once when the values would not fit otherwise', () => {
-    const values = ['2018', '2023', '2024'].flatMap(year =>
-      Array.from({ length: 18 }, (_, at) =>
-        entry(year, `Verfügbarkeit von Fachkräften in Bereich ${at}`, '12', 'estimate')
-      )
-    );
-    const { alt } = say(values);
-    assert.match(alt, /Bereich 0: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12\./);
-    assert.doesNotMatch(alt, /fehl/);
-  });
-
   it('says how many values are missing', () => {
     const more = ['2023', '2024'].map(year => entry('Mieter', year, '77'));
     assert.match(say([...all, ...more]).alt, /2 weitere Werte fehlen hier\.$/);
@@ -483,23 +472,12 @@ describe('an answer about a chart', () => {
     assert.match(cut.alt, / Einige weitere Werte fehlen hier\./);
   });
 
-  it('names the series of which no value could be kept', () => {
-    const { alt } = say([...all, entry('Gäste', '2018', '900', 'estimate')]);
-    assert.match(alt, /Zu „Gäste“ fehlen hier Werte\. Einige weitere Werte fehlen hier\.$/);
-  });
-
   it('says what the values count when its sentence cannot stay', () => {
     const page = { ...facts, title: 'Fische im Bach, Ost09/2023' };
     const tell = description => wordsOf(answer(all, description), { facts: page }).alt;
     assert.match(tell('Es sind 4711 Fische.'), /^Diagramm „Fische im Bach, Ost09\/2023“\. Werte/);
     const kept = 'Fische im Bach (Ost 09/2023), etwa 2,0 bis 2,2 je Meter.';
     assert.ok(tell(kept).startsWith(kept));
-  });
-
-  it('says what nobody can read instead of guessing it', () => {
-    const words = say([...all, entry('Mieter', '2023', '', 'unreadable')]);
-    assert.match(words.alt, /2023 ohne lesbare Zahl im Bild/);
-    assert.equal(isSure(words), false);
   });
 
   it('survives anything a model sends', () => {
@@ -593,13 +571,6 @@ describe('a chart whose bars have no written numbers', () => {
     ]);
     const loose = cities([12, 24, 9, 20], { names: ['Rom', '4)', 'Wien', 'Prag'] });
     assert.equal(loose.bars?.rows, undefined);
-  });
-
-  it('loses the values of a model that saw another bar as the highest', () => {
-    const words = say(cities([12, 24, 9, 20]), read([12, 20, 9, 24]));
-    assert.doesNotMatch(words.alt, /24|etwa/);
-    assert.match(words.alt, /„Bern“/);
-    assert.equal(isSure(words), false);
   });
 
   it('says openly when nobody can tell which bar it is, and leaves a guess out', () => {

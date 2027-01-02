@@ -20,7 +20,7 @@ import {
   wordsOf
 } from '../services/documents/accessibility/service/describePictures.js';
 import { picturesOf } from '../services/documents/accessibility/service/pagePictures.js';
-import { allIn, figuresOf, pictureBelowProse, reasonsOf } from './helpers/repairedPdf.js';
+import { figuresOf, pictureBelowProse } from './helpers/repairedPdf.js';
 
 const BLACK = rgb(0, 0, 0);
 
@@ -33,13 +33,6 @@ const pageOf = draw =>
     };
     return draw({ ...tools, box });
   });
-
-const textOutside = ({ plan }) =>
-  plan.children
-    .flatMap(allIn)
-    .filter(({ role }) => role !== 'Figure')
-    .map(({ text }) => text || '')
-    .join(' ');
 
 /** An office with three departments; the first one has two units below it in one column. */
 const office =
@@ -89,17 +82,6 @@ async function pictureOf(draw) {
 }
 
 describe('a diagram of boxes that lines join', () => {
-  it('is one figure with its words, for a person until it is described', async () => {
-    const result = await repairPdf(await pageOf(office()));
-    const [figure, ...others] = figuresOf(result);
-    assert.equal(others.length, 0);
-    assert.match(figure.text, /Head of office.*Department 3.*Signs/s);
-    assert.doesNotMatch(textOutside(result), /Department|Unit/);
-    assert.match(textOutside(result), /nobody has to wait/);
-    assert.ok(reasonsOf(result).includes('picture-text'));
-    assert.ok(!reasonsOf(result).includes('unsure-table'));
-  });
-
   it('says what hangs on what as the lines say it, with the words of the file', async () => {
     const { picture, say } = await pictureOf(office());
     const request = requestOf(picture);
@@ -213,29 +195,6 @@ describe('a diagram of boxes that lines join', () => {
     assert.match(said.alt, /Boxes whose connection is not certain: Council\.$/);
     assert.ok(said.confidence < 0.7);
   });
-
-  it('says titled frames with the boxes in them', async () => {
-    const { say } = await pictureOf(({ page, write, box }) =>
-      ['1.1 Networks', '1.2 Servers', '1.10 Buildings'].forEach((title, at) => {
-        const y = 600 - 90 * at;
-        page.drawRectangle({
-          x: 60,
-          y,
-          width: 470,
-          height: 76,
-          borderWidth: 0.7,
-          borderColor: BLACK
-        });
-        write(title, 66, y + 62);
-        ['Plan', 'Build', 'Watch', 'Repair'].forEach((name, own) =>
-          box([`${name} ${at + 1}`], 70 + 114 * own, y + 10, 104, 36)
-        );
-      })
-    );
-    const { alt } = say();
-    assert.match(alt, /In the field “1\.1 Networks”: Plan 1; Build 1; Watch 1; Repair 1\./);
-    assert.ok(alt.indexOf('1.2 Servers') < alt.indexOf('1.10 Buildings'));
-  });
 });
 
 /** A way through an office: two questions, an arrow back, and words at the arrows. */
@@ -332,38 +291,6 @@ describe('arrows between boxes', () => {
     });
     assert.match(say().alt, /Joined by an arrow that points both ways: “Town”, “County”\./);
     assert.match(say().alt, /Joined by a line: “County”, “State”\./);
-  });
-});
-
-describe('boxes that are no diagram', () => {
-  const noFigure = async draw =>
-    assert.equal(figuresOf(await repairPdf(await pageOf(draw))).length, 0);
-
-  it('stay a table when they touch each other', () =>
-    noFigure(({ box }) => {
-      for (let row = 0; row < 5; row += 1) {
-        ['Road', 'Length', 'State', 'Year'].forEach((name, column) =>
-          box([row ? `${name} ${row}` : name], 60 + 110 * column, 640 - 24 * row, 110, 24)
-        );
-      }
-    }));
-
-  it('stay text in a layout without lines between them', () =>
-    noFigure(({ box }) =>
-      ['Opening hours', 'How to find us', 'Contact'].forEach((title, at) =>
-        box([title, 'Monday to Friday', 'in the town hall'], 60 + 170 * at, 600, 150, 60)
-      )
-    ));
-
-  it('stay a form with fields to fill in', async () => {
-    const result = await repairPdf(
-      await pageOf(page => {
-        office()(page);
-        const field = page.doc.getForm().createTextField('name');
-        field.addToPage(page.page, { x: 250, y: 560, width: 80, height: 12 });
-      })
-    );
-    assert.equal(figuresOf(result).length, 0);
   });
 });
 

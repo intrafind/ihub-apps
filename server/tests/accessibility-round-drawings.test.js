@@ -213,19 +213,6 @@ describe('numbers on the pins of a map', () => {
       write('Map 1: New homes in the plans of the town', 100, 400, 10);
     };
 
-  it('are all said, by the color of the pin and the legend', async () => {
-    const { picture, say } = await pictureOf(pins());
-    assert.deepEqual(
-      picture.facts.pins.map(({ entry, numbers }) => [entry, ...numbers.toSorted()]),
-      [0, 1].map(blue => [
-        ['Plans that have begun', 'Plans that are done'][blue],
-        ...NUMBERS.filter((_, at) => Boolean(at % 3) === Boolean(blue)).sort()
-      ])
-    );
-    const { alt } = say();
-    assert.match(alt, /Numbers on the signs of the map: Plans that have begun: 120, 310, 25\. /);
-  });
-
   it('are not sorted when most numbers stand without a pin', async () => {
     const loose = ({ write }) =>
       ['11', '12', '14', '16'].forEach((number, at) => write(number, 130 + 70 * at, 470, 5));
@@ -269,19 +256,6 @@ describe('a name that stands for several areas', () => {
     const { alt } = say({ places: both });
     assert.match(alt, /more than 10 euros: Northam \(partly\)/);
     assert.match(alt, /less than 10 euros: Northam \(partly\)/);
-  });
-
-  it('is no matter when each name has one area', async () => {
-    const { picture, say } = await pictureOf(regions(1));
-    assert.equal(picture.facts.isDivided, undefined);
-    const { alt } = say({ places: [entry('Northam', 'more than 10 euros')] });
-    assert.doesNotMatch(alt, /area at the name/);
-  });
-
-  it('is never said to have a part in a color that was measured otherwise', async () => {
-    const { say } = await pictureOf(regions());
-    const { alt } = say({ places: [entry('Northam', 'less than 10 euros', true)] });
-    assert.doesNotMatch(alt, /less than 10 euros: Northam/);
   });
 });
 

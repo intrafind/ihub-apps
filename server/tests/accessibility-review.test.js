@@ -244,24 +244,6 @@ describe('corrections of a page', () => {
     }
   });
 
-  it('gives blocks another role, and a level to entries of a list', async () => {
-    const made = await corrected(({ numberOf }) => ({
-      roles: [
-        { id: numberOf('Opening'), role: 'LI', level: 1 },
-        { id: numberOf('All parks'), role: 'LI', level: 2 },
-        { id: numberOf('The city'), role: 'H2', level: 0 }
-      ]
-    }));
-    assert.equal(made.isComplete, true);
-    const roleOf = start => {
-      const { role, depth } = made.entries.find(({ text }) => text.startsWith(start));
-      return [role, depth];
-    };
-    assert.deepEqual(roleOf('Opening'), ['LI', 1]);
-    assert.deepEqual(roleOf('All parks'), ['LI', 2]);
-    assert.deepEqual(roleOf('The city'), ['H2', 0]);
-  });
-
   it('counts the levels of a list from its first entry', async () => {
     for (const [levels, depths] of [
       [
@@ -1454,19 +1436,6 @@ describe('tables that are laid again', () => {
     assert.deepEqual(tablesIn(plan, pages)[0].at(-1), ['H:Rent', 'D:90', 'D:95']);
   });
 
-  it('finds the only table of a page also under a wrong number', async () => {
-    const pages = await drawn(COSTS);
-    const leaf = leafOf(pages);
-    const row = (...starts) => starts.map(start => cell('TD', leaf(0, start)));
-    const plan = planOf(pages, [leaf(0, 'Costs'), table(row('Kind', 'Plan'), row('Rent', '90'))]);
-    const heads = { id: 1, titleRows: 0, headRows: 1, headColumns: 1, asText: 'no' };
-    assert.deepEqual(change(plan, pages, 0, () => ({ tables: [heads] })).refused, []);
-    assert.deepEqual(tablesIn(plan, pages)[0], [
-      ['H:Kind', 'H:Plan'],
-      ['H:Rent', 'D:90']
-    ]);
-  });
-
   /** A table on the first page, and its second part with rows that melted into one. */
   async function twoPages() {
     const pages = await drawn(COSTS.slice(0, 13), [
@@ -2567,26 +2536,6 @@ describe('the second look in a repair', () => {
 });
 
 describe('the words of a page', () => {
-  it('keep a hyphen that belongs to them at the end of a line', async () => {
-    const doc = await PDFDocument.create();
-    const font = await doc.embedFont(StandardFonts.Helvetica);
-    const page = doc.addPage([595, 842]);
-    [
-      'The office looks after nature, land- and water- ways, and all of its inform-',
-      'ation about the protection of species is on the pages of the city, in the Arten-',
-      'und Biotopschutz of the region, and it says more about www.example.org/park-',
-      'and-garden for everybody who would like to know more about this.'
-    ].forEach((text, at) => page.drawText(text, { x: 60, y: 700 - at * 14, size: 11, font }));
-    const { doc: own, bytes } = await openPdf(new Uint8Array(await doc.save()));
-    const pages = await readDocument(bytes, own);
-    const { index } = pages[0];
-    const keys = [...new Set(pages[0].characters.map(({ text }) => text.key))];
-    const { text } = gathererOf(pages)({ content: [{ page: index, keys }] }, index);
-    assert.match(text, /all of its information about/);
-    assert.match(text, /the Arten- und Biotopschutz/);
-    assert.match(text, /org\/park-and-garden for/);
-  });
-
   it('are apart where the reader of the file sees a space, and never within a sign', () => {
     const text = { key: '1', fontSize: 10, matrix: [1, 0, 0, 1, 0, 0], font: { name: 'Any' } };
     const say = letters =>

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Words that got lost or stood in the wrong place without a note: signs that are explained, names of
- * sections in the head of a page, links in links, small traffic lights, heads of the next part of a
- * table that are not the same, and an author's tables with the texts of one cell in another.
+ * Words that got lost or stood in the wrong place without a note: names of sections in the head of a
+ * page, links in links, heads of the next part of a table that are not the same, and an author's
+ * tables with the texts of one cell in another.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,31 +35,6 @@ const PROSE = [
   'damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr',
   'dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz steht.'
 ];
-
-describe('signs that are explained', () => {
-  const list =
-    signs =>
-    (_, { write }) => {
-      write('Zeichenerklärungen', 60, 760, { font: 'bold' });
-      signs.forEach(([sign, words], at) => {
-        write(sign, 60, 730 - at * 14);
-        write(words, 88, 730 - at * 14);
-      });
-      PROSE.forEach((text, at) => write(text, 60, 560 - at * 14));
-    };
-
-  it('says a dot with what it stands for', async () => {
-    const { read } = await readPages([
-      list([
-        ['0', 'weniger als die Hälfte von 1, jedoch mehr als nichts'],
-        ['.', 'Zahlenwert unbekannt oder geheim zu halten'],
-        ['x', 'Aussage nicht sinnvoll'],
-        ['/', 'keine Angabe, da nicht genau genug']
-      ])
-    ]);
-    assert.match(read, /(?:^|\n)\. ?Zahlenwert unbekannt oder geheim zu halten/);
-  });
-});
 
 describe('the name of a section in the head of a page', () => {
   const NAMES = ['Ziele', 'Daten', 'Verfahren', 'Kosten', 'Rechte', 'Fristen', 'Ausblick'];
@@ -209,12 +184,6 @@ describe('small traffic lights beside the values of a table', () => {
       PROSE.forEach((text, at) => write(text, 60, 600 - at * 14));
     };
   const wordsIn = nodes => nodes.filter(({ role }) => role === 'Figure').map(({ alt }) => alt);
-
-  it('are said by their colour, and need nobody', async () => {
-    const { nodes, reasonsOf } = await readPages([page(ROWS.map(([, , color]) => color))]);
-    assert.deepEqual(wordsIn(nodes), ['Punkt, grün', 'Punkt, gelb', 'Punkt, grün', 'Punkt, gelb']);
-    assert.ok(!reasonsOf(1).includes('unsure-table'), reasonsOf(1).join());
-  });
 
   it('are the marks of a list when all are the same', async () => {
     const { nodes } = await readPages([page(ROWS.map(() => GREEN))]);

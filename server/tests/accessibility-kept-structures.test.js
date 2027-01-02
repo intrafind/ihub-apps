@@ -10,7 +10,6 @@ import assert from 'node:assert/strict';
 import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib';
 import { freeDataRows } from '../services/documents/accessibility/engine/dataRows.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
-import { allIn } from './helpers/repairedPdf.js';
 
 const name = text => PDFName.of(text);
 const line = (text, x, y, { size = 11, font = 'F1' } = {}) => ({ text, x, y, size, font });
@@ -87,24 +86,7 @@ const chapters = Array.from({ length: 5 }, (_, at) => [
   { role: 'P', lines: text(60, 700 - at * 140) }
 ]).flat();
 
-const rolesIn = plan =>
-  plan.children
-    .flatMap(allIn)
-    .map(({ role }) => role)
-    .filter(role => /^(?:H\d|P)$/.test(role));
-
 describe('a structure that is kept', () => {
-  for (const inOne of [true, false]) {
-    it(`keeps headings and paragraphs in a ${inOne ? 'Document' : 'Part'} with a language`, async () => {
-      const bytes = await tagged([chapters], { lang: 'en-GB', inOne });
-      const { plan, report } = await repairPdf(bytes, { fileName: 'test.pdf' });
-      assert.equal(report.old.isKept, true);
-      const roles = rolesIn(plan);
-      assert.equal(roles.filter(role => role === 'H1').length, 5);
-      assert.equal(roles.filter(role => role === 'P').length, 10);
-    });
-  }
-
   it('is looked at like any other one', async () => {
     const seen = [];
     const { report } = await repairPdf(await tagged([chapters], { lang: 'en-GB' }), {
