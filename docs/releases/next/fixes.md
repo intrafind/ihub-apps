@@ -511,3 +511,12 @@ dropped optional values that came in another order. iHub now asks for strict too
 nothing can get lost. You do not need to change anything.
 
 **Learn more:** [Local LLM providers → Tool calls on vLLM](../../local-llm-providers.md#tool-calls-on-vllm)
+
+## Excel files: rates you can change, and formulas that open without an error
+
+**For:** users
+
+A small model often wrote a rate into a formula, such as `=B5*0.19`. To change the tax rate, you
+had to edit every formula. iHub now tells the model to give each rate a cell of its own, and names the
+cells where it did not. A formula that names a sheet with a space, such as `=SUM(Cost plan!B2:B5)`,
+also made Excel report the file as damaged. iHub now adds the missing quotes.

@@ -1136,6 +1136,22 @@ function ownTasks(file) {
   }));
 }
 
+const COMMON_WORDS = {
+  de: /\b(?:der|die|das|und|ist|nicht|eine?|für|mit|sind|von|bis|keine|haben|wird)\b/gi,
+  en: /\b(?:the|and|is|not|an?|for|with|are|of|to|from|which|has|you)\b/gi
+};
+
+/** Whether the answer is in the language of the question; one without words (JSON) passes. */
+export function inLanguage(language) {
+  const other = language === 'de' ? 'en' : 'de';
+  const count = (text, of) => (text.match(COMMON_WORDS[of]) || []).length;
+  return {
+    name: 'in the language of the question',
+    weight: 1,
+    test: ({ answer }) => count(answer, language) >= count(answer, other)
+  };
+}
+
 /**
  * Every task of a split (`dev`, `held`), of both (`all`), of a set with other data
  * (`practice-1`, `practice-2`, …), or of a `.json` file of one's own.
@@ -1146,7 +1162,12 @@ export function tasksOf(split = 'dev') {
   if (practice > 0) {
     // Never in the words of the held tasks: those would no longer be unseen.
     return [...SEEDED.map(make => make('dev', practice * 1000)), ...practiceTasks(practice)].map(
-      task => ({ ...task, split, id: `${task.kind}-${split}` })
+      task => ({
+        ...task,
+        split,
+        id: `${task.kind}-${split}`,
+        checks: [...task.checks, inLanguage(task.language)]
+      })
     );
   }
   // Any other name would build the half that is held back, unnoticed.

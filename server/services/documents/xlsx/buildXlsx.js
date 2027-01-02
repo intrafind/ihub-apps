@@ -246,6 +246,48 @@ export function normalizeFormula(raw) {
   );
 }
 
+const PLAIN_SHEET_NAME_RE = /^[\p{L}_][\p{L}\p{N}_.]*$/u;
+// "Q1" or "R2C3" without quotes is a cell, not a sheet.
+const CELL_LIKE_NAME_RE = /^(?:[a-z]{1,3}\d+|r\d*(?:c\d*)?|c\d*)$/i;
+
+/**
+ * A function that puts the quotes around the names of these sheets where a
+ * formula needs them and lacks them: `SUM(Cost plan!B2:B5)` is a formula
+ * Excel cannot read, and it reports the whole file as damaged.
+ *
+ * @param {string[]} names - The sheet names of the workbook.
+ * @returns {(formula: string) => string}
+ */
+export function sheetNameQuoter(names) {
+  const known = new Map(names.map(name => [name.toLowerCase(), name]));
+  if (!known.size) return formula => formula;
+  const alternatives = [...names]
+    .sort((a, b) => b.length - a.length)
+    .map(name => name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`));
+  const reference = new RegExp(`(?<![\\p{L}\\p{N}_.])(${alternatives.join('|')})!`, 'giu');
+  return formula =>
+    mapOutsideQuotes(formula, part =>
+      part.replace(reference, (match, written) => {
+        if (PLAIN_SHEET_NAME_RE.test(written) && !CELL_LIKE_NAME_RE.test(written)) return match;
+        return `'${known.get(written.toLowerCase()).replaceAll("'", "''")}'!`;
+      })
+    );
+}
+
+// A factor such as `*0.19`, `*19%`, `*(1+0.19)` or `*1.19`; whole numbers
+// (`/60`, `*12`) are mostly conversions and stay out.
+const WRITTEN_RATE_RE = /[*/]\s*\(?\s*(?:1\s*[-+]\s*)?(?:\d*\.\d+|\d+(?:\.\d+)?\s*%)/;
+
+/** Whether a rate is written into the formula instead of standing in a cell. */
+export function hasWrittenRate(formula) {
+  let found = false;
+  mapOutsideQuotes(String(formula || ''), part => {
+    if (WRITTEN_RATE_RE.test(part)) found = true;
+    return part;
+  });
+  return found;
+}
+
 function sanitizeSheetName(raw, index, usedLower) {
   const cleaned = String(raw ?? '')
     .replace(INVALID_XML_CHARS, '')
@@ -576,7 +618,7 @@ function classifyCell(rawCell, colFormat, warnings) {
   };
 }
 
-function buildWorksheetXml(sheet, styles, warnings) {
+function buildWorksheetXml(sheet, styles, { warnings, quoteSheetNames, writtenRates }) {
   const { columns, rows, hasHeader } = sheet;
   const colCount = columns.length;
   const colMaxLengths = columns.map(col => (hasHeader ? col.header.length + 4 : 8));
@@ -640,7 +682,9 @@ function buildWorksheetXml(sheet, styles, warnings) {
           return `<c r="${ref}" t="b" s="${styleIdx}"><v>${cell.value}</v></c>`;
         }
         if (cell.kind === 'formula') {
-          return `<c r="${ref}" s="${styleIdx}"><f>${xmlEscape(cell.formula)}</f></c>`;
+          const formula = quoteSheetNames(cell.formula);
+          if (hasWrittenRate(formula)) writtenRates.push(`${sheet.name}!${ref} "=${formula}"`);
+          return `<c r="${ref}" s="${styleIdx}"><f>${xmlEscape(formula)}</f></c>`;
         }
         return `<c r="${ref}" t="inlineStr" s="${styleIdx}"><is><t xml:space="preserve">${xmlEscape(cell.value)}</t></is></c>`;
       })
@@ -696,6 +740,8 @@ function buildWorksheetXml(sheet, styles, warnings) {
 export async function buildXlsx(spec) {
   const warnings = [];
   const sheets = sanitizeSheets(spec?.sheets, warnings);
+  const quoteSheetNames = sheetNameQuoter(sheets.map(sheet => sheet.name));
+  const writtenRates = [];
   const styles = new StyleRegistry({
     primaryColor: spec?.brand?.primaryColor,
     textColor: spec?.brand?.textColor,
@@ -719,7 +765,10 @@ export async function buildXlsx(spec) {
       const sheetNum = idx + 1;
       const relId = `rId${sheetNum + 1}`;
       const partPath = `xl/worksheets/sheet${sheetNum}.xml`;
-      zip.file(partPath, buildWorksheetXml(sheet, styles, warnings));
+      zip.file(
+        partPath,
+        buildWorksheetXml(sheet, styles, { warnings, quoteSheetNames, writtenRates })
+      );
       types.setOverride(partPath, WORKSHEET_TYPE);
       workbookRels.push({
         id: relId,
@@ -729,6 +778,17 @@ export async function buildXlsx(spec) {
       return `<sheet name="${xmlEscape(sheet.name)}" sheetId="${sheetNum}" r:id="${relId}"/>`;
     })
     .join('');
+
+  if (writtenRates.length) {
+    warnings.push(
+      `A rate is written into the formula of ${writtenRates.length} cell(s), for example ${writtenRates
+        .slice(0, 3)
+        .map(text => text.slice(0, 120))
+        .join(
+          ', '
+        )}. When the user wants to change rates (tax, discount, growth), correct this now: give each rate a labelled cell of its own and let the formulas refer to that cell.`
+    );
+  }
 
   zip.file(
     'xl/workbook.xml',

@@ -71,6 +71,7 @@ When the workbook holds figures from a web search or other sources:
    - Always write `=SUM(B2:B5)`, `=IF(B2>0, C2/B2, 0)`, `=SUMIFS(...)` (never localized function names like `SUMME` or semicolon argument separators). Excel translates English function names to the user's UI language automatically when opening the file.
 4. **Cross-sheet references**:
    - Put model assumptions or drivers on an `Assumptions` tab (mark input rows with `{ "cells": [...], "assumption": true }` so hardcoded inputs render in financial-model blue) and reference them across tabs: `=Assumptions!B2` or `='Key Drivers'!B2` (quote tab names that contain spaces).
+   - Every rate (tax, discount, growth, exchange rate) has a labelled cell of its own, also in a small workbook: `["VAT rate", 0.19]`, then `=B5*B6`, never `=B5*0.19`. The user can then change the rate in one place.
 5. **Prevent formula errors (`#DIV/0!`, `#REF!`, `#VALUE!`, `#NAME?`)**:
    - Wrap ratios that could divide by zero in `=IF(B2=0, 0, (C2-B2)/B2)` or `=IFERROR((C2-B2)/B2, 0)`.
 6. **Stay inside the workbook**:
