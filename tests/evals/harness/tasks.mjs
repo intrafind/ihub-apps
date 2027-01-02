@@ -1138,7 +1138,7 @@ function ownTasks(file) {
 
 const COMMON_WORDS = {
   de: /\b(?:der|die|das|und|ist|nicht|eine?|für|mit|sind|von|bis|keine|haben|wird)\b/gi,
-  en: /\b(?:the|and|is|not|an?|for|with|are|of|to|from|which|has|you)\b/gi
+  en: /\b(?:the|and|is|not|an|for|with|are|of|to|from|which|has|you)\b/gi
 };
 
 /** Whether the answer is in the language of the question; one without words (JSON) passes. */
@@ -1148,7 +1148,7 @@ export function inLanguage(language) {
   return {
     name: 'in the language of the question',
     weight: 1,
-    test: ({ answer }) => count(answer, language) >= count(answer, other)
+    test: ({ answer }) => answer.trim() !== '' && count(answer, language) >= count(answer, other)
   };
 }
 

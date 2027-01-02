@@ -14,7 +14,7 @@
 
 const WORDS = {
   English:
-    'the and is are not for with of to from which what how has have you your this that please can summarize summarise translate explain write',
+    'the and is are not i a my at do for with of to from which what how has have you your this that please can summarize summarise translate explain write',
   German:
     'der die das und ist sind nicht für mit von den dem ein eine einen wie was welche ich wir bitte kann zusammen fasse übersetze erkläre schreibe auf im zu',
   French:
