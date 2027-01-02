@@ -22,6 +22,7 @@
  * `log.json` (every change that was tried, with its numbers) and `runs.jsonl` (every run
  * that was fully right, as the messages and tools the model got and what it answered: the
  * form a small model can be trained on). A stopped loop goes on where it stopped.
+ * `--rounds 0` tries no change and only collects such runs.
  */
 
 import fs from 'node:fs';
@@ -368,6 +369,14 @@ async function main() {
   // A start of iHub deletes the request files of a loop that was stopped: save its good runs first.
   for (const entry of fs.readdirSync(out, { withFileTypes: true })) {
     if (entry.isDirectory()) saveExamples(entry.name);
+  }
+
+  // Without a round the good runs are all that is wanted: examples to train on.
+  if (rounds === 0) {
+    const stayed = kept('kept.json');
+    const records = await withIhub(stayed, () => runAll('collected'));
+    console.log(`${records.filter(isRight).length} of ${records.length} runs are fully right.`);
+    return;
   }
 
   for (let round = 1; round <= rounds; round += 1) {

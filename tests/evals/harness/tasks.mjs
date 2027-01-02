@@ -11,6 +11,7 @@
  *
  * `practice-<n>` makes the kinds with random data again with other data, as often as needed:
  * to check that a change helps beyond the `dev` tasks, and for runs to train a small model on.
+ * It adds more kinds that exist only there (`practice.mjs`).
  *
  * A task is `{ id, kind, split, language, prompt, files, output?, web?, checks, rubric }`:
  * - `files` - `[{ name, content }]`, text files a person would attach
@@ -37,6 +38,7 @@ import {
   silent,
   wordCount
 } from './lib.mjs';
+import { practiceTasks } from './practice.mjs';
 
 const euro = value => `${value.toFixed(2)}`;
 const day = (year, month, date) => new Date(Date.UTC(year, month - 1, date));
@@ -1143,10 +1145,9 @@ export function tasksOf(split = 'dev') {
   const practice = Number(/^practice-([1-9]\d{0,5})$/.exec(split)?.[1] ?? 0);
   if (practice > 0) {
     // Never in the words of the held tasks: those would no longer be unseen.
-    return SEEDED.map(make => {
-      const task = make('dev', practice * 1000);
-      return { ...task, split, id: `${task.kind}-${split}` };
-    });
+    return [...SEEDED.map(make => make('dev', practice * 1000)), ...practiceTasks(practice)].map(
+      task => ({ ...task, split, id: `${task.kind}-${split}` })
+    );
   }
   // Any other name would build the half that is held back, unnoticed.
   if (!['dev', 'held', 'all'].includes(split)) {

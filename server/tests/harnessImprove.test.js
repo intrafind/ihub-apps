@@ -19,7 +19,7 @@ import {
   groupsOf,
   proposalPrompt
 } from '../../tests/evals/harness/improve.mjs';
-import { tasksOf } from '../../tests/evals/harness/tasks.mjs';
+import { checkOutput, tasksOf } from '../../tests/evals/harness/tasks.mjs';
 
 const APP = 'apps/harness-assistant.json#system';
 const run = (task, score, more = {}) => ({
@@ -233,8 +233,11 @@ describe('the improvement loop', () => {
 
   it('has practice tasks with other data, as often as needed', () => {
     const first = tasksOf('practice-1');
-    expect(first).toHaveLength(5);
-    expect(new Set(first.map(task => task.id)).size).toBe(5);
+    expect(first).toHaveLength(14);
+    expect(new Set(first.map(task => task.id)).size).toBe(14);
+    for (const task of first) {
+      expect(checkOutput(task, { answer: '', files: [] }).score).toBe(0);
+    }
     const known = new Set(tasksOf('all').map(task => JSON.stringify(task.files)));
     // With this seed every site stays within its budget, unless the task makes one go over it.
     const report = tasksOf('practice-388').find(task => task.kind === 'long-report');
