@@ -237,7 +237,10 @@ describe('For each runs its body once per item', () => {
         extract.calls.map(call => [call.id, call.number, call.total]).sort(),
         DOCS.map((doc, i) => [doc.id, i + 1, 6])
       );
-      assert.deepEqual(extract.calls[0].loop, { id: 'each', index: 0 });
+      // The calls of one round can arrive in any order, so each is checked by its number.
+      for (const call of extract.calls) {
+        assert.deepEqual(call.loop, { id: 'each', index: call.number - 1 });
+      }
       // One progress row for the loop, ending at "6 of 6 done".
       const progress = events.filter(
         event => event.event === 'workflow.node.progress' && event.nodeId === 'each'
