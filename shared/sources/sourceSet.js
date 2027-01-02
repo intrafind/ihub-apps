@@ -17,8 +17,9 @@
  * the client folds the same frames into the set it shows live, with this same
  * function, so the two are one list by construction.
  *
- * `supports` are Google Search grounding's passages with the sources each one
- * rests on (`{ text, urls }`); they place citation markers in the answer text
+ * `supports` are passages with the sources each one rests on (`{ text, urls }`),
+ * from Google Search grounding or, for an answer that cites nothing, from the
+ * server (`services/sources/figureSupports.js`); they place citation markers in the answer text
  * and are not stored (the markers are in the stored text instead).
  *
  * `scopes` record where the answer's integrations searched or whom they asked

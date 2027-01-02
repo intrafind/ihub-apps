@@ -1915,7 +1915,7 @@ The **Chat** app now delivers a finished result you can use, and commits to one 
 - If you changed the instructions of the **Chat** app in one language, that text stays as it is.
 - To change the new text, open **Admin → Apps → Chat** and edit the system prompt.
 
-## Local Models Search the Web When the Question Needs It
+## Local Models Search the Web When Needed, and Show Their Sources
 
 **For:** admins · users · **Available:** on by default for models of a local server
 
@@ -1923,7 +1923,9 @@ Small local models often answered from memory, even with web search on, and gave
 versions. iHub now asks the model before each answer whether a web search is needed. If it is, the
 search comes first.
 
-- It works in chats that search with Brave, Staan or SearXNG.
+- If the model names no sources, iHub links the amounts, rates and dates in the answer to the pages it
+  found them on.
+- Both work in chats that search with Brave, Staan or SearXNG.
 - An answer without a search takes about one second longer.
 - To switch it off, or on for another small model, open **Admin → Models**, edit the model and change
   **Decide first whether to search**.
