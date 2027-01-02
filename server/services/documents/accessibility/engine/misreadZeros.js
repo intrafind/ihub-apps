@@ -9,6 +9,7 @@
  *
  * @module services/documents/accessibility/engine/misreadZeros
  */
+import { nodesIn } from '../planNodes.js';
 import { sayLetters } from './saidLetters.js';
 
 /** Amounts of a column that prove what the one letter among them is, and their share. */
@@ -26,8 +27,6 @@ const MOST_PAGES = 3;
 
 const signOf = ({ code }) => String.fromCodePoint(code || 32);
 const placeOf = ({ page, key, at }) => `${page}/${key}/${at}`;
-const nodesIn = node => [node, ...(node.children || []).flatMap(nodesIn)];
-
 /** The cells of a table by the column they stand in. */
 function columnsOf(table) {
   const columns = new Map();

@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/normalizePlan
  */
+import { lastIdOf, pageOf } from '../planNodes.js';
 
 const PLAIN = new Set(['Document', 'Part', 'Art', 'Div', 'NonStruct', 'Private', 'Index']);
 const INLINE = new Set(['Span', 'Link', 'Quote', 'Reference', 'Code', 'BibEntry', 'Annot', 'Form']);
@@ -54,12 +55,7 @@ function groupLinesOf(lines, width) {
 
 class Normalizer {
   constructor(plan) {
-    this.id = 0;
-    const visit = node => {
-      this.id = Math.max(this.id, node.id || 0);
-      node.children?.forEach(visit);
-    };
-    plan.children.forEach(visit);
+    this.id = lastIdOf(plan);
     // What is taken from the tags of the author can have the number of a block of ours.
     const seen = new Set();
     const number = node => {
@@ -469,8 +465,6 @@ export function normalizePlan(plan, pages) {
       return { id, role };
     })
   );
-  const pageOf = node =>
-    node.content?.[0]?.page ?? node.children?.map(pageOf).find(page => page !== undefined);
   for (const table of new Set(normalizer.oddTables)) {
     const page = plan.pages[pageOf(table)];
     // Somebody who sees the page has said that it is right.

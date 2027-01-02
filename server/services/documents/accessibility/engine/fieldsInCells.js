@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/fieldsInCells
  */
+import { contentOf, isCell, lastIdOf, nodesIn } from '../planNodes.js';
 
 const joinBoxes = boxes => [
   Math.min(...boxes.map(box => box[0])),
@@ -15,8 +16,6 @@ const joinBoxes = boxes => [
   Math.max(...boxes.map(box => box[2])),
   Math.max(...boxes.map(box => box[3]))
 ];
-
-const nodesIn = node => [node, ...(node.children || []).flatMap(nodesIn)];
 
 /** All rows of the plan, each with its cells. */
 const rowsOf = plan =>
@@ -26,7 +25,7 @@ const rowsOf = plan =>
     .map(table =>
       nodesIn(table)
         .filter(({ role }) => role === 'TR')
-        .map(({ children = [] }) => children.filter(({ role }) => role === 'TD' || role === 'TH'))
+        .map(({ children = [] }) => children.filter(isCell))
     );
 
 /**
@@ -36,7 +35,7 @@ const rowsOf = plan =>
  * @param {Object[]} pages - From `readDocument`.
  */
 export function placeInCells(plan, pages) {
-  const items = plan.children.flatMap(nodesIn).flatMap(({ content = [] }) => content);
+  const items = plan.children.flatMap(contentOf);
   const placed = new Set(
     items
       .filter(({ annotation }) => annotation !== undefined)
@@ -61,8 +60,7 @@ export function placeInCells(plan, pages) {
     }
   }
   const boxOn = (page, cell) => {
-    const boxes = nodesIn(cell)
-      .flatMap(({ content = [] }) => content)
+    const boxes = contentOf(cell)
       .filter(item => item.page === page)
       .flatMap(({ annotation, keys = [], from = 0, to = Infinity }) =>
         annotation === undefined
@@ -72,7 +70,7 @@ export function placeInCells(plan, pages) {
     return boxes.length ? joinBoxes(boxes) : null;
   };
   const isEmpty = cell => nodesIn(cell).every(({ content, text }) => !content?.length && !text);
-  let id = Math.max(0, ...plan.children.flatMap(nodesIn).map(node => node.id || 0));
+  let id = lastIdOf(plan);
   const tables = rowsOf(plan);
   for (const { page, field } of lost) {
     const [l, b, r, t] = field.box;

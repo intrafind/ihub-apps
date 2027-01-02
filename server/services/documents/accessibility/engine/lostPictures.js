@@ -11,6 +11,7 @@
  *
  * @module services/documents/accessibility/engine/lostPictures
  */
+import { cellsIn, contentOf, keysIn, lastIdOf, nodesIn, pageOf } from '../planNodes.js';
 import { areaOf, common, gapsOf, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
 import { provenCharts } from './chartEvidence.js';
 import { drawn, drawPages, objectsOf, pixelsOf } from './drawnPages.js';
@@ -59,8 +60,6 @@ const DEEP = 60;
 /** Steps of a color that count as another one, and the share of the squares it has at least. */
 const SHADE = 24;
 const LEAST_SHADE = 0.005;
-
-const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
 
 /** What is left of a shape where it may be drawn. */
 function visible({ box, clip }, pageBox) {
@@ -297,9 +296,9 @@ export async function findLostPictures(bytes, plan, pages, isOfAuthor = false) {
     for (const key of keys) held[page]?.add(key);
   const figures = pages.map(() => []);
   const visit = node => {
-    const page = contentOf(node)[0]?.page;
+    const page = pageOf(node);
     if (node.role === 'Figure' && figures[page]) {
-      const keys = new Set(contentOf(node).flatMap(({ keys: own = [] }) => own));
+      const keys = keysIn(node);
       const boxes = pages[page].shapes.flatMap(shape =>
         keys.has(shape.key) ? [visible(shape, pages[page].pageBox)].filter(Boolean) : []
       );
@@ -373,12 +372,7 @@ function placeFor({ box }, nodes) {
 
 /** The cell of a table a picture lies in, when a row and a column show it. */
 function cellFor({ page, box }, table, boxOf) {
-  const rows = [];
-  const visit = node => {
-    if (node.role === 'TR') rows.push(node.children || []);
-    else node.children?.forEach(visit);
-  };
-  visit(table);
+  const rows = cellsIn(table);
   if (rows.some(row => row.some(({ rowSpan, colSpan }) => rowSpan || colSpan))) return null;
   const spans = (cells, axis) => {
     const boxes = cells.map(cell => boxOf(cell, page)).filter(Boolean);
@@ -419,12 +413,7 @@ export function isUnderCharts({ page, box, isPicture: isImage }, pages) {
  * @param {Object[]} lost - From `findLostPictures`. Each gets its `node`.
  */
 export function placeLostPictures(plan, pages, lost) {
-  let id = 0;
-  const count = node => {
-    id = Math.max(id, node.id || 0);
-    node.children?.forEach(count);
-  };
-  plan.children.forEach(count);
+  let id = lastIdOf(plan);
   const isOnPage = (node, page) => contentOf(node).some(own => own.page === page);
   const boxOf = (node, page) => {
     const keys = new Set(contentOf(node).flatMap(own => (own.page === page ? own.keys || [] : [])));
@@ -467,7 +456,7 @@ export function placeLostPictures(plan, pages, lost) {
       cell.children = [...(cell.children || said), node];
     } else {
       const first = plan.children.findIndex(own => others.includes(own));
-      const later = plan.children.findIndex(own => (contentOf(own)[0]?.page ?? -1) > page);
+      const later = plan.children.findIndex(own => (pageOf(own) ?? -1) > page);
       const end = later < 0 ? plan.children.length : later;
       const at = before ? plan.children.indexOf(before) + 1 : first < 0 ? end : first;
       plan.children.splice(at, 0, node);
@@ -478,15 +467,12 @@ export function placeLostPictures(plan, pages, lost) {
 
 /** The pictures of a plan by their figure, to find those that a later step drops. */
 export function picturesIn(plan) {
-  const found = [];
-  const visit = node => {
-    if (node.role === 'Figure')
-      for (const { page, keys = [] } of contentOf(node))
-        if (keys.length) found.push({ page, keys });
-    node.children?.forEach(visit);
-  };
-  plan.children.forEach(visit);
-  return found;
+  return plan.children
+    .flatMap(nodesIn)
+    .filter(({ role }) => role === 'Figure')
+    .flatMap(contentOf)
+    .filter(({ keys }) => keys?.length)
+    .map(({ page, keys }) => ({ page, keys }));
 }
 
 /** The pages on which a picture that was known is in no figure any more. */

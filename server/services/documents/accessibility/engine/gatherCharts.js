@@ -14,6 +14,7 @@
  * @module services/documents/accessibility/engine/gatherCharts
  */
 
+import { contentOf, isCell, keysIn, lastIdOf, pageOf } from '../planNodes.js';
 import {
   areaOf,
   common,
@@ -122,9 +123,7 @@ const BAR_TO_NAME = 15;
 const NAMES_ROOM = 32;
 
 const sideOf = box => Math.max(widthOf(box), heightOf(box));
-const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
-const cellsOf = node =>
-  node.role === 'TD' || node.role === 'TH' ? [node] : (node.children || []).flatMap(cellsOf);
+const cellsOf = node => (isCell(node) ? [node] : (node.children || []).flatMap(cellsOf));
 
 /**
  * The bars, curves and pieces among the shapes of a figure. Lines and grounds of a table are not:
@@ -309,7 +308,7 @@ class Page {
 
   /** Bars and slices that were left out, though they look like the ones a figure has. */
   complete(node) {
-    const keys = new Set(contentOf(node).flatMap(({ keys: own = [] }) => own));
+    const keys = keysIn(node);
     const own = this.shapes.filter(shape => keys.has(shape.key) && isSolid(shape, this.area));
     if (own.length < FEWEST_LABELS) return;
     const size = areaOf(own.map(({ box }) => box).reduce(join));
@@ -351,7 +350,7 @@ class Page {
   }
 
   shapesOf(node) {
-    const keys = new Set(contentOf(node).flatMap(({ keys: own = [] }) => own));
+    const keys = keysIn(node);
     return this.shapes.filter(({ key }) => keys.has(key));
   }
 
@@ -1028,7 +1027,7 @@ function groundOf(drawing, drawings, page) {
 /** Texts and lines on the ground of another figure go to that one. */
 function sortParts(figures, page) {
   const drawings = figures.flatMap(node => {
-    const keys = new Set(contentOf(node).flatMap(({ keys: own = [] }) => own));
+    const keys = keysIn(node);
     const boxes = page.shapes.filter(({ key }) => keys.has(key)).map(({ box }) => padded(box));
     return boxes.length && !node.isPicture ? [{ node, boxes }] : [];
   });
@@ -1451,20 +1450,14 @@ function merge({ node, box, labels, pieces }, page) {
   return parts;
 }
 
-/** The shapes and texts the plan names, page by page, and its highest number. */
+/** The shapes and texts the plan names, page by page. */
 function heldBy(plan) {
   const owned = new Map();
-  let highest = 0;
-  const visit = node => {
-    highest = Math.max(highest, node.id || 0);
-    for (const { page, keys = [] } of node.content || []) {
-      if (!owned.has(page)) owned.set(page, new Set());
-      keys.forEach(key => owned.get(page).add(key));
-    }
-    node.children?.forEach(visit);
-  };
-  plan.children.forEach(visit);
-  return { owned, highest };
+  for (const { page, keys = [] } of plan.children.flatMap(contentOf)) {
+    if (!owned.has(page)) owned.set(page, new Set());
+    keys.forEach(key => owned.get(page).add(key));
+  }
+  return owned;
 }
 
 /** A person looks at the page. */
@@ -1488,14 +1481,14 @@ const holds = (node, wanted) =>
  */
 export function gatherCharts(plan, pages) {
   let gather = null;
-  const { owned, highest } = heldBy(plan);
-  let id = highest;
+  const owned = heldBy(plan);
+  let id = lastIdOf(plan);
   const nextId = () => (id += 1);
   const gone = new Set();
   const stats = { charts: 0, labels: 0, pieces: 0, maps: 0 };
   const byPage = new Map();
   for (const node of plan.children) {
-    const at = contentOf(node)[0]?.page;
+    const at = pageOf(node);
     if (at === undefined) continue;
     // A text that goes on on the next page is no label of a drawing.
     const isText = node.role !== 'Table' && node.role !== 'Figure';

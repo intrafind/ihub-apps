@@ -21,10 +21,10 @@ import { planStructure } from '../services/documents/accessibility/engine/planSt
 import {
   blocksOf,
   describeBlocks,
-  gridOf,
   marksOf,
   needsLook
 } from '../services/documents/accessibility/engine/reviewBlocks.js';
+import { gridOf } from '../services/documents/accessibility/planNodes.js';
 import { gathererOf, readingView } from '../services/documents/accessibility/engine/readingView.js';
 import { reviewPlan } from '../services/documents/accessibility/engine/reviewPlan.js';
 import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';

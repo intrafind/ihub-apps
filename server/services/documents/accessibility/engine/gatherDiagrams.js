@@ -10,6 +10,7 @@
  *
  * @module services/documents/accessibility/engine/gatherDiagrams
  */
+import { contentOf } from '../planNodes.js';
 import { areaOf, common, join, shareIn } from './boxes.js';
 import { diagramsIn, looseBoxesIn, partedBy } from './joinedBoxes.js';
 import { linesOf } from './legends.js';
@@ -22,8 +23,6 @@ const SHORT = 60;
 const MOST_OF_FIGURE = 0.5;
 /** Of a diagram: a chart that covers more shows that it is none. */
 const IS_CHART = 0.3;
-
-const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
 
 const isField = ({ content = [], children = [] }) =>
   content.some(({ annotation }) => annotation !== undefined) || children.some(isField);

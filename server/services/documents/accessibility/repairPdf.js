@@ -65,7 +65,7 @@ import { dropBlankTables, partTables } from './engine/twoTables.js';
 import { addTextLayer, pageOfWords, scanOf, withPicturePlace } from './engine/textLayer.js';
 import { readWrongLetters, writeLetters } from './engine/wrongLetters.js';
 import { RepairRefusal } from './errors.js';
-import { everyNode } from './planNodes.js';
+import { everyNode, pagesOf } from './planNodes.js';
 
 const DEFAULT_LANGUAGE = 'de-DE';
 /** Problems of fonts that change how letters look, not what they say. */
@@ -216,11 +216,6 @@ async function lookAtPages(plan, pages, reviewPages) {
     return { failed: pages.length, error: `${error?.name || 'Error'} ${place}`.trim() };
   }
 }
-
-const pagesOf = node => [
-  ...(node.content || []).map(({ page }) => page),
-  ...(node.children || []).flatMap(pagesOf)
-];
 
 /**
  * @param {Uint8Array} bytes

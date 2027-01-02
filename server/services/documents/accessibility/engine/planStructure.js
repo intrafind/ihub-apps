@@ -7,6 +7,7 @@
  *
  * @module services/documents/accessibility/engine/planStructure
  */
+import { contentOf } from '../planNodes.js';
 import { shareInside } from './boxes.js';
 import { textAt } from './pdfObjects.js';
 import { markGrounds, visibleRules } from './structure/shapes.js';
@@ -202,12 +203,8 @@ function copiedTexts(states, nodes) {
       if (!glyph.isSpace) open.get(`${index}:${glyph.text?.key}`)?.own.push(glyph);
   }
   if (!open.size) return [];
-  const visit = ({ content = [], children = [] }) => {
-    for (const { page, keys = [], from = 0, to = Infinity } of content)
-      for (const key of keys) open.get(`${page}:${key}`)?.said.push([from, to]);
-    children.forEach(visit);
-  };
-  nodes.forEach(visit);
+  for (const { page, keys = [], from = 0, to = Infinity } of nodes.flatMap(contentOf))
+    for (const key of keys) open.get(`${page}:${key}`)?.said.push([from, to]);
   return [...open.values()]
     .filter(({ own, said }) =>
       own.every(({ isCopy, at }) => isCopy || said.some(([from, to]) => at >= from && at < to))

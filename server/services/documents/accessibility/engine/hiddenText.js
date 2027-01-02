@@ -12,6 +12,7 @@
  *
  * @module services/documents/accessibility/engine/hiddenText
  */
+import { contentOf } from '../planNodes.js';
 import { areaOf, centerOf, heightOf, isInside, join, widthOf } from './boxes.js';
 import { cornersOn, drawn, drawPages, objectsOf, pixelsOf } from './drawnPages.js';
 import { oldLayerOf } from './oldLayer.js';
@@ -290,12 +291,8 @@ export function pagesWithDoubt(plan, pages) {
     ({ texts }) => new Set(texts.filter(own => own.isHardToSee).map(({ key }) => key))
   );
   const found = new Set();
-  const visit = ({ content = [], children = [] }) => {
-    for (const { page, keys = [] } of content) {
-      if (keys.some(key => doubts[page]?.has(key))) found.add(page);
-    }
-    children.forEach(visit);
-  };
-  if (doubts.some(({ size }) => size)) plan.children.forEach(visit);
+  if (!doubts.some(({ size }) => size)) return [];
+  for (const { page, keys = [] } of plan.children.flatMap(contentOf))
+    if (keys.some(key => doubts[page]?.has(key))) found.add(page);
   return [...found];
 }

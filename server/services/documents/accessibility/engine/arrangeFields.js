@@ -12,6 +12,7 @@
  * @module services/documents/accessibility/engine/arrangeFields
  */
 
+import { cellsIn, lastIdOf } from '../planNodes.js';
 import { around, gapsOf } from './boxes.js';
 import { findColumns, isInside, linesOf } from './formLayout.js';
 
@@ -439,19 +440,9 @@ class FormPage {
     return isGrid && fields.length ? { fields: new Set(fields), isByColumn } : null;
   }
 
-  rowsIn(table) {
-    const rows = [];
-    const visit = node => {
-      if (node.role === 'TR') rows.push(node.children || []);
-      else node.children?.forEach(visit);
-    };
-    visit(table);
-    return rows;
-  }
-
   /** The rows below fields with one text over boxes to tick: `Which of these?`. */
   countLines(table) {
-    const rows = this.rowsIn(table).map(cells => ({
+    const rows = cellsIn(table).map(cells => ({
       isOne: cells.length === 1,
       hasText: cells.some(cell => this.textOf(cell)),
       fields: this.read(cells).forms.length
@@ -469,7 +460,7 @@ class FormPage {
 
   /** Whether columns run through words again and again: lines around fields, not of a table. */
   cutsWords(table) {
-    const cuts = this.rowsIn(table).flatMap(cells => {
+    const cuts = cellsIn(table).flatMap(cells => {
       const read = cells.map(cell => this.read([cell]).letters);
       return read.slice(1).filter(([start], at) => {
         const end = read[at].at(-1)?.letter;
@@ -492,7 +483,7 @@ class FormPage {
    */
   isOfBoxes(table) {
     const hasBox = cell => this.read([cell]).forms.some(({ field }) => this.isButton(field));
-    const cells = this.rowsIn(table).flatMap(row =>
+    const cells = cellsIn(table).flatMap(row =>
       row.map((cell, at) => ({
         hasText: Boolean(this.textOf(cell)),
         isTicked: hasBox(cell) || (at > 0 && !this.textOf(row[at - 1]) && hasBox(row[at - 1]))
@@ -504,7 +495,7 @@ class FormPage {
 
   /** Whether every column says the same, with fields of its own: one for each person. */
   isByColumn(table, fields) {
-    const rows = this.rowsIn(table).filter(cells => cells.some(cell => this.textOf(cell)));
+    const rows = cellsIn(table).filter(cells => cells.some(cell => this.textOf(cell)));
     const [{ length } = []] = rows;
     if (!(length > 1) || rows.length < 2 || rows.some(cells => cells.length !== length))
       return false;
@@ -994,7 +985,7 @@ class FormPage {
 
   /** The cells of a grid as paragraphs, each with its fields. */
   dissolve(table, { isByColumn }) {
-    const rows = this.rowsIn(table);
+    const rows = cellsIn(table);
     const cells = isByColumn
       ? rows[0].flatMap((_, column) => rows.map(row => [row[column]]))
       : rows.map(row => row);
@@ -1344,12 +1335,7 @@ class FormPage {
  * @param {Object[]} pages - From `readDocument`.
  */
 export function arrangeFields(plan, pages) {
-  let id = 0;
-  const visit = node => {
-    id = Math.max(id, node.id || 0);
-    node.children?.forEach(visit);
-  };
-  plan.children.forEach(visit);
+  let id = lastIdOf(plan);
   const isForm = ({ annotations }) => annotations.some(({ subtype }) => subtype === 'Widget');
   const letters = pages.filter(isForm).flatMap(({ characters }) => characters);
   // Where most is bold, that says nothing.

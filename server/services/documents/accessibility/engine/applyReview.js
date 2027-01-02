@@ -12,8 +12,9 @@
  *
  * @module services/documents/accessibility/engine/applyReview
  */
+import { gridOf, isFilled, lastIdOf, pagesOf, rowsOf } from '../planNodes.js';
 import { centerOf, join } from './boxes.js';
-import { gridOf, isGroupName, rowsOf, unitsOf, widthOf } from './reviewBlocks.js';
+import { isGroupName, unitsOf, widthOf } from './reviewBlocks.js';
 import { layTable } from './tableGrid.js';
 import { partedAt, partedBelow } from './twoTables.js';
 
@@ -109,7 +110,6 @@ const lettersIn = text =>
 const isCount = (value, most) => Number.isInteger(value) && value >= 0 && value <= most;
 
 const cellsIn = rows => rows.map(({ children = [] }) => children);
-const isFilled = ({ content, children }) => Boolean(content?.length || children?.length);
 const isHeadRow = row =>
   Boolean(row.children?.length) &&
   row.children.every(({ role }) => role === 'TH') &&
@@ -269,12 +269,7 @@ class Correction {
     this.isPerson = isPerson;
     this.countOf = letterCounts(pages);
     this.pages = pages;
-    this.id = 0;
-    const visit = node => {
-      this.id = Math.max(this.id, node.id || 0);
-      node.children?.forEach(visit);
-    };
-    plan.children.forEach(visit);
+    this.id = lastIdOf(plan);
     this.blocks = new Map(view.blocks.map(block => [block.number, block]));
     /** The table that goes on from the page before. It keeps its place. */
     this.ongoing = view.before?.find(({ number }) => number === 0);
@@ -944,15 +939,10 @@ class Correction {
         continue;
       }
       const rows = rowsOf(node).filter(row => (row.children || []).some(isFilled));
-      const pagesOf = row => {
-        const found = new Set();
-        everyItem(row, ({ page }) => found.add(page));
-        return found;
-      };
-      const isOwn = row => pagesOf(row).has(index);
+      const isOwn = row => pagesOf(row).includes(index);
       const [first, last] = [rows.findIndex(isOwn), rows.findLastIndex(isOwn)];
       const own = first < 0 ? [] : rows.slice(first, last + 1);
-      if (!own.length || own.some(row => pagesOf(row).size > 1)) refuse('goes-on');
+      if (!own.length || own.some(row => new Set(pagesOf(row)).size > 1)) refuse('goes-on');
       const others = { earlier: rows.slice(0, first), later: rows.slice(last + 1) };
       const isLong = others.earlier.length + others.later.length > 0;
       if (isLong && (kept.earlier.length || kept.later.length)) refuse('goes-on');
@@ -1450,13 +1440,6 @@ export function applyReview(plan, pages, view, answer, { isPerson = false, isLay
     }
     throw error;
   }
-}
-
-/** The page every item of a node stands on, in its order. */
-function pagesOf(node) {
-  const pages = [];
-  everyItem(node, ({ page }) => pages.push(page));
-  return pages;
 }
 
 /** Two tables that follow each other from one page to the next, or why they are not one. */

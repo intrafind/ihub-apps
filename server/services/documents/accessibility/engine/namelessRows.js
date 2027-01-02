@@ -9,8 +9,8 @@
  *
  * @module services/documents/accessibility/engine/namelessRows
  */
+import { cellsIn, gridOf, pageOf, rowsOf } from '../planNodes.js';
 import { gathererOf } from './readingView.js';
-import { rowsOf } from './reviewBlocks.js';
 import { isNumeric } from './structure/textTable.js';
 
 /** One row without a name is a sum. Two are a part of their own. */
@@ -20,29 +20,14 @@ const FEWEST_NUMBERS = 2;
 const isName = text => /\p{L}{2}/u.test(text || '');
 
 /** Every row of a table as the texts of its columns; a cell over several rows stands in each. */
-function gridOf(table, textOf) {
-  const rows = rowsOf(table);
-  const grid = rows.map(() => []);
-  rows.forEach(({ children = [] }, at) => {
-    let column = 0;
-    for (const cell of children) {
-      while (grid[at][column] !== undefined) column += 1;
-      const { rowSpan = 1, colSpan = 1 } = cell;
-      const text = textOf(cell);
-      for (let y = at; y < Math.min(at + rowSpan, rows.length); y += 1)
-        for (let x = column; x < column + colSpan; x += 1) grid[y][x] = text;
-    }
-  });
-  return grid;
-}
+const textsOf = (table, textOf) =>
+  gridOf(cellsIn(table)).map(line => line.map(({ cell }) => textOf(cell)));
 
 const numbersIn = row => row.filter(text => text && isNumeric(text)).length;
 const isNamed = ([first, ...row]) => isName(first) && numbersIn(row) >= FEWEST_NUMBERS;
 const isNameless = ([first, ...row]) => !first && numbersIn(row) >= FEWEST_NUMBERS;
 /** Nothing but numbers, as many as the rows above have beside their names. */
 const isBare = (row, count) => row.length === count && row.every(text => text && isNumeric(text));
-
-const pageOf = node => node.content?.[0]?.page ?? node.children?.map(pageOf).find(at => at >= 0);
 
 /**
  * @param {Object} plan - As it is written.
@@ -56,7 +41,7 @@ export function namelessRows(plan, pages) {
   let before = null;
   const look = table => {
     const rows = rowsOf(table);
-    const grid = gridOf(table, textOf);
+    const grid = textsOf(table, textOf);
     let [named, open] = [0, 0];
     for (const [at, row] of grid.entries()) {
       open = isNameless(row) ? open + 1 : 0;

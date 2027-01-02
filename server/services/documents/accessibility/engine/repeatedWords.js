@@ -7,6 +7,7 @@
  *
  * @module services/documents/accessibility/engine/repeatedWords
  */
+import { pageOf } from '../planNodes.js';
 import { centerOf } from './boxes.js';
 
 /** Words. A shorter description can say in passing what the text says. */
@@ -56,9 +57,6 @@ export function wordsByPage(entries) {
   }
   return pages;
 }
-
-const pageOf = node =>
-  node.content?.[0]?.page ?? node.children?.map(pageOf).find(page => page !== undefined);
 
 /**
  * Takes away the words for pictures that only repeat their page: such a picture is not read, and one

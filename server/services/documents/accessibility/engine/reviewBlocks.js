@@ -8,9 +8,10 @@
  *
  * @module services/documents/accessibility/engine/reviewBlocks
  */
+import { contentOf, gridOf, pagesOf, rowsOf } from '../planNodes.js';
 import { areaOf, around, common, within } from './boxes.js';
 import { gathererOf } from './readingView.js';
-import { linerOf, turned } from './reviewLines.js';
+import { contentFrom, linerOf, turned } from './reviewLines.js';
 import { markUnreadTitles } from './unreadTitles.js';
 
 /** Letters of a block that are shown, from its start and its end. */
@@ -96,17 +97,6 @@ export function unitsOf(nodes) {
   return units;
 }
 
-/** The rows of a table: its cells as they stand in the plan. */
-export function rowsOf(table) {
-  const rows = [];
-  const visit = node => {
-    if (node.role === 'TR') rows.push(node);
-    else if (node.role !== 'Caption') node.children?.forEach(visit);
-  };
-  table.children?.forEach(visit);
-  return rows;
-}
-
 /** Whether a row is a name for the rows below it: one head, and nothing beside it. */
 export function isGroupName({ children = [] }) {
   const filled = children.filter(cell => cell.content?.length || cell.children?.length);
@@ -176,24 +166,6 @@ function rowsToHear(shown) {
   return shown.filter(row => some.includes(row));
 }
 
-/** The columns of a table by its rows of cells, with cells over several rows. */
-export function gridOf(rows) {
-  const taken = rows.map(() => []);
-  rows.forEach((cells, at) => {
-    let column = 0;
-    for (const cell of cells) {
-      while (taken[at][column]) column += 1;
-      const [wide, high] = [cell.colSpan || 1, cell.rowSpan || 1];
-      for (let down = 0; down < high && at + down < rows.length; down += 1) {
-        for (let right = 0; right < wide; right += 1) {
-          taken[at + down][column + right] = { cell, isFirst: !down && !right, isBelow: down > 0 };
-        }
-      }
-      column += wide;
-    }
-  });
-  return taken;
-}
 export const widthOf = rows => Math.max(0, ...gridOf(rows).map(({ length }) => length));
 
 /** Dots that lead to a value say nothing. */
@@ -210,17 +182,13 @@ const clipped = (text, start, end) =>
 /** Which letters of which objects the plan names, by page. */
 function usedIn(plan) {
   const used = plan.pages.map(() => new Map());
-  const visit = ({ content = [], children = [] }) => {
-    for (const { page, keys = [], from = 0, to = Infinity } of content) {
-      for (const key of keys) {
-        if (!used[page]) continue;
-        if (!used[page].has(key)) used[page].set(key, []);
-        used[page].get(key).push([from, to]);
-      }
+  for (const { page, keys = [], from = 0, to = Infinity } of plan.children.flatMap(contentOf)) {
+    for (const key of keys) {
+      if (!used[page]) continue;
+      if (!used[page].has(key)) used[page].set(key, []);
+      used[page].get(key).push([from, to]);
     }
-    children.forEach(visit);
-  };
-  plan.children.forEach(visit);
+  }
   return used;
 }
 
@@ -282,12 +250,7 @@ function hiddenOn({ index, characters, shapes, pageBox }, used) {
     const isNumber = !isAtEdge && (said.match(/\d/g)?.length || 0) > 1;
     if (words.length < 3 && !isNumber) continue;
     if (letters.filter(isShadow).length > 0.5 * letters.length) continue;
-    const content = [];
-    for (const { key, at } of letters) {
-      const item = content.at(-1);
-      if (item?.keys[0] === key) item.to = at + 1;
-      else content.push({ page: index, keys: [key], from: at, to: at + 1 });
-    }
+    const content = contentFrom(letters.map(({ key, at }) => ({ page: index, key, at })));
     found.push({ role: 'P', box, content });
   }
   return found;
@@ -359,13 +322,8 @@ export function blocksOf(plan, pages) {
   /** The headings a page stands under, the last one of each level. */
   let path = [];
   const under = views.map(() => null);
-  const pagesIn = (node, found = new Set()) => {
-    node.content?.forEach(({ page }) => found.add(page));
-    node.children?.forEach(child => pagesIn(child, found));
-    return found;
-  };
   for (const { node, depth } of unitsOf(plan.children)) {
-    [...pagesIn(node)].forEach((page, at) => {
+    [...new Set(pagesOf(node))].forEach((page, at) => {
       const view = views[page];
       const { box, areas, text } = gather(node, page);
       if (!view || !box) return;

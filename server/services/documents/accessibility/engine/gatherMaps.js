@@ -9,6 +9,7 @@
  *
  * @module services/documents/accessibility/engine/gatherMaps
  */
+import { contentOf } from '../planNodes.js';
 import { areaOf, gapsOf, heightOf, join, shareIn, widthOf } from './boxes.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
 
@@ -378,7 +379,6 @@ function isValueOn(node, { box, count }, { core, isDrawn }, page) {
   return all.length - own.length >= MANY_DIGITS && all.length > 3 * own.length;
 }
 
-const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
 const isGray = color => {
   const parts = color.split(',').map(Number);
   return Math.max(...parts) - Math.min(...parts) < 10;

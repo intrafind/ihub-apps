@@ -9,8 +9,8 @@
  *
  * @module services/documents/accessibility/engine/dataRows
  */
+import { cellsIn, isCell } from '../planNodes.js';
 import { gathererOf } from './readingView.js';
-import { rowsOf } from './reviewBlocks.js';
 
 /** So many rows have to say what the values of a column look like. */
 const LEAST_ROWS = 3;
@@ -51,15 +51,12 @@ export function isDataRow([first, ...rest]) {
   return says.includes('first') || says.filter(word => word === 'value').length > 1;
 }
 
-const cellsIn = table =>
-  rowsOf(table).map(({ children = [] }) =>
-    children.filter(({ role }) => role === 'TH' || role === 'TD')
-  );
+const valuesIn = table => cellsIn(table).map(cells => cells.filter(isCell));
 const isHeadRow = cells => cells.length > 1 && cells.slice(1).every(({ role }) => role === 'TH');
 
 /** A table whose head is none: its cells become values, and the first one names its row. */
 function freeHead(table, textOf) {
-  const rows = cellsIn(table);
+  const rows = valuesIn(table);
   const [first, second] = rows;
   if (!first || !isHeadRow(first) || (second && isHeadRow(second))) return;
   if (first.some(({ colSpan, rowSpan }) => colSpan > 1 || rowSpan > 1)) return;
@@ -86,7 +83,7 @@ function freeHead(table, textOf) {
 
 /** Whether the rows of a table can go on in another one: as many columns, and alike in most. */
 function goesOn(above, table, textOf) {
-  const [rows, next] = [cellsIn(above), cellsIn(table)[0]];
+  const [rows, next] = [valuesIn(above), valuesIn(table)[0]];
   if (!isHeadRow(rows[0]) || above.hasNoHead) return false;
   const last = rows.slice(1).filter(({ length }) => length === next.length);
   if (rows[0].length !== next.length || !last.length) return false;

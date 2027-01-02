@@ -9,7 +9,8 @@
  *
  * @module services/documents/accessibility/engine/signsInOld
  */
-const nodesIn = node => [node, ...(node.children || []).flatMap(nodesIn)];
+import { nodesIn } from '../planNodes.js';
+
 const hasSign = node => nodesIn(node).some(({ isSign }) => isSign);
 
 /** A text that is divided is `5#0`, `5#1`; the old structure knows only the whole. */

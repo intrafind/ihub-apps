@@ -12,6 +12,7 @@
  *
  * @module services/documents/accessibility/engine/blankPages
  */
+import { pagesOf } from '../planNodes.js';
 import { drawn, drawPages, pointsOf } from './drawnPages.js';
 import { usePdfium } from './readDocument.js';
 
@@ -334,11 +335,6 @@ export async function findBlankPages(bytes, pages) {
   });
   return blank;
 }
-
-const pagesOf = ({ content = [], children = [] }) => [
-  ...content.map(({ page }) => page),
-  ...children.flatMap(pagesOf)
-];
 
 /** Whether a node stands on blank pages alone. */
 function isOn(node, blank) {

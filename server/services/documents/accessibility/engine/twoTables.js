@@ -7,16 +7,14 @@
  *
  * @module services/documents/accessibility/engine/twoTables
  */
+import { gridOf, isCell, isFilled, lastIdOf, pagesOf, rowsOf } from '../planNodes.js';
 import { gathererOf } from './readingView.js';
-import { gridOf, rowsOf } from './reviewBlocks.js';
 
 /** The heads stand in one of the first rows. */
 const MOST_TITLES = 3;
 const LEAST_ROWS = 3;
 
-const isCell = ({ role }) => role === 'TH' || role === 'TD';
 const cellsIn = row => (row.children || []).filter(isCell);
-const isFilled = ({ content, children }) => Boolean(content?.length || children?.length);
 const wordsIn = text => text.replace(/[\s\p{Pd}\u00AD]/gu, '').toLowerCase();
 
 /**
@@ -148,21 +146,12 @@ export function dropBlankTables(plan, pages) {
  */
 export function partTables(plan, pages) {
   const gather = gathererOf(pages);
-  let last = 0;
-  const count = node => {
-    last = Math.max(last, node.id || 0);
-    node.children?.forEach(count);
-  };
-  plan.children.forEach(count);
+  let last = lastIdOf(plan);
   const make = (role, rest) => ({ id: (last += 1), role, ...rest });
-  const pagesIn = node => [
-    ...(node.content || []).map(({ page }) => page),
-    ...(node.children || []).flatMap(pagesIn)
-  ];
   const part = table => {
     const rows = rowsOf(table);
     // On the next page the first table would go on after the second one.
-    if (rows.length < LEAST_ROWS || new Set(pagesIn(table)).size > 1) return [table];
+    if (rows.length < LEAST_ROWS || new Set(pagesOf(table)).size > 1) return [table];
     const grid = gridOf(rows.map(cellsIn));
     const width = Math.max(0, ...grid.map(({ length }) => length));
     const texts = grid.slice(0, MOST_TITLES).map(line =>

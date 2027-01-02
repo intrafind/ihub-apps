@@ -8,15 +8,14 @@
  *
  * @module services/documents/accessibility/engine/pageTitles
  */
+import { pageOf } from '../planNodes.js';
+
 const FEWEST_PAGES = 3;
 /** Points: two titles at the same place, and in the same size. */
 const SAME_PLACE = 3;
 const SAME_SIZE = 0.3;
 const MOST_LETTERS = 200;
 const HEADING = /^H[1-6]$/;
-
-const pageOf = ({ content, children = [] }) =>
-  content?.[0]?.page ?? children.map(pageOf).find(page => page !== undefined);
 
 /** Where a text stands and what its letters look like, from the first letter of it. */
 function lookOf({ box, content = [] }, pages) {

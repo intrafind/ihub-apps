@@ -60,7 +60,7 @@ const isShortWords = (letters, gaps) => {
 };
 
 /** The letters as they stand in a plan: `{ page, keys, from, to }`. */
-function contentOf(letters) {
+export function contentFrom(letters) {
   const content = [];
   for (const { page, key, at } of letters) {
     const item = content.at(-1);
@@ -84,7 +84,7 @@ function wordsOf(letters, gaps, turn) {
       box: own.map(({ box }) => box).reduce(join, null),
       text: own.map(({ code }) => String.fromCodePoint(code)).join(''),
       gap: gaps[start],
-      content: contentOf(own)
+      content: contentFrom(own)
     };
   });
 }
@@ -121,7 +121,7 @@ function cutLine({ turn, size, letters }) {
     parts.push({
       box: own.map(({ box }) => box).reduce(join, null),
       turn,
-      content: contentOf(own),
+      content: contentFrom(own),
       ...(words.length ? { words } : {})
     });
   });

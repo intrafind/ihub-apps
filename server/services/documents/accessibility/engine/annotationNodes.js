@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/engine/annotationNodes
  */
 import { PDFDict, PDFHexString } from 'pdf-lib';
+import { lastIdOf } from '../planNodes.js';
 import { placeInCells } from './fieldsInCells.js';
 import { nameOfLink } from './linkNames.js';
 import { dictAt, listAt, name, textAt } from './pdfObjects.js';
@@ -58,10 +59,9 @@ export function placeAnnotations(plan, pages) {
   placeInCells(plan, pages);
   const placed = new Map();
   const lastOnPage = new Map();
-  let id = 0;
+  let id = lastIdOf(plan);
   plan.children.forEach((top, at) => {
     const visit = node => {
-      id = Math.max(id, node.id || 0);
       for (const item of node.content || []) {
         lastOnPage.set(item.page, at);
         if (item.annotation !== undefined) placed.set(`${item.page}/${item.annotation}`, node);

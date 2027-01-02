@@ -9,6 +9,7 @@
  *
  * @module services/documents/accessibility/engine/chartFacts
  */
+import { contentOf, keysIn, pageOf } from '../planNodes.js';
 import { extremesOf, isCopy } from './barExtremes.js';
 import {
   areaOf,
@@ -118,9 +119,6 @@ function isSentence(text) {
   const words = parts.filter(part => /\p{L}{2}/u.test(part));
   return words.length >= FEWEST_IN_BOX && words.length > (2 / 3) * parts.length;
 }
-
-const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
-const pageOf = node => contentOf(node)[0]?.page;
 
 const labelsOf = letters =>
   linesOf(letters.filter(({ text }) => !text?.isHidden)).map(line => ({
@@ -765,7 +763,7 @@ function diagramOf({ box }, { characters, shapes, pageBox }) {
 
 function factsOfOne(figure, page) {
   const { characters, shapes } = page;
-  const keys = new Set(contentOf(figure).flatMap(({ keys: own = [] }) => own));
+  const keys = keysIn(figure);
   const byKey = new Map();
   for (const letter of characters) {
     const { key } = letter.text;

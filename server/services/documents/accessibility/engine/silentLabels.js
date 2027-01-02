@@ -9,6 +9,7 @@
  *
  * @module services/documents/accessibility/engine/silentLabels
  */
+import { contentOf, pageOf } from '../planNodes.js';
 import { factsOf, valueOf } from './chartFacts.js';
 import { SCALE, SCALE_BAR } from './gatherMaps.js';
 import { linesOf } from './legends.js';
@@ -26,8 +27,6 @@ const NAME = /\p{L}{3}/u;
 const MEANT = /\p{L}{3,}|\d[\d.,]*\d|\d/gu;
 
 const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
-
 /** Whether a text is heard: as one, or each of its words. */
 function hearerOf(text) {
   const letters = lettersOf(text);
@@ -85,7 +84,7 @@ function lostIn(labels, hears, most, isPhoto) {
 export function silentLabels(figures, plan, pages, read, ofAuthor = new Set()) {
   const byPage = new Map();
   for (const figure of figures) {
-    const page = contentOf(figure)[0]?.page;
+    const page = pageOf(figure);
     if (!figure.alt || !pages[page]) continue;
     if (!byPage.has(page)) byPage.set(page, []);
     byPage.get(page).push(figure);

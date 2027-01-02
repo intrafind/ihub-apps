@@ -9,6 +9,7 @@
  *
  * @module services/documents/accessibility/engine/tornTables
  */
+import { isCell } from '../planNodes.js';
 
 /** So often the head of a table comes back, and so many of its cells hold the text of others. */
 const FEWEST_HEADS = 2;
@@ -19,7 +20,6 @@ const SENTENCE = 20;
 const APART = 15;
 const BESIDE = 4;
 
-const isCell = ({ role }) => role === 'TD' || role === 'TH';
 const median = values => values.toSorted((a, b) => a - b)[values.length >> 1];
 
 /** Left, right, number of letters and words of each text of a page, by key. */

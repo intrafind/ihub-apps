@@ -7,6 +7,7 @@
  *
  * @module services/documents/accessibility/engine/saidLetters
  */
+import { lastIdOf } from '../planNodes.js';
 
 /** What the words may be given for. Signs of notes and links have words of their own. */
 const LEFT_ALONE = new Set(['Lbl', 'Figure', 'Formula', 'Form', 'Link', 'Note', 'Artifact']);
@@ -30,16 +31,12 @@ export function sayLetters(plan, pages, { runsIn, wordsOf }) {
     }
     return byKey;
   });
-  let [count, lastId] = [0, 0];
+  let count = 0;
+  let lastId = lastIdOf(plan);
   const visit = (node, change) => {
     change(node);
     node.children?.forEach(child => visit(child, change));
   };
-  plan.children.forEach(node =>
-    visit(node, ({ id }) => {
-      if (Number.isFinite(id)) lastId = Math.max(lastId, id);
-    })
-  );
 
   /** The letters of a node with their place in its texts. */
   const lettersOf = ({ content }) =>
