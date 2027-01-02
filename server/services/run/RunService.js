@@ -984,8 +984,8 @@ export class RunService {
                 integrationScopes: spec.integrationScopes || {},
                 // A sub-agent searches inside the parent chat's attached search too.
                 integrationSearches: spec.integrationSearches || {},
-                // The files a sub-agent was given, the only ones it can open.
-                ...(spec.handedFiles ? { handedFiles: spec.handedFiles } : {}),
+                // A sub-agent looks up the files and sources of its parent's chat.
+                ...(spec.contextChatId ? { contextChatId: spec.contextChatId } : {}),
                 turnSkills,
                 // No chat whose tool selection a proposed scheduled task could copy.
                 chatToolSelection: null,
@@ -1500,8 +1500,8 @@ export class RunService {
    * @param {Object} params.app - the parent's app
    * @param {string} [params.modelId] - the parent's model
    * @param {Object} params.brief - `{ task, context?, files? }`
-   * @param {{chatId: string, fileIds: string[]}|null} [params.handedFiles] - the files of the
-   *   parent's chat the child may open itself: those of its brief, and no others
+   * @param {string|null} [params.contextChatId] - the parent's chat, whose files and sources
+   *   the child can look up
    * @param {string} params.chatId - the chat the child works in
    * @param {string} [params.language='en']
    * @param {string[]|null} [params.enabledTools] - the tools switched on in the parent's chat
@@ -1520,7 +1520,7 @@ export class RunService {
       app,
       modelId,
       brief,
-      handedFiles = null,
+      contextChatId = null,
       chatId,
       language = 'en',
       enabledTools,
@@ -1568,6 +1568,7 @@ export class RunService {
       brief,
       language,
       chatId,
+      contextChatId,
       enabledTools,
       websearchEnabled,
       delimiter,
@@ -1600,7 +1601,7 @@ export class RunService {
         language,
         integrationScopes,
         integrationSearches,
-        handedFiles,
+        contextChatId,
         signal
       }),
       host

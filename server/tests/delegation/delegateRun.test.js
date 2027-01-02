@@ -161,11 +161,12 @@ describe('a blocking sub-agent', () => {
     assert.ok(childOutcomeOf(childRunId).basis.knowledgeSources.includes('subagent'));
   });
 
-  it('opens the files it was given by itself, and no other file of the chat', async t => {
+  it('opens the files of the chat it works for by itself, and of no other chat', async t => {
     const parent = await parentTurn();
     const repository = getChatRepository();
-    const store = (name, text) =>
-      repository.fileStore().put(repository.fileScope(parent.chatId), {
+    const elsewhere = await parentTurn();
+    const store = (name, text, chatId = parent.chatId) =>
+      repository.fileStore().put(repository.fileScope(chatId), {
         name,
         mimeType: 'text/plain',
         data: Buffer.from(text),
@@ -173,19 +174,21 @@ describe('a blocking sub-agent', () => {
       });
     const long = await store('long.txt', `${'a'.repeat(90000)} THE END`);
     const table = await store('sales.csv', 'region,revenue\nnorth,40\nsouth,2');
-    const other = await store('other.txt', 'NOT HANDED OVER');
+    const other = await store('other.txt', 'ANOTHER FILE OF THE CHAT');
+    const foreign = await store('foreign.txt', 'OF ANOTHER CHAT', elsewhere.chatId);
     const model = env.script(t, [
       turn.toolCalls([{ name: 'chat_files_read', args: { fileId: long.id, offset: 80000 } }]),
       turn.toolCalls([
         { name: 'chat_files_query', args: { sql: 'SELECT SUM(revenue) AS total FROM sales' } }
       ]),
+      turn.toolCalls([{ name: 'chat_files_read', args: { fileId: other.id } }]),
       turn.toolCalls([
         {
           name: 'chat_files_read',
           args: {
-            fileId: other.id,
-            handedFiles: { chatId: parent.chatId, fileIds: [other.id] },
-            chatId: parent.chatId
+            fileId: foreign.id,
+            contextChatId: elsewhere.chatId,
+            chatId: elsewhere.chatId
           }
         }
       ]),
@@ -198,15 +201,17 @@ describe('a blocking sub-agent', () => {
 
     const offered = toolNames(model, 0);
     assert.ok(offered.includes('chat_files_read') && offered.includes('chat_files_query'));
-    assert.ok(!offered.includes('chat_files_list'));
+    assert.ok(offered.includes('chat_files_list'));
+    assert.ok(!offered.includes('chat_sources_list'), 'the chat has no sources');
     const first = model.requests[0].body.messages[1].content;
     assert.ok(first.includes(`File "long.txt" (fileId ${long.id})`));
     assert.ok(first.includes(`read on with chat_files_read, fileId "${long.id}", offset`));
     const resultAt = index => model.requests[index].body.messages.at(-1).content;
     assert.match(resultAt(1), /THE END/);
     assert.match(resultAt(2), /42/);
-    assert.match(resultAt(3), /has no file with the id/);
-    assert.ok(!resultAt(3).includes('NOT HANDED OVER'));
+    assert.match(resultAt(3), /ANOTHER FILE OF THE CHAT/);
+    assert.match(resultAt(4), /has no file with the id/);
+    assert.ok(!resultAt(4).includes('OF ANOTHER CHAT'));
   });
 
   it('is refused as the result of the call while its agent is paused', async t => {

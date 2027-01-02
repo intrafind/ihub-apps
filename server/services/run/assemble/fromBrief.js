@@ -28,8 +28,9 @@
  *   questions go to its parent's chat (`canAsk`,
  *   `delegation/childInteractions.js`).
  *
- * A child that was given files of the chat can open those files, and no
- * others, itself (`delegation/handedFiles.js`).
+ * The child also looks up what the parent's chat holds by itself: its files,
+ * the sources earlier answers found, the files they created
+ * (`delegation/parentChatTools.js`).
  *
  * A chat with more tools than fit its budget leaves some to tool search; so
  * does its child, which can load the tools it may use and no others.
@@ -48,7 +49,7 @@ import { createEnvelope } from '../events/envelope.js';
 import { frameData } from './dataFrame.js';
 import { reportLanguageNote } from '../../delegation/reportHeadings.js';
 import { fileForChild } from '../../delegation/fileExcerpts.js';
-import { handedFileTools } from '../../delegation/handedFiles.js';
+import { parentChatTools } from '../../delegation/parentChatTools.js';
 import { CHAT_FILES_READ_TOOL_ID } from '../../chat/chatContextToolIds.js';
 import { FINISH_RUN_TOOL_ID } from '../../agents/agentToolIds.js';
 import { PLAN_CLOSE_STEP_TOOL_ID, PLAN_SET_TOOL_ID } from '../../agents/planToolIds.js';
@@ -185,15 +186,20 @@ function installationOfTool(tool) {
  * @param {string} [brief.context]
  * @param {Array<{id?: string, name: string, text: string, totalChars?: number, note?: string}>} [brief.files]
  * @param {Readonly<Object>|string} run - the child's run context (its frame delimiter), or a delimiter
- * @param {string[]} [fileToolIds] - the tools the child can open its files with
+ * @param {string[]} [chatToolIds] - the tools the child can look things up in the chat with
  * @returns {{role: 'user', content: string}}
  */
-export function briefMessage({ task, context = '', files = [] }, run, fileToolIds = []) {
+export function briefMessage({ task, context = '', files = [] }, run, chatToolIds = []) {
   const access = {
-    canOpen: fileToolIds.length > 0,
-    canReadOn: fileToolIds.includes(CHAT_FILES_READ_TOOL_ID)
+    canOpen: chatToolIds.length > 0,
+    canReadOn: chatToolIds.includes(CHAT_FILES_READ_TOOL_ID)
   };
   const parts = [`Your task:\n${task}`];
+  if (chatToolIds.length > 0) {
+    parts.push(
+      `You do not see the chat this task comes from. Look up what it holds when the task needs it: ${chatToolIds.join(', ')}.`
+    );
+  }
   const handedOver = [
     context ? `Context from the assistant that gave you the task:\n${context}` : '',
     ...files.map(file => fileForChild(file, access))
@@ -253,6 +259,7 @@ export function systemPromptOf(llmMessages, { asks, changes = false }) {
  * @param {Object} params.brief - {@link briefMessage}
  * @param {string} params.language
  * @param {string} params.chatId - the child's chat
+ * @param {string|null} [params.contextChatId] - the parent's chat
  * @param {string[]|null} [params.enabledTools] - the tools switched on in the parent's chat
  * @param {boolean} [params.websearchEnabled] - whether the parent's chat has web search on
  * @param {string} params.delimiter - the frame delimiter of the child's run
@@ -268,6 +275,7 @@ export async function assembleFromBrief({
   brief,
   language,
   chatId,
+  contextChatId = null,
   enabledTools,
   websearchEnabled,
   delimiter,
@@ -295,20 +303,21 @@ export async function assembleFromBrief({
     ...(typeof websearchEnabled === 'boolean' ? { websearchEnabled } : {})
   });
   if (!prepared.success) return { ok: false, error: prepared.error };
-  const fileTools = modelSupportsTools(prepared.data.model)
-    ? handedFileTools({ files: brief.files || [], app, language })
-    : [];
-  const fileToolIds = fileTools.map(tool => tool.id);
+  const chatTools =
+    contextChatId && modelSupportsTools(prepared.data.model)
+      ? await parentChatTools({ chatId: contextChatId, user: parent.principal, app, language })
+      : [];
+  const chatToolIds = chatTools.map(tool => tool.id);
   const tools = [
-    ...(prepared.data.tools || []).filter(tool => !fileToolIds.includes(tool.id)),
-    ...fileTools
+    ...(prepared.data.tools || []).filter(tool => !chatToolIds.includes(tool.id)),
+    ...chatTools
   ];
   const callable = [...tools, ...(prepared.data.toolSearch?.deferred || [])];
   const changes = callable.some(tool => mayChange(tool, installationOfTool(tool)));
   const asks = tools.some(tool => tool.id === CHILD_QUESTION_TOOL_ID);
   const llmMessages = [
     { role: 'system', content: systemPromptOf(prepared.data.llmMessages, { asks, changes }) },
-    briefMessage(brief, delimiter, fileToolIds)
+    briefMessage(brief, delimiter, chatToolIds)
   ];
   return {
     ok: true,

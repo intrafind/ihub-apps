@@ -31,19 +31,21 @@ side, and the answer waits for their reports.
 
 ## What a sub-agent can do
 
-- It works with the tools of the chat: web search and the page reader, the search in the projects of
-  the chat, and the connected systems, MCP servers included. What you switched off in the chat is
-  off for it too.
+- It works in a context window of its own. What it searches and reads does not fill the context of the
+  chat: the chat gets its report only.
+- It works with the tools of the chat: web search and the page reader, the search in the projects (the
+  one the chat is in, and the ones you added to it), and the connected systems, MCP servers included.
+  What you switched off in the chat is off for it too.
+- It can look up what the chat holds: uploaded files, the sources of earlier answers and the files they
+  created. It does not see pictures or scanned pages.
 - It asks you before it changes something in a connected system. See
   [When a sub-agent may change something](#when-a-sub-agent-may-change-something).
 - It can ask you a short question, when the chat can ask questions (see below).
-- It never gets a tool the chat does not have. One exception: it can always open the files it was
-  given, and only those.
+- It never gets a tool of a connected system that the chat does not have.
 - It cannot start a sub-agent of its own, start a workflow, schedule a task or change the chat, its
   plan or its notes.
-- It starts with no knowledge of the chat. It gets the task, the context the model writes for it,
-  and the text of up to five files of the chat that the model names. A file you cannot read is
-  refused.
+- It starts without the conversation. It gets the task, the context the model writes for it, and the
+  text of up to five files of the chat that the model names. A file you cannot read is refused.
 - It uses the model of the chat.
 - It searches the web when the chat has web search on, with the same search and page reader.
 - It can use the skills of the app: it sees the list of skills you may use and loads one when the
@@ -151,8 +153,8 @@ its files together use at most 40 % of the model's context window and a third of
 may use. This keeps room for its work, above all with a small local model. Short files are kept whole,
 and the longer ones share the rest. When a file is cut, the sub-agent gets its beginning and is told how
 much is missing. It can then read on in the file by itself, and it says in its report which part it did
-not read. With a table (CSV or Excel) it can also calculate. It can open only the files it was given, no
-other file of the chat. A model without tools cannot read on.
+not read. With a table (CSV or Excel) it can also calculate. It can open the other files of the chat by
+itself as well. A model without tools can do none of this.
 
 `maxTokensPerAnswer` holds for the sub-agents of one answer together. Each sub-agent gets its own
 limit or what is left for the answer, whichever is less, and what it does not use goes back to the

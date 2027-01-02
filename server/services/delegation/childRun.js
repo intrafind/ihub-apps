@@ -1076,8 +1076,7 @@ async function runChild({
         app,
         modelId,
         brief: { task, context, files },
-        handedFiles:
-          files.length > 0 ? { chatId: params.chatId, fileIds: files.map(file => file.id) } : null,
+        contextChatId: params.chatId || null,
         chatId: hidden?.chat?.id || `agent:${run.runId}:${childRunId.slice(-8)}`,
         language: params.language,
         // What the person switched on in the chat counts for its sub-agents too.

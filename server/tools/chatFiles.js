@@ -8,9 +8,6 @@
  * (`shared/historyFileBudget.js`); a file left out is read here. See
  * `services/chat/chatContextTools.js`.
  *
- * A sub-agent works in a chat of its own and opens files of its parent's chat:
- * the ones it was given, named by iHub in `params.handedFiles`, and no others.
- *
  * @module tools/chatFiles
  */
 import {
@@ -31,20 +28,16 @@ const MAX_RESULT_CHARS = 20_000;
 const MAX_FILES = 10;
 const MAX_BYTES = 30 * 1024 * 1024;
 
-/** The chat's file store, the scopes and the files a call may read, or null. */
+/** The chat's file store and the scopes a call may read, or null. */
 async function filesOf(params) {
-  const handed = params.handedFiles;
-  const chatId = handed ? handed.chatId : params.chatId;
-  const readable = await readableChat({ chatId, user: params.user });
+  const readable = await readableChat({ chatId: params.chatId, user: params.user });
   if (!readable) return null;
   const store = readable.repository.fileStore();
   if (!store?.isAvailable?.()) return null;
   return {
     repository: readable.repository,
     store,
-    chatId,
-    scopes: uploadedFileScopes({ user: params.user, chatId }),
-    mayOpen: fileId => !handed || handed.fileIds.includes(fileId)
+    scopes: uploadedFileScopes({ user: params.user, chatId: params.chatId })
   };
 }
 
@@ -73,12 +66,12 @@ export async function list(params) {
     const files = await filesOf(params);
     if (!files) return NO_STORED_CHAT;
     const query = typeof params.query === 'string' ? params.query.trim().toLowerCase() : '';
-    const turns = await fileTurns(files.repository, files.chatId);
+    const turns = await fileTurns(files.repository, params.chatId);
     const listed = [];
     for (const scope of files.scopes) {
       for (const file of await files.store.list(scope)) {
         // A picture the user attached is kept for its thumbnail, not as a document to read
-        if (file.origin === 'image' || !files.mayOpen(file.id)) continue;
+        if (file.origin === 'image') continue;
         if (
           query &&
           !String(file.name || '')
@@ -119,7 +112,7 @@ export async function read(params) {
     const files = await filesOf(params);
     if (!files) return NO_STORED_CHAT;
     let stored = null;
-    for (const scope of files.mayOpen(fileId) ? files.scopes : []) {
+    for (const scope of files.scopes) {
       stored = await files.store.getText(scope, fileId);
       if (stored) break;
     }
@@ -177,14 +170,13 @@ async function tableBytes(store, scope, file) {
  * The table files a query reads: the named ones, or the newest of the chat. A file that
  * does not fit is not even loaded; `mayGoOn` ends the reading between two files.
  */
-async function tableFilesOf({ store, scopes, mayOpen }, fileIds, mayGoOn) {
+async function tableFilesOf({ store, scopes }, fileIds, mayGoOn) {
   const files = [];
   const notes = [];
   let bytes = 0;
   for (const scope of scopes) {
     for (const file of await store.list(scope)) {
-      if (!isTableFile(file.name) || !mayOpen(file.id)) continue;
-      if (fileIds.length > 0 && !fileIds.includes(file.id)) continue;
+      if (!isTableFile(file.name) || (fileIds.length > 0 && !fileIds.includes(file.id))) continue;
       if (!mayGoOn()) return { files, notes };
       const size = (file.hasOriginal === false ? file.textBytes : file.bytes) || 0;
       const fits = files.length < MAX_FILES && bytes + size <= MAX_BYTES;
