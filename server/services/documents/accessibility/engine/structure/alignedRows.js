@@ -10,11 +10,10 @@
  *
  * @module services/documents/accessibility/engine/structure/alignedRows
  */
-import { around } from '../boxes.js';
 import { textIn, TOWN } from '../letters.js';
 import { inRuns } from '../runs.js';
 import { isBold, last, leastOf, median, mostOf } from './glyphs.js';
-import { isNumeric } from './textTable.js';
+import { gridOf, isNumeric, tableOf } from './textTable.js';
 
 const MARK = /^(?:[•◦▪▫‣●○■□►▶➢\uE000-\uF8FF\uFFFD\-–—*·]|\(?\d{1,3}[.)]|\(?[a-z][.)])\s/u;
 const ENDED = /[.!?:;]["“”»)]?$/;
@@ -158,25 +157,6 @@ const isMarks = cells =>
     lines => MARK.test(`${textIn(lines)} `) && textIn(lines).length < 5
   ) > 0.5;
 
-function tableOf(items, grid) {
-  const box = around(items.map(item => item.box));
-  const cells = grid.flatMap((row, at) =>
-    row.map((lines, column) => ({ row: at, column, rowSpan: 1, colSpan: 1, lines }))
-  );
-  return {
-    box,
-    order: leastOf(items.map(({ order }) => order)),
-    atom: {
-      kind: 'table',
-      box,
-      cells,
-      rows: grid.length,
-      columns: grid[0].length,
-      isDrawn: false
-    }
-  };
-}
-
 /** The lines of each column from the top, or null where there is something else than lines. */
 function linesOf(columns) {
   if (columns.length < 2 || columns.length > 8) return null;
@@ -185,13 +165,6 @@ function linesOf(columns) {
   if (!columns.every(column => column.every(isPlain))) return null;
   return columns.map(column => column.map(({ line }) => line).sort((a, b) => b.base - a.base));
 }
-
-const gridOf = (rows, count) =>
-  rows.map(row =>
-    Array.from({ length: count }, (_, column) =>
-      row.filter(entry => entry.column === column).map(({ line }) => line)
-    )
-  );
 
 /** Whether the first row holds a bold name for each column, and the others are no such rows. */
 function hasNames([names, ...others]) {

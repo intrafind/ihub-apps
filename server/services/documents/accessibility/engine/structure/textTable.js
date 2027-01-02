@@ -343,6 +343,37 @@ function isNameCut(grid, column) {
   return pairs.length > 2 && !alone && pairs.every(isWord);
 }
 
+/** The lines of each row by column, from `{ line, column }`. */
+export const gridOf = (rows, count) =>
+  rows.map(row =>
+    Array.from({ length: count }, (_, column) =>
+      row
+        .filter(entry => entry.column === column)
+        .map(({ line }) => line)
+        .sort((a, b) => b.base - a.base || a.u0 - b.u0)
+    )
+  );
+
+/** A table nobody drew, as an item of a group: `grid` holds the lines of each cell, row by row. */
+export function tableOf(items, grid) {
+  const box = around(items.map(item => item.box));
+  const cells = grid.flatMap((row, at) =>
+    row.map((lines, column) => ({ row: at, column, rowSpan: 1, colSpan: 1, lines }))
+  );
+  return {
+    box,
+    order: leastOf(items.map(({ order }) => order)),
+    atom: {
+      kind: 'table',
+      box,
+      cells,
+      rows: grid.length,
+      columns: grid[0].length,
+      isDrawn: false
+    }
+  };
+}
+
 /**
  * @param {Object[]} items - Of a group with gutters.
  * @param {Object[][]} columns - The items by column.
@@ -368,15 +399,9 @@ export function textTableOf(
   );
   const rows = joinHeadLines(rowsOf(levels, bounds, width, isStriped));
   if (rows.length < fewest) return null;
-  const grid = rows.map(row =>
-    columns.map((_, column) =>
-      row.flatMap(({ entries }) =>
-        entries
-          .filter(entry => entry.column === column)
-          .map(({ line }) => line)
-          .sort((a, b) => b.base - a.base || a.u0 - b.u0)
-      )
-    )
+  const grid = gridOf(
+    rows.map(row => row.flatMap(({ entries }) => entries)),
+    columns.length
   );
   const over = columns.findIndex(
     (_, column) => isNameOnly(grid, column) || isNameCut(grid, column)
@@ -388,25 +413,7 @@ export function textTableOf(
   const texts = grid.map(row => row.map(own => textIn(own)));
   const filled = texts.filter(row => row.filter(Boolean).length >= 2).length;
   if (filled < 0.6 * rows.length && !isSure) return null;
-  const table = () => {
-    const cells = [];
-    grid.forEach((row, at) =>
-      row.forEach((lines, column) => cells.push({ row: at, column, rowSpan: 1, colSpan: 1, lines }))
-    );
-    return {
-      box,
-      order: leastOf(items.map(({ order }) => order)),
-      atom: {
-        kind: 'table',
-        box,
-        cells,
-        rows: rows.length,
-        columns: columns.length,
-        isDrawn: false
-      }
-    };
-  };
-  if (isSure) return table();
+  if (isSure) return tableOf(items, grid);
   const first = texts.map(row => row[0]).filter(Boolean);
   if (first.length >= 2 && first.every(text => MARK.test(text))) return null;
   const isListed = columns.some((_, column) => {
@@ -478,7 +485,7 @@ export function textTableOf(
     .slice(1)
     .every((column, at) => (shareBefore(columns.slice(0, at + 1).flat(), column) ?? 0) > 0.95);
   if (inColumns && !cuts && !numeric.some(Boolean)) return null;
-  return table();
+  return tableOf(items, grid);
 }
 
 /**

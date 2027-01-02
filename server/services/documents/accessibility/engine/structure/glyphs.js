@@ -192,6 +192,10 @@ export function lineOf(glyphs) {
 export const boxOf = ({ u0, v0, u1, v1 }) => [u0, v0, u1, v1];
 export const boxAround = lines => around(lines.map(boxOf));
 
+/** The box around letters, each as high as a small letter with a stroke. */
+export const boxOfGlyphs = glyphs =>
+  around(glyphs.map(({ u0, u1, base, size }) => [u0, base - 0.2 * size, u1, base + 0.75 * size]));
+
 /** Letters set apart have a gap of this much of their size between nearly all of them. */
 const TRACKED = 0.07;
 

@@ -9,8 +9,8 @@
  * @module services/documents/accessibility/engine/structure/ruledRows
  */
 import { joinedSpans } from '../runs.js';
-import { boxAround, isBold, last, leastOf, linesOf, median, mostOf } from './glyphs.js';
-import { rowsWithin } from './textTable.js';
+import { boxOf, isBold, last, leastOf, linesOf, median, mostOf } from './glyphs.js';
+import { gridOf, rowsWithin, tableOf } from './textTable.js';
 
 /** So many rows between two lines tell a table from a text with a few lines in it. */
 const FEWEST = 5;
@@ -184,25 +184,14 @@ export function ruledTablesOf(glyphs, { level, areas, sheet }, walls) {
       const lines = rows.flat();
       const own = lines.flatMap(line => line.glyphs);
       for (const glyph of own) taken.add(glyph);
-      found.push({
-        kind: 'table',
-        box: boxAround(lines),
-        cells: rows.flatMap((row, at) =>
-          columnsOf(row).map((texts, column) => ({
-            row: at,
-            column,
-            rowSpan: 1,
-            colSpan: 1,
-            lines: texts.sort((a, b) => b.base - a.base || a.u0 - b.u0)
-          }))
-        ),
-        rows: rows.length,
-        columns: spans.length,
-        isDrawn: false,
-        isHeadless: spans.length === 2 && isAlike(rows.map(([line]) => line)),
-        order: leastOf(own.map(({ order }) => order)),
-        glyphs: own
-      });
+      const items = lines.map(line => ({ box: boxOf(line), order: line.order }));
+      const grid = gridOf(
+        rows.map(row => row.map(line => ({ line, column: Math.max(0, columnAt(line)) }))),
+        spans.length
+      );
+      const { atom, order } = tableOf(items, grid);
+      const isHeadless = spans.length === 2 && isAlike(rows.map(([line]) => line));
+      found.push({ ...atom, isHeadless, order, glyphs: own });
     }
   }
   return found;

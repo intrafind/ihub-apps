@@ -14,7 +14,7 @@ import { textIn, YEAR } from '../letters.js';
 import { DATE } from './layout.js';
 import { headOf as namesOf } from './nodes.js';
 import { TABLE_NAME, wrappedRows } from './textTable.js';
-import { last, linesOf, median, leastOf, mostOf } from './glyphs.js';
+import { boxOfGlyphs, last, leastOf, linesOf, median, mostOf } from './glyphs.js';
 
 /** Rows of amounts that make a table. */
 const FEWEST = 3;
@@ -887,9 +887,6 @@ function amountTablesOf(glyphs, rules) {
     // A number in the name of a row is no amount.
     const isNamed = ([{ text }]) => /\p{L}/u.test(text);
     const between = stretch.rows.filter(row => !stretch.full.includes(row));
-    const box = around(
-      own.map(({ u0, u1, base, size }) => [u0, base - 0.2 * size, u1, base + 0.75 * size])
-    );
     return [
       {
         glyphs: own,
@@ -910,7 +907,7 @@ function amountTablesOf(glyphs, rules) {
         ),
         atom: {
           kind: 'table',
-          box,
+          box: boxOfGlyphs(own),
           cells,
           rows: body.rows,
           columns: places.length + 1,
@@ -1123,10 +1120,7 @@ export function withHeads(glyphs, blocks, rules) {
       cell.blocks = cell.lines.length ? [{ kind: 'text', lines: cell.lines, mark: null }] : [];
     }
     const taken = added.flatMap(cell => cell.glyphs);
-    const box = around([
-      table.box,
-      ...taken.map(({ u0, u1, base }) => [u0, base - 0.2 * size, u1, base + 0.75 * size])
-    ]);
+    const box = around([table.box, boxOfGlyphs(taken)]);
     const atom = {
       ...table,
       box,

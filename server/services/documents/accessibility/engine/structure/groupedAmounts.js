@@ -8,9 +8,8 @@
  *
  * @module services/documents/accessibility/engine/structure/groupedAmounts
  */
-import { around } from '../boxes.js';
 import { levelsOf, piecesOf } from '../runs.js';
-import { leastOf, linesOf, mostOf } from './glyphs.js';
+import { boxOfGlyphs, leastOf, linesOf, mostOf } from './glyphs.js';
 
 const FEWEST = 3;
 /** In the size of the letters. */
@@ -72,9 +71,7 @@ function tableOf(rows) {
   const glyphs = cells.flatMap(cell => cell.glyphs);
   const atom = {
     kind: 'table',
-    box: around(
-      glyphs.map(({ u0, u1, base, size }) => [u0, base - 0.2 * size, u1, base + 0.75 * size])
-    ),
+    box: boxOfGlyphs(glyphs),
     cells,
     rows: rows.length,
     columns: 3,
