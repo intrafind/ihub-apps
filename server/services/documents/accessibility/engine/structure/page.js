@@ -8,9 +8,7 @@
  */
 import { byPlace } from '../touching.js';
 import { isInStrips } from '../scanInStrips.js';
-import { rowsBelowNames } from './alignedRows.js';
 import { betterTables, withHeads } from './amounts.js';
-import { bandTablesOf } from './bandRows.js';
 import { blackBarsOf } from './blackBars.js';
 import {
   areaOf,
@@ -47,16 +45,14 @@ import { basesOf, isFullText, isMelted } from './levelRows.js';
 import { levelWords } from './levelWords.js';
 import { marginsOf } from './margins.js';
 import { joinPieces, outlinedBlocks, outlinedLines, withOutlined } from './outlines.js';
-import { partedAtNames, withLevelValues, withRowsInGaps, withRowsOfFields } from './rowGaps.js';
+import { partedAtNames, withRowsInGaps } from './rowGaps.js';
 import { hasNamedColumns, isWhole, partedAtNotes, uprightsBetween } from './piecedRules.js';
 import { ruledTablesOf } from './ruledRows.js';
 import { partSignatures } from './signatures.js';
-import { addStrip, isOnlyStrip, stripsOverTables, tableOfStrip } from './stripHeads.js';
 import { foldOf, pagesOf } from './spreads.js';
 import { asInStatutes } from './statuteTables.js';
 import { valuesToNames } from './namesOverValues.js';
 import { tickBoxesOf } from './tickBoxes.js';
-import { tickTablesOf } from './tickRows.js';
 import { isOpenName } from './wrappedNames.js';
 import { isNumeric, rowsWithin, spreadNames, TABLE_NAME, textTableOf } from './textTable.js';
 import {
@@ -2212,7 +2208,6 @@ export function layPage(state) {
   const heads = [];
   const drawn = state.isScan ? [] : figuresOf(parts, [], glyphs);
   const charts = drawn.filter(({ isChart, isRich }) => isChart || isRich);
-  const nameStrips = state.isScan ? [] : stripsOverTables(glyphs, parts, walls);
   let open = glyphs;
   let known = 0;
   const byArea = grids => grids.sort((a, b) => areaOf(b.box) - areaOf(a.box));
@@ -2225,7 +2220,6 @@ export function layPage(state) {
   for (const grid of [...byArea(pieced), ...byArea(gridsOf(rules))]) {
     if (grid.level.length + grid.upright.length < 4) continue;
     if (tables.some(box => shareInside(grid.box, box) > 0.8)) continue;
-    if (isOnlyStrip(grid.box, nameStrips)) continue;
     if (
       charts.some(
         ({ box, isChart, isPlain }) =>
@@ -2268,7 +2262,7 @@ export function layPage(state) {
     }
     const box = table.cut ? around(table.cells.map(cell => cell.box)) : grid.box;
     for (const cell of table.cut || []) if (isFramed(grid, cell.box)) frames.push(cell.box);
-    table = withLevelValues(withRowsInGaps(withRowsOfFields(table), walls), walls);
+    table = withRowsInGaps(table, walls);
     table = splitRows(splitColumns(partRows(splitSpans(splitNames(table), walls))), walls);
     notes.unsureTable ||= Boolean(table.isMelted);
     for (const cell of table.cells) {
@@ -2310,12 +2304,6 @@ export function layPage(state) {
       } else tables[at] = table.box;
       if (added.size) glyphs = glyphs.filter(glyph => !added.has(glyph));
       for (const glyph of added) taken.add(glyph);
-      for (const strip of nameStrips) {
-        if (strip.names.flat().some(glyph => taken.has(glyph))) continue;
-        for (const glyph of addStrip(table, strip)) taken.add(glyph);
-        glyphs = glyphs.filter(glyph => !taken.has(glyph));
-        if (at < atoms.length) tables[at] = table.box;
-      }
       splitTwins(table);
       for (const cell of table.cells) {
         cell.blocks ??= cell.glyphs.some(({ isSpace }) => !isSpace)
@@ -2326,14 +2314,10 @@ export function layPage(state) {
   }
   const openAtoms = new Map();
   if (!state.isScan) {
-    const named = nameStrips.map(strip => tableOfStrip(strip, walls));
     const open = [
-      ...named,
-      ...bandTablesOf(glyphs, parts),
       ...openTablesOf(glyphs, rules, walls, state),
       ...stripedTablesOf(glyphs, parts, walls, state),
-      ...ruledTablesOf(glyphs, parts, walls),
-      ...tickTablesOf(glyphs)
+      ...ruledTablesOf(glyphs, parts, walls)
     ];
     for (const entry of open) {
       const { glyphs: own, ...table } = entry;
@@ -2344,8 +2328,7 @@ export function layPage(state) {
       for (const glyph of own) taken.add(glyph);
       tables.push(table.box);
       atoms.push(table);
-      // No other way to read it knows more than the names in the strip.
-      if (!named.includes(entry)) openAtoms.set(table, own);
+      openAtoms.set(table, own);
     }
     glyphs = glyphs.filter(glyph => !taken.has(glyph));
     for (const atom of atoms) if (isHeadOnly(atom, glyphs)) openAtoms.set(atom, inCells(atom));
@@ -2358,15 +2341,7 @@ export function layPage(state) {
   addTo(walls, margins);
   context.margins = margins;
 
-  // The shapes of a strip are the grounds of names.
-  const inStrips = new Set(
-    nameStrips
-      .filter(({ names }) => names.flat().every(glyph => taken.has(glyph)))
-      .flatMap(({ shapes }) => shapes)
-  );
   let figures = state.isScan ? [] : figuresOf(parts, tables, glyphs);
-  if (inStrips.size)
-    figures = figures.filter(({ shapes }) => !shapes.every(shape => inStrips.has(shape)));
   const inFigure = new Set();
   const { lines: loose, doubles } = figures.length
     ? linesOf(glyphs, walls)
@@ -3141,11 +3116,8 @@ function addRowsBelow(table, glyphs, { level }, walls, state) {
   const byColumn = edges.map(() => []);
   for (const line of linesOf(added, [...walls, ...upright]).lines)
     byColumn[columnAt(line)].push(itemOf(line, state.turn));
-  const isOfValues = values >= (isSure ? 0.4 : 0.6) * count;
-  // Below names in boxes, words in rows of several lines are as good as values.
-  const body = isOfValues
-    ? textTableOf(byColumn.flat(), byColumn, { level, isSure: true })?.atom
-    : rowsBelowNames(byColumn);
+  if (values < (isSure ? 0.4 : 0.6) * count) return [];
+  const body = textTableOf(byColumn.flat(), byColumn, { level, isSure: true })?.atom;
   if (!body || body.columns !== columns) return [];
   const head = table.rows;
   for (const { row, column, lines } of body.cells) {

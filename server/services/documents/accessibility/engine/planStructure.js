@@ -147,6 +147,10 @@ export function planStructure(pages, { doc = null, language, title } = {}) {
   });
   for (const page of [...tornTables(blocks), ...besideTables(blocks)])
     reasons[page].push('unsure-table');
+  // One such line is a row of signs, several are the rows of a table.
+  const ticked = texts.filter(text => holdsTicks([text])).map(({ page }) => page);
+  for (const page of ticked)
+    if (ticked.indexOf(page) < ticked.lastIndexOf(page)) reasons[page].push('unsure-table');
   for (const page of underOtherHeads(blocks)) reasons[page].push('unsure-order');
   blocks = gatherContents(gatherLists(blocks));
 
@@ -645,6 +649,12 @@ const holdsGap = ({ blocks }) =>
     lines?.some(line => partsOf(line).filter(({ text }) => isNumeric(text)).length > 1)
   );
 
+/** Ticks of several columns in one line: nobody hears which column each of them is in. */
+const holdsTicks = blocks =>
+  /(?:^|\s)([xX×✓✔✗✘☑☒●■•])\s+\1(?:\s|$)/u.test(
+    blocks.flatMap(({ lines = [] }) => lines.map(({ text }) => text)).join(' ')
+  );
+
 /** The pages on which a person should look at a table. */
 function oddPages(table, isRecognised) {
   const { page: start, endPage = start } = table;
@@ -673,6 +683,7 @@ function oddParts(table, start, end) {
       own.filter(holdsPair).length > 2 ||
       holdsRows(own) ||
       own.some(holdsGap) ||
+      own.some(({ blocks }) => holdsTicks(blocks)) ||
       holdsLoneValue(own, head) ||
       (!table.isGrouped && holdsText({ cells: own, isDrawn }))
     );

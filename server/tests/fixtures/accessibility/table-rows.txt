@@ -1,14 +1,30 @@
 #### are-the-rows-of-a-table
 "Höfe im Landkreis", de-DE, PDF/UA-1, font-embedded
-page 1: no flag
-  P Höfe im Landkreis
-  Table
-    | * Hof | * Was er annimmt | * Öffnungszeiten
-    | *row Wertstoffhof Ahlen Am Bahnhof 5 48305 Ahlen | Altpapier, Glas Grünschnitt Sperrmüll | Montag 8 bis 12 Uhr Freitag 9 bis 17 Uhr Samstag 9 bis 12 Uhr
-    | *row Wertstoffhof Beckum Am Bahnhof 6 48306 Beckum | Altpapier, Glas Grünschnitt Sperrmüll | Montag 8 bis 12 Uhr Freitag 9 bis 17 Uhr Samstag 9 bis 12 Uhr
-    | *row Wertstoffhof Coesfeld Am Bahnhof 8 48308 Coesfeld | Altpapier, Glas Grünschnitt Sperrmüll | Montag 8 bis 12 Uhr Freitag 9 bis 17 Uhr Samstag 9 bis 12 Uhr
-    | *row Wertstoffhof Detmold Am Bahnhof 7 48307 Detmold | Altpapier, Glas Grünschnitt Sperrmüll | Montag 8 bis 12 Uhr Freitag 9 bis 17 Uhr Samstag 9 bis 12 Uhr
-written: 36 tags 1c1583ab61
+page 1: unsure-order
+  H1 Höfe im Landkreis
+  H2 Hof
+  H2 Wertstoffhof Ahlen
+  P Am Bahnhof 5 48305 Ahlen
+  H2 Wertstoffhof Beckum
+  P Am Bahnhof 6
+  P 48306 Beckum
+  H2 Wertstoffhof Coesfeld
+  P Am Bahnhof 8
+  P 48308 Coesfeld
+  H2 Wertstoffhof Detmold
+  P Am Bahnhof 7
+  P 48307 Detmold
+  H2 Was er annimmt
+  P Altpapier, Glas Grünschnitt Sperrmüll
+  P Altpapier, Glas Grünschnitt Sperrmüll
+  P Altpapier, Glas Grünschnitt Sperrmüll
+  P Altpapier, Glas Grünschnitt Sperrmüll
+  H2 Öffnungszeiten
+  P Montag 8 bis 12 Uhr Freitag 9 bis 17 Uhr Samstag 9 bis 12 Uhr
+  P Montag 8 bis 12 Uhr Freitag 9 bis 17 Uhr Samstag 9 bis 12 Uhr
+  P Montag 8 bis 12 Uhr Freitag 9 bis 17 Uhr Samstag 9 bis 12 Uhr
+  P Montag 8 bis 12 Uhr Freitag 9 bis 17 Uhr Samstag 9 bis 12 Uhr
+written: 24 tags 6e8c4d6d88
 
 #### has-its-columns-and-the-names-over-two-of-them
 "Abfälle in den Gemeinden", de-DE, PDF/UA-1, font-embedded
@@ -28,14 +44,14 @@ written: 56 tags 8c77b6bf56
 
 #### tells-each-tick-with-its-column-and-the-name-over-several
 "Angebot der Häuser", de-DE, PDF/UA-1, font-embedded
-page 1: no flag
+page 1: unsure-table
   P Angebot der Häuser
   Table
-    | *  | * 2w Zugang | * 3w Ausstattung
-    | * Haus | * Rampe | * Aufzug | * WLAN | * Küche | * Garten
-    | *row Nordhaus | x | x |  | x |
-    | *row Südhaus |  | x | x |  | x
-    | *row Westhaus | x |  | x | x |
-    | *row Osthaus |  | x |  | x | x
-    | *row Neubau | x |  | x |  | x
-written: 51 tags be49c4249b
+    | *  | * Zugang | *  | * Ausstattung | *
+    | *row Haus | Rampe Aufzug | WLAN | Küche | Garten
+    | *row Nordhaus | x x |  | x |
+    | *row Südhaus | x | x |  | x
+    | *row Westhaus | x | x | x |
+    | *row Osthaus | x |  | x | x
+    | *row Neubau | x | x |  | x
+written: 51 tags b0782b1eb6

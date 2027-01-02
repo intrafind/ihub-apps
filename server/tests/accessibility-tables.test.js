@@ -450,29 +450,6 @@ describe('names of form fields', () => {
     assert.equal(names[0], 'Number of the account (1/12)');
     assert.equal(names[11], 'Number of the account (12/12)');
   });
-
-  it('lays fields that stand in rows below a drawn head as rows of the table', async () => {
-    const { names, tables } = await planOf(addPage => {
-      const { left, line, field } = addPage();
-      const edges = [60, 160, 300, 500];
-      ['Count', 'Key', 'Remark'].forEach((text, at) =>
-        left(text, edges[at] + 4, 705, { isBold: true })
-      );
-      // The lines between the fields are borders of the fields: nothing on the page draws them.
-      for (const y of [720, 698, 638]) line(60, y, 500, y);
-      for (const x of edges) line(x, 720, x, 698);
-      for (const x of [60, 500]) line(x, 698, x, 638);
-      for (let row = 0; row < 3; row += 1) {
-        for (let at = 0; at < 3; at += 1) {
-          field(edges[at] + 1, 679 - row * 20, edges[at + 1] - edges[at] - 2, 18);
-        }
-      }
-    });
-    assert.equal(tables[0].length, 4);
-    assert.equal(names.length, 9);
-    assert.equal(names[0], 'Count, 1');
-    assert.equal(names[8], 'Remark, 3');
-  });
 });
 
 describe('files that broke a rule of PDF/UA-1', () => {

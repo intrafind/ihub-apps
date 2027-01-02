@@ -245,44 +245,6 @@ export function wrappedTableOf(columns) {
   return { isUnsure };
 }
 
-/**
- * Rows of words below names whose boxes tell the columns: each one starts with more room above it
- * than a text has between its lines, and has something in most columns on its first line.
- *
- * @param {Object[][]} columns - Items by column.
- * @returns {Object|null} The rows as a table.
- */
-export function rowsBelowNames(columns) {
-  const lines = columns.map(own => own.map(({ line }) => line).sort((a, b) => b.base - a.base));
-  const entries = lines
-    .flatMap((own, column) => own.map(line => ({ line, column })))
-    .sort((a, b) => b.line.base - a.line.base);
-  const step = stepIn(lines);
-  if (!Number.isFinite(step) || entries.some(({ line }) => line.turn)) return null;
-  const rows = rowsByGap(entries, step);
-  const isRow = row => {
-    const [{ line: top }] = row;
-    const first = row.filter(({ line }) => top.base - line.base < 0.3 * top.size);
-    return (
-      first.some(({ column }) => !column) &&
-      new Set(first.map(({ column }) => column)).size > 0.5 * columns.length
-    );
-  };
-  if (rows.length < 4 || !rows.every(isRow)) return null;
-  const grid = gridOf(rows, columns.length);
-  const lengthOf = own => textOf(own).length;
-  if (
-    median(
-      grid
-        .flat()
-        .filter(({ length }) => length)
-        .map(lengthOf)
-    ) > 60
-  )
-    return null;
-  return tableOf(columns.flat(), grid).atom;
-}
-
 const isSorted = texts => texts.every((text, at) => !at || text.localeCompare(texts[at - 1]) >= 0);
 
 /** Whether what two columns say differs in kind: names and dates, towns and sentences. */

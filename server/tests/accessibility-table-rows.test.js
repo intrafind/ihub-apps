@@ -7,7 +7,6 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { rgb } from 'pdf-lib';
 import { repaired, textIn } from './helpers/repairedPdf.js';
 
 /** The tables of a page: `*` is the head of a column, `~` of a row, `<4>` stands over four columns. */
@@ -110,8 +109,8 @@ describe('a table of ticks without lines', () => {
   const PLACES = [250, 310, 370, 430, 490];
   const HOUSES = ['Nordhaus', 'Südhaus', 'Westhaus', 'Osthaus', 'Neubau'];
   const isTicked = (row, at) => (row * 3 + at * 2) % 5 < 3;
-  it('tells each tick with its column and the name over several of them', async () => {
-    const { tables } = await marked(({ left, middle }) => {
+  it('goes to a person when the ticks of two columns come out in one cell', async () => {
+    const { reasons } = await marked(({ left, middle }) => {
       left('Angebot der Häuser', 60, 790, { size: 14, isBold: true });
       middle('Zugang', 280, 758, { isBold: true });
       middle('Ausstattung', 430, 758, { isBold: true });
@@ -124,17 +123,7 @@ describe('a table of ticks without lines', () => {
         PLACES.forEach((x, at) => isTicked(row, at) && middle('x', x, 720 - row * 18));
       });
     });
-    assert.equal(tables.length, 1);
-    const [[over, names, ...rows]] = tables;
-    assert.deepEqual(over, ['*', '*<2>Zugang', '*<3>Ausstattung']);
-    assert.deepEqual(names, ['*Haus', '*Rampe', '*Aufzug', '*WLAN', '*Küche', '*Garten']);
-    assert.deepEqual(
-      rows,
-      HOUSES.map((name, row) => [
-        `~${name}`,
-        ...PLACES.map((_, at) => (isTicked(row, at) ? 'x' : ''))
-      ])
-    );
+    assert.ok(reasons.includes('unsure-table'));
   });
 
   it('is not made of a list with boxes in front of the texts', async () => {
@@ -146,51 +135,6 @@ describe('a table of ticks without lines', () => {
     });
     assert.equal(tables.length, 0);
   });
-});
-
-describe('coloured bands with several lines in each column', () => {
-  const GREEN = rgb(0.9, 0.95, 0.85);
-  const STARTS = [60, 250, 400];
-  const placeOf = town => [
-    `Wertstoffhof ${town}`,
-    `Am Bahnhof ${town.length}`,
-    `4830${town.length} ${town}`
-  ];
-  const HOURS = ['Montag 8 bis 12 Uhr', 'Freitag 9 bis 17 Uhr', 'Samstag 9 bis 12 Uhr'];
-  const draw =
-    ({ isInCells }) =>
-    ({ left, area }) => {
-      left('Höfe im Landkreis', 60, 800, { size: 16, isBold: true });
-      ['Hof', 'Was er annimmt', 'Öffnungszeiten'].forEach((name, at) =>
-        left(name, STARTS[at], 770, { isBold: true })
-      );
-      TOWNS.slice(0, 4).forEach((town, row) => {
-        const y = 748 - row * 62;
-        if (isInCells) {
-          area(54, y - 38, 190, 52, GREEN);
-          area(244, y - 38, 150, 52, GREEN);
-          area(394, y - 38, 146, 52, GREEN);
-        } else area(54, y - 38, 486, 52, GREEN);
-        placeOf(town).forEach((text, at) => left(text, 60, y - at * 13, { isBold: !at }));
-        ['Altpapier, Glas', 'Grünschnitt', 'Sperrmüll'].forEach((text, at) =>
-          left(text, 250, y - at * 13)
-        );
-        HOURS.forEach((text, at) => left(text, 400, y - at * 13));
-      });
-    };
-  for (const isInCells of [false, true]) {
-    it(`are the rows of a table${isInCells ? ', drawn cell by cell' : ''}`, async () => {
-      const { tables } = await marked(draw({ isInCells }));
-      assert.equal(tables.length, 1);
-      const [[names, ...rows]] = tables;
-      assert.deepEqual(names, ['*Hof', '*Was er annimmt', '*Öffnungszeiten']);
-      assert.equal(rows.length, 4);
-      rows.forEach((row, at) => {
-        assert.equal(row[0], `~${placeOf(TOWNS[at]).join(' ')}`);
-        assert.equal(row[2], HOURS.join(' '));
-      });
-    });
-  }
 });
 
 describe('the title of a table', () => {

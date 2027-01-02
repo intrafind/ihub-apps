@@ -80,13 +80,11 @@ written: 63 tags 0a29785e0f
 
 #### lays-fields-that-stand-in-rows-below-a-drawn-head-as-rows
 "case", de-DE, PDF/UA-1, font-embedded
-page 1: no flag
+page 1: form-label
   Table
     | * Count | * Key | * Remark
-    |  |  |
-    |  |  |
-    |  |  |
-written: 29 tags 128de4ed75
+    | 3w
+written: 22 tags 70135e2a9c
 
 #### leaves-columns-of-a-running-text-as-they-are
 "Das Amt ist an jedem Werktag von acht Uhr an geöffnet. Am Mittwoch bleibt es geschlossen, auch in den Ferien und an alle", en-GB, PDF/UA-1, font-embedded
