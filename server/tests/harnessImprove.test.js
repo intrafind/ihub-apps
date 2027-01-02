@@ -16,6 +16,7 @@ import {
   causeOf,
   decide,
   exampleOf,
+  withReasoning,
   groupsOf,
   proposalPrompt
 } from '../../tests/evals/harness/improve.mjs';
@@ -229,6 +230,28 @@ describe('the improvement loop', () => {
       messages: [ask, call, result, { role: 'assistant', content: 'Done.' }]
     });
     expect(exampleOf(record, [{ at: at + 1000, body: { contents: [] } }])).toBeNull();
+  });
+
+  it('puts the thought of each model call into its message', () => {
+    const question = { role: 'user', content: 'Do a' };
+    const call = { role: 'assistant', tool_calls: [{ id: '1' }] };
+    const result = { role: 'tool', tool_call_id: '1', content: 'found' };
+    const answer = { role: 'assistant', content: 'Done.' };
+    const thought = text => ({ kind: 'thought', text });
+    expect(
+      withReasoning(
+        [question, call, result, answer],
+        [thought('I look.'), { kind: 'call' }, thought('I have it.'), { kind: 'text' }]
+      )
+    ).toEqual([
+      question,
+      { ...call, reasoning_content: 'I look.' },
+      result,
+      { ...answer, reasoning_content: 'I have it.' }
+    ]);
+    // A thought that is missing could be the one of any call.
+    expect(withReasoning([question, call, result, answer], [thought('I look.')])).toBeNull();
+    expect(withReasoning([question, answer], undefined)).toBeNull();
   });
 
   it('has practice tasks with other data, as often as needed', () => {

@@ -183,6 +183,22 @@ const asText = content =>
   typeof content === 'string' ? content : (content || []).map(part => part?.text || '').join('');
 
 /**
+ * The messages with the reasoning of the run in them, one thought per model call. A model
+ * trained on answers without it learns to answer without thinking. Null when the two do not
+ * fit together, as after a call without a thought.
+ */
+export function withReasoning(messages, steps) {
+  const thoughts = (steps || []).filter(step => step.kind === 'thought').map(step => step.text);
+  const spoken = messages.filter(message => message.role === 'assistant').length;
+  // Earlier turns of a chat are not part of a run: a task is one question.
+  if (!thoughts.length || thoughts.length !== spoken) return null;
+  let next = 0;
+  return messages.map(message =>
+    message.role === 'assistant' ? { ...message, reasoning_content: thoughts[next++] } : message
+  );
+}
+
+/**
  * A run as an example to train on: the last request of its chat holds every message before
  * the answer, with the tool calls and their results. Null when no request fits, or when the
  * provider does not take messages in OpenAI's form.
@@ -201,13 +217,16 @@ export function exampleOf(record, dumps) {
     .sort((a, b) => a.body.messages.length - b.body.messages.length || a.at - b.at)
     .at(-1);
   if (!request) return null;
+  const messages = [...request.body.messages, { role: 'assistant', content: record.answer }];
   return {
     task: record.task,
     attempt: record.attempt,
     startedAt: record.startedAt,
     model: record.model,
     tools: request.body.tools || [],
-    messages: [...request.body.messages, { role: 'assistant', content: record.answer }]
+    // `reasoning` says whether the thoughts are in the messages.
+    reasoning: withReasoning(messages, record.steps) !== null,
+    messages: withReasoning(messages, record.steps) ?? messages
   };
 }
 
