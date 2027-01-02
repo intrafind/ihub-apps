@@ -254,7 +254,42 @@
         "de": "string",
         "en": "string"
       },
-      "type": "string"
+      "type": "string",
+      "upload": {
+        "allowMultiple": "boolean",
+        "audioUpload": {
+          "enabled": "boolean",
+          "maxFileSizeMB": "number",
+          "supportedFormats": "array"
+        },
+        "enabled": "boolean",
+        "fileUpload": {
+          "comments": "string",
+          "enabled": "boolean",
+          "maxFileSizeMB": "number",
+          "speakerNotes": "string",
+          "supportedFormats": "array",
+          "trackedChanges": "string"
+        },
+        "imageUpload": {
+          "enabled": "boolean",
+          "maxFileSizeMB": "number",
+          "resizeImages": "boolean",
+          "supportedFormats": "array"
+        }
+      },
+      "websearch": {
+        "allowModelsWithoutTools": "boolean",
+        "contentMaxLength": "number",
+        "enabled": "boolean",
+        "enabledByDefault": "boolean",
+        "extractContent": "boolean",
+        "maxResults": "number",
+        "maxSearches": "number",
+        "provider": "string",
+        "required": "boolean",
+        "useNativeSearch": "boolean"
+      }
     }
   },
   "GET /api/admin/apps/:appId/_dependants": {
@@ -314,7 +349,26 @@
           "de": "string",
           "en": "string"
         },
-        "type": "string"
+        "type": "string",
+        "upload": {
+          "allowMultiple": "boolean",
+          "audioUpload": "object",
+          "enabled": "boolean",
+          "fileUpload": "object",
+          "imageUpload": "object"
+        },
+        "websearch": {
+          "allowModelsWithoutTools": "boolean",
+          "contentMaxLength": "number",
+          "enabled": "boolean",
+          "enabledByDefault": "boolean",
+          "extractContent": "boolean",
+          "maxResults": "number",
+          "maxSearches": "number",
+          "provider": "string",
+          "required": "boolean",
+          "useNativeSearch": "boolean"
+        }
       },
       "children": [],
       "parent": "null"
@@ -2486,23 +2540,23 @@
       ]
     }
   },
-  "GET /api/admin/integrations/installed/:id/skill-files": {
-    "status": 400,
+  "GET /api/admin/integrations/installed/:id/projects": {
+    "status": 409,
     "shape": {
       "code": "string",
       "detail": "string",
-      "details": {},
       "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
     }
   },
-  "GET /api/admin/integrations/installed/:id/projects": {
-    "status": 409,
+  "GET /api/admin/integrations/installed/:id/skill-files": {
+    "status": 400,
     "shape": {
       "code": "string",
       "detail": "string",
+      "details": {},
       "requestId": "string",
       "status": "number",
       "title": "string",
@@ -5406,7 +5460,46 @@
         "de": "string",
         "en": "string"
       },
-      "type": "string"
+      "type": "string",
+      "upload": {
+        "allowMultiple": "boolean",
+        "audioUpload": {
+          "enabled": "boolean",
+          "maxFileSizeMB": "number",
+          "supportedFormats": "array"
+        },
+        "enabled": "boolean",
+        "fileUpload": {
+          "comments": "string",
+          "enabled": "boolean",
+          "maxFileSizeMB": "number",
+          "speakerNotes": "string",
+          "supportedFormats": "array",
+          "trackedChanges": "string"
+        },
+        "imageUpload": {
+          "enabled": "boolean",
+          "maxFileSizeMB": "number",
+          "resizeImages": "boolean",
+          "supportedFormats": "array"
+        }
+      },
+      "websearch": {
+        "allowModelsWithoutTools": "boolean",
+        "contentMaxLength": "number",
+        "enabled": "boolean",
+        "enabledByDefault": "boolean",
+        "extractContent": "boolean",
+        "maxResults": "number",
+        "maxSearches": "number",
+        "provider": "string",
+        "required": "boolean",
+        "useNativeSearch": "boolean"
+      },
+      "websearchAvailability": {
+        "native": ["string"],
+        "script": "boolean"
+      }
     }
   },
   "GET /api/apps/:appId/chat/:chatId": {

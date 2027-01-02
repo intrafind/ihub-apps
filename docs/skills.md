@@ -9,8 +9,8 @@ adminPage: /admin/skills
 
 A skill packages know-how for a task: instructions the model follows and, optionally, reference
 files it can read. iHub uses the Agent Skills format (agentskills.io), the same `SKILL.md` format
-Claude, ChatGPT and Gemini read. Skills need the **Agent Skills** feature (`skills`, preview,
-off by default) under **Admin → Features**.
+Claude, ChatGPT and Gemini read. Skills need the **Agent Skills** feature (`skills`, preview)
+under **Admin → Features**. It is on in new installations. An update leaves it as it was.
 
 There are two kinds:
 

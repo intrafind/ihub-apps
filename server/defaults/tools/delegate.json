@@ -35,8 +35,8 @@
         },
         "maxItems": 5,
         "description": {
-          "en": "Ids of files of this chat (file_…, from chat_files_list) whose text the sub-agent gets with the task",
-          "de": "IDs von Dateien dieses Chats (file_…, aus chat_files_list), deren Text der Sub-Agent mit der Aufgabe erhält"
+          "en": "Ids of files of this chat (file_…, from chat_files_list) whose text the sub-agent gets with the task, at most the first 20,000 characters of each",
+          "de": "IDs von Dateien dieses Chats (file_…, aus chat_files_list), deren Text der Sub-Agent mit der Aufgabe erhält, je Datei höchstens die ersten 20.000 Zeichen"
         }
       },
       "background": {

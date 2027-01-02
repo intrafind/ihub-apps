@@ -1,6 +1,7 @@
 {
-  "skills": false,
+  "skills": true,
   "workflows": false,
   "usageTracking": true,
-  "toolsService": false
+  "toolsService": false,
+  "subAgents": true
 }

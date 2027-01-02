@@ -21,6 +21,7 @@
  *
  * @module services/loop/contextCompaction
  */
+import { changedTurn } from '../../adapters/toolCalling/googleToolCombination.js';
 import { estimateTokens } from '../../../shared/tokenEstimator.js';
 import { estimateTranscriptTokens } from './contextTracker.js';
 import { isLLMError } from './contracts/errors.js';
@@ -44,13 +45,15 @@ export function microcompactMessages(messages, opts = {}) {
     if (isCondensedContent(msg.content)) return msg;
     const isCompactable = msg.role === 'tool' || msg.role === 'assistant';
     if (!isCompactable || msg.content.length <= maxChars) return msg;
-    freedChars += msg.content.length;
-    collapsed += 1;
     const head = msg.content.slice(0, 200).replace(/\s+/g, ' ');
-    return {
+    const shortened = changedTurn(msg, {
       ...msg,
       content: `[older ${msg.role} output elided to save context — ${msg.content.length} chars. Preview: ${head}…]`
-    };
+    });
+    if (!shortened) return msg;
+    freedChars += msg.content.length;
+    collapsed += 1;
+    return shortened;
   });
   return { messages: out, freedChars, collapsed };
 }
@@ -106,19 +109,23 @@ export function shrinkFailedToolCalls(messages, opts = {}) {
   let shortened = 0;
   const out = messages.map(message => {
     if (message?.role !== 'assistant' || !Array.isArray(message.tool_calls)) return message;
-    let changed = false;
+    let freed = 0;
+    let count = 0;
     const calls = message.tool_calls.map(call => {
       const args = String(call?.function?.arguments ?? '');
       if (!failed.has(call?.id) || call.id === newest || args.length <= maxArgsChars) return call;
       const replacement = JSON.stringify({
         omitted: `the arguments of this failed call (${args.length} characters) were removed to free context; its error is in its result`
       });
-      freedChars += args.length - replacement.length;
-      shortened += 1;
-      changed = true;
+      freed += args.length - replacement.length;
+      count += 1;
       return { ...call, function: { ...call.function, arguments: replacement } };
     });
-    return changed ? { ...message, tool_calls: calls } : message;
+    const shorter = count > 0 ? changedTurn(message, { ...message, tool_calls: calls }) : null;
+    if (!shorter) return message;
+    freedChars += freed;
+    shortened += count;
+    return shorter;
   });
   return { messages: out, freedChars, shortened };
 }
@@ -225,7 +232,7 @@ export function elideRetriedCallArguments(messages) {
   const candidates = new Set();
   messages.forEach((message, index) => {
     if (message?.role !== 'assistant' || !Array.isArray(message.tool_calls)) return;
-    if (message.thoughtSignatures?.length) return;
+    if (message.thoughtSignatures?.length || message.providerContent) return;
     for (const call of message.tool_calls) {
       const text = call?.function?.arguments;
       if (

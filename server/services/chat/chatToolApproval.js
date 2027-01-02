@@ -47,6 +47,7 @@ import { isCondensedContent } from '../loop/findingsDigest.js';
 import { cutBeforeSecrets, installationSecretsOrNone } from '../guardrails/detectors/secrets.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../loop/nudges.js';
 import logger from '../../utils/logger.js';
+import { changedTurn } from '../../adapters/toolCalling/googleToolCombination.js';
 import defaultInteractionService from '../loop/InteractionService.js';
 import { authorizeInteraction as defaultAuthorizeInteraction } from '../loop/runAccess.js';
 import {
@@ -148,6 +149,10 @@ function slim(message, limit) {
   ) {
     out.thoughtSignatures = message.thoughtSignatures;
   }
+  // The turn as the provider sent it goes back whole or not at all: without its
+  // search parts the provider can refuse the call after the approved tool ran.
+  // Too long for the whole transcript, the approval is cancelled before that.
+  if (message.providerContent) out.providerContent = message.providerContent;
   return out;
 }
 
@@ -300,7 +305,7 @@ export function withCallArguments(transcript, toolCallId, args) {
   return (Array.isArray(transcript) ? transcript : []).map(message => {
     if (message?.role !== 'assistant' || !Array.isArray(message.tool_calls)) return message;
     if (!message.tool_calls.some(call => call?.id === toolCallId)) return message;
-    return {
+    const edited = {
       ...message,
       tool_calls: message.tool_calls.map(call =>
         call?.id === toolCallId
@@ -308,6 +313,7 @@ export function withCallArguments(transcript, toolCallId, args) {
           : call
       )
     };
+    return changedTurn(message, edited) ?? edited;
   });
 }
 

@@ -42,6 +42,7 @@ jest.unstable_mockModule('../../services/tools/webSearchResolver.js', () => ({
   resolveWebSearchEngine: jest.fn(() => null),
   resolveWebSearchEngineTool: jest.fn(() => null),
   isWebSearchAvailableTo: jest.fn(() => false),
+  nativeSearchTakesTools: jest.fn(() => true),
   describeWebSearchAvailability: jest.fn(async () => ({})),
   resolveNativeWebSearchFallbackTools: jest.fn(async () => [])
 }));

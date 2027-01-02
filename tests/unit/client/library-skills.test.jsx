@@ -260,6 +260,17 @@ test('a skill card opens its details; ?skill= links open them too', async () => 
   expect(await screen.findByText('details:brand-voice')).toBeInTheDocument();
 });
 
+test('a skill card is no button itself: its name opens the details', async () => {
+  renderLibrary('/prompts?type=skills');
+  await waitFor(() => expect(screen.getAllByTestId('skill-card')).toHaveLength(2));
+  for (const card of screen.getAllByTestId('skill-card')) {
+    expect(card).not.toHaveAttribute('role');
+    expect(card).not.toHaveAttribute('tabindex');
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Show skill brand-voice' }));
+  expect(await screen.findByText('details:brand-voice')).toBeInTheDocument();
+});
+
 test('a global skill can be copied to my skills from its card', async () => {
   renderLibrary('/prompts?type=skills');
   await waitFor(() => expect(screen.getAllByTestId('skill-card')).toHaveLength(2));

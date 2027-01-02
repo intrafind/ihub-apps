@@ -54,6 +54,17 @@ export const ROUND_CAP_NUDGE =
   'some details are missing, state them briefly but still deliver the best complete ' +
   'answer you can.';
 
+/**
+ * The round limit while the provider searches the web itself: that search runs
+ * inside the answer's own call and costs no round, so it stays on.
+ */
+export const ROUND_CAP_SEARCH_NUDGE =
+  '[system] You have reached the tool-use round limit for this step. Do NOT call any ' +
+  'more functions. The built-in web search still works: use it for this answer where ' +
+  'you need current facts. Produce your COMPLETE final response now, in full, exactly ' +
+  'as instructed, not a summary of what you did. If some details are missing, state ' +
+  'them briefly but still deliver the best complete answer you can.';
+
 export const TIME_WRAP_UP_NUDGE =
   '[system] Your time for this task is almost used up. Do NOT call any more tools. ' +
   'Using everything you have gathered so far, produce your COMPLETE final response ' +

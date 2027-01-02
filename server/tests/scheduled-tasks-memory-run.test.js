@@ -275,6 +275,8 @@ describe('when the model cannot be given tools', () => {
       tools: []
     };
     assert.equal(modelCanCallTools(google), false);
+    const newer = { ...google, model: { ...google.model, modelId: 'gemini-4-neon' } };
+    assert.equal(modelCanCallTools(newer), true, 'Gemini 3 and later take both');
     const anthropic = {
       model: { id: 'cl', provider: 'anthropic', supportsTools: 'auto' },
       llmOptions: { nativeWebSearch: { provider: 'anthropic' } },

@@ -1,7 +1,12 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { filenameParameter, settingsParameter, textEditsParameter } from '../editToolParameters.js';
+import {
+  changesParameter,
+  filenameParameter,
+  settingsParameter,
+  textEditsParameter
+} from '../editToolParameters.js';
 
 /**
  * Definition of the tool the `pptx` system skill brings (see
@@ -117,12 +122,31 @@ export const EDIT_PPTX_TOOL = {
     type: 'object',
     properties: {
       filename: filenameParameter('strategy-2027.pptx', 'presentation'),
-      changes: {
-        type: 'array',
-        description:
-          'Slide operations, applied in order: {"op":"replace","slide":3,"with":{…slide…}}, {"op":"update","slide":2,"set":{"title":"New title","chart":{…}}} (null removes a field), {"op":"insert","after":4,"slide":{…slide…}} (after 0 = first), {"op":"delete","slide":5}, {"op":"move","slide":6,"to":2}. A slide is written as in create_pptx.',
-        items: { type: 'object' }
-      },
+      changes: changesParameter(
+        'Slide operations, applied in order: {"op":"replace","slide":3,"with":{…slide…}}, {"op":"update","slide":2,"set":{"title":"New title","chart":{…}}} (null removes a field), {"op":"insert","after":4,"with":{…slide…}} (after 0 = first), {"op":"delete","slide":5}, {"op":"move","slide":6,"to":2}. A slide is written as in create_pptx.',
+        ['replace', 'update', 'insert', 'delete', 'move'],
+        {
+          slide: {
+            type: 'integer',
+            description:
+              'The number of the slide to change. Needed by every operation except insert.'
+          },
+          with: {
+            type: 'string',
+            description: 'replace, insert: the new slide as JSON, written as in create_pptx.'
+          },
+          set: {
+            type: 'string',
+            description:
+              'update: the fields of the slide to change as JSON, e.g. {"title":"New title"}; null removes a field.'
+          },
+          after: {
+            type: 'integer',
+            description: 'insert: the slide number to insert after; 0 makes it the first.'
+          },
+          to: { type: 'integer', description: 'move: the new slide number.' }
+        }
+      ),
       edits: textEditsParameter(
         'Replacements in the texts of the slides (titles, bullets, table cells, notes), applied after "changes". Each oldText must occur exactly once in all of them.'
       ),
