@@ -57,6 +57,7 @@ import {
   userAppOwnerSnapshot
 } from '../services/userApps/userAppAccess.js';
 import { documentPlaces } from '../services/userWorkflows/documentPlaces.js';
+import { draftCapabilitiesFor } from '../services/userWorkflows/draftCapabilities.js';
 import {
   getUserWorkflowRepository,
   isUserWorkflowId,
@@ -904,10 +905,18 @@ export default function registerUserWorkflowRoutes(
    *       the workflow as it stands in the editor (unsaved, with the caller's own changes;
    *       its name, steps and results are read), the id of the stored workflow it edits,
    *       and the language. Who may draft is as for `_draft-steps`. A model answers with the
-   *       whole list of simple steps in order: `{ name, description, steps, reply }`. An entry
-   *       `{ id }` keeps that step of the workflow (with the `title`, `task` or `lookFor` it
-   *       changes, and for a For each the `inside` it changes); an entry with `kind` is a new
-   *       step; a step left out is removed. `steps` is null when the answer keeps the steps
+   *       whole list of steps in order: `{ name, description, inputs, steps, reply, leftOut }`.
+   *       An entry `{ id }` keeps that step of the workflow (with the `title`, the words and the
+   *       settings it changes, for a For each the `inside` and for a Branch the `yes` and `no` it
+   *       changes); an entry with `kind` (`find`, `forEach`, `assistant`, `report`, `extract`,
+   *       `check`, `ask`, `branch`, `action`) is a new step; a step left out is removed. What a
+   *       step reads is named by the id or title of a step above or by a Start input
+   *       (`{ from, field }`), never by a reference. `inputs` are the Start inputs to add or
+   *       change. `leftOut` names what the answer held and the draft does not:
+   *       `{ name, reason }`, `reason` one of `kind`, `place`, `search`, `limit`, `noWords`,
+   *       `webSearch`, `action`, `skill`, `input`, `inputType`, `byHand`. Only web search, actions
+   *       and skills that are set up and that the caller may use are offered to the model.
+   *       `steps` is null when the answer keeps the steps
    *       (a question back to the caller in `reply`). Nothing is stored. Counts against the
    *       caller's budget of drafting turns. `WORKFLOW_DRAFT_INVALID_ANSWER` (502) when the
    *       answer held neither steps nor a reply.
@@ -941,6 +950,11 @@ export default function registerUserWorkflowRoutes(
       const draft = await draftWorkflow({
         ...request,
         user: req.user,
+        capabilities: await draftCapabilitiesFor({
+          user: req.user,
+          language: request.language,
+          settings: requireUserWorkflows(req).settings
+        }),
         signal: controller.signal,
         ...(llmClient ? { llmClient } : {})
       });

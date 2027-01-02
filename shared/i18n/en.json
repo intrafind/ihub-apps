@@ -14404,6 +14404,7 @@
       "again": "Test again",
       "cancel": "Cancel test",
       "cancelFailed": "The test could not be cancelled. Please try again.",
+      "fix": "Fix it in the conversation",
       "outdated": "You changed the workflow after this test started. Test again to see the change."
     },
     "live": "Live",
@@ -15157,7 +15158,25 @@
       "hintChange": "For example: \"Also list the contract end dates\" or \"Remove the summary\". Enter sends, Shift+Enter starts a new line.",
       "open": "Build or change it in a conversation",
       "close": "Close the conversation",
-      "closed": "The conversation is closed."
+      "closed": "The conversation is closed.",
+      "leftOut": "Left out: {{things}}.",
+      "leftOutThing": "“{{name}}” ({{reason}})",
+      "leftOutReasons": {
+        "kind": "there is no such step",
+        "place": "such a step cannot be there",
+        "search": "no document search is set up",
+        "limit": "too many steps at once",
+        "noWords": "it was not clear what it should do",
+        "webSearch": "web search is not available to you",
+        "action": "this action is not available to you",
+        "skill": "this skill is not available to you",
+        "input": "the action has no such input",
+        "inputType": "the input cannot be of this type",
+        "byHand": "it was set by hand in more detail"
+      },
+      "unfinished": "Still to fill in by you: {{steps}}.",
+      "fixTestStep": "The test stopped at the step “{{step}}” with this error: {{error}}\nPlease change the workflow so that it works.",
+      "fixTest": "The test stopped with this error: {{error}}\nPlease change the workflow so that it works."
     },
     "run": {
       "startedAt": "Started {{time}}",

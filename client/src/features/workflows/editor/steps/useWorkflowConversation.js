@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { unfinishedSteps } from './draftSettings';
 import { applyWorkflowDraft } from './simpleSteps';
 
 /** The steps an answer added or changed, as the step list marks them; null for none. */
@@ -26,12 +27,16 @@ function marksOf(added, changed) {
  * @param {string} params.language
  * @param {boolean} [params.keepHandWiring=false] - See {@link applyWorkflowDraft}.
  * @param {boolean} [params.keepLanguages=false] - See {@link applyWorkflowDraft}.
+ * @param {Object[]|null} [params.tools=null] - The tools of the editor's catalog, for the inputs an
+ *   action needs.
  * @returns {{send: Function, changeByHand: Function, undo: Function, canUndo: boolean,
  *   marks: Object|null, drafting: boolean, setDrafting: Function, reset: Function,
- *   usedChat: boolean, chatSaved: Function}}
+ *   usedChat: boolean, chatSaved: Function, request: {key: number, text: string}|null,
+ *   ask: (text: string) => void, requestTaken: () => void}}
  *   `changeByHand` replaces the page's own `onChange` for every change a person makes;
  *   `reset` is for Discard: an answer still on its way then changes nothing. `usedChat`: an
- *   answer changed what the next save stores; `chatSaved` is called after that save.
+ *   answer changed what the next save stores; `chatSaved` is called after that save. `ask` has the
+ *   conversation send a text for the person (`request`), such as a failed test.
  */
 export default function useWorkflowConversation({
   workflow,
@@ -39,7 +44,8 @@ export default function useWorkflowConversation({
   draft,
   language,
   keepHandWiring = false,
-  keepLanguages = false
+  keepLanguages = false,
+  tools = null
 }) {
   // The steps the conversation added or changed, marked until the next change by hand.
   const [marks, setMarks] = useState(null);
@@ -56,6 +62,10 @@ export default function useWorkflowConversation({
   }, []);
   // A message waits for its answer: saving waits too, so it saves what the person sees.
   const [drafting, setDrafting] = useState(false);
+  // A text another part of the page has the conversation send, until it took it.
+  const [request, setRequest] = useState(null);
+  const ask = useCallback(text => setRequest(last => ({ key: (last?.key ?? 0) + 1, text })), []);
+  const requestTaken = useCallback(() => setRequest(null), []);
   // The workflow as it is now, for an answer that comes after the person changed it.
   const workflowRef = useRef(workflow);
   useEffect(() => {
@@ -104,9 +114,16 @@ export default function useWorkflowConversation({
         onChange(result.workflow);
       }
       setMarks(marksOf(added, changed));
-      return { reply: answer.reply, added: added.length, changed: changed.length, removed };
+      return {
+        reply: answer.reply,
+        added: added.length,
+        changed: changed.length,
+        removed,
+        leftOut: answer.leftOut || [],
+        unfinished: unfinishedSteps(result.workflow, [...added, ...changed], tools)
+      };
     },
-    [draft, language, onChange, keepHandWiring, keepLanguages, noteUsedChat]
+    [draft, language, onChange, keepHandWiring, keepLanguages, noteUsedChat, tools]
   );
 
   const changeByHand = useCallback(
@@ -138,6 +155,7 @@ export default function useWorkflowConversation({
     setBeforeAnswer(null);
     noteUsedChat(false);
     setDrafting(false);
+    setRequest(null);
   }, [noteUsedChat]);
 
   const chatSaved = useCallback(() => {
@@ -155,6 +173,9 @@ export default function useWorkflowConversation({
     setDrafting,
     reset,
     usedChat,
-    chatSaved
+    chatSaved,
+    request,
+    ask,
+    requestTaken
   };
 }

@@ -75,9 +75,30 @@ function EffectsNotice({ workflow }) {
   );
 }
 
+/** How much of an error the conversation is told: a message holds 2,000 characters. */
+const ERROR_MAX = 1400;
+
+/** What the conversation is told of a failed test: the step it stopped at, and the error. */
+function failureInWords(t, language, steps, error) {
+  const id = error.itemStepId || error.stepId;
+  const step = (steps || []).find(entry => entry.id === id);
+  const said = String(error.message || error).slice(0, ERROR_MAX);
+  return step
+    ? t(
+        'workflows.conversation.fixTestStep',
+        'The test stopped at the step “{{step}}” with this error: {{error}}\nPlease change the workflow so that it works.',
+        { step: stepTitle(t, step, language).slice(0, 200), error: said }
+      )
+    : t(
+        'workflows.conversation.fixTest',
+        'The test stopped with this error: {{error}}\nPlease change the workflow so that it works.',
+        { error: said }
+      );
+}
+
 /** The run of the test: its state, a question it asks, its result and its steps with their values. */
-function TestRun({ executionId, outdated, onAgain }) {
-  const { t } = useTranslation();
+function TestRun({ executionId, steps, outdated, onAgain, onFix }) {
+  const { t, i18n } = useTranslation();
   const announce = useAnnounce();
   const { state, loading, error, respondToCheckpoint, cancelExecution, refetch } =
     useWorkflowExecution(executionId);
@@ -185,6 +206,17 @@ function TestRun({ executionId, outdated, onAgain }) {
               {lastError.message || String(lastError)}
             </p>
           )}
+          {lastError && onFix && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-2"
+              onClick={() => onFix(failureInWords(t, i18n.language, steps, lastError))}
+              data-testid="workflow-test-fix"
+            >
+              {t('workflows.test.fix', 'Fix it in the conversation')}
+            </Button>
+          )}
         </div>
       )}
       {results.length > 0 && (
@@ -235,6 +267,8 @@ function TestRun({ executionId, outdated, onAgain }) {
  * @param {(error: Error|null) => void} [props.onProblems] - Shows what the server said about
  *   the steps; null when a new test starts.
  * @param {boolean} [props.disabled=false] - The workflow is being changed right now.
+ * @param {(text: string) => void} [props.onFix] - Has the conversation change the workflow after a
+ *   failed test. Where the panel covers the page it closes, so that the answer is seen.
  * @param {() => void} props.onClose
  */
 function WorkflowTestPanel({
@@ -244,12 +278,13 @@ function WorkflowTestPanel({
   errorMessage,
   onProblems,
   disabled = false,
+  onFix = null,
   onClose
 }) {
   const { t, i18n } = useTranslation();
   const announce = useAnnounce();
   const acknowledgement = useAiAcknowledgement();
-  const { panelRef, closeRef, dialogProps } = useOverlayPanel({ onClose });
+  const { panelRef, closeRef, overlay, dialogProps } = useOverlayPanel({ onClose });
   const [entered, setEntered] = useState({});
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState(null);
@@ -354,8 +389,17 @@ function WorkflowTestPanel({
         <TestRun
           key={test.executionId}
           executionId={test.executionId}
+          steps={workflow.steps}
           outdated={test.shape !== shape}
           onAgain={() => setTest(null)}
+          onFix={
+            onFix && !disabled
+              ? text => {
+                  if (overlay) onClose();
+                  onFix(text);
+                }
+              : null
+          }
         />
       ) : (
         // No <form>: the file and search pickers of the fields open inside this

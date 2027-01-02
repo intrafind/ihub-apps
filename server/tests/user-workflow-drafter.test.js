@@ -542,3 +542,257 @@ describe('draftWorkflow', () => {
     assert.deepEqual(changed.steps.at(-1), { id: 'report' });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Steps of every kind, and what is set up here
+// ---------------------------------------------------------------------------
+
+const CAPABILITIES = {
+  webSearch: 'brave',
+  webSearchIds: ['brave'],
+  actions: [
+    {
+      id: 'jira:create',
+      name: 'Jira: Create issue',
+      description: 'Creates an issue.',
+      inputs: [
+        { name: 'summary', type: 'string', required: true, description: 'The title' },
+        { name: 'points', type: 'number', required: false, description: '' }
+      ]
+    }
+  ],
+  skills: [{ name: 'house-style', description: 'How we write' }]
+};
+const PLACES = { ifinder: true, project: false };
+const EMPTY = { steps: [{ id: 'start', kind: 'start' }] };
+
+describe('sanitizeWorkflowDraft: steps of every kind', () => {
+  const clean = (answer, workflow = EMPTY, capabilities = CAPABILITIES) =>
+    sanitizeWorkflowDraft(answer, workflow, PLACES, capabilities);
+
+  it('takes inputs, a question, a check, a branch and an action with their settings', () => {
+    const draft = clean({
+      inputs: [
+        { name: 'Customer name', type: 'text', label: 'Customer', required: true },
+        { name: 'tone', type: 'select', options: ['formal', 'formal', 'kind'] },
+        { name: 'place', type: 'project' }
+      ],
+      steps: [
+        {
+          kind: 'assistant',
+          title: 'Write',
+          task: 'Write it.',
+          tools: ['web-search', 'jira:create', 'jira.create', 'slack:send'],
+          skills: ['house-style', 'unknown'],
+          fields: [{ name: 'risk level', type: 'choice', options: ['low', 'high'] }, { name: 'x' }]
+        },
+        { kind: 'ask', title: 'Ok?', question: 'Is {{secret}} ok?', answer: 'approve' },
+        {
+          kind: 'branch',
+          title: 'Way',
+          if: { from: 'Ok?', is: 'approve', ref: 'steps.x' },
+          yes: [
+            {
+              kind: 'action',
+              title: 'Ticket',
+              action: 'jira:create',
+              with: { summary: { from: 'Write' }, points: '3', nope: 'x' }
+            }
+          ],
+          no: []
+        },
+        { kind: 'check', title: 'Good?', criteria: ['It is short.'], of: 'Write' }
+      ]
+    });
+    assert.deepEqual(draft.inputs, [
+      { name: 'Customer_name', label: 'Customer', required: true, type: 'text' },
+      { name: 'tone', type: 'select', options: ['formal', 'kind'] }
+    ]);
+    assert.deepEqual(draft.steps, [
+      {
+        kind: 'assistant',
+        title: 'Write',
+        task: 'Write it.',
+        tools: ['brave', 'jira:create'],
+        skills: ['house-style'],
+        fields: [{ name: 'risk_level', type: 'choice', options: ['low', 'high'] }]
+      },
+      { kind: 'ask', title: 'Ok?', question: 'Is  ok?', answer: 'review' },
+      {
+        kind: 'branch',
+        title: 'Way',
+        if: { from: 'Ok?', is: 'approve' },
+        yes: [
+          {
+            kind: 'action',
+            title: 'Ticket',
+            action: 'jira:create',
+            with: { summary: { from: 'Write' }, points: 3 }
+          }
+        ],
+        no: []
+      },
+      { kind: 'check', title: 'Good?', criteria: ['It is short.'], of: 'Write' }
+    ]);
+    assert.deepEqual(draft.leftOut, [
+      { name: 'slack:send', reason: 'action' },
+      { name: 'unknown', reason: 'skill' },
+      { name: 'nope', reason: 'input' },
+      { name: 'place', reason: 'inputType' }
+    ]);
+  });
+
+  it('leaves out what is not set up, and says what and why', () => {
+    const draft = clean(
+      {
+        steps: [
+          { kind: 'send-email', title: 'Mail it' },
+          { kind: 'action', title: 'Ticket', action: 'jira:create' },
+          { kind: 'assistant', title: 'Look it up', task: 'Look.', tools: ['web-search'] },
+          { kind: 'branch', title: 'Empty', if: { from: 'x' }, yes: [], no: [] },
+          { kind: 'forEach', title: 'Each', inside: [{ kind: 'report', title: 'R', task: 'x' }] }
+        ]
+      },
+      EMPTY,
+      { webSearch: null, webSearchIds: [], actions: [], skills: [] }
+    );
+    assert.deepEqual(draft.steps, [
+      { kind: 'assistant', title: 'Look it up', task: 'Look.' },
+      { kind: 'forEach', title: 'Each', inside: [] }
+    ]);
+    assert.deepEqual(
+      draft.leftOut.map(({ name, reason }) => `${name}: ${reason}`),
+      [
+        'Mail it: kind',
+        'jira:create: action',
+        'web-search: webSearch',
+        'Empty: noWords',
+        'R: place'
+      ]
+    );
+  });
+
+  const STORED = {
+    steps: [
+      { id: 'start', kind: 'start', inputs: { 'topic-1': { type: 'text' } } },
+      {
+        id: 'write',
+        kind: 'agent-step',
+        instructions: 'Write.',
+        tools: ['brave', 'old:tool'],
+        outputSchema: { type: 'object', properties: { list: { type: 'array', items: {} } } }
+      },
+      {
+        id: 'way',
+        kind: 'branch',
+        when: { and: [{ exists: { ref: 'input.topic-1' } }] },
+        ifTrue: ['send']
+      },
+      {
+        id: 'send',
+        kind: 'action',
+        action: 'jira:create',
+        with: { summary: { ref: 'steps.write.output.text' } }
+      },
+      { id: 'ok', kind: 'ask-person', question: 'Fine?', answer: 'confirm' }
+    ]
+  };
+
+  it('shows each step with its settings, the steps of a branch below their way', () => {
+    assert.equal(
+      outlineWorkflow(STORED, 'en', CAPABILITIES),
+      [
+        '- Start input "topic-1" (text)',
+        '- id "write", assistant (task: Write.) [tools: ["web-search","old:tool"], fields: (set by hand, you cannot change it)]',
+        '- id "way", branch [if: (set by hand, you cannot change it)]',
+        '  yes:',
+        '    - id "send", action [action: "jira:create", with: {"summary":{"from":"write","field":"text"}}]',
+        '  no: (no steps)',
+        '- id "ok", ask (question: Fine?) [answer: "yesno"]'
+      ].join('\n')
+    );
+  });
+
+  it('keeps what a step has, and never changes what was set by hand', () => {
+    const draft = clean(
+      {
+        inputs: [{ name: 'topic-1', type: 'number' }],
+        steps: [
+          {
+            id: 'write',
+            tools: ['web-search', 'old:tool'],
+            fields: [{ name: 'a', type: 'text' }]
+          },
+          { id: 'way', title: 'Way', if: { from: 'write' }, yes: [{ id: 'send' }, { id: 'ok' }] }
+        ]
+      },
+      STORED
+    );
+    assert.deepEqual(draft.steps, [
+      { id: 'write', tools: ['brave', 'old:tool'] },
+      { id: 'way', title: 'Way', yes: [{ id: 'send' }, { id: 'ok' }] }
+    ]);
+    assert.deepEqual(draft.inputs, []);
+    assert.deepEqual(
+      draft.leftOut.map(({ reason }) => reason),
+      ['byHand', 'byHand', 'inputType']
+    );
+  });
+
+  it('puts a long criterion the model saw only in part back whole', () => {
+    const long = `The text ${'names every source '.repeat(40)}`.trim();
+    const workflow = { steps: [{ id: 'c', kind: 'check', target: 'input.x', criteria: [long] }] };
+    const shown = /criteria: (\[.*\])\]$/.exec(outlineWorkflow(workflow, 'en'))[1];
+    const [cut] = JSON.parse(shown);
+    assert.match(cut, /\[…cut\]$/);
+    const draft = clean({ steps: [{ id: 'c', criteria: [cut, 'It is short.'] }] }, workflow);
+    assert.deepEqual(draft.steps[0].criteria, [long, 'It is short.']);
+  });
+});
+
+describe('draftWorkflow: what is set up here', () => {
+  const ask = async capabilities => {
+    const llm = client('{"reply":"Which one?"}');
+    await draftWorkflow({
+      messages: [{ role: 'user', text: 'Create a Jira issue' }],
+      workflow: EMPTY,
+      language: 'en',
+      user: {},
+      llmClient: llm,
+      pickModel: () => MODEL,
+      places: PLACES,
+      ...(capabilities ? { capabilities } : {})
+    });
+    return llm.calls[0].messages[0].content;
+  };
+
+  it('names the actions with their inputs, web search and the skills', async () => {
+    const system = await ask(CAPABILITIES);
+    assert.match(
+      system,
+      /"jira:create": Jira: Create issue\. Creates an issue\. Inputs: "summary" \(string, required, The title\); "points" \(number\)\./
+    );
+    assert.match(system, /"tools": \["web-search"\]/);
+    assert.match(system, /"house-style": How we write/);
+    assert.doesNotMatch(system, /Not set up here/);
+  });
+
+  it('says what is not set up, and offers none of it', async () => {
+    const system = await ask(null);
+    assert.match(system, /Not set up here: web search, an action of another system .*, skills\./);
+    assert.doesNotMatch(system, /- "action": calls/);
+  });
+
+  it('shows the actions nearest to what was said when there are many', async () => {
+    const many = Array.from({ length: 200 }, (_, index) => ({
+      id: `sys:a${index}`,
+      name: `Other thing ${index}`,
+      description: '',
+      inputs: []
+    }));
+    const system = await ask({ ...CAPABILITIES, actions: [...many, ...CAPABILITIES.actions] });
+    assert.match(system, /"jira:create"/);
+    assert.match(system, /\(40 of 201;/);
+    assert.equal(system.match(/"sys:a\d+"/g).length, 39);
+  });
+});

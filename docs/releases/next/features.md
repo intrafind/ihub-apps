@@ -766,7 +766,7 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - Pick a step's model, tools and action from lists; an action then shows one field for each input it takes.
 - Insert earlier results into a text from a list, and build conditions and returned fields row by row. No IDs, braces or JSON.
 - Let a **For each** repeat until a condition holds, limit a step's time, and search one fixed project or search profile.
-- Or say it: **Build or change it in a conversation** opens an assistant beside the list that adds, changes or removes steps.
+- Or say it: **Build or change it in a conversation** opens an assistant beside the list that adds, changes or removes steps of every kind but **Write result**. When a test fails, **Fix it in the conversation** sends it the error.
 - Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
 - While your run works, its page shows under each step the searches, tools and connected systems it uses.
 
@@ -881,7 +881,7 @@ You can now write down the steps of a task you repeat, such as "find the documen
 one, write a report", and run it whenever you need it.
 
 - **Agents & workflows** lists your workflows and the ones shared with you.
-- **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps; ask for changes, or change the steps yourself. A saved workflow opens with the same conversation, so you can change it later in a sentence. Each step is written in your own words; the steps pass their results down by themselves.
+- **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps, also questions to you, approvals, branches, and actions of connected systems. Ask for changes, or change the steps yourself. A saved workflow opens with the same conversation, so you can change it later in a sentence. Each step is written in your own words; the steps pass their results down by themselves.
 - **Share** gives people or groups **Can use** (run and copy) or **Can edit**. A workflow you shared stays for 30 days when your account is deleted, so that others can copy it.
 - A workflow runs with the rights of the person who starts it.
 - Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.
