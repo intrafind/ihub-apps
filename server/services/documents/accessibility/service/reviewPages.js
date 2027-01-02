@@ -19,6 +19,8 @@ import { extractJson } from '../../../loop/extractJson.js';
 import { atOnce, createImageAsker } from './askAboutImages.js';
 
 const MAX_TOKENS = 3000;
+/** A right page needs about a hundred, a few corrections some more. */
+const FEWEST_TOKENS = 500;
 const VERDICTS = ['right', 'wrong', 'unsure'];
 /** What a fault does to somebody who only hears the page. */
 const HARMS = ['none', 'small', 'misleads'];
@@ -200,6 +202,7 @@ export function createPageReviewer({ llmClient, model, user, appId, signal }) {
     signal,
     purpose: 'pdf-page-review',
     maxTokens: MAX_TOKENS,
+    fewestTokens: FEWEST_TOKENS,
     schema: ANSWER,
     failure: 'A page could not be looked at; it stays as the rules read it'
   });

@@ -13,17 +13,24 @@
  */
 import { createHash } from 'node:crypto';
 import { canUserAccessResource } from '../../../../utils/authorization.js';
+import { answerTokensFor } from '../../../../utils/answerRoom.js';
 import { extractJson } from '../../../loop/extractJson.js';
 import { labelsText } from '../engine/chartFacts.js';
 import { atOnce, createImageAsker } from './askAboutImages.js';
 import { diagramText } from './diagramAnswer.js';
 import { UNSURE, wordsOf, wordsWithoutDescription } from './pictureAnswer.js';
 import { lacksOf } from './thinAnswer.js';
+import { isSame, lettersOf } from './words.js';
 
 export { wordsOf };
 
 /** A table of values, a paragraph that stands in a picture, or a legend with sixty places. */
 const MAX_TOKENS = 8000;
+/** With less room a description breaks off. */
+const FEWEST_TOKENS = 1000;
+/** A map with its parts gets a question for each picture when one question leaves less room. */
+const ROOM_FOR_PARTS = 3000;
+const PARTS = ['top left', 'top right', 'bottom left', 'bottom right'];
 
 const names = new Intl.DisplayNames(['en'], { type: 'language' });
 
@@ -197,10 +204,15 @@ const askedFor = (messages, lacks) => {
   return [...messages.slice(0, -1), { ...question, content }];
 };
 
-/** What a model reads with the picture. */
-export function requestOf({ near, facts, details = [] }) {
+/** What a model reads with the picture. `part`: of a larger picture, when it is asked about alone. */
+export function requestOf({ near, facts, details = [], part }) {
   const labels = saidOf(facts);
   return [
+    ...(part
+      ? [
+          `The picture shows only the ${part} part of a larger picture. Give the legend, the places and the boxes that you see in this part, and nothing else of the larger picture.`
+        ]
+      : []),
     ...(details.length
       ? [
           'The first picture shows the whole picture. The others show its parts larger: top left, top right, bottom left, bottom right. Read the small print there, and describe all of it as one picture.'
@@ -216,6 +228,56 @@ export function requestOf({ near, facts, details = [] }) {
       : []),
     ...(labels ? [`The labels in the picture:\n<labels>\n${plain(labels)}\n</labels>`] : [])
   ].join('\n\n');
+}
+
+/** The questions about a picture: one with its larger parts, or one for each where the model is small. */
+function questionsFor(picture, language, model) {
+  const question = messagesFor(picture, language);
+  const { details = [] } = picture;
+  if (!details.length || answerTokensFor(model, question, MAX_TOKENS) >= ROOM_FOR_PARTS) {
+    return [question];
+  }
+  return [picture, ...details.map((png, at) => ({ ...picture, png, part: PARTS[at] }))].map(own =>
+    messagesFor({ ...own, details: [] }, language)
+  );
+}
+
+/** What names an entry of a list in an answer. Parts of a map share a strip, so some come twice. */
+const KEYS = {
+  values: ({ series, category }) => `${series}|${category}`,
+  legend: ({ group, text }) => `${group}|${text}`,
+  places: ({ name }) => name,
+  boxes: ({ box }) => box,
+  others: name => name
+};
+
+/**
+ * The answers about a picture and its parts as one. The first one is about the whole: its words count.
+ * Sure is only what all are sure of, and what no two say differently.
+ *
+ * @param {Array<{ content: string|null }|null>} answers
+ */
+function joined(answers) {
+  const [whole, ...parts] = answers.map(answer => extractJson(answer?.content));
+  if (!whole || !parts.length) return answers[0];
+  let isSure = whole.sure === true && parts.every(part => part?.sure === true);
+  const lists = Object.entries(KEYS).map(([list, keyOf]) => {
+    const known = new Map();
+    for (const entry of [whole, ...parts].flatMap(part => part?.[list] || [])) {
+      const key = lettersOf(String(keyOf(entry)));
+      const before = known.get(key);
+      if (!before) known.set(key, entry);
+      else if (
+        ['value', 'class', 'under'].some(
+          name => before[name] && entry[name] && !isSame(before[name], entry[name])
+        )
+      ) {
+        isSure = false;
+      } else if (!before.sure && entry.sure) known.set(key, entry);
+    }
+    return [list, [...known.values()]];
+  });
+  return { content: JSON.stringify({ ...whole, ...Object.fromEntries(lists), sure: isSure }) };
 }
 
 const lacksIn = (content, given) => {
@@ -266,6 +328,7 @@ export function createPictureDescriber({ llmClient, model, user, appId, signal }
     signal,
     purpose: 'pdf-picture-description',
     maxTokens: MAX_TOKENS,
+    fewestTokens: FEWEST_TOKENS,
     schema: ANSWER,
     failure: 'A picture could not be described; it stays open for a person'
   });
@@ -277,20 +340,29 @@ export function createPictureDescriber({ llmClient, model, user, appId, signal }
       .digest('hex');
     if (known.has(key)) return known.get(key);
     const given = { ...picture, language };
-    const messages = messagesFor(picture, language);
-    const first = await ask(messages);
+    const questions = questionsFor(picture, language, model);
+    const askAll = async (worded = messages => messages) => {
+      const answers = [];
+      for (const messages of questions) {
+        answers.push(await ask(worded(messages)));
+        // Without an answer about the whole nobody needs its parts.
+        if (!answers[0]?.content) break;
+      }
+      return joined(answers);
+    };
+    const first = await askAll();
     // Nobody answered, or a guardrail stopped the call: nothing is known about the picture.
     if (!first || first.content === null) return null;
     let words = wordsOf(first.content, given);
     if (!words) {
-      const second = await ask(askedAgain(messages));
+      const second = await askAll(askedAgain);
       const contents = [first, second].flatMap(answer => answer?.content ?? []);
       words =
         (second && wordsOf(second.content, given)) || wordsWithoutDescription(contents, given);
     }
     const lacks = words?.alt ? lacksIn(first.content, given) : [];
     if (lacks.length) {
-      const second = await ask(askedFor(messages, lacks));
+      const second = await askAll(messages => askedFor(messages, lacks));
       const other = second && wordsOf(second.content, given);
       const left = other?.alt ? lacksIn(second.content, given) : lacks;
       const sizeOf = some => some.reduce((sum, { count = 1 }) => sum + count, 0);

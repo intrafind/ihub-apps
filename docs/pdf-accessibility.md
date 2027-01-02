@@ -152,6 +152,10 @@ pictures of whole pages with their texts, so choose one that may see these files
 
 Without a model, people write all descriptions, and pages stay as the rules of iHub read them.
 
+iHub respects the context window of the model (`contextWindow`). With a small window, it asks about a large map in
+parts. When a question leaves no room for a useful answer, iHub does not ask. The picture then stays on the list for a
+person, and the server log has a warning.
+
 ### Descriptions of pictures
 
 The model describes only pictures that have no useful description yet. A file name or a repeated caption does

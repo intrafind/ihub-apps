@@ -35,10 +35,11 @@ export async function atOnce(items, work) {
  * @param {AbortSignal} [options.signal]
  * @param {string} options.purpose - For telemetry.
  * @param {number} options.maxTokens - At most; less in a small context window.
+ * @param {number} options.fewestTokens - With less room for the answer nobody is asked.
  * @param {Object} options.schema - Of the answer.
  * @param {string} options.failure - What the log says about a failed call.
  * @returns {(messages: Object[]) => Promise<{ content: string|null }|null>} `content` is null when
- *   a guardrail stopped the call; null when nobody answered.
+ *   a guardrail stopped the call; null when nobody answered or the question leaves no room for it.
  */
 export function createImageAsker({
   llmClient,
@@ -48,18 +49,32 @@ export function createImageAsker({
   signal,
   purpose,
   maxTokens,
+  fewestTokens,
   schema,
   failure
 }) {
   let failures = 0;
+  let isToldOf = false;
   return async messages => {
     if (failures >= MOST_FAILURES) return null;
+    const room = answerTokensFor(model, messages, maxTokens);
+    if (room < fewestTokens) {
+      if (!isToldOf) {
+        logger.warn(`${failure}: the context window of the model is too small for the question`, {
+          component: 'PdfAccessibility',
+          modelId: model.id,
+          contextWindow: model.contextWindow
+        });
+      }
+      isToldOf = true;
+      return null;
+    }
     try {
       const response = await llmClient.complete({
         model,
         messages,
         options: {
-          maxTokens: answerTokensFor(model, messages, maxTokens),
+          maxTokens: room,
           thinkingEnabled: false,
           responseFormat: 'json',
           responseSchema: schema,
