@@ -564,7 +564,8 @@ class RequestBuilder {
       // passes it, built from the signed-in user and never from the request
       // body: that is how a content admin tries an unpublished app. Every
       // other caller (MCP, A2A, the inference API, a scheduled task of an app) leaves it out and gets the lookup in the published apps above,
-      // where an unpublished app does not exist. A workflow step and a
+      // where an unpublished app does not exist. A sub-agent gets the app of the
+      // turn that started it, which passed this check. A workflow step and a
       // scheduled task that runs as an agent hand in the app they built
       // themselves on the server. An app with another id is not used.
       const configuredApp =

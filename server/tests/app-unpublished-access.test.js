@@ -60,6 +60,7 @@ import conversationApiService from '../services/integrations/ConversationApiServ
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import errorHandler from '../middleware/errorHandler.js';
 import { captureRunLog } from './loop/helpers/llmFixtures.js';
+import { RESERVED_TOOL_CONTEXT_KEYS } from '../utils/toolCallContext.js';
 
 // The workflow routes start the sweep of their event streams when the module
 // is imported, on an interval that would keep this test process alive. Let the
@@ -761,8 +762,7 @@ describe('RequestBuilder.prepareChatRequest', () => {
       'server/services/scheduler/tasks/taskExecution.js'
     ]);
     // A workflow step hands in only the app it made itself (`stepApp`), which
-    // carries a marker no configured app can have; a sub-agent of the step
-    // hands that same app on.
+    // carries a marker no configured app can have.
     const fromStep = fsSync.readFileSync(
       path.join(repoRoot, 'server/services/run/assemble/fromStep.js'),
       'utf8'
@@ -773,8 +773,17 @@ describe('RequestBuilder.prepareChatRequest', () => {
       path.join(repoRoot, 'server/services/run/assemble/fromBrief.js'),
       'utf8'
     );
-    assert.deepEqual(fromBrief.match(/\bresolvedApp\b.*/g), ['resolvedApp: app } : {}),']);
-    assert.match(fromBrief, /\.\.\.\(isStepApp\(app\) \? \{ resolvedApp: app \} : \{\}\)/);
+    // A sub-agent works with the app of the turn that started it, with the
+    // projects of that chat. The app is the tool call's `appConfig`, which the
+    // server sets and the model cannot (the reserved context keys).
+    assert.deepEqual(fromBrief.match(/\bresolvedApp\b.*/g), ['resolvedApp: childApp,']);
+    assert.match(fromBrief, /const \{ _activeSkills: _parentSkills, \.\.\.childApp \} = app;/);
+    const childRun = fsSync.readFileSync(
+      path.join(repoRoot, 'server/services/delegation/childRun.js'),
+      'utf8'
+    );
+    assert.deepEqual(childRun.match(/\bconst app = .*/g), ['const app = params.appConfig;']);
+    assert.ok(RESERVED_TOOL_CONTEXT_KEYS.includes('appConfig'));
     // A scheduled task that runs as an agent hands in the agent's app, which
     // the published apps do not hold. It is resolved for the task's owner by
     // the same resolver as an agent chat, never from the task's fields.
