@@ -32,7 +32,6 @@ import { barsOf, isSolid } from './drawnBars.js';
 import { drawnDiagrams, namedDiagrams } from './gatherDiagrams.js';
 import { gatherMaps, hasLooseLegend, titleBlocksIn } from './gatherMaps.js';
 import { stripsIn } from './joinStrips.js';
-import { gatherRound } from './gatherRound.js';
 import { linesOf } from './legends.js';
 import { ringsIn } from './rings.js';
 import { sortLegends } from './sortLegends.js';
@@ -1626,10 +1625,6 @@ export function gatherCharts(plan, pages) {
       stats.charts += 1;
       stats.labels += parts.length;
     };
-    const rounds = gatherRound(nodes, page, nextId);
-    rounds.forEach(takeWhole);
-    // No other chart takes its words or its shapes.
-    for (const { node } of rounds) nodes.splice(nodes.indexOf(node), 1);
     const lines = linesOf([...page.letters.values()].flat());
     page.proven = provenCharts(lines, page.shapes, page.area);
     page.proven.push(
