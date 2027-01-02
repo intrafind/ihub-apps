@@ -481,3 +481,10 @@ work. It can also read on in the file by itself when it needs more, and calculat
 given. Admins can change the limit in **Admin → Platform → Limits & retention**, or lower it for a group.
 
 **Learn more:** [Sub-agents → Limits](../../sub-agents.md#files-for-a-sub-agent)
+
+## Local models: no more empty answers after long reasoning
+
+**For:** users · admins
+
+A local model could use its whole output limit for reasoning, and the answer stayed empty. iHub now
+asks the model once more without reasoning, so you get an answer.

@@ -557,6 +557,8 @@ export class AgentLoop {
       toolExecution !== 'caller' &&
       !isForcedToolUseUnavailable(model.id);
     let forcedToolUseRejected = false;
+    // Reasoning used up the whole output limit once: the answer is asked for without it.
+    let withoutReasoning = false;
 
     let forceFinish = false;
     let forceReason = null;
@@ -974,6 +976,7 @@ export class AgentLoop {
                   : ctx.messages,
                 options: {
                   ...options,
+                  ...(withoutReasoning ? { thinkingEnabled: false } : {}),
                   ...(choicePlan.force ? { toolChoice: 'required' } : {}),
                   tools: offeredTools,
                   nativeWebSearch:
@@ -1284,6 +1287,26 @@ export class AgentLoop {
             budgetReason = 'tokens';
           } else if (iteration >= maxRounds) budgetReason = 'rounds';
           const canRetry = budgetReason === null;
+          // Reasoning took the whole output limit and left no room for the answer
+          // (small local models do this): once more, without reasoning.
+          if (
+            canRetry &&
+            !withoutReasoning &&
+            !stepText.trim() &&
+            finishReason === 'length' &&
+            model.thinking?.enabled &&
+            result.thinking?.length > 0
+          ) {
+            withoutReasoning = true;
+            finishReason = null;
+            this.logger.warn('Reasoning used up the output limit; asking again without it', {
+              component: COMPONENT,
+              runId,
+              modelId: model.id,
+              provider: model.provider
+            });
+            continue;
+          }
           // Tools called, then no answer (only reasoning): the run's text would be
           // just the notes written between the calls, and a workflow step would
           // hand those on as its result. Asked once; not after the output limit,
