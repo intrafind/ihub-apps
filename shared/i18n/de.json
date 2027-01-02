@@ -603,6 +603,7 @@
       "backgroundShowAll": "{{count}} Sub-Agenten · Alle anzeigen",
       "mayLabel": "Darf",
       "readsOnly": "Nur lesen. Er ändert nichts.",
+      "mayChange": "Die Werkzeuge dieses Chats nutzen, auch solche, die etwas ändern.",
       "hasReadLabel": "Hat gelesen",
       "readOutside": "Inhalte von außen, zum Beispiel Webseiten. Prüfen Sie, wonach er fragt.",
       "timeLeft_one": "Der Sub-Agent wartet noch {{count}} Minute und arbeitet dann ohne Sie weiter.",
@@ -5462,7 +5463,7 @@
         "delegationOff": "Aus (Standard)",
         "delegationNormal": "Normal: bis zu 3 Sub-Agenten",
         "delegationExtensive": "Umfangreich: bis zu den Grenzen für Sub-Agenten",
-        "delegationHelp": "Ein Chat dieser App kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit lesenden Tools und berichtet dem Chat. Normal erlaubt bis zu 3 pro Antwort mit je dem halben Token-Budget; Umfangreich erlaubt so viele, wie die Grenzen für Läufe von Sub-Agenten zulassen. Nie mehr als diese Grenzen. Ein Modell kann die Stufe für seine Chats senken (Admin → Modelle, Sub-Agenten).",
+        "delegationHelp": "Ein Chat dieser App kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit den Tools des Chats und berichtet dem Chat. Normal erlaubt bis zu 3 pro Antwort mit je dem halben Token-Budget; Umfangreich erlaubt so viele, wie die Grenzen für Läufe von Sub-Agenten zulassen. Nie mehr als diese Grenzen. Ein Modell kann die Stufe für seine Chats senken (Admin → Modelle, Sub-Agenten).",
         "delegationNumbers": "Mit den Limits der Installation: bis zu {{agents}} Sub-Agenten pro Antwort, jeder mit einem Budget von {{tokens}} Tokens, also etwa {{total}} Tokens pro Antwort für Sub-Agenten. Ein Sub-Agent kann sein Budget mit dem letzten Schritt überschreiten. Eine Gruppe kann für ihre Mitglieder andere Limits setzen.",
         "delegationLimitsLink": "Limits ändern",
         "redaction": {
@@ -20140,7 +20141,7 @@
         "off": "Keine",
         "normal": "Normal: bis zu 3 pro Antwort",
         "extensive": "Umfangreich: bis zu den Grenzen für Sub-Agenten",
-        "hint": "Der Agent kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit lesenden Tools und berichtet zurück. Das Modell des Agenten kann diese Stufe senken."
+        "hint": "Der Agent kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit den Tools des Chats und berichtet zurück. Das Modell des Agenten kann diese Stufe senken."
       },
       "memoryScope": {
         "label": "Gedächtnis",

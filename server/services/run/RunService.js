@@ -1504,6 +1504,7 @@ export class RunService {
    *   parent's chat the child may open itself: those of its brief, and no others
    * @param {string} params.chatId - the chat the child works in
    * @param {string} [params.language='en']
+   * @param {string[]|null} [params.enabledTools] - the tools switched on in the parent's chat
    * @param {boolean} [params.websearchEnabled]
    * @param {Object} [params.integrationScopes] - the parent's
    * @param {Object} [params.integrationSearches] - the parent's
@@ -1522,6 +1523,7 @@ export class RunService {
       handedFiles = null,
       chatId,
       language = 'en',
+      enabledTools,
       websearchEnabled,
       integrationScopes = {},
       integrationSearches = {},
@@ -1566,12 +1568,15 @@ export class RunService {
       brief,
       language,
       chatId,
+      enabledTools,
       websearchEnabled,
       delimiter,
       // A sub-agent whose cards go to its parent's chat may ask the person.
       canAsk: host?.interactions === 'parent'
     });
     if (!assembled.ok) return host.failed({ runId, error: assembled.error });
+    // Its cards say whether it only reads.
+    if (host?.surface) host.surface.readsOnly = !assembled.changes;
     let context;
     try {
       context = childRunContext(parent, { toolGrant: assembled.toolIds, budget });

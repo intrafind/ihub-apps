@@ -20,7 +20,8 @@ This page is for admins and operators. What people see and do in the chat is in 
 - **Who may use it:** everybody who may use the app. A group can lower the limits for its members.
 - **Restart:** none. The feature, the app setting and the limits apply to the next answer.
 - **Impact:** an answer with sub-agents uses more tokens and takes longer. See
-  [What it costs](#what-it-costs). A sub-agent only reads, with the rights of the person in the chat.
+  [What it costs](#what-it-costs). A sub-agent works with the tools of the chat and the rights of the
+  person in it. It asks before it changes something in a connected system.
 - **Undo:** switch the feature off. No new sub-agent starts; the reports stay with their chats.
 
 A sub-agent does one part of a task for a chat on its own and reports back. The model of the chat
@@ -30,13 +31,16 @@ side, and the answer waits for their reports.
 
 ## What a sub-agent can do
 
-- It only reads. It gets the tools of the chat that are trusted reads: a search, a page reader, an
-  integration action that an admin or its definition declares as a read. It never gets a tool that
-  writes, sends or creates something, or a tool that only a remote server calls read-only.
+- It works with the tools of the chat: web search and the page reader, the search in the projects of
+  the chat, and the connected systems, MCP servers included. What you switched off in the chat is
+  off for it too.
+- It asks you before it changes something in a connected system. See
+  [When a sub-agent may change something](#when-a-sub-agent-may-change-something).
 - It can ask you a short question, when the chat can ask questions (see below).
 - It never gets a tool the chat does not have. One exception: it can always open the files it was
   given, and only those.
-- It cannot start a sub-agent of its own.
+- It cannot start a sub-agent of its own, start a workflow, schedule a task or change the chat, its
+  plan or its notes.
 - It starts with no knowledge of the chat. It gets the task, the context the model writes for it,
   and the text of up to five files of the chat that the model names. A file you cannot read is
   refused.
@@ -48,6 +52,27 @@ side, and the answer waits for their reports.
   still gets what iHub adds to every app: the current date, the context an admin sets for all apps
   ([`globalPromptVariables.context`](platform.md#globalpromptvariables)), and the app's linked
   knowledge.
+
+### When a sub-agent may change something
+
+A tool that only reads follows the approval mode an admin set for it, as in the chat. A read that an
+MCP server itself declares (`readOnlyHint`) counts as a read.
+
+For every other tool of a connected system, a sub-agent asks you on a card, also when the chat would
+not ask. That holds for a tool that creates, sends or changes something, and for one that does not
+say what it does.
+
+| The tool                                      | While you wait for the answer         | In the background or in a workflow |
+| --------------------------------------------- | ------------------------------------- | ---------------------------------- |
+| Only reads                                    | As in the chat                        | As in the chat, without a card     |
+| Changes something, or does not say what it does | Asks you every time                 | Not available                      |
+| The same, and an admin set it to **Never ask** | Runs without asking                  | Not available                      |
+| Deletes or overwrites                         | Asks you every time                   | Not available                      |
+
+Many MCP servers do not say which of their tools only read. An admin can set it once per action:
+open the installation in **Admin → Integrations**, then the action, and set **Side effect override**
+to **Read**. Sub-agents then use the action as they use a search. See
+[Tool Approval](tool-approval.md).
 
 ## Turn it on
 
@@ -308,12 +333,13 @@ you offer sub-agents with it.
 
 ## Questions and approvals from a sub-agent
 
-While the answer runs in the chat, a sub-agent can ask you a question or ask you to approve a call of
-a read tool whose approval mode is **Always**. Its card shows in the chat, under the answer:
+While the answer runs in the chat, a sub-agent can ask you a question or ask you to approve a call: one
+that changes something in a connected system, or one of a tool whose approval mode asks. Its card shows in the chat, under the answer:
 
 - The card says it comes from a sub-agent and names its task, the app, and that it acts as you, with
   your rights. Text the sub-agent wrote is in a box labelled **Written by the sub-agent**.
-- The card says what the sub-agent may do: **Read only. It changes nothing.** When the sub-agent has
+- The card says what the sub-agent may do: **Read only. It changes nothing.**, or **Use the tools of
+  this chat, also the ones that change something.** When the sub-agent has
   read web pages or other content from outside before it asked, the card says so. Then check what
   it asks for with more care.
 - The card counts down how long the sub-agent still waits for you.

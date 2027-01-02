@@ -961,6 +961,7 @@
       "backgroundShowAll": "{{count}} sub-agents · Show all",
       "mayLabel": "May",
       "readsOnly": "Read only. It changes nothing.",
+      "mayChange": "Use the tools of this chat, also the ones that change something.",
       "hasReadLabel": "Has read",
       "readOutside": "Content from outside, such as web pages. Check what it asks for.",
       "timeLeft_one": "The sub-agent waits {{count}} more minute, then goes on without you.",
@@ -4636,7 +4637,7 @@
         "delegationOff": "Off (default)",
         "delegationNormal": "Normal: up to 3 sub-agents",
         "delegationExtensive": "Extensive: up to the sub-agent limits",
-        "delegationHelp": "A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits. A model can lower the level for its chats (Admin → Models, Sub-agents).",
+        "delegationHelp": "A chat of this app can hand parts of a task to sub-agents, which work with the tools of the chat and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits. A model can lower the level for its chats (Admin → Models, Sub-agents).",
         "delegationNumbers": "With the installation's limits: up to {{agents}} sub-agents per answer, each with a budget of {{tokens}} tokens, so about {{total}} tokens per answer for sub-agents. A sub-agent can go over its budget with its last step. A group can set other limits for its members.",
         "delegationLimitsLink": "Change the limits",
         "redaction": {
@@ -20141,7 +20142,7 @@
         "off": "None",
         "normal": "Normal: up to 3 per answer",
         "extensive": "Extensive: up to the sub-agent limits",
-        "hint": "The agent can hand parts of a task to sub-agents, which work with read-only tools and report back. The model of the agent can lower this level."
+        "hint": "The agent can hand parts of a task to sub-agents, which work with the tools of the chat and report back. The model of the agent can lower this level."
       },
       "memoryScope": {
         "label": "Memory",

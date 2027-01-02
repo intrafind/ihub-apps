@@ -37,8 +37,8 @@
  * continue without them (`canUseScheduledTasks`: never a guest), the parent
  * chat is saved and the user's, the run is not tainted, and the chain of runs
  * no person started stays within the wake limits. The child cannot ask
- * anybody; like every child it only gets trusted reads (`assemble/fromBrief.js`),
- * so it never has a write tool. When it ends, its report is written as a
+ * anybody, so it only gets tools that read (`assemble/fromBrief.js`) and never a
+ * write tool. When it ends, its report is written as a
  * `delegate.report` event of origin `child_report` to the parent chat's queue,
  * which wakes the chat (`reportWake.js`). A child that was stopped (its Stop,
  * `cancel_sub_agent`, the chat's deletion) brings no report back.
@@ -1080,6 +1080,8 @@ async function runChild({
           files.length > 0 ? { chatId: params.chatId, fileIds: files.map(file => file.id) } : null,
         chatId: hidden?.chat?.id || `agent:${run.runId}:${childRunId.slice(-8)}`,
         language: params.language,
+        // What the person switched on in the chat counts for its sub-agents too.
+        enabledTools: params.chatToolSelection?.enabledTools ?? undefined,
         websearchEnabled: params.chatToolSelection?.websearchEnabled ?? undefined,
         integrationScopes: params.integrationScopes || {},
         integrationSearches: params.integrationSearches || {},

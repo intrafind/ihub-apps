@@ -177,6 +177,7 @@ describe('the sub-agent cards of an answer', () => {
       actsAs: 'user',
       appName: 'Concierge',
       readsOnly: true,
+      mayChange: false,
       readOutside: false
     });
     expect(extras.subAgentInteractions[0].approval.toolName).toBe('Search documents');
@@ -294,6 +295,16 @@ describe('the sub-agent cards of an answer', () => {
     );
     expect(fetchRunInteractions).toHaveBeenCalledWith('subagent-b');
     expect(screen.queryByTestId('subagent-interaction-error')).not.toBeInTheDocument();
+  });
+
+  test('the card of a sub-agent that may change something says so', () => {
+    const { subAgent, ...source } = approvalA.source;
+    const { readsOnly: _readsOnly, ...rest } = subAgent;
+    const card = { ...approvalA, source: { ...source, subAgent: { ...rest, mayChange: true } } };
+    const extras = project([rootStarted, ...cardFrames(3, card)]);
+    render(<InteractionStack cards={extras.subAgentInteractions} />);
+    expect(screen.getByTestId('subagent-may-change')).toHaveTextContent('change something');
+    expect(screen.queryByTestId('subagent-reads-only')).not.toBeInTheDocument();
   });
 
   test('a waiting card says how long the sub-agent waits and what it may do', () => {

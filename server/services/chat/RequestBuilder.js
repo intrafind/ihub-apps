@@ -542,6 +542,7 @@ class RequestBuilder {
     attachedProjectIds = [],
     testProjectId = null,
     resolvedApp = null,
+    toolFilter = null,
     offersDelegation = false,
     offersFollowUps = false,
     offersNotify = false,
@@ -988,9 +989,12 @@ class RequestBuilder {
         offersFollowUps: offersFollowUps === true,
         offersNotify: offersFollowUps === true && offersNotify === true
       };
+      const appTools = withoutTools ? [] : await getToolsForApp(search.app, language, context);
       const offeredTools = applyIntegrationScopes(
         llmMessages,
-        withoutTools ? [] : await getToolsForApp(search.app, language, context),
+        // A sub-agent keeps the tools it may use (`assemble/fromBrief.js`): applied
+        // here, the guidance and the tool search name only those.
+        typeof toolFilter === 'function' ? appTools.filter(toolFilter) : appTools,
         integrationScopes,
         integrationSearches
       );

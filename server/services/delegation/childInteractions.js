@@ -32,8 +32,11 @@
  *   its model reads. Nothing checks what a text question asks for: the
  *   system prompt tells the sub-agent never to ask for a secret.
  *
- * Children hold read-only tools only (`assemble/fromBrief.js`), so an
- * approval card of a sub-agent never approves a write.
+ * A call that may change something in a connected system always asks the
+ * person, also where the chat itself would not ask ({@link asksBeforeChange}):
+ * several sub-agents work at once and the person sees their steps only
+ * afterwards. An admin who chose that the tool never asks is followed, except
+ * for a call that deletes or overwrites.
  *
  * @module services/delegation/childInteractions
  */
@@ -49,7 +52,8 @@ import { suspendRunClocks } from '../loop/runClock.js';
 import { buildQuestionPrompt } from '../loop/questionPrompt.js';
 import { approvalDisplayData, forcedPolicy, justificationOf } from '../loop/seams/approvalSeam.js';
 import { approvalRefusalPayload } from '../chat/chatSeams.js';
-import { resolveToolApproval } from '../../utils/toolApproval.js';
+import { adminNeverAsks, resolveToolApproval } from '../../utils/toolApproval.js';
+import { installedIntegrationById } from '../integrations/installedRefs.js';
 import { needsApproval } from '../../../shared/toolApproval.js';
 import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { validateAskUserParams } from '../../tools/askUser.js';
@@ -229,6 +233,8 @@ export function childSurfaceOf(
     signal: signal || null,
     onWaitStart: typeof onWaitStart === 'function' ? onWaitStart : null,
     onWaitEnd: typeof onWaitEnd === 'function' ? onWaitEnd : null,
+    // Whether none of its tools can change anything; set when its run is assembled.
+    readsOnly: true,
     // Whether the sub-agent's run was shown in the parent chat (its first card).
     announced: false
   };
@@ -255,8 +261,8 @@ function sourceOf(surface, extra) {
       title: surface.title,
       depth: surface.depth,
       actsAs: 'user',
-      // A sub-agent only reads; the card says so from this field.
-      readsOnly: true,
+      // What the card says the sub-agent may do: set when its tools are known.
+      ...(surface.readsOnly === false ? { mayChange: true } : { readsOnly: true }),
       ...(extra?.readOutside === true ? { readOutside: true } : {}),
       ...(surface.app?.id ? { appId: surface.app.id } : {}),
       ...(surface.app?.name ? { appName: surface.app.name } : {})
@@ -423,6 +429,31 @@ function stoppedPayload() {
 }
 
 /**
+ * Whether a sub-agent's call asks the person although its approval mode does
+ * not: every call that is no read, as the chat counts it (a read an MCP server
+ * claims is one), unless an admin lets the tool run without asking. A call
+ * that deletes or overwrites always asks.
+ *
+ * @param {Object} toolDef
+ * @param {Object} policy - the tool's resolved approval policy
+ * @param {Object} [options]
+ * @param {Object|null} [options.platform]
+ * @param {(instanceId: string) => Object|null} [options.installationById]
+ * @returns {boolean}
+ */
+export function asksBeforeChange(
+  toolDef,
+  policy,
+  { platform = null, installationById = installedIntegrationById } = {}
+) {
+  if (policy.sideEffect === 'read') return false;
+  if (policy.sideEffect === 'destructive') return true;
+  if (policy.rule?.decision === 'allow') return false;
+  const instanceId = toolDef?._integration?.instanceId;
+  return !adminNeverAsks(toolDef, instanceId ? installationById(instanceId) : null, platform);
+}
+
+/**
  * The approval gate of a sub-agent: a call whose resolved approval mode asks
  * for a person is put to the person in the parent chat, and runs once they
  * approve it. The parent chat's grants do not apply, and the card offers none.
@@ -435,7 +466,12 @@ function stoppedPayload() {
  * @returns {Object} the seam
  */
 export function childApprovalSeam({ surface, app, platform = null }, deps = {}) {
-  const resolvePolicy = toolDef => resolveToolApproval(toolDef, app, platform);
+  const resolvePolicy = toolDef => {
+    const policy = resolveToolApproval(toolDef, app, platform);
+    return !needsApproval(policy) && asksBeforeChange(toolDef, policy, { platform })
+      ? { ...policy, approval: 'always', approvalSource: 'subAgent' }
+      : policy;
+  };
   return {
     name: 'approval',
     mayTakeOver(_ctx, info) {
