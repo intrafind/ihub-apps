@@ -2536,6 +2536,26 @@ describe('the second look in a repair', () => {
 });
 
 describe('the words of a page', () => {
+  it('keep a hyphen that belongs to them at the end of a line', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const page = doc.addPage([595, 842]);
+    [
+      'The office looks after nature, land- and water- ways, and all of its inform-',
+      'ation about the protection of species is on the pages of the city, in the Arten-',
+      'und Biotopschutz of the region, and it says more about www.example.org/park-',
+      'and-garden for everybody who would like to know more about this.'
+    ].forEach((text, at) => page.drawText(text, { x: 60, y: 700 - at * 14, size: 11, font }));
+    const { doc: own, bytes } = await openPdf(new Uint8Array(await doc.save()));
+    const pages = await readDocument(bytes, own);
+    const { index } = pages[0];
+    const keys = [...new Set(pages[0].characters.map(({ text }) => text.key))];
+    const { text } = gathererOf(pages)({ content: [{ page: index, keys }] }, index);
+    assert.match(text, /all of its information about/);
+    assert.match(text, /the Arten- und Biotopschutz/);
+    assert.match(text, /org\/park-and-garden for/);
+  });
+
   it('are apart where the reader of the file sees a space, and never within a sign', () => {
     const text = { key: '1', fontSize: 10, matrix: [1, 0, 0, 1, 0, 0], font: { name: 'Any' } };
     const say = letters =>

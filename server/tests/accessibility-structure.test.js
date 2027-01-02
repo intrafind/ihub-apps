@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
+import { arrangeFields } from '../services/documents/accessibility/engine/arrangeFields.js';
 import { openPdf, readDocument } from '../services/documents/accessibility/engine/readDocument.js';
 import {
   addTo,
@@ -254,6 +255,38 @@ const writeRows = (write, rows, places, top, step = 16, size = 10, font) =>
   );
 
 describe('the names of groups of rows', () => {
+  const PLACES = [60, 260, 350, 440];
+  const HEAD = [['Office', 'Visitors', 'Letters', 'Calls']];
+  const rowsFrom = (from, count) =>
+    Array.from({ length: count }, (_, at) => [
+      `Office ${from + at}`,
+      `${120 + from + at}`,
+      `${40 + from + at}`,
+      `${310 + from + at}`
+    ]);
+  const grid = (sheet, top, rows, wide = []) => {
+    const line = (x1, y1, x2, y2) =>
+      sheet.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: 0.7 });
+    for (let at = 0; at <= rows; at += 1) line(54, top - at * 18, 534, top - at * 18);
+    for (let at = 0; at < rows; at += 1) {
+      const places = wide.includes(at) ? [54, 534] : [54, 254, 344, 434, 534];
+      for (const x of places) line(x, top - at * 18, x, top - (at + 1) * 18);
+    }
+  };
+
+  it('does not take the sum or the unit of a table for a group', async () => {
+    const { plan } = await planOf(({ page, bold }) => {
+      const { page: sheet, write } = page();
+      grid(sheet, 754, 9, [1, 5]);
+      writeRows(write, HEAD, PLACES, 741, 18, 10, bold);
+      write('in 1.000 Euro', 60, 723, 10);
+      writeRows(write, rowsFrom(1, 3), PLACES, 705, 18);
+      write('Total of all offices', 60, 651, 10, bold);
+      writeRows(write, rowsFrom(4, 3), PLACES, 633, 18);
+    });
+    assert.equal(all(plan, 'TBody').length, 1);
+  });
+
   it('gives the names of groups in old tags their place as well', () => {
     let id = 0;
     const node = (role, children, rest = {}) => ({ id: (id += 1), role, children, ...rest });
@@ -344,6 +377,14 @@ describe('questions with boxes to tick', () => {
           assert.match(plan.children.map(wordsOf).join(' '), ORDER);
         }
       });
+
+  it('leaves a numbered question in one piece when the fields are arranged', async () => {
+    const { plan, pages } = await planOf(tools => write(tools, { isField: true, at: 0, x: 310 }));
+    arrangeFields(plan, pages);
+    const roles = flat(plan.children).map(node => node.role);
+    assert.ok(roles.indexOf('LBody') < roles.indexOf('Form'));
+    assert.equal(all(plan, 'Lbl').length, 2);
+  });
 });
 
 describe('text that comes back on several pages', () => {

@@ -149,7 +149,7 @@ page 4: no flag
 written: 9 tags 05b0cf2de3
 
 #### does-not-take-the-sum-or-the-unit-of-a-table-for-a-group
-! the names of groups of rows: does not take the sum or the unit of a table for a group
+! the names of groups of rows: the unit of a table is a row; that its sum starts a group of rows here is a known fault
 "case", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   Table
