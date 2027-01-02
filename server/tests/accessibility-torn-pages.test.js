@@ -213,57 +213,6 @@ describe('fields that stand in a wrong place', () => {
     await reviewPlan(plan, pages, async () => new Map([[0, answer]]));
     assert.ok(plan.pages[0].reasons.includes('form-label'), plan.pages[0].reasons.join());
   });
-
-  it('go before the text when they stand in a line above it', async () => {
-    const { moveFieldsApart } =
-      await import('../services/documents/accessibility/engine/fieldsApart.js');
-    const letter = (key, x, y) => ({ code: 65, box: [x, y, x + 6, y + 9], text: { key } });
-    const pages = [
-      {
-        index: 0,
-        characters: [letter('1', 60, 500), letter('1', 66, 500), letter('2', 300, 500)],
-        annotations: [
-          { index: 0, fieldType: 'Tx', box: [60, 520, 260, 534] },
-          { index: 1, fieldType: 'Tx', box: [100, 498, 280, 512] },
-          { index: 2, fieldType: 'Btn', box: [60, 520, 72, 532] },
-          { index: 3, fieldType: 'Tx', box: [60, 470, 260, 484] }
-        ]
-      }
-    ];
-    const field = (annotation, label) => ({
-      id: 10 + annotation,
-      role: 'Form',
-      ...(label ? { label } : {}),
-      content: [{ page: 0, annotation }]
-    });
-    const text = key => ({ id: Number(key), role: 'Span', content: [{ page: 0, keys: [key] }] });
-    const planWith = label => ({
-      children: [
-        {
-          id: 5,
-          role: 'P',
-          children: [text('1'), field(0, label), field(1), field(2), field(3), text('2')]
-        }
-      ]
-    });
-    const plan = planWith('Date');
-    moveFieldsApart(plan, pages);
-    assert.deepEqual(
-      plan.children.map(({ children }) => children.map(({ id }) => id)),
-      [[10], [1, 11, 12, 2], [13]]
-    );
-    // The name of several fields, as `IBAN` below its parts, has no other field.
-    const parts = { children: [{ id: 5, role: 'P', children: [text('1'), field(0), field(3)] }] };
-    moveFieldsApart(parts, pages);
-    assert.equal(parts.children.length, 1);
-    // `Date` below the line to write on is the name of that field.
-    const named = planWith('AA');
-    moveFieldsApart(named, pages);
-    assert.deepEqual(
-      named.children.map(({ children }) => children.map(({ id }) => id)),
-      [[1, 10, 11, 12, 2], [13]]
-    );
-  });
 });
 
 describe('a table that was in pieces', () => {

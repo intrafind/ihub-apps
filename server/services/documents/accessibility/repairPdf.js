@@ -9,7 +9,6 @@
  * @module services/documents/accessibility/repairPdf
  */
 import { describeAnnotations, placeAnnotations } from './engine/annotationNodes.js';
-import { dropBoxLetters } from './engine/boxLetters.js';
 import { arrangeFields } from './engine/arrangeFields.js';
 import { findBlankPages, leaveBlank } from './engine/blankPages.js';
 import {
@@ -18,7 +17,6 @@ import {
   takeOverWords,
   withoutSections
 } from './engine/chooseStructure.js';
-import { moveFieldsApart } from './engine/fieldsApart.js';
 import { findEmptyWords } from './engine/emptyWords.js';
 import { takeFinalLetters } from './engine/finalLetters.js';
 import { repairFonts } from './engine/fontRepair.js';
@@ -37,7 +35,6 @@ import { freeDataRows } from './engine/dataRows.js';
 import { sayMisreadZeros } from './engine/misreadZeros.js';
 import { sayMixedLetters } from './engine/mixedLetters.js';
 import { sayMaps } from './engine/mapWords.js';
-import { looseCharts } from './engine/looseCharts.js';
 import { namelessRows } from './engine/namelessRows.js';
 import { dropMissingPictures } from './engine/missingPictures.js';
 import { joinNestedFigures, readTextPictures, textsIn } from './engine/nestedFigures.js';
@@ -50,7 +47,6 @@ import { removeUnused } from './engine/pdfObjects.js';
 import { markPageTitles } from './engine/pageTitles.js';
 import { sayPrintedValues } from './engine/printedValues.js';
 import { planStructure } from './engine/planStructure.js';
-import { freeOtherPages } from './engine/onePage.js';
 import { openPdf, readDocument } from './engine/readDocument.js';
 import { sayRaisedNumbers } from './engine/raisedNumbers.js';
 import { readOutlined, withoutSaid, withOutlinedWords } from './engine/outlinedText.js';
@@ -345,8 +341,6 @@ export async function repairPdf(bytes, options = {}) {
       joinSaidLetters(plan, pages);
       dropBlankTables(plan, pages);
       partTables(plan, pages);
-      dropBoxLetters(plan, pages);
-      moveFieldsApart(plan, pages);
     }
     if (first) dropMissingPictures(plan, pages);
     if (first && !old.isKept) markPageTitles(plan, pages);
@@ -366,7 +360,6 @@ export async function repairPdf(bytes, options = {}) {
     if (first) saySpacedLetters(plan, pages);
     if (first) sayRaisedNumbers(plan, pages);
     if (first) sayMisreadZeros(plan, pages);
-    if (first && !old.isKept) freeOtherPages(plan, pages);
     onProgress({ step: 'figures' });
     if (old.isKept) findPlaces(plan, pages);
     if (first) findEmptyWords(plan.children);
@@ -393,8 +386,7 @@ export async function repairPdf(bytes, options = {}) {
       reasons[page]?.add(SILENT);
     if (!old.isKept) for (const page of pagesWithDoubt(plan, pages)) reasons[page].add(UNSEEN);
     for (const page of unsaid) reasons[page]?.add(UNREADABLE);
-    for (const page of [...withLoss, ...looseCharts(plan, pages)])
-      reasons[page]?.add('picture-text');
+    for (const page of withLoss) reasons[page]?.add('picture-text');
     for (const page of namelessRows(plan, pages)) reasons[page]?.add('unsure-table');
     for (const figure of withoutWords) reasons[pagesOf(figure)[0]]?.add('picture-text');
     const { incomplete, unmarked, ...marks } = writeTags(doc, plan, pages);

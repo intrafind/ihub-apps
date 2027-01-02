@@ -7,7 +7,7 @@
  *
  * @module services/documents/accessibility/engine/structure/labels
  */
-import { median, leastOf, mostOf } from './glyphs.js';
+import { median, leastOf, mostOf, shareInside } from './glyphs.js';
 import { textOf } from './headings.js';
 import { headOf } from './nodes.js';
 
@@ -180,6 +180,15 @@ export function labelFields(state) {
   const letters = glyphs.filter(({ isSpace, form, turn }) => !isSpace && !form && turn === 0);
   const size = median(letters.map(glyph => glyph.size)) || 10;
   const isButton = ({ form, box }) => form.fieldType === 'Btn' && box[2] - box[0] < 30;
+  const inks = Map.groupBy(letters, ({ text }) => text?.font?.name);
+  for (const { box } of fields.filter(isButton)) {
+    const inside = letters.filter(({ box: own }) => shareInside(own, box) > 0.5);
+    const isSign = ({ char, text }) =>
+      /[^\P{L}xX]/u.test(char) &&
+      new Set(inks.get(text?.font?.name).map(other => other.char)).size < 3;
+    // A font of signs draws the box: its letter, such as `V`, is no word.
+    if (inside.length === 1 && isSign(inside[0])) inside[0].isExtra = inside[0].isUnseen = true;
+  }
   // Some forms print the name of a field below its line, others above: what is closer tells.
   let below = 0;
   for (const field of fields) {

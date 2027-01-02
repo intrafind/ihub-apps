@@ -8,8 +8,6 @@ import { factsOf, labelsText } from '../services/documents/accessibility/engine/
 import { compareLetters } from '../services/documents/accessibility/engine/finalLetters.js';
 import { gatherCharts } from '../services/documents/accessibility/engine/gatherCharts.js';
 import { legendsIn } from '../services/documents/accessibility/engine/legends.js';
-import { looseCharts } from '../services/documents/accessibility/engine/looseCharts.js';
-import { freeOtherPages } from '../services/documents/accessibility/engine/onePage.js';
 import { readingView } from '../services/documents/accessibility/engine/readingView.js';
 import { silentLines } from '../services/documents/accessibility/engine/silentText.js';
 import { byPlace, touchingIn } from '../services/documents/accessibility/engine/touching.js';
@@ -1337,7 +1335,7 @@ describe('a picture at the end of a page', () => {
     assert.ok(figure.content.every(({ page: at }) => at === 0));
   });
 
-  it('gives back what it holds of another page, and such words are not heard in it', () => {
+  it('does not hide what it holds of another page', () => {
     const at = (text, page) => ({
       index: page,
       pageBox: [0, 0, 595, 842],
@@ -1362,9 +1360,6 @@ describe('a picture at the end of a page', () => {
       silentLines(plan, pages).map(({ page, text }) => [page, text]),
       [[1, 'Das Dorf liegt im Tal']]
     );
-    assert.equal(freeOtherPages(plan, pages), 1);
-    assert.deepEqual(silentLines(plan, pages), []);
-    assert.deepEqual(rolesOf(plan), ['Figure Turm', 'P', 'P Das Dorf liegt im Tal']);
   });
 });
 
@@ -1457,19 +1452,5 @@ describe('a chart that nobody took for one', () => {
       made(colors.map((_, at) => [100, 600 - 30 * at, 300, 628 - 30 * at + (at % 2)])),
       0
     );
-  });
-
-  it('keeps its flag when its numbers are read alone', () => {
-    const page = sheet();
-    withRows(page, [
-      [160, 50],
-      [120, 20]
-    ]);
-    ['0', '1', '2', '3', '4', '5'].forEach((text, at) => page.write(text, 148 + 50 * at, 540));
-    const plan = { children: [...page.children] };
-    const { pages } = page.gather();
-    assert.deepEqual(looseCharts(plan, pages), [0]);
-    const figure = { role: 'Figure', content: plan.children.flatMap(({ content }) => content) };
-    assert.deepEqual(looseCharts({ children: [figure] }, pages), []);
   });
 });
