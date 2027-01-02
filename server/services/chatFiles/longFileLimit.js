@@ -53,6 +53,8 @@ const tokensOf = file =>
 function isTooLong(file, limit) {
   return (
     file.omitted !== true &&
+    // A large table the model calculates with is short already (`tableFiles.js`).
+    file.excerpt === undefined &&
     !HOST_ITEM_ORIGINS.includes(file.origin) &&
     typeof file.content === 'string' &&
     tokensOf(file) > limit

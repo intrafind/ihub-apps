@@ -626,3 +626,31 @@ node tests/evals/agents/compare.mjs base/report.json branch/report.json
 Read the trace of a failed task before you change a prompt: a check or the iFinder stand-in can be wrong as well as the agent.
 
 When you change a task, keep its `id` only if the task still measures the same thing: reports are compared by id.
+
+## The harness comparison
+
+`tests/evals/harness/` gives the same office tasks to iHub, to Claude Code, to Google's command line and to a model without tools, and compares the answers. Use it to see whether a change of a tool, an instruction or the loop makes answers better. It runs by hand only, and the models cost money.
+
+First write `models.json`, a list of model configurations as in `contents/models/`. The `id` is the name you pass as `--model`:
+
+```json
+[{ "id": "gemini-4-neon", "modelId": "gemini-4-neon", "provider": "google" }]
+```
+
+```bash
+# A throwaway iHub with its own contents folder; the header of the file lists the options.
+node tests/evals/harness/start-ihub.mjs --port 3512 --models models.json --keys-from contents &
+until curl -sf http://127.0.0.1:3512/api/health > /dev/null; do sleep 2; done
+node tests/evals/harness/run.mjs --lane ihub --harness ihub --base http://127.0.0.1:3512 \
+  --app harness-assistant --model gemini-4-neon
+node tests/evals/harness/run.mjs --lane claude --harness claude --model claude-sonnet-5-6
+node tests/evals/harness/report.mjs
+```
+
+- **Two halves.** Improve with the tasks of `--split dev`. Run `--split held` once, at the end, and change nothing because of its results.
+- **Scores.** A program checks each test task. For questions without a fixed result, `judge.mjs` shows a model two answers without their origin.
+- **Own questions.** `--split <file>.json` runs your own tasks, and `import-claude.mjs` makes them from a Claude export. Keep both outside the repository.
+- **Instructions.** `start-ihub.mjs --system <file>` tries another system prompt before you change a shipped app. Use a new `--lane` for each prompt: finished tasks of a lane are not run again.
+- **Privacy.** Claude Code runs in a sandbox, without reading outside the task's folder. Of your environment variables with keys, it gets only its own sign-in (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`). Google's command line uses its own sandbox; what it may read has not been checked.
+
+An answer differs from run to run. Read the recorded steps of a lost comparison before you change an instruction.

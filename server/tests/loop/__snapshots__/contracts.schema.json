@@ -1277,7 +1277,8 @@
               "hasImages": {
                 "type": "boolean"
               },
-              "groundingMetadata": {}
+              "groundingMetadata": {},
+              "providerContent": {}
             },
             "required": ["step", "content", "toolCalls", "finishReason"],
             "additionalProperties": false

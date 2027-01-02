@@ -110,3 +110,5 @@ server/generated/
 
 # Agent evaluation report (tests/evals/agents/run.mjs)
 agent-eval-report/
+
+harness-report/

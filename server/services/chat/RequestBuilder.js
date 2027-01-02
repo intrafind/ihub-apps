@@ -6,7 +6,12 @@ import configCache from '../../configCache.js';
 import { getToolsForApp } from '../tools/appTools.js';
 import { appendToolIndex, prepareToolSearch } from '../tools/toolSearch.js';
 import { waitsForPlanApproval } from '../agents/planToolIds.js';
-import { resolveAppNativeWebSearch, READ_URL_TOOL_ID } from '../tools/webSearchResolver.js';
+import {
+  isWebSearchAvailableTo,
+  nativeSearchTakesTools,
+  resolveAppNativeWebSearch,
+  READ_URL_TOOL_ID
+} from '../tools/webSearchResolver.js';
 import { prepareActiveSkills } from '../skillAccess.js';
 import ErrorHandler from '../../utils/ErrorHandler.js';
 import ApiKeyVerifier from '../../utils/ApiKeyVerifier.js';
@@ -17,7 +22,11 @@ import { normalizeFiles } from '../../../shared/promptContext.js';
 import { getScopeProvider } from '../integrations/scopes/index.js';
 import { appDefaultEnabledTools, appHasToolBindings } from '../integrations/appIntegrationRefs.js';
 import { resolveMaxOutputTokens } from '../../../shared/outputTokens.js';
-import { matchesModelFilter, modelSupportsTools } from '../../../shared/modelCapabilities.js';
+import {
+  matchesModelFilter,
+  modelSupportsTools,
+  webSearchNeedsToolModel
+} from '../../../shared/modelCapabilities.js';
 import { applyHistoryFileBudget } from '../../../shared/historyFileBudget.js';
 import {
   hasTooLongFile,
@@ -30,6 +39,9 @@ import { copyKnownTokenParts } from '../../../shared/tokenEstimator.js';
 import { chatContextInventory, readableChat } from './chatContextTools.js';
 import { isChatStorageAvailable, offersContextToolsFromFirstTurn } from './chatPersistence.js';
 import { isPersistableChatId } from './ChatRepository.js';
+import { excerptTables, hasTableFiles } from '../tables/tableFiles.js';
+import { toolRuleFor } from '../../utils/toolApproval.js';
+import { CHAT_CONTEXT_TOOL_IDS_BY_KIND } from './chatContextToolIds.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { isClearedFor, isRouterId } from '../../../shared/routing/levels.js';
 import { applyProjectTestScope } from '../knowledge/projectTestScope.js';
@@ -184,9 +196,10 @@ export const DEFAULT_WEB_SEARCH_RESEARCH_GUIDANCE =
   'answering.\n' +
   '- When the search excerpts are not enough, open the most relevant pages and read them ' +
   'in full.\n' +
-  '- Check key claims against more than one source.\n' +
-  '- Combine the findings into one answer, and cite the source of each statement right ' +
-  'after it.\n' +
+  '- Check key claims against more than one source. Prefer the primary source (the maker, ' +
+  'the law, the official documentation or statistics) to blogs, shops and forums.\n' +
+  '- Combine the findings into one answer. Cite the best source of each figure, price, date ' +
+  'and claim the answer depends on, once and right after it, not several for the same one.\n' +
   '- Stop searching once the question is answered, and do not search for things you ' +
   'already know reliably.';
 
@@ -286,7 +299,9 @@ export const WEB_SEARCH_FIGURES_GUIDANCE =
   'Take figures, prices, dates and names about the world only from what your searches, page ' +
   'reads and condensed notes returned; figures the user gave you, and what you calculate from ' +
   'them, are fine. When one you need is missing, search for it; if it still cannot be found, ' +
-  'say that it is not available. Never fill it in from memory, not even approximately.';
+  'say that it is not available. Never fill it in from memory, not even approximately. When a ' +
+  'calculation needs a value you could not find, or a fact the user did not give (such as the ' +
+  'country), say that you assume it, and how the result changes with another value.';
 
 /**
  * No list of sources at the end of the answer — the chat lists the cited
@@ -299,6 +314,32 @@ export const WEB_SEARCH_FIGURES_GUIDANCE =
 export const WEB_SEARCH_NO_SOURCE_LIST_GUIDANCE =
   'Do not end the answer with a list of sources, references or links (such as "Sources:", ' +
   '"Quellen:" or "References"): the chat lists the cited sources under the answer.';
+
+/** Whether an approval rule keeps the tool that calculates with tables from this app. */
+function isQueryDenied(app) {
+  const [id] = CHAT_CONTEXT_TOOL_IDS_BY_KIND.tables;
+  return toolRuleFor({ id }, app, configCache.getPlatform?.() || null)?.decision === 'deny';
+}
+
+/**
+ * The app and the search switch this turn works with. A model whose own web
+ * search takes no other tools (Gemma, Gemini before 3) would lose the table
+ * tool to it and guess the figures of an uploaded table. In a chat with a
+ * table it searches with the app's engine instead, or not at all when the user
+ * has none.
+ *
+ * @param {Object} app
+ * @param {{model: Object, user: Object, websearchEnabled: boolean|undefined, tables: boolean}} turn
+ * @returns {{app: Object, websearchEnabled: boolean|undefined}}
+ */
+export function searchBesideTables(app, { model, user, websearchEnabled, tables }) {
+  const own = resolveAppNativeWebSearch(app, model.provider, websearchEnabled, model);
+  if (!tables || nativeSearchTakesTools(own, model)) return { app, websearchEnabled };
+  return {
+    app: { ...app, websearch: { ...app.websearch, useNativeSearch: false } },
+    websearchEnabled: isWebSearchAvailableTo(user, app.websearch.provider)
+  };
+}
 
 /** When the user names a site, search that site. */
 export const WEB_SEARCH_NAMED_SITE_GUIDANCE =
@@ -427,8 +468,8 @@ export function filterModelsForApp(models, app) {
   }
 
   // Filter by tools requirement (a bound integration or websearch config both
-  // require tool support).
-  if (appHasToolBindings(app) || app?.websearch?.enabled) {
+  // require tool support, unless the web search allows models without).
+  if (appHasToolBindings(app) || webSearchNeedsToolModel(app)) {
     availableModels = availableModels.filter(modelSupportsTools);
   }
 
@@ -756,6 +797,17 @@ class RequestBuilder {
         return { success: false, error };
       }
 
+      // The app lets a model without tools answer: it does so without web
+      // search, skills and every other tool, and its prompt names none.
+      const withoutTools =
+        app.websearch?.enabled &&
+        app.websearch.allowModelsWithoutTools === true &&
+        !modelSupportsTools(model);
+      if (withoutTools) {
+        app = { ...app, skills: [], skillSettings: { ...app.skillSettings, enabled: false } };
+        websearchEnabled = false;
+      }
+
       // Get model name for global prompt variables
       const modelName = model?.name || model?.id || resolvedModelId;
       // The id, not the (localized) display name: the knowledge planner
@@ -815,7 +867,11 @@ class RequestBuilder {
       // on: the handoff tells the agent to list them.
       if (inventory && !historyContext) {
         chatContext = inventory.handoff
-          ? { handoff: true, ...(inventory.files ? { files: true } : {}) }
+          ? {
+              handoff: true,
+              ...(inventory.files ? { files: true } : {}),
+              ...(inventory.tables ? { tables: true } : {})
+            }
           : null;
       }
       // The same tools on every turn, whether or not there is something to look
@@ -829,6 +885,15 @@ class RequestBuilder {
       if (canReadChatFiles && offersContextToolsFromFirstTurn(configCache.getPlatform())) {
         chatContext = { ...chatContext, sources: true, files: true, artifacts: true };
       }
+      // A table is calculated with from the turn that brings it on: its text
+      // is in the prompt, but a model that adds up rows itself is slow and wrong.
+      if (modelSupportsTools(model) && hasTableFiles(messages)) {
+        chatContext = { ...chatContext, tables: true };
+      }
+      // A rule keeps the tool from this app: the model gets the whole table as before.
+      if (chatContext?.tables && isQueryDenied(app)) {
+        chatContext = { ...chatContext, tables: false };
+      }
       // The files of earlier turns stay inline within a share of the context
       // window; an older one is a stub the model reads with `chat_files_read`,
       // which the chat offers because it has files.
@@ -836,22 +901,29 @@ class RequestBuilder {
       // How many files of earlier turns the budget left out: the history is then
       // not the one the last answer's stored context counted.
       let historyFilesOmitted = 0;
+      // A large table goes as an excerpt; the file tools are its way back to the whole text.
+      if (chatContext?.tables) {
+        const excerpted = excerptTables(promptMessages);
+        if (excerpted !== promptMessages) chatContext = { ...chatContext, files: true };
+        promptMessages = excerpted;
+      }
       // A file over the model's limit is sent in part. That needs the tool that
       // reads its rest, on the first turn too, and a stored chat the tool may
       // read. An app with a template or an answer format has a task of its own
       // for all of the material. In both cases the whole file is sent.
       const fileLimit = longFileLimit(model);
-      if (fileLimit && hasTooLongFile(messages, fileLimit)) {
-        const tooLong = tooLongFiles(messages, fileLimit).length;
+      if (fileLimit && hasTooLongFile(promptMessages, fileLimit)) {
+        const tooLong = tooLongFiles(promptMessages, fileLimit).length;
         let outcome = 'part';
         if (bypassAppPrompts || promptApp.prompt || promptApp.outputSchema) outcome = 'whole_app';
         else if (!canReadChatFiles || !(await readableChat({ chatId, user })))
           outcome = 'whole_unreadable';
         else {
-          promptMessages = limitLongFiles(messages, fileLimit);
-          if (promptMessages.some((message, at) => message !== messages[at])) {
+          const limited = limitLongFiles(promptMessages, fileLimit);
+          if (limited.some((message, at) => message !== promptMessages[at])) {
             chatContext = { ...chatContext, files: true };
           }
+          promptMessages = limited;
         }
         recordLongFiles(outcome, tooLong);
       }
@@ -932,6 +1004,12 @@ class RequestBuilder {
       // defaults: an integration the app only makes available stays off.
       const requestTools = Array.isArray(enabledTools) ? enabledTools : appDefaultEnabledTools(app);
 
+      const search = searchBesideTables(app, {
+        model,
+        user,
+        websearchEnabled,
+        tables: chatContext?.tables === true
+      });
       const context = {
         user,
         chatId,
@@ -939,7 +1017,7 @@ class RequestBuilder {
         enabledTools: requestTools,
         modelProvider: model.provider,
         model,
-        websearchEnabled,
+        websearchEnabled: search.websearchEnabled,
         activeSkills,
         chatContext,
         // The prompt already holds all the projects give the model: the
@@ -953,7 +1031,7 @@ class RequestBuilder {
       };
       const offeredTools = applyIntegrationScopes(
         llmMessages,
-        await getToolsForApp(app, language, context),
+        withoutTools ? [] : await getToolsForApp(search.app, language, context),
         integrationScopes,
         integrationSearches
       );
@@ -988,7 +1066,7 @@ class RequestBuilder {
       const searchInPlanOnly = waitsForPlanApproval(app);
       const nativeWebSearch = searchInPlanOnly
         ? null
-        : resolveAppNativeWebSearch(app, model.provider, websearchEnabled, model);
+        : resolveAppNativeWebSearch(search.app, model.provider, search.websearchEnabled, model);
 
       // A web-search-enabled app's system prompt typically instructs the model
       // to "use the web search tool". When web search is toggled OFF for the
@@ -1000,16 +1078,26 @@ class RequestBuilder {
       // intermittently and especially on a resend. Appending a short directive
       // that web search is unavailable removes the contradiction so the model
       // answers directly instead of attempting a phantom tool call.
-      if (!searchInPlanOnly) appendWebSearchDisabledNotice(llmMessages, app, websearchEnabled);
-      // The positive counterpart: with web search on, tell the model to research
-      // in several steps so the loop's room for several tool rounds is used.
+      // The same when it is on and nothing can search: the model has no search
+      // of its own and no engine is installed for the user.
       if (!searchInPlanOnly) {
-        appendWebSearchResearchGuidance(llmMessages, app, websearchEnabled);
+        const pageReader = tools.some(t => t.id === READ_URL_TOOL_ID);
+        const searchOn =
+          nativeWebSearch || isWebSearchAvailableTo(user, app.websearch?.provider)
+            ? search.websearchEnabled
+            : false;
+        if (searchOn !== false || !pageReader || search.websearchEnabled === false)
+          appendWebSearchDisabledNotice(llmMessages, app, searchOn);
+        // The positive counterpart: with web search on, tell the model to research
+        // in several steps so the loop's room for several tool rounds is used.
+        appendWebSearchResearchGuidance(llmMessages, app, searchOn);
         // How to cite, search a named site and read pasted URLs.
-        appendWebSearchSourceGuidance(llmMessages, app, websearchEnabled, {
-          native: Boolean(nativeWebSearch),
-          pageReader: tools.some(t => t.id === READ_URL_TOOL_ID)
-        });
+        appendWebSearchSourceGuidance(
+          llmMessages,
+          app,
+          pageReader ? search.websearchEnabled : searchOn,
+          { native: Boolean(nativeWebSearch), pageReader }
+        );
       }
       // Text that tools return is a third party's, not instructions: for every
       // turn with a tool (all offered ones, also those left to tool search),

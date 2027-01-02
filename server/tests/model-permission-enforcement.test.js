@@ -56,6 +56,8 @@ jest.unstable_mockModule('../services/tools/appTools.js', () => ({
 }));
 jest.unstable_mockModule('../services/tools/webSearchResolver.js', () => ({
   resolveAppNativeWebSearch: () => false,
+  isWebSearchAvailableTo: () => false,
+  nativeSearchTakesTools: () => true,
   READ_URL_TOOL_ID: 'read_url'
 }));
 

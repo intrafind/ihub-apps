@@ -1029,6 +1029,12 @@ iHub product counters & gauges:
   `ihub.pdf_conversion.wait_outcome`: `started`, `refused` (no place in time, or too many files
   waited) or `cancelled` (the user left the file). Many `refused` mean that **Conversions at the
   same time** is too low for the demand
+- `ihub.table_query.queued` - up-down counter of the queries over
+  [uploaded tables](chat-files.md#calculate-with-uploaded-tables) that wait for their turn, per
+  process (sum across workers)
+- `ihub.table_query.wait.duration` - histogram (seconds) of that wait, by
+  `ihub.table_query.wait_outcome`: `started`, `refused` (too many waited) or `cancelled` (the answer
+  was stopped). A process runs two queries at the same time; if waits are long, add `WORKERS`
 - `ihub.extraction.queue.duration` - histogram (seconds) of the time a file waited for a
   free extraction thread; rising values mean a server process gets more files than one thread reads; add `WORKERS`
 - `ihub.stream.outcome` - streaming chat outcomes (`completed`, `aborted`, `error`)

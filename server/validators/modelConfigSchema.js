@@ -227,14 +227,17 @@ const hintSchema = z
 // `toolVersion` / `dynamicFiltering` only apply to Anthropic models: newer
 // tool versions run dynamic filtering through code execution unless told to
 // call search directly, which is what the adapter does unless
-// `dynamicFiltering` is set.
+// `dynamicFiltering` is set. `withTools` only applies to Google models: whether
+// the model takes function tools next to Google Search. Unset, Gemini 3 and
+// later do.
 const nativeWebSearchSchema = z
   .object({
     enabled: z.boolean().optional(),
     toolVersion: z
       .enum(['web_search_20250305', 'web_search_20260209', 'web_search_20260318'])
       .optional(),
-    dynamicFiltering: z.boolean().optional()
+    dynamicFiltering: z.boolean().optional(),
+    withTools: z.boolean().optional()
   })
   .strict();
 

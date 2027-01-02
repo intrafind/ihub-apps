@@ -50,6 +50,17 @@ export function modelCanRequireToolUse(model) {
 }
 
 /**
+ * Whether an app's web search leaves only the models that can call tools.
+ * `websearch.allowModelsWithoutTools` keeps the others: with them the app
+ * answers without web search and every other tool.
+ * @param {Object} [app] - App config
+ * @returns {boolean}
+ */
+export function webSearchNeedsToolModel(app) {
+  return Boolean(app?.websearch?.enabled) && app.websearch.allowModelsWithoutTools !== true;
+}
+
+/**
  * Whether a model matches an app's `settings.model.filter`. Every key has to
  * match; a filter value is compared to the model's property as is, and an array
  * accepts any of its entries (`{ "supportsTools": ["auto", "required"] }` keeps

@@ -441,6 +441,21 @@ describe('delete keeps the page mounted while the list reloads', () => {
 });
 
 describe('skills: importing a skill that is already installed', () => {
+  it('opens the file picker from the button, so it works by keyboard', async () => {
+    mockAdminApi.fetchAdminSkills.mockResolvedValue([{ name: 's1', displayName: 'Skill one' }]);
+    render(
+      <MemoryRouter>
+        <AdminSkillsPage />
+      </MemoryRouter>
+    );
+    await screen.findByText('Skill one');
+    const picker = jest.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Import Skill' }));
+    expect(picker).toHaveBeenCalledTimes(1);
+    expect(picker.mock.instances[0]).toHaveAttribute('type', 'file');
+    picker.mockRestore();
+  });
+
   it('asks to replace it and uploads again with overwrite=true', async () => {
     mockAdminApi.fetchAdminSkills.mockResolvedValue([{ name: 's1', displayName: 'Skill one' }]);
     const conflict = Object.assign(new Error('exists'), {

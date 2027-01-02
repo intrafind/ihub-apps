@@ -437,6 +437,11 @@ function renderDocuments(fileData) {
       );
       continue;
     }
+    if (typeof file.excerpt === 'string') {
+      // A large table the model calculates with by a tool: its beginning, and how to go on.
+      blocks.push(documentBlock({ ...file, content: file.excerpt }));
+      continue;
+    }
     const block = documentBlock(file);
     const pageCount = Array.isArray(file.pageImages) ? file.pageImages.length : 0;
     if (block) {

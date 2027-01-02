@@ -116,6 +116,7 @@ describe('the whole file is sent', () => {
   for (const [name, extra] of [
     ['of a file within the limit', { content: handbook.slice(0, 60000) }],
     ['when its counted tokens are within the limit', { tokens: 19000 }],
+    ['of a table that is sent as an excerpt already', { excerpt: 'a;b' }],
     ['of an email', { origin: 'email' }],
     ['of a file the model could not read on from', { chatFile: undefined }]
   ]) {

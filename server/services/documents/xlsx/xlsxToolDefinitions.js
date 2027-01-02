@@ -1,7 +1,12 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { filenameParameter, settingsParameter, textEditsParameter } from '../editToolParameters.js';
+import {
+  changesParameter,
+  filenameParameter,
+  settingsParameter,
+  textEditsParameter
+} from '../editToolParameters.js';
 
 /**
  * Definition of the tool the `xlsx` system skill brings (see
@@ -80,12 +85,48 @@ export const EDIT_XLSX_TOOL = {
     type: 'object',
     properties: {
       filename: filenameParameter('budget-2027.xlsx', 'workbook'),
-      changes: {
-        type: 'array',
-        description:
-          'Sheet operations, applied in order; "sheet" is a sheet name or its 1-based number: {"op":"setCells","sheet":"Summary","cell":"B3","values":[[125000,"=B3*1.1"]]} (row 1 sets column headers), {"op":"appendRows","sheet":"Summary","rows":[["APAC",90000]]}, {"op":"insertRows","sheet":"Summary","before":4,"rows":[…]}, {"op":"deleteRows","sheet":"Summary","row":5,"count":2}, {"op":"replaceSheet","sheet":"Data","with":{…sheet…}}, {"op":"addSheet","sheet":{…sheet…},"after":"Summary"}, {"op":"deleteSheet","sheet":"Old"}, {"op":"renameSheet","sheet":"Sheet1","to":"Summary"}. Rows and sheets are written as in create_xlsx.',
-        items: { type: 'object' }
-      },
+      changes: changesParameter(
+        'Sheet operations, applied in order; "sheet" is a sheet name or its 1-based number: {"op":"setCells","sheet":"Summary","cell":"B3","values":[[125000,"=B3*1.1"]]} (row 1 sets column headers), {"op":"appendRows","sheet":"Summary","rows":[["APAC",90000]]}, {"op":"insertRows","sheet":"Summary","before":4,"rows":[…]}, {"op":"deleteRows","sheet":"Summary","row":5,"count":2}, {"op":"replaceSheet","sheet":"Data","with":{…sheet…}}, {"op":"addSheet","with":{…sheet…},"after":"Summary"}, {"op":"deleteSheet","sheet":"Old"}, {"op":"renameSheet","sheet":"Sheet1","to":"Summary"}. Rows and sheets are written as in create_xlsx.',
+        [
+          'setCells',
+          'appendRows',
+          'insertRows',
+          'deleteRows',
+          'replaceSheet',
+          'addSheet',
+          'deleteSheet',
+          'renameSheet'
+        ],
+        {
+          sheet: {
+            type: 'string',
+            description:
+              'The sheet to change: its name or its 1-based number. Needed by every operation except addSheet.'
+          },
+          cell: { type: 'string', description: 'setCells: the top left cell, e.g. "B3".' },
+          values: {
+            type: 'string',
+            description: 'setCells: JSON list of rows of values, e.g. [[125000,"=B3*1.1"]].'
+          },
+          rows: {
+            type: 'string',
+            description: 'appendRows, insertRows: JSON list of rows, e.g. [["APAC",90000]].'
+          },
+          before: { type: 'integer', description: 'insertRows: the row number to insert before.' },
+          row: { type: 'integer', description: 'deleteRows: the first row number to delete.' },
+          count: { type: 'integer', description: 'deleteRows: how many rows (default 1).' },
+          with: {
+            type: 'string',
+            description:
+              'replaceSheet, addSheet: the new sheet as JSON, with "name", "columns" and "rows" as in create_xlsx.'
+          },
+          after: {
+            type: 'string',
+            description: 'addSheet: the sheet to add it after (default: at the end).'
+          },
+          to: { type: 'string', description: 'renameSheet: the new name.' }
+        }
+      ),
       edits: textEditsParameter(
         'Replacements in the texts and formulas of the cells, applied after "changes". Each oldText must occur exactly once in all of them.'
       ),

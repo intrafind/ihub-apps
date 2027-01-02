@@ -164,6 +164,9 @@ const PASSTHROUGH_FIELDS = [
   'conversationId',
   'responseMessageId',
   'requestMessageId',
+  // The assistant turn as the provider sent it, where it must come back unchanged
+  // (Gemini, when Google searched in it).
+  'providerContent',
   // The notice of a content guardrail on the answer (`guardrail/notice`).
   'guardrail'
 ];
@@ -2194,6 +2197,7 @@ export class LLMClient {
               accumulator.groundingMetadata = null;
               accumulator.thoughtSignatures.length = 0;
               delete accumulator.extras.sources;
+              delete accumulator.extras.providerContent;
               // The reader saw part of the answer: it is taken back.
               const shown = { ...notice, ...(withdrawn ? { withdrawn: true } : {}) };
               this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...shown });

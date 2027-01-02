@@ -33,7 +33,7 @@ Each search engine is an integration of its own, of type `web-search`, installed
 
 | Tool         | Purpose                                                                                                                                                                                  |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **read_url** | Open a web page or PDF by URL and read its main content as Markdown (offered automatically with web search, with any engine and next to native search on Anthropic and OpenAI Responses) |
+| **read_url** | Open a web page or PDF by URL and read its main content as Markdown (offered automatically with web search, with any engine and next to native search on Anthropic, OpenAI Responses and Gemini 3 and later) |
 
 ## Unified Web Search Configuration
 
@@ -68,6 +68,7 @@ Add a `websearch` object to your app configuration:
 | `enabled`          | Boolean           | `false`  | Enable web search for this app                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `provider`         | String            | `"auto"` | Engine used when native search does not apply: `"auto"` or the id of an engine installation (`"brave"`, `"staan"`, `"searxng"`, a third-party engine's id). `"auto"` takes the first engine that is enabled and that the user's groups grant, in the order Brave, Staan, SearXNG, then any other engine by id. A named engine that is missing, disabled or not granted means no tool-based search (native search still works); it never falls back to another engine |
 | `required`         | Boolean           | `false`  | Hide the app while its engine is not available: on `"auto"` while no engine is installed and enabled, on a named engine while that one is missing or disabled. Off, the app stays available and searches natively where the model can                                                                                                                                                                                                                                |
+| `allowModelsWithoutTools` | Boolean | `false` | Keep models that cannot call tools selectable in the app. They answer without web search, skills and other tools. On in the shipped **Chat** app, so a local model without tool calling still works there. No effect in an app that binds an integration |
 | `useNativeSearch`  | Boolean           | `true`   | Prefer native search (Google Search for Gemini, OpenAI Web Search for GPT, Anthropic Web Search for Claude) when available                                                                                                                                                                                                                                                                                                                                           |
 | `maxResults`       | Number            | `5`      | Maximum number of search results (1-20)                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `extractContent`   | Boolean           | `true`   | Extract full page content from search results                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -144,11 +145,11 @@ result, or a URL the user pasted, and read it in full.
 The page reader is also offered next to **Anthropic** and **OpenAI Responses**
 native search, whose requests accept function tools alongside the provider's
 search — with or without an engine: the provider searches, the reader opens a
-result or a pasted URL. It is not offered next to **Google** native search.
-Gemini drops every function declaration next to `google_search`; combining the
-two is a preview feature for Gemini 3 models only and requires the server-side
-tool calls to be circulated back through the conversation, which the adapter
-does not do yet. The reader is a platform tool of the web search feature
+result or a pasted URL. Next to **Google** native search it is offered on Gemini
+3 and later, like every other tool of the app. Older Gemini models and Gemma
+accept either the search or tools: with web search on, they get the search
+alone. `nativeWebSearch.withTools` in the
+[model configuration](models.md#native-web-search) overrides this per model. The reader is a platform tool of the web search feature
 (`server/defaults/tools/read_url.json`), not an engine's action: an admin
 switches it off for the whole platform with `"webSearch": { "pageReader": false }` in
 `platform.json` (a restart applies it; migration V230 sets it where a disabled
@@ -201,8 +202,10 @@ adds a short research instruction to the end of the system prompt:
 - open the most relevant pages and read them in full when the search excerpts are not enough
   (with an engine, and next to Anthropic and OpenAI native search, through the page reader,
   `read_url`);
-- check key claims against more than one source;
-- combine the findings into one answer, citing the source of each statement right after it;
+- check key claims against more than one source, and prefer the primary source (the maker, the law,
+  the official documentation or statistics);
+- combine the findings into one answer, citing the best source of each figure, price, date
+  and claim the answer depends on, once and right after it;
 - stop once the question is answered, without searching for things the model already knows.
 
 It is only added when web search is actually on for the turn (the user toggle, or
@@ -229,8 +232,8 @@ How much the model can act on it depends on the search path:
   show up as several tool calls in the turn.
 - **OpenAI and Anthropic native search**: the provider runs the searches; the model can search
   several times per model call (Anthropic up to `maxSearches`).
-- **Google native search**: the adapter sends Google Search grounding without any function
-  tools, so the guidance only steers how Gemini uses its own grounding.
+- **Google native search**: Gemini searches on its own. Gemini 3 and later can also use the
+  app's other tools in the same answer; older models get the search alone.
 
 The default **Web Chat** app's prompt was reworded to match. Migration V124 updates an existing
 `contents/apps/web-chat.json` only in the languages whose prompt is still exactly the old shipped
@@ -873,7 +876,7 @@ Google Search grounding, OpenAI Web Search, and Anthropic Web Search are **not**
 
 | Provider               | Native capability                                                                                                        | How it works                                                                                                                                                                                       |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Google Gemini          | Google Search grounding                                                                                                  | Mutually exclusive with function calling (Gemini API limitation) — function tools are dropped when native search is active for that request                                                        |
+| Google Gemini          | Google Search grounding                                                                                                  | Gemini 3 and later: together with the app's function tools. Older Gemini models and Gemma: search only, the function tools are dropped for that request (Gemini API limitation)                                                        |
 | OpenAI (Responses API) | OpenAI Web Search                                                                                                        | Combinable with function tools in the same request                                                                                                                                                 |
 | Anthropic Claude       | Anthropic's server-side [web search tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) | Combinable with function tools; Claude runs the search itself and returns results and citations in the same response, without a round trip through iHub; billed separately by Anthropic per search |
 
@@ -890,7 +893,7 @@ None of these take any parameters — they're automatically enabled when `websea
 - `offset` (integer, optional): Character offset to start reading at — the previous result's `nextOffset`, to read on in a long page (default: 0)
 - `focus` (string, optional): The question being researched, in a few words (trimmed, cut at 500 characters). On the first read of a page longer than `maxLength`, the result holds the sections that answer it instead of the first window — see [Focused reading](#focused-reading-focus). Ignored when `offset` is set and for pages that fit in `maxLength`
 
-**Availability**: A platform tool of the web search feature, not an engine's action: the shipped definition `server/defaults/tools/read_url.json` is read in place (initial setup does not copy it into `contents/tools/`). It is offered automatically next to the engine's search tool whenever an app has web search on, and next to Anthropic and OpenAI native search — with or without an engine (see [How Provider Resolution Works](#how-provider-resolution-works)). A workflow node can also list it in `tools` directly; it is only offered once. To stop offering it, put a tool file `contents/tools/read_url.json` with `"enabled": false` (it takes the place of the shipped definition, as for the other platform tools); migration V204 writes one where the `websearch` installation had the page reader switched off. In chats, `websearch.maxPageReads` caps how often one answer may call it (see [Page Read Limit](#page-read-limit)).
+**Availability**: A platform tool of the web search feature, not an engine's action: the shipped definition `server/defaults/tools/read_url.json` is read in place (initial setup does not copy it into `contents/tools/`). It is offered automatically next to the engine's search tool whenever an app has web search on, and next to the native search of Anthropic, OpenAI and Gemini 3 or later — with or without an engine (see [How Provider Resolution Works](#how-provider-resolution-works)). A workflow node can also list it in `tools` directly; it is only offered once. To stop offering it, put a tool file `contents/tools/read_url.json` with `"enabled": false` (it takes the place of the shipped definition, as for the other platform tools); migration V204 writes one where the `websearch` installation had the page reader switched off. In chats, `websearch.maxPageReads` caps how often one answer may call it (see [Page Read Limit](#page-read-limit)).
 
 **Certificates**: The model cannot switch certificate checking off. Invalid certificates are accepted only when the platform's `ssl.ignoreInvalidCertificates` setting allows it; domains in the SSL whitelist also bypass the SSRF check below.
 

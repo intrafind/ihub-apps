@@ -565,7 +565,12 @@ function assistantMessageOf(assistant) {
     },
     ...(call.metadata ? { metadata: call.metadata } : {})
   }));
-  return { role: 'assistant', content: assistant.content || null, tool_calls: toolCalls };
+  return {
+    role: 'assistant',
+    content: assistant.content || null,
+    tool_calls: toolCalls,
+    ...(assistant.providerContent ? { providerContent: assistant.providerContent } : {})
+  };
 }
 
 /**
@@ -619,6 +624,19 @@ export async function planResume({ events, files, toolOf, readSpill }) {
     };
   }
   return { kind: 'continue', messages: [...messages, message], pendingCalls };
+}
+
+/** The provider's own parts of a turn, with one call under its new id. */
+function withCallId(providerContent, from, to) {
+  if (!Array.isArray(providerContent?.blocks)) return providerContent;
+  return {
+    ...providerContent,
+    blocks: providerContent.blocks.map(part =>
+      part?.functionCall && String(part.functionCall.id) === from
+        ? { ...part, functionCall: { ...part.functionCall, id: to } }
+        : part
+    )
+  };
 }
 
 /** Why "Run again" cannot start from a run's journal. */
@@ -695,6 +713,7 @@ export async function planRunAgain({ events, files, toolOf, readSpill, callId, n
     const id = String(call.id);
     if (id === wanted) {
       call.id = String(newCallId);
+      message.providerContent = withCallId(message.providerContent, wanted, call.id);
       pendingCalls.push({ call, disposition: 'run' });
       continue;
     }

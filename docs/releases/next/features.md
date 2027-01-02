@@ -1935,3 +1935,35 @@ options in **Admin → Models** help. Open a model to find them.
 ![The two options for very long files in the model form](../../assets/screenshots/releases/model-long-files.png)
 
 **Learn more:** [Local LLM providers](../../local-llm-providers.md#let-short-questions-overtake-long-files)
+
+## Gemini: Web Search and the App's Other Tools in One Answer
+
+**For:** users · admins · **Available:** on by default with Gemini 3 and later
+
+Gemini can now search the web and use the app's other tools in the same answer. For example, it looks up current figures and puts them into an Excel file. Before, an app with Google Search on could not create files.
+
+- Older Gemini models still search only.
+- Google calls this combination a preview. If your Google endpoint rejects it, set `nativeWebSearch.withTools` to `false` in the model configuration.
+
+**Learn more:** [Native web search](../../models.md#native-web-search)
+
+## Exact Results from Uploaded Tables
+
+**For:** users · **Available:** on by default
+
+Upload a CSV or Excel file and ask for totals, averages, rankings or comparisons. iHub now calculates the result from the rows of your file. It tells the model when only the beginning of a file is stored. Before, the model added up the rows itself, which was slow and could be wrong.
+
+- German and English number formats both work.
+- Your file is only read, never changed.
+- The model must support tools.
+
+**Learn more:** [Calculate with uploaded tables](../../chat-files.md#calculate-with-uploaded-tables)
+
+## The Chat App Gives Finished, Clearer Answers
+
+**For:** users · admins · **Available:** on by default
+
+The **Chat** app now delivers a finished result you can use, and commits to one recommendation. It points out figures that contradict each other, and says what it assumes, for example the country.
+
+- If you changed the instructions of the **Chat** app in one language, that text stays as it is.
+- To change the new text, open **Admin → Apps → Chat** and edit the system prompt.

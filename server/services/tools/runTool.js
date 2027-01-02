@@ -292,7 +292,7 @@ export async function runTool(toolId, params = {}, options = {}) {
   // the implementation authorizes the chat with the call's own context.
   if (isChatContextTool(toolId)) {
     const { runChatContextTool } = await import('../chat/chatContextTools.js');
-    return await runChatContextTool(toolId, params);
+    return await runChatContextTool(toolId, { ...params, abortSignal: options.signal });
   }
 
   // The `delegate` tool of sub-agents: shipped, read in place, and run with

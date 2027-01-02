@@ -578,6 +578,7 @@ class PromptService {
             file =>
               file.omitted !== true &&
               typeof file.partText !== 'string' &&
+              file.excerpt === undefined &&
               typeof file.content === 'string'
           )
           .map(file => ({ text: file.content.trim(), tokens: file.tokens }))
