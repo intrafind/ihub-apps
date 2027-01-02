@@ -17,9 +17,8 @@ import configCache from '../../../../configCache.js';
 import { isActiveRepair } from '../../../../../shared/pdfAccessibility/repair.js';
 import {
   recordAccessibilityRepair,
-  recordRepairedFile,
-  recordReviewedPages,
-  recordScannedPages
+  recordPageSteps,
+  recordRepairedFile
 } from '../../../../telemetry/metrics.js';
 import { withSpan } from '../../../../telemetry/spans.js';
 import logger from '../../../../utils/logger.js';
@@ -286,8 +285,8 @@ async function repairFiles(
       pagesToCheck: made.fields.pagesToCheck,
       seconds: (made.fields.milliseconds || 0) / 1000
     });
-    recordScannedPages(made.scans);
-    recordReviewedPages(made.review);
+    recordPageSteps('scan', made.scans);
+    recordPageSteps('review', made.review);
     if (made.review?.error) {
       logger.warn(
         'The look at the pages of a PDF ended with an error, so a person has to check them',

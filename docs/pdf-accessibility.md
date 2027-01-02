@@ -394,6 +394,6 @@ curl -b cookies.txt -F "appId=repair-pdfs" -F "files=@archive.zip" -F "language=
 
 The metric `ihub.pdf_accessibility.file.duration` counts files by what became of them.
 `ihub.pdf_accessibility.pages_to_check` counts the pages for a person, and
-`ihub.pdf_accessibility.reviewed_pages` what a model said about the pages.
-`ihub.pdf_accessibility.corrected_pages` counts the corrections of people, saved and refused. See
+`ihub.pdf_accessibility.page_steps` what became of the pages that were read from a scan, looked at by a
+model, or corrected by a person. See
 [Telemetry](telemetry.md#metrics).

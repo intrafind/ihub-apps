@@ -7,10 +7,8 @@ import assert from 'node:assert/strict';
 import {
   initializeMetrics,
   recordAccessibilityRepair,
-  recordCorrectedPage,
-  recordRepairedFile,
-  recordReviewedPages,
-  recordScannedPages
+  recordPageSteps,
+  recordRepairedFile
 } from '../telemetry/metrics.js';
 
 let recorded;
@@ -32,6 +30,7 @@ beforeEach(() => {
 });
 
 describe('ihub.pdf_accessibility.*', () => {
+  const STEP = 'ihub.pdf_accessibility.step';
   const OUTCOME = 'ihub.pdf_accessibility.outcome';
 
   it('a repair and its files record how they ended', () => {
@@ -52,16 +51,16 @@ describe('ihub.pdf_accessibility.*', () => {
   });
 
   it('scanned pages count by what recognition made of them', () => {
-    recordScannedPages({ read: 5, empty: 0, skipped: 2, failed: 0, error: 'TypeError' });
-    recordScannedPages(undefined);
-    assert.deepEqual(recorded['ihub.pdf_accessibility.scanned_pages'], [
-      [5, { [OUTCOME]: 'read' }],
-      [2, { [OUTCOME]: 'skipped' }]
+    recordPageSteps('scan', { read: 5, empty: 0, skipped: 2, failed: 0, error: 'TypeError' });
+    recordPageSteps('scan', undefined);
+    assert.deepEqual(recorded['ihub.pdf_accessibility.page_steps'], [
+      [5, { [STEP]: 'scan', [OUTCOME]: 'read' }],
+      [2, { [STEP]: 'scan', [OUTCOME]: 'skipped' }]
     ]);
   });
 
   it('reviewed pages count by what a model said about them', () => {
-    recordReviewedPages({
+    recordPageSteps('review', {
       confirmed: 7,
       corrected: 2,
       doubted: 1,
@@ -69,27 +68,27 @@ describe('ihub.pdf_accessibility.*', () => {
       skipped: 0,
       refusals: { x: 3 }
     });
-    recordReviewedPages(undefined);
-    assert.deepEqual(recorded['ihub.pdf_accessibility.reviewed_pages'], [
-      [7, { [OUTCOME]: 'confirmed' }],
-      [2, { [OUTCOME]: 'corrected' }],
-      [1, { [OUTCOME]: 'doubted' }],
-      [4, { [OUTCOME]: 'small' }]
+    recordPageSteps('review', undefined);
+    assert.deepEqual(recorded['ihub.pdf_accessibility.page_steps'], [
+      [7, { [STEP]: 'review', [OUTCOME]: 'confirmed' }],
+      [2, { [STEP]: 'review', [OUTCOME]: 'corrected' }],
+      [1, { [STEP]: 'review', [OUTCOME]: 'doubted' }],
+      [4, { [STEP]: 'review', [OUTCOME]: 'small' }]
     ]);
   });
 
   it('a correction of a person counts by what became of it', () => {
-    recordCorrectedPage('saved');
-    recordCorrectedPage('refused');
-    assert.deepEqual(recorded['ihub.pdf_accessibility.corrected_pages'], [
-      [1, { [OUTCOME]: 'saved' }],
-      [1, { [OUTCOME]: 'refused' }]
+    recordPageSteps('correction', { saved: 1 });
+    recordPageSteps('correction', { refused: 1 });
+    assert.deepEqual(recorded['ihub.pdf_accessibility.page_steps'], [
+      [1, { [STEP]: 'correction', [OUTCOME]: 'saved' }],
+      [1, { [STEP]: 'correction', [OUTCOME]: 'refused' }]
     ]);
   });
 
   it('a value outside the sets makes no series of its own', () => {
     recordRepairedFile({ outcome: 'Layoffs 2027.pdf', seconds: 1 });
-    recordCorrectedPage('Layoffs');
+    recordPageSteps('correction', { Layoffs: 1 });
     assert.ok(!JSON.stringify(recorded).includes('Layoffs'));
   });
 });

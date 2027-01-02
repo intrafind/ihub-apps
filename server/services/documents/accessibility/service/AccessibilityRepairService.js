@@ -16,7 +16,7 @@ import {
   isRepaired,
   LANGUAGE_TAG
 } from '../../../../../shared/pdfAccessibility/repair.js';
-import { recordCorrectedPage } from '../../../../telemetry/metrics.js';
+import { recordPageSteps } from '../../../../telemetry/metrics.js';
 import logger from '../../../../utils/logger.js';
 import {
   limitFrom,
@@ -379,10 +379,10 @@ export class AccessibilityRepairService {
         contents
       );
       if (!updated) throw fileNotFound();
-      recordCorrectedPage('saved');
+      recordPageSteps('correction', { saved: 1 });
       return updated;
     } catch (error) {
-      recordCorrectedPage(CORRECTION_ENDS[error?.code] || 'failed');
+      recordPageSteps('correction', { [CORRECTION_ENDS[error?.code] || 'failed']: 1 });
       throw error;
     }
   }

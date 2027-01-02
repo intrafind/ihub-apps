@@ -130,7 +130,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.translation.format',
   'ihub.translation.outcome',
   'ihub.translation.finding',
-  // repaired PDFs (`services/documents/accessibility/service/`): closed set
+  // repaired PDFs (`services/documents/accessibility/service/`): closed sets
+  'ihub.pdf_accessibility.step',
   'ihub.pdf_accessibility.outcome',
   // exports of chats (`services/chatExport/`): closed sets
   'ihub.chat_export.scope',
@@ -368,9 +369,7 @@ let accessibilityRepairDurationHistogram = null;
 let repairedFileDurationHistogram = null;
 let repairedPagesCounter = null;
 let pagesToCheckCounter = null;
-let scannedPagesCounter = null;
-let reviewedPagesCounter = null;
-let correctedPagesCounter = null;
+let pageStepsCounter = null;
 let translationFindingsCounter = null;
 let notificationsCounter = null;
 let notificationSourceErrorsCounter = null;
@@ -2028,16 +2027,8 @@ function initializeOperationsInstruments(meter) {
     description: 'Pages of repaired PDFs a person has to look at',
     unit: '{page}'
   });
-  scannedPagesCounter = meter.createCounter('ihub.pdf_accessibility.scanned_pages', {
-    description: 'Scanned pages of repaired PDFs, by what text recognition made of them',
-    unit: '{page}'
-  });
-  reviewedPagesCounter = meter.createCounter('ihub.pdf_accessibility.reviewed_pages', {
-    description: 'Pages of repaired PDFs a model could look at, by what became of them',
-    unit: '{page}'
-  });
-  correctedPagesCounter = meter.createCounter('ihub.pdf_accessibility.corrected_pages', {
-    description: 'Corrections of how a page of a repaired PDF is read, by what became of them',
+  pageStepsCounter = meter.createCounter('ihub.pdf_accessibility.page_steps', {
+    description: 'Pages of repaired PDFs by step (scan, review, correction) and outcome',
     unit: '{page}'
   });
   chatExportDurationHistogram = meter.createHistogram('ihub.chat_export.duration', {
@@ -2825,60 +2816,28 @@ export function recordRepairedFile({ outcome, seconds, pages = 0, pagesToCheck =
   });
 }
 
-const SCAN_OUTCOMES = ['read', 'empty', 'skipped', 'failed'];
+const PAGE_STEP_OUTCOMES = {
+  scan: ['read', 'empty', 'skipped', 'failed'],
+  review: ['confirmed', 'corrected', 'doubted', 'unfounded', 'small', 'skipped', 'failed'],
+  correction: ['saved', 'refused', 'outdated', 'failed']
+};
 
 /**
- * Count the scanned pages of one PDF of a repair.
+ * Count pages of repaired PDFs by what became of them in one step.
  *
- * @param {{ read: number, empty: number, skipped: number, failed: number }} [scans]
+ * @param {'scan'|'review'|'correction'} step - Text recognition, the look of a model, or the
+ *   correction of a person.
+ * @param {Object<string, number>} [counts] - Pages by outcome; other keys are left out.
  */
-export function recordScannedPages(scans = {}) {
-  safely('scanned pages of a PDF', () => {
-    for (const outcome of SCAN_OUTCOMES) {
-      if (!scans[outcome]) continue;
-      scannedPagesCounter?.add(scans[outcome], { 'ihub.pdf_accessibility.outcome': outcome });
+export function recordPageSteps(step, counts = {}) {
+  safely('pages of a repaired PDF', () => {
+    for (const outcome of PAGE_STEP_OUTCOMES[step]) {
+      if (!counts[outcome]) continue;
+      pageStepsCounter?.add(counts[outcome], {
+        'ihub.pdf_accessibility.step': step,
+        'ihub.pdf_accessibility.outcome': outcome
+      });
     }
-  });
-}
-
-const REVIEW_OUTCOMES = [
-  'confirmed',
-  'corrected',
-  'doubted',
-  'unfounded',
-  'small',
-  'skipped',
-  'failed'
-];
-
-/**
- * Count the pages of one PDF of a repair by what a model said about how they are read.
- *
- * @param {{ confirmed: number, corrected: number, doubted: number, unfounded: number, small: number,
- *   skipped: number, failed: number }} [review]
- */
-export function recordReviewedPages(review = {}) {
-  safely('reviewed pages of a PDF', () => {
-    for (const outcome of REVIEW_OUTCOMES) {
-      if (!review[outcome]) continue;
-      reviewedPagesCounter?.add(review[outcome], { 'ihub.pdf_accessibility.outcome': outcome });
-    }
-  });
-}
-
-const CORRECTION_OUTCOME_SET = new Set(['saved', 'refused', 'outdated', 'failed']);
-
-/**
- * Count one correction of a person of how a page is read.
- *
- * @param {'saved'|'refused'|'outdated'|'failed'} outcome - `outdated`: the file was corrected
- *   elsewhere since the person opened the page.
- */
-export function recordCorrectedPage(outcome) {
-  safely('corrected page of a PDF', () => {
-    correctedPagesCounter?.add(1, {
-      'ihub.pdf_accessibility.outcome': inSet(outcome, CORRECTION_OUTCOME_SET)
-    });
   });
 }
 

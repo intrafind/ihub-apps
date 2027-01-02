@@ -636,16 +636,16 @@ PDF accessibility repair (see [PDF accessibility](pdf-accessibility.md)):
   for time or memory are too low for these files
 - `ihub.pdf_accessibility.pages` - counter of the pages of repaired PDFs
 - `ihub.pdf_accessibility.pages_to_check` - counter of those a person has to look at
-- `ihub.pdf_accessibility.scanned_pages` - counter of the scanned pages, by outcome: `read`, `empty`
-  (no text found), `skipped` (no time left for the file), `failed`. Any `failed` pages mean that text
-  recognition does not work on this server
-- `ihub.pdf_accessibility.reviewed_pages` - counter of the pages by what a model said about how they
-  are read: `confirmed`, `corrected`, `doubted` (goes to a person), `unfounded`
-  (called wrong, but without a mistake that could be checked), `small` (a mistake that keeps nobody from
-  understanding the page), `skipped` (nothing to look at), `failed` (no answer). Many `failed` pages mean that the model is not reachable or a limit is used up
-- `ihub.pdf_accessibility.corrected_pages` - counter of the corrections people made to how a page is read:
-  `saved`, `refused` (a step was not possible), `outdated` (the file was corrected elsewhere meanwhile),
-  `failed`. Many `refused` corrections mean that the app offers steps that the server does not take
+- `ihub.pdf_accessibility.page_steps` - counter of pages by `ihub.pdf_accessibility.step` and outcome:
+  - `scan`: scanned pages, as `read`, `empty` (no text found), `skipped` (no time left for the file) or
+    `failed`. Any `failed` pages mean that text recognition does not work on this server
+  - `review`: what a model said about how a page is read: `confirmed`, `corrected`, `doubted` (goes to a
+    person), `unfounded` (called wrong, but without a mistake that could be checked), `small` (a mistake
+    that keeps nobody from understanding the page), `skipped` (nothing to look at), `failed` (no answer).
+    Many `failed` pages mean that the model is not reachable or a limit is used up
+  - `correction`: what people corrected: `saved`, `refused` (a step was not possible), `outdated` (the
+    file was corrected elsewhere meanwhile), `failed`. Many `refused` corrections mean that the app offers
+    steps that the server does not take
 
 Each scheduled run keeps its own trace (`scheduled_task.run`); a run settled as interrupted logs a
 warning with its run id.
