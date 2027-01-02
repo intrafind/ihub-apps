@@ -294,7 +294,7 @@ function expenses(seed, german) {
       {
         name: german ? 'reiseregeln.md' : 'travel-rules.md',
         content: german
-          ? `# Reisekosten\n\n- Eigener Wagen: ${money(rule.km / 100)} Euro je gefahrenem Kilometer.\n- Verpflegung: ${rule.full} Euro für jeden vollen Tag, ${rule.part} Euro für den An- und den Abreisetag.\n- Hotel: die Kosten bis höchstens ${rule.cap} Euro je Nacht. Was darüber liegt, zahlt der Reisende.\n- Für jedes Frühstück, das im Hotelpreis enthalten ist, werden ${money(rule.breakfast)} Euro abgezogen.`
+          ? `# Reisekosten\n\n- Eigener Wagen: ${money(rule.km / 100)} Euro je gefahrenem Kilometer.\n- Verpflegung: ${rule.full} Euro für jeden vollen Tag, ${rule.part} Euro jeweils für den An- und den Abreisetag.\n- Hotel: die Kosten bis höchstens ${rule.cap} Euro je Nacht. Was darüber liegt, zahlt der Reisende.\n- Für jedes Frühstück, das im Hotelpreis enthalten ist, werden ${money(rule.breakfast)} Euro abgezogen.`
           : `# Travel expenses\n\n- Own car: ${money(rule.km / 100)} euros per kilometre driven.\n- Meals: ${rule.full} euros for every full day, ${rule.part} euros each for the day of arrival and the day of departure.\n- Hotel: the cost up to ${rule.cap} euros a night. The traveller pays what is above it.\n- For every breakfast included in the price of the hotel, ${money(rule.breakfast)} euros are deducted.`
       }
     ],
