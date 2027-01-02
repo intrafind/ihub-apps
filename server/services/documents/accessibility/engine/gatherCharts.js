@@ -29,15 +29,11 @@ import {
 } from './boxes.js';
 import { provenCharts } from './chartEvidence.js';
 import { barsOf, isSolid } from './drawnBars.js';
-import { drawnDiagrams, namedDiagrams } from './gatherDiagrams.js';
-import { gatherMaps, hasLooseLegend, titleBlocksIn } from './gatherMaps.js';
-import { stripsIn } from './joinStrips.js';
+import { drawnDiagrams } from './gatherDiagrams.js';
+import { gatherMaps, hasLooseLegend } from './gatherMaps.js';
 import { linesOf } from './legends.js';
 import { ringsIn } from './rings.js';
-import { sortLegends } from './sortLegends.js';
-import { splitPanels } from './splitPanels.js';
 import { gathererOf } from './readingView.js';
-import { freeTitleBlocks } from './titleBlock.js';
 import { nearIn } from './touching.js';
 
 const HEADING = /^H[1-6]?$/;
@@ -60,14 +56,6 @@ const LONGEST_LEGEND = 90;
 /** Of a small sign: what is so much larger than it is the ground it stands on, and no bar of it. */
 const LARGE_GROUND = 10;
 const SMALL_SIGN = 400;
-/** Points: how thick a line is, and how far apart two parts of one drawing stand. */
-const THIN_LINE = 1.5;
-const NEXT_PART = 10;
-/** Shapes of a drawing that lines with names point to. */
-const FEWEST_DRAWN = 5;
-/** In heights of a letter: what is smaller is a sign of a legend with its name. */
-const LOWEST_DRAWING = 2.5;
-const NARROWEST_DRAWING = 5;
 const MOST_WORDS = 6;
 /** Letters: `Mio. €` on each of some bars. */
 const MOST_WORDS_ON_BARS = 60;
@@ -109,6 +97,10 @@ const LEAST_FRAMED = 0.8;
 /** Letters of a description that two drawings share by chance, and points between two of its pieces. */
 const SHORT_ALT = 20;
 const TWIN_GAP = 40;
+/** Points between two strips or tiles of a picture, how long a strip is, and how many tiles there are. */
+const STRIP_GAP = 1.5;
+const LONG_STRIP = 3;
+const MANY_TILES = 6;
 /** Points a line of a logo is high, and how much lower one of its letters may be. */
 const HIGHEST_LOGO = 80;
 const LOWEST_LETTER = 0.6;
@@ -128,9 +120,7 @@ const BAR_TO_NAME = 15;
 /** Points for the names under a row of signs. */
 const NAMES_ROOM = 32;
 
-const isAnnotation = ({ annotation }) => annotation !== undefined;
 const sideOf = box => Math.max(widthOf(box), heightOf(box));
-const grownBy = ([left, low, right, top], by) => [left - by, low - by, right + by, top + by];
 const contentOf = node => [...(node.content || []), ...(node.children || []).flatMap(contentOf)];
 const cellsOf = node =>
   node.role === 'TD' || node.role === 'TH' ? [node] : (node.children || []).flatMap(cellsOf);
@@ -183,7 +173,6 @@ class Page {
     this.free = this.shapes.filter(({ key }) => key && !owned.has(key));
     this.bars = [];
     /** Figures that hold one of several drawings of the same kind. */
-    this.panels = new Set();
     /** Photos behind a chart. */
     this.grounds = new Set();
     /** Places that are charts for sure, from `provenCharts`. */
@@ -1096,19 +1085,14 @@ const titleIn = (nodes, figure, frame) =>
       own.box[1] >= middleOf(figure.box, 1)
   );
 
-/** The text a figure is read after: its heading, or what stands right above it. */
-const textAbove = (nodes, { box }, name) =>
+/** The text a figure is read after: what stands right above it. */
+const textAbove = (nodes, { box }) =>
   nodes
     .filter(own => own.role !== 'Figure' && own.box)
-    .map(own => {
-      const [across, up] = gapsOf(own.box, box);
-      return { own, gap: Math.hypot(across, up), isName: name && own.text === name };
-    })
-    .filter(
-      ({ own, gap, isName }) =>
-        gap < TITLE_ROOM && (isName || (own.box[1] > middleOf(box, 1) && own.box[2] > box[0]))
-    )
-    .sort((a, b) => Number(b.isName || 0) - Number(a.isName || 0) || a.gap - b.gap)[0]?.own;
+    .filter(own => own.box[1] > middleOf(box, 1) && own.box[2] > box[0])
+    .map(own => ({ own, gap: Math.hypot(...gapsOf(own.box, box)) }))
+    .filter(({ gap }) => gap < TITLE_ROOM)
+    .sort((a, b) => a.gap - b.gap)[0]?.own;
 
 /** Two charts in one figure, each in a frame of its own, become two figures. */
 function splitCharts(figure, page, nextId) {
@@ -1220,44 +1204,50 @@ function mergeAll([first, ...others]) {
 const isWholeOn = ({ role, box, children, content = [] }, { index }) =>
   role === 'Figure' && box && !children?.length && content.every(({ page }) => page === index);
 
-/** The strips and tiles one picture is stored in. */
-function joinStrips(nodes, page) {
-  const pieces = nodes.filter(
-    node => isWholeOn(node, page) && node.isPicture && !node.alt && !page.look(node)
-  );
-  const free = pieces.length > 1 ? page.free.filter(({ isPicture }) => isPicture) : [];
-  return stripsIn(pieces, free).flatMap(({ figures, added }) => {
-    const gone = mergeAll(figures);
-    const [node] = figures;
-    if (added.length)
-      node.content.push({ page: page.index, keys: added.map(shape => page.hold(shape)) });
-    return gone;
-  });
+/** The nodes in groups, each close to another one of its group. */
+function groupsOf(nodes, gap) {
+  const left = new Set(nodes);
+  const groups = [];
+  for (const first of nodes) {
+    if (!left.delete(first)) continue;
+    const own = [first];
+    for (const piece of own) {
+      for (const other of left) {
+        if (Math.max(...gapsOf(piece.box, other.box)) > gap) continue;
+        left.delete(other);
+        own.push(other);
+      }
+    }
+    groups.push(own);
+  }
+  return groups;
 }
 
 /** Pieces of one drawing that all got its one description from the old structure. */
 function joinTwins(nodes, page) {
-  const gone = [];
-  const byAlt = Map.groupBy(
-    nodes.filter(node => isWholeOn(node, page) && node.alt?.length > SHORT_ALT),
-    ({ alt }) => alt
+  const named = nodes.filter(node => isWholeOn(node, page) && node.alt?.length > SHORT_ALT);
+  return [...Map.groupBy(named, ({ alt }) => alt).values()]
+    .flatMap(pieces => groupsOf(pieces, TWIN_GAP))
+    .flatMap(mergeAll);
+}
+
+/** The strips and tiles one picture is stored in. Few that are no strips can be photos in a row. */
+function joinStrips(nodes, page) {
+  const pieces = nodes.filter(
+    node => isWholeOn(node, page) && node.isPicture && !node.alt && !page.look(node)
   );
-  for (const pieces of byAlt.values()) {
-    const left = new Set(pieces);
-    for (const first of pieces) {
-      if (!left.delete(first)) continue;
-      const own = [first];
-      for (const piece of own) {
-        for (const other of left) {
-          if (Math.max(...gapsOf(piece.box, other.box)) > TWIN_GAP) continue;
-          left.delete(other);
-          own.push(other);
-        }
-      }
-      if (own.length > 1) gone.push(...mergeAll(own));
-    }
-  }
-  return gone;
+  const isStrip = ({ box }) => sideOf(box) >= LONG_STRIP * Math.min(widthOf(box), heightOf(box));
+  const isFull = group =>
+    group.reduce((sum, { box }) => sum + areaOf(box), 0) >
+    0.9 * areaOf(group.map(({ box }) => box).reduce(join));
+  return groupsOf(pieces, STRIP_GAP)
+    .filter(
+      group =>
+        group.length > 2 &&
+        (group.filter(isStrip).length >= 0.5 * group.length ||
+          (group.length >= MANY_TILES && isFull(group)))
+    )
+    .flatMap(mergeAll);
 }
 
 /**
@@ -1408,7 +1398,6 @@ function chartsOf(nodes, page) {
       : inside + figure.labels.reduce((sum, label) => sum + label.names, 0) >= FEWEST_LABELS;
     if (!isChart && !isFramed && !figure.proven.length) continue;
     for (const other of others) {
-      if (page.panels.has(other.node)) continue;
       if (!isPiece(other, figure) && !isOfRing(other, figure, page)) continue;
       // Two charts, each with an axis of its own.
       if (figure.proven.length && other.proven.some(own => !figure.proven.includes(own))) continue;
@@ -1444,84 +1433,6 @@ function chartsOf(nodes, page) {
     if (figure.labels.length || figure.pieces.length) charts.push(figure);
   }
   return charts;
-}
-
-/** Where a line ends: of one with corners its two ends, of a straight one both ends. */
-function endsOf({ box: [left, low, right, top], ends, points, isLine }) {
-  if (ends) return ends;
-  if (!isLine || points !== 2) return [];
-  // Only of a line that lies flat it is known where it ends.
-  return top - low < THIN_LINE
-    ? [
-        [left, low],
-        [right, low]
-      ]
-    : [];
-}
-
-/**
- * Names at the ends of lines that point into a drawing. Two drawings above each other that both have
- * such names are one, as the parts of a thing that are shown apart.
- *
- * @returns {Array<{ node: Object, labels: Object[], pieces: Object[], box: number[] }>}
- */
-function pointedNames(nodes, page) {
-  const texts = nodes
-    .filter(({ role, content = [] }) => role === 'P' && !content.some(isAnnotation))
-    .map(node => page.look(node))
-    .filter(seen => seen && !seen.isTurned && seen.count <= LONGEST_LEGEND);
-  const found = nodes
-    .filter(
-      node => node.role === 'Figure' && !node.isPicture && !node.isMap && node.box && !node.children
-    )
-    .flatMap(node => {
-      const own = page.shapesOf(node);
-      // Lines of the page end at many texts, and a sign has no names.
-      if (own.length < FEWEST_DRAWN || areaOf(node.box) > 0.4 * page.area) return [];
-      const ends = page.shapes
-        .filter(({ isLine, box }) => isLine && shareIn(box, grownBy(node.box, 8)) > 0.5)
-        .filter(({ box }) => sideOf(box) < sideOf(node.box))
-        .flatMap(shape => endsOf(shape).map(end => ({ end, isBent: Boolean(shape.ends) })));
-      const low = Math.min(widthOf(node.box), heightOf(node.box));
-      const labels = texts.flatMap(label => {
-        const { box, size } = label;
-        const own = ends.filter(
-          ({ end: [x, y] }) =>
-            y > box[1] &&
-            y < box[3] &&
-            [box[0] - x, x - box[2]].some(gap => gap > 0.5 && gap < 0.6 * size)
-        );
-        if (low < LOWEST_DRAWING * size || !own.length) return [];
-        return [{ ...label, isBent: own.some(({ isBent }) => isBent) }];
-      });
-      return labels.length ? [{ node, labels, pieces: [], box: node.box }] : [];
-    });
-  for (const chart of found) {
-    for (const other of found) {
-      if (other === chart || chart.isTaken || other.isTaken) continue;
-      const [across, up] = gapsOf(chart.box, other.box);
-      const shared = Math.min(chart.box[2], other.box[2]) - Math.max(chart.box[0], other.box[0]);
-      const isOver = shared > 0.8 * Math.max(widthOf(chart.box), widthOf(other.box));
-      if (across > 0 || up > NEXT_PART || !isOver) continue;
-      other.isTaken = true;
-      chart.pieces.push(other);
-      chart.labels.push(...other.labels);
-      chart.box = join(chart.box, other.box);
-    }
-  }
-  return found
-    .filter(({ isTaken, labels, box }) => {
-      // The signs of a legend are straight lines, each beside its name.
-      const led = new Set(labels.filter(({ isBent }) => isBent).map(({ node }) => node));
-      const size = Math.max(...labels.map(label => label.size), 0);
-      const isWide = Math.min(widthOf(box), heightOf(box)) > NARROWEST_DRAWING * size;
-      return !isTaken && led.size > 1 && isWide;
-    })
-    .map(chart => ({
-      ...chart,
-      labels: [...new Map(chart.labels.map(label => [label.node, label])).values()],
-      box: [chart.box, ...chart.labels.map(({ box }) => box)].reduce(join)
-    }));
 }
 
 /** Behind the picture of a scan the letters are not drawn, and their places are not exact. */
@@ -1571,15 +1482,6 @@ const isNamesOfChart = (table, page) =>
 
 const holds = (node, wanted) =>
   wanted.has(node) || (node.children || []).some(child => holds(child, wanted));
-
-/** The text that stands closest to a place, or else the figure it came from. */
-function nextTo(box, nodes, figure) {
-  const far = node => Math.hypot(...gapsOf(node.box, box));
-  const texts = nodes.filter(({ role, box: own }) => own && role === 'P');
-  return (
-    texts.reduce((best, node) => (!best || far(node) < far(best) ? node : best), null) || figure
-  );
-}
 
 /**
  * @param {Object} plan - Is changed: labels of charts move into their figures.
@@ -1637,8 +1539,7 @@ export function gatherCharts(plan, pages) {
     const hadTable = hasTable();
     page.proven = outsideTables(page.proven, nodes);
     const added = addCharts(nodes, page, nextId);
-    for (const findDiagrams of [namedDiagrams, drawnDiagrams])
-      findDiagrams(nodes, page, nextId).forEach(takeWhole);
+    drawnDiagrams(nodes, page, nextId).forEach(takeWhole);
     // The doubt was about the boxes of a diagram, or about the words of a chart.
     const ownPage = plan.pages?.[index];
     if (hadTable && !hasTable() && ownPage?.reasons)
@@ -1668,42 +1569,7 @@ export function gatherCharts(plan, pages) {
         before = node;
       }
     }
-    const figures = nodes.filter(({ role }) => role === 'Figure');
-    const tables = nodes.filter(({ role, box }) => role === 'Table' && box);
-    const panels = splitPanels(
-      [...figures, ...added],
-      page,
-      nextId,
-      tables.map(({ box }) => box)
-    );
-    if (panels.length) {
-      const emptied = figures.filter(figure => !figure.content.length);
-      let before = emptied[0] || figures[0] || nodes[0];
-      for (const { node, name } of panels) {
-        const above = textAbove(nodes, node, name);
-        const isLater = above && nodes.indexOf(above) > nodes.indexOf(before);
-        place(node, isLater ? above : before);
-        page.panels.add(node);
-        before = node;
-      }
-      for (const figure of emptied) {
-        gone.add(figure);
-        nodes.splice(nodes.indexOf(figure), 1);
-      }
-      added.splice(0, added.length, ...added.filter(({ content }) => content.length));
-    }
-    sortLegends(
-      [...nodes, ...added].filter(({ role }) => role === 'Figure'),
-      page
-    );
-    // The words of a title block look like names in a drawing.
-    const blocks = titleBlocksIn(nodes, page);
-    const isInBlock = ({ role, box }) =>
-      role !== 'Figure' && box && blocks.some(block => shareIn(box, block) > 0.9);
-    const charts = chartsOf(
-      [...nodes, ...added].filter(node => !isInBlock(node)),
-      page
-    );
+    const charts = chartsOf([...nodes, ...added], page);
     for (const node of added) {
       const chart = charts.find(own => own.node === node);
       if (!chart) continue;
@@ -1713,8 +1579,7 @@ export function gatherCharts(plan, pages) {
         isOnPhoto &&
         textAbove(
           nodes.filter(own => !labels.has(own)),
-          chart,
-          ''
+          chart
         );
       if (title) {
         plan.children.splice(plan.children.indexOf(title) + 1, 0, node);
@@ -1730,19 +1595,12 @@ export function gatherCharts(plan, pages) {
       stats.labels += chart.labels.length;
       stats.pieces += chart.pieces.length;
     }
-    for (const drawing of pointedNames(
-      nodes.filter(node => !gone.has(node)),
-      page
-    )) {
-      merge(drawing, page).forEach(node => gone.add(node));
-      stats.labels += drawing.labels.length;
-    }
     joinLogos(
       nodes.filter(node => !gone.has(node)),
       page
     ).forEach(node => gone.add(node));
     const left = nodes.filter(node => !gone.has(node));
-    for (const map of gatherMaps(left, page, kindOf, blocks)) {
+    for (const map of gatherMaps(left, page, kindOf)) {
       const { node, box, parts, keys } = map;
       if (keys.length) node.content = [...contentOf(node), { page: index, keys }];
       const isPiece = ({ role }) => role === 'Figure';
@@ -1753,17 +1611,6 @@ export function gatherCharts(plan, pages) {
       // Many names and points beside an axis are a chart.
       if (page.proven.some(({ box: chart }) => shareIn(chart, box) > 0.5)) delete node.isMap;
       stats.maps += 1;
-    }
-    const open = left.filter(node => !gone.has(node));
-    for (const map of blocks.length
-      ? open.filter(({ isMap, isPicture }) => isMap && !isPicture)
-      : []) {
-      for (const { content, box } of freeTitleBlocks(map, blocks, page)) {
-        const node = { id: nextId(), role: 'P', box: box.map(round), content };
-        node.text = page.textOf(node);
-        place(node, nextTo(box, open, map));
-        open.push(node);
-      }
     }
     const kept = [...nodes, ...added].filter(node => !gone.has(node));
     if (hasLooseLegend(kept, page)) doubt(plan, index, 'picture-text');

@@ -88,50 +88,6 @@ function withBars(page, left = 100) {
 
 const rolesOf = ({ children }) => children.map(({ role, text }) => `${role} ${text ?? ''}`.trim());
 
-describe('names at the lines of a drawing', () => {
-  /** A thing of five parts, and a line from it to a name. */
-  const part = (page, low, name, isBent = true) => {
-    const keys = [0, 1, 2, 3, 4].map(at =>
-      page.draw([100 + 12 * at, low, 110 + 12 * at, low + 24 + at], { points: 9 })
-    );
-    const ends = [
-      [130, low + 20],
-      [178, low + 10]
-    ];
-    const line = isBent ? { points: 3, ends } : { points: 2 };
-    keys.push(
-      page.draw([130, low + 10, 178, low + (isBent ? 20 : 10.5)], { isLine: true, ...line })
-    );
-    return [page.figure([100, low, 178, low + 28], keys), page.write(name, 180, low + 6)];
-  };
-
-  it('belong to it, and two parts with names above each other are one', () => {
-    const page = sheet();
-    const [figure] = part(page, 500, 'Spiegel, lichtdicht');
-    part(page, 465, 'Zarge (im Raum)');
-    const below = page.write('Ein Buchstabe mit Licht.', 100, 440);
-    assert.deepEqual(rolesOf(page.gather().plan), [
-      'Figure Spiegel, lichtdicht Zarge (im Raum)',
-      `P ${below.text}`
-    ]);
-    assert.equal(figure.content.flatMap(({ keys }) => keys).length, 14);
-  });
-
-  it('do not when they stand at straight lines, as in a legend', () => {
-    const page = sheet();
-    const texts = ['Radweg', 'Fußweg'].map((name, at) => part(page, 500 - 35 * at, name, false)[1]);
-    const { plan } = page.gather();
-    for (const text of texts) assert.ok(plan.children.includes(text));
-  });
-
-  it('do not when no line ends at them', () => {
-    const page = sheet();
-    part(page, 500, 'Spiegel');
-    const beside = page.write('Ein Satz daneben', 260, 506);
-    assert.ok(page.gather().plan.children.includes(beside));
-  });
-});
-
 describe('a small sign on the coloured ground of a row', () => {
   it('takes neither the ground nor the texts of the row', () => {
     const page = sheet();
@@ -185,142 +141,6 @@ describe('pieces of one drawing', () => {
     const [one, two] = [bar(100, { alt: 'Logo' }), bar(130, { alt: 'Logo' })];
     assert.deepEqual(page.gather().plan.children, [first, far, one, two]);
     assert.deepEqual(first.box, [100, 500, 160, 620]);
-  });
-});
-
-describe('the same small chart several times on a page', () => {
-  /** Six frames with bars in two columns; the names stand between the columns. */
-  const grid = (page, { isShort = false } = {}) => {
-    const panels = [];
-    [650, 540, 430].forEach((bottom, row) => {
-      [80, 360].forEach((left, column) => {
-        const box = [left, bottom, left + 130, bottom + 70];
-        const keys = [page.draw(box, { isFilled: false, isLine: true, lineColor: [0, 0, 0] })];
-        [50, 90, 70].forEach((width, at) => {
-          const low = bottom + 5 + 22 * at;
-          keys.push(page.draw([left, low, left + width - 10 * row, low + 14]));
-        });
-        const texts = ['0', '20', '40'].map((text, at) => {
-          const { content } = page.write(text, left + 40 * at, bottom - 10);
-          page.children.pop();
-          return content[0].keys[0];
-        });
-        panels.push({ column, box, keys, texts });
-      });
-      if (!isShort)
-        page.write(['18 bis 24 Jahre', '25 bis 29 Jahre', 'ab 30 Jahre'][row], 245, bottom + 60);
-    });
-    return panels;
-  };
-
-  it('is one figure each time, though the figures end in the middle of one', () => {
-    const page = sheet();
-    page.write('Zuzug', 125, 740);
-    page.write('Wegzug', 405, 740);
-    const panels = grid(page);
-    const [first, ...others] = panels;
-    // One figure has the left column and the letters of the right one, the other one the rest.
-    const left = panels.filter(({ column }) => !column);
-    const right = panels.filter(({ column }) => column);
-    page.figure(
-      [80, 420, 210, 720],
-      [...left.flatMap(({ keys, texts }) => [...keys, ...texts]), ...right[0].texts]
-    );
-    page.figure(
-      [360, 420, 490, 720],
-      [...right.flatMap(({ keys }) => keys), ...right.slice(1).flatMap(({ texts }) => texts)]
-    );
-    const { plan, pages } = page.gather();
-    const figures = plan.children.filter(({ role }) => role === 'Figure');
-    assert.equal(figures.length, 6);
-    for (const figure of figures) assert.equal(figure.text, '0 20 40');
-    const names = figures.map(({ name }) => name);
-    assert.deepEqual(names, [
-      'Zuzug, 18 bis 24 Jahre',
-      'Wegzug, 18 bis 24 Jahre',
-      'Zuzug, 25 bis 29 Jahre',
-      'Wegzug, 25 bis 29 Jahre',
-      'Zuzug, ab 30 Jahre',
-      'Wegzug, ab 30 Jahre'
-    ]);
-    assert.equal(factsOf(figures, plan, pages).get(figures[3].id).title, names[3]);
-    const keysOf = ({ content }) => content.flatMap(({ keys }) => keys);
-    assert.deepEqual(keysOf(figures[0]).sort(), [...first.keys, ...first.texts].sort());
-    const all = figures.flatMap(keysOf);
-    assert.equal(new Set(all).size, all.length);
-    assert.equal(all.length, 7 * (others.length + 1));
-  });
-
-  it('stays as it is when each one is a figure already, and has its old description', () => {
-    const page = sheet();
-    const figures = grid(page).map(({ box, keys, texts }) => page.figure(box, [...keys, ...texts]));
-    const { plan } = page.gather();
-    assert.deepEqual(
-      plan.children.filter(({ role }) => role === 'Figure'),
-      figures
-    );
-    const whole = sheet();
-    const keys = grid(whole).flatMap(panel => [...panel.keys, ...panel.texts]);
-    whole.figure([80, 420, 490, 720], keys, { alt: 'Umzüge nach dem Alter' });
-    assert.equal(whole.gather().plan.children.filter(({ role }) => role === 'Figure').length, 1);
-  });
-
-  it('stays as it is without a name that tells one from the other', () => {
-    const page = sheet();
-    const panels = grid(page, { isShort: true });
-    const keys = panels.flatMap(panel => [...panel.keys, ...panel.texts]);
-    page.figure([80, 420, 490, 720], keys);
-    const { plan } = page.gather();
-    assert.equal(plan.children.filter(({ role }) => role === 'Figure').length, 1);
-  });
-
-  it('leaves tables and drawings without numbers alone', () => {
-    const cut = build => {
-      const page = sheet();
-      const panels = grid(page);
-      page.figure([80, 420, 490, 720], build(page, panels));
-      return page.gather().plan.children.filter(({ role }) => role === 'Figure').length;
-    };
-    const whole = panels => panels.flatMap(({ keys, texts }) => [...keys, ...texts]);
-    assert.equal(
-      cut((page, panels) => whole(panels)),
-      6
-    );
-    assert.equal(
-      cut((page, panels) => panels.flatMap(({ keys }) => keys)),
-      1
-    );
-    const inTable = cut((page, panels) => {
-      page.write('Alter', 90, 725, { role: 'Table' }).box = [70, 640, 500, 735];
-      return whole(panels);
-    });
-    assert.equal(inTable, 1);
-  });
-
-  it('takes no name from a paragraph over the headings', () => {
-    const page = sheet();
-    page.write('Die Gründe nach dem Alter der Befragten', 80, 754);
-    page.write('Zuzug', 125, 740);
-    page.write('Wegzug', 405, 740);
-    const panels = grid(page);
-    page.figure(
-      [80, 420, 490, 720],
-      panels.flatMap(({ keys, texts }) => [...keys, ...texts])
-    );
-    const { plan } = page.gather();
-    const [first] = plan.children.filter(({ role }) => role === 'Figure');
-    assert.equal(first.name, 'Zuzug, 18 bis 24 Jahre');
-  });
-
-  it('gives words back that no drawing is left for', () => {
-    const page = sheet();
-    const keys = grid(page).flatMap(panel => [...panel.keys, ...panel.texts]);
-    const note = page.write('Alle Angaben ohne Gewähr', 80, 330);
-    page.children.pop();
-    page.figure([80, 330, 490, 720], [...note.content[0].keys, ...keys]);
-    const { plan } = page.gather();
-    const left = plan.children.find(({ text }) => text?.includes('Gewähr'));
-    assert.deepEqual([left.role, left.text], ['P', 'Alle Angaben ohne Gewähr']);
   });
 });
 
@@ -659,39 +479,6 @@ describe('charts', () => {
 describe('a legend', () => {
   const RED = [200, 0, 0];
   const GREEN = [0, 150, 0];
-  /** Two half circles under each other, each with its legend below. */
-  function twoCharts(page) {
-    const slices = low =>
-      [RED, GREEN].map((color, at) =>
-        page.draw([200 + 90 * at, low, 280 + 90 * at, low + 90], { points: 9, color })
-      );
-    const sign = (x, y, color) => page.draw([x, y, x + 5, y + 5], { color });
-    const upper = page.figure([200, 400, 370, 490], slices(400));
-    ['18', '3', '4'].forEach((text, at) => page.write(text, 220 + 45 * at, 440));
-    const signs = [sign(205, 388, RED), sign(300, 388, GREEN)];
-    page.write('SPD', 213, 387);
-    page.write('GRÜNE', 308, 387);
-    page.write('Sitze nach der Liste', 80, 350, { role: 'H3' });
-    // The signs of the upper legend came with the lower chart.
-    const lower = page.figure(
-      [200, 220, 370, 393],
-      [...signs, ...slices(220), sign(205, 208, RED), sign(300, 208, GREEN)]
-    );
-    ['17', '5', '6'].forEach((text, at) => page.write(text, 220 + 45 * at, 260));
-    page.write('CDU', 213, 207);
-    page.write('FDP', 308, 207);
-    return { upper, lower };
-  }
-
-  it('goes to the chart it stands closest to', () => {
-    const page = sheet();
-    const { upper, lower } = twoCharts(page);
-    const { plan, pages } = page.gather();
-    const facts = factsOf([upper, lower], plan, pages);
-    assert.deepEqual(facts.get(upper.id).legend, ['SPD', 'GRÜNE']);
-    assert.deepEqual(facts.get(lower.id).legend, ['CDU', 'FDP']);
-    assert.ok(lower.box[3] < 320);
-  });
 
   it('can be made of years, and those are no axis', () => {
     const page = sheet();
@@ -964,8 +751,6 @@ describe('a picture stored in many pieces', () => {
 
   it('is one figure, also when its strips are not equally long', () => {
     const page = pieces(lines);
-    // A strip that came into no figure, between the others.
-    const lost = page.draw([200, 576, 300, 588], { isPicture: true });
     const { plan } = page.gather();
     const [figure, ...others] = plan.children;
     assert.deepEqual(others, []);
@@ -973,7 +758,7 @@ describe('a picture stored in many pieces', () => {
     assert.equal(figure.isPicture, true);
     assert.deepEqual(
       figure.content.flatMap(({ keys }) => keys),
-      ['p0', 'p1', 'p2', 'p3', 'p4', lost]
+      ['p0', 'p1', 'p2', 'p3', 'p4']
     );
     const tiles = [0, 1].flatMap(y =>
       [0, 1, 2].map(x => [90 + 100 * x, 500 + 80 * y, 190 + 100 * x, 580 + 80 * y])
@@ -1011,15 +796,6 @@ describe('a picture stored in many pieces', () => {
       3
     );
     assert.equal(count([0, 1, 2, 3].map(at => [90 + 30 * at, 500, 120 + 30 * at, 530])), 4);
-    const photos = [0, 1].flatMap(y =>
-      [0, 1, 2].map(x => [
-        90 + 100 * x + 4 * y,
-        400 + 120 * y,
-        190 + 100 * x + 4 * y,
-        520 + 120 * y
-      ])
-    );
-    assert.equal(count(photos), 6);
     // Each has words of its own.
     assert.equal(count(lines, { alt: 'Wappen' }), 5);
   });

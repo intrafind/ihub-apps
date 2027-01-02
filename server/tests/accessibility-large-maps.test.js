@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { markHiddenText } from '../services/documents/accessibility/engine/hiddenText.js';
 import { legendsIn } from '../services/documents/accessibility/engine/legends.js';
-import { splitPanels } from '../services/documents/accessibility/engine/splitPanels.js';
 import { nearIn } from '../services/documents/accessibility/engine/touching.js';
 
 /** An item that counts how often somebody asks for its box. */
@@ -113,28 +112,6 @@ describe('a map with very many letters and shapes', () => {
         counted(counter, [x + 1, y, x + 9, y + 6], { points: 12, isFilled: true, color: '1,2,3' })
       );
       legendsIn(lines, shapes);
-      return counter.reads;
-    }, 400);
-  });
-
-  it('asks each large area only for the shapes on it', () => {
-    assertGrowsWithItems(count => {
-      const counter = { reads: 0 };
-      const shapes = squares(count, 200, ([x, y], at) => {
-        const side = 50 * 1.2 ** (at % 7);
-        return counted(counter, [x, y, x + side, y + side], {
-          key: `s${at}`,
-          points: 4,
-          isFilled: true,
-          color: [90, 90, 90]
-        });
-      });
-      const page = { index: 0, shapes, area: 200 ** 2 * count, letters: new Map() };
-      const node = {
-        box: [0, 0, 1, 1],
-        content: [{ page: 0, keys: shapes.map(({ key }) => key) }]
-      };
-      splitPanels([node], page, () => 1);
       return counter.reads;
     }, 400);
   });

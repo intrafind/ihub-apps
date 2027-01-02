@@ -958,12 +958,8 @@ describe('an age pyramid', () => {
       keys.push(page.draw([200 + 80 * at, 60, 206 + 80 * at, 66], [MEN, WOMEN][at]));
       keys.push(page.letters(text, 210 + 80 * at, 59));
     });
-    return page.facts(
-      page.add('Figure', [110, 55, 430, 290], {
-        name: 'Bevölkerung 2020',
-        content: [{ page: 0, keys }]
-      })
-    );
+    page.add('H2', [110, 296, 250, 308], { text: 'Bevölkerung 2020' });
+    return page.facts(page.add('Figure', [110, 55, 430, 290], { content: [{ page: 0, keys }] }));
   }
   const guessed = {
     ...answer(

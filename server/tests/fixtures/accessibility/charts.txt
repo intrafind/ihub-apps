@@ -69,7 +69,7 @@ written: 5 tags 5debceb86e
 page 1: picture-text
   Figure Antrag stellen Antrag prüfen Bescheid geben
   P Abbildung 2: Der Weg eines Antrags
-written: 3 tags 2cc5f5c91c
+written: 3 tags be91ddf9ff
 
 #### keeps-a-table-beside-it-that-has-lines-of-its-own
 "case", de-DE, PDF/UA-1, font-embedded
@@ -159,17 +159,13 @@ written: 7 tags 3bc1c2c14b
 page 1: picture-text
   P Die Gründe nach dem Alter der Befragten
   P Zuzug
-  Figure 0 20 40
+  Figure 020400204002040
   P 18 bis 24 Jahre
   P 25 bis 29 Jahre
   P ab 30 Jahre
   P Wegzug
-  Figure 0 20 40
-  Figure 0 20 40
-  Figure 0 20 40
-  Figure 0 20 40
-  Figure 0 20 40
-written: 13 tags 7400c94cc0
+  Figure 020400204002040
+written: 9 tags 72358719e9
 
 #### takes-the-name-of-the-axis-and-the-bars-that-were-left-out
 "Anzahl der Besuche", de-DE, PDF/UA-1, font-embedded

@@ -1230,7 +1230,7 @@ export function factsOf(figures, plan, pages = []) {
       )
       .map(({ text }) => text);
     facts.set(figure.id, {
-      ...(figure.name || title ? { title: figure.name || title.text } : {}),
+      ...(title ? { title: title.text } : {}),
       ...(boxes.length ? { boxes } : {}),
       foreign,
       ...(others.length ? { isOneOfSeveral: true } : {}),
