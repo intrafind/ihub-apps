@@ -204,7 +204,8 @@ describe('an archive of files that are read on the way', () => {
     async function* files() {
       for (const name of ['a', 'b', 'c']) {
         asked.push(name);
-        yield { path: name, data: randomBytes(1024 * 1024) };
+        // Larger than what the archive itself holds back (1 MB).
+        yield { path: name, data: randomBytes(4 * 1024 * 1024) };
       }
     }
     const writing = writeZip(files(), output);
