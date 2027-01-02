@@ -1965,8 +1965,9 @@ function ChatMessage({
             {isUser && editable && (
               <>
                 {/* A transcription turn's audio is not kept: nothing to edit, resend or
-                  link to (a link would send its name, not the recording). */}
-                {!message.transcription && (
+                  link to (a link would send its name, not the recording). The text of a
+                  workflow's form only repeats its answers: editing it changes nothing. */}
+                {!message.transcription && !message.workflowStart && (
                   <button
                     onClick={handleEdit}
                     className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
@@ -1989,7 +1990,7 @@ function ChatMessage({
                 )}
 
                 {/* A link restores the text of a turn; a turn that is only files has none */}
-                {!message.transcription && !attachmentsOnly && (
+                {!message.transcription && !message.workflowStart && !attachmentsOnly && (
                   <button
                     onClick={handleCopyLink}
                     className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
@@ -2000,15 +2001,17 @@ function ChatMessage({
                   </button>
                 )}
 
-                <ScheduleThisAction
-                  content={
-                    typeof message.rawContent === 'string' ? message.rawContent : message.content
-                  }
-                  appId={appId}
-                  enabledTools={scheduleEnabledTools}
-                  integrationScopes={scheduleIntegrationScopes}
-                  websearchEnabled={scheduleWebsearchEnabled}
-                />
+                {!message.workflowStart && (
+                  <ScheduleThisAction
+                    content={
+                      typeof message.rawContent === 'string' ? message.rawContent : message.content
+                    }
+                    appId={appId}
+                    enabledTools={scheduleEnabledTools}
+                    integrationScopes={scheduleIntegrationScopes}
+                    websearchEnabled={scheduleWebsearchEnabled}
+                  />
+                )}
               </>
             )}
 

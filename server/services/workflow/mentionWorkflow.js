@@ -10,6 +10,10 @@
  * both halves of the exchange, so the route handler
  * (`routes/chat/sessionRoutes.js`) only has to relay the outcome.
  *
+ * A message can also carry the filled-in form of a workflow (`workflowStart`,
+ * see {@link startWorkflowFromForm}): the same checks and the same turn, with
+ * the form's answers as the inputs.
+ *
  * @module services/workflow/mentionWorkflow
  */
 import { isLegacyWorkflow } from './legacyInventory.js';
@@ -23,6 +27,10 @@ import { materializeAssistantTurn, settleUserTurn } from '../chat/chatMaterializ
 import { discardRunActivity, recordRunActivity } from '../chat/runActivity.js';
 import { emitFailedRun } from '../chat/failedRun.js';
 import { mentionAccess } from './workflowAccess.js';
+import { withoutReadSources } from './v2/inputSources.js';
+import { startInputsOf } from './v2/runInputs.js';
+import { getArtifactRepository } from '../artifacts/ArtifactRepository.js';
+import { authorizeRun } from '../loop/runAccess.js';
 import { isUserWorkflowId } from '../userWorkflows/UserWorkflowRepository.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import logger from '../../utils/logger.js';
@@ -64,6 +72,20 @@ export function workflowSummary(result) {
       code: 'WORKFLOW_FAILED',
       message: String(result?.error || 'Workflow execution failed')
     }
+  };
+}
+
+/**
+ * The durable-chat context of a turn a form started: its stored question says
+ * which workflow the form was of, so "Regenerate" starts that one again with
+ * the same answers and no client offers to edit the text that repeats them.
+ */
+function withFormMark(persistence, workflowId) {
+  if (!persistence) return persistence;
+  const { message } = persistence;
+  return {
+    ...persistence,
+    message: { ...message, metadata: { ...message?.metadata, workflowStart: { workflowId } } }
   };
 }
 
@@ -201,6 +223,8 @@ function refusalReason({ workflow, workflowId, access, clientLanguage }) {
  * @param {Object} params.user - Authenticated caller.
  * @param {string} params.clientLanguage - Language the caller works in.
  * @param {Object|null} [params.persistence] - Durable-chat context, or null.
+ * @param {Object|null} [params.formInputs] - The answers of the workflow's form, by input name;
+ *   null for a mention, whose message is the input.
  * @returns {Promise<{handled: true, response: Object, statusCode?: number}>}
  */
 async function launchMentionWorkflow({
@@ -218,12 +242,15 @@ async function launchMentionWorkflow({
   clientLanguage,
   persistence,
   revision = null,
-  stripMention = true
+  formInputs = null,
+  // The text beside a form repeats its answers, where an `@` is part of one.
+  stripMention = formInputs === null
 }) {
-  logger.info('@mention workflow triggered', {
+  logger.info('Workflow started from a chat', {
     component: COMPONENT,
     workflowId,
-    chatId
+    chatId,
+    form: formInputs !== null
   });
 
   // Strip the @mention from the input; the host item (email, page,
@@ -263,14 +290,15 @@ async function launchMentionWorkflow({
   // both halves are written here or the exchange is missing from the
   // transcript — and from the history every later turn replays.
   const refusal = await materializeWorkflowUserTurn({
-    persistence,
+    persistence: formInputs === null ? persistence : withFormMark(persistence, workflowId),
     chatId,
     appId,
     modelId,
     runId: workflowRunId,
     // Named after what was asked, not after the id that was typed;
-    // a bare `@workflow` is named after the workflow.
-    titleText: withoutMention || getLocalizedString(workflow.name, clientLanguage)
+    // a bare `@workflow` and a form are named after the workflow.
+    titleText:
+      (formInputs === null && withoutMention) || getLocalizedString(workflow.name, clientLanguage)
   });
   // A first turn that raced this one opened the chat in another project:
   // nothing of this one was stored, and the workflow does not start.
@@ -308,6 +336,7 @@ async function launchMentionWorkflow({
         input: strippedInput,
         // A list input is split from what was typed, not from the host item.
         _typedInput: withoutMention,
+        ...(formInputs === null ? {} : { _formInputs: formInputs }),
         modelId,
         _chatHistory: chatHistory.length > 0 ? chatHistory : undefined,
         // The files (or the image) the last message carries.
@@ -469,7 +498,8 @@ async function handlePersonalMention({
     modelId,
     user,
     clientLanguage,
-    persistence
+    persistence,
+    formInputs: mention.inputs ?? null
   });
 }
 
@@ -511,10 +541,136 @@ export async function tryHandleMentionWorkflow({
   clientLanguage,
   persistence
 }) {
-  const lastUserMsg = messages.at(-1);
-  const mention = findMention(lastUserMsg);
+  const mention = findMention(messages.at(-1));
   if (!mention) return NOT_HANDLED;
+  return await startMentioned({
+    mention,
+    messages,
+    conversation,
+    chatId,
+    appId,
+    messageId,
+    modelId,
+    user,
+    clientLanguage,
+    persistence
+  });
+}
 
+/** The most characters of a workflow id a message may name. */
+const MAX_WORKFLOW_ID_CHARS = 200;
+
+/**
+ * The form a message carries, or null. A regenerated message carries none: the
+ * stored question says it came from a form, and the earlier run has the
+ * answers (`rerunOf`).
+ *
+ * @param {Object} message - The new message.
+ * @param {Object|null} replaced - The stored message it replaces.
+ * @returns {{workflowId: string, inputs: Object}|{workflowId: string, rerunOf: string}|
+ *   {invalid: true}|null}
+ */
+function formOf(message, replaced) {
+  const form = message?.workflowStart;
+  if (form !== undefined && form !== null) {
+    const { workflowId, inputs = {} } = typeof form === 'object' ? form : {};
+    const valid =
+      typeof workflowId === 'string' &&
+      workflowId.length > 0 &&
+      workflowId.length <= MAX_WORKFLOW_ID_CHARS &&
+      inputs !== null &&
+      typeof inputs === 'object' &&
+      !Array.isArray(inputs);
+    return valid ? { workflowId, inputs } : { invalid: true };
+  }
+  const workflowId = replaced?.metadata?.workflowStart?.workflowId;
+  if (!workflowId || !replaced.runId || replaced.content !== message?.content) return null;
+  return { workflowId, rerunOf: replaced.runId };
+}
+
+/**
+ * The answers the earlier run of a regenerated form started with, or null when
+ * they are no longer kept or the run is not the caller's.
+ */
+async function formInputsOfRun(runId, user) {
+  const access = await authorizeRun(runId, user, { intent: 'values' });
+  if (access?.ok !== true) return null;
+  const { getWorkflowEngineV2 } = await import('./v2/engine.js');
+  const { getDefinitionStore } = await import('./v2/DefinitionStore.js');
+  const state = await getWorkflowEngineV2().getState(runId);
+  if (!state) return null;
+  try {
+    const { definition } = await getDefinitionStore().get(runId, { cache: false });
+    return withoutReadSources(definition, await startInputsOf(state, getArtifactRepository()));
+  } catch (error) {
+    if (error.code === 'WORKFLOW_DEFINITION_MISSING') return null;
+    throw error;
+  }
+}
+
+/**
+ * Start the workflow whose filled-in form the new message carries
+ * (`workflowStart: { workflowId, inputs }`), as the answer to that message.
+ *
+ * Who may start which workflow from which app is decided as for an `@mention`.
+ * Only the refusals differ: a form names a workflow on purpose, so one the
+ * caller may not run is refused, never handed to the model as text, and the
+ * refusal does not say whether the workflow exists.
+ *
+ * @param {Object} params - As {@link tryHandleMentionWorkflow}, plus:
+ * @param {Object|null} [params.replacedMessage] - The stored message this one
+ *   replaces: a regenerated form starts again with the answers of its run.
+ * @returns {Promise<{handled: false}|{handled: true, response: Object, statusCode?: number}>}
+ */
+export async function startWorkflowFromForm({ replacedMessage = null, ...params }) {
+  const { messages, chatId, messageId, user } = params;
+  const message = messages.at(-1);
+  const form = formOf(message, replacedMessage);
+  if (!form) return NOT_HANDLED;
+  if (form.invalid) {
+    return {
+      handled: true,
+      statusCode: 400,
+      response: {
+        error: '`workflowStart` needs a `workflowId` and an object of `inputs`',
+        code: 'VALIDATION_FAILED'
+      }
+    };
+  }
+  const { workflowId } = form;
+  const refuse = reason => refuseMention({ chatId, messageId, workflowId, reason });
+  const inputs = form.inputs ?? (await formInputsOfRun(form.rerunOf, user));
+  if (!inputs) {
+    return refuse('The answers of this form are no longer kept. Fill in the form again.');
+  }
+  const started = await startMentioned({
+    ...params,
+    mention: {
+      content: typeof message.content === 'string' ? message.content : '',
+      workflowId,
+      inputs
+    }
+  });
+  return started.handled ? started : refuse('This workflow is not available to you.');
+}
+
+/**
+ * Start the workflow a message names, by `@mention` or by its form
+ * (`mention.inputs`). The parameters and the result are those of
+ * {@link tryHandleMentionWorkflow}.
+ */
+async function startMentioned({
+  mention,
+  messages,
+  conversation,
+  chatId,
+  appId,
+  messageId,
+  modelId,
+  user,
+  clientLanguage,
+  persistence
+}) {
   const mentionedId = mention.workflowId;
   if (isUserWorkflowId(mentionedId)) {
     return await handlePersonalMention({
@@ -559,7 +715,7 @@ export async function tryHandleMentionWorkflow({
     workflow: mentionedWorkflow,
     workflowId: mentionedId,
     app: mentionApp,
-    newMessage: lastUserMsg,
+    newMessage: messages.at(-1),
     content: mention.content,
     conversation,
     chatId,
@@ -568,7 +724,8 @@ export async function tryHandleMentionWorkflow({
     modelId,
     user,
     clientLanguage,
-    persistence
+    persistence,
+    formInputs: mention.inputs ?? null
   });
 }
 

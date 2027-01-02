@@ -495,6 +495,32 @@ The step editor keeps the block as it is when it saves, but has no fields for it
 integration** link in its header opens the workflow page. With unsaved changes,
 the editor asks first whether to leave without saving.
 
+### Start a workflow in a chat
+
+A user can start a workflow in a chat from three places:
+
+- **From the Workflows page.** The start form asks for the inputs. Below them, the user chooses **In a chat, where you can ask about the result** or **On its own run page**. iHub keeps the last choice.
+- **From a chat**, with `@` and the name of the workflow. A workflow with several inputs, or with one that is not a plain text, opens its form. Any other one starts from the message itself.
+- **From an app that opens with the form**, see [Start with the form of a workflow](apps.md#start-with-the-form-of-a-workflow).
+
+The chat is offered when an app that the user may open lists the workflow and **Chat integration** is on. Personal workflows start in every app that lists at least one workflow. The user's message lists what they filled in, and the result is the answer.
+
+![The start form of a workflow, with the choice to start it in a chat or on a run page](assets/screenshots/releases/workflow-start-in-chat.png)
+
+### Ask about a run
+
+After a workflow has run in a chat, the user can ask about it there. For example:
+
+- "Why was the detailed check skipped?"
+- "Which documents did you search, and with what query?"
+- "What did the second step return?"
+
+The model looks up the run and answers from what it recorded: inputs, steps, searches, documents, conditions and errors. The answer then names **Workflow run** as its basis.
+
+- This needs a chat that iHub stores, and a model that can use tools.
+- Only the person who started the run can ask for its details, also in a shared chat. The question and the answer themselves are shared with the chat.
+- When the run is deleted after its retention time, its details are gone.
+
 ### How a JSON answer travels
 
 A chat bubble holds text, so there the JSON is written out and shown as a JSON block. Everywhere

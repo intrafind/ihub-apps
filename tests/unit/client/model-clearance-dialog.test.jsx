@@ -174,6 +174,58 @@ describe('masking a refused message', () => {
     expect(masked.displayMessage.meta.rawContent).toBe("Pay <pii type='iban' id='1'/> today");
     expect(maskedSendArgs(args, [])).toBe(args);
   });
+
+  it('masks the answers of a workflow form as well, and leaves its files', () => {
+    const { maskedSendArgs } = require('../../../client/src/features/chat/utils/clearanceRefusal');
+    const iban = 'DE02 1203 0000 0000 2020 51';
+    const file = { fileName: 'bill.txt', fileType: 'text/plain', content: iban };
+    // A field may be called like a part of a file: its type decides, not its name.
+    const {
+      chatStartOf
+    } = require('../../../client/src/features/workflows/utils/workflowChatStart');
+    const types = { fileName: 'text', to: 'text', lines: 'lines', data: 'data', files: 'files' };
+    const workflow = {
+      id: 'pay',
+      name: 'Pay',
+      schemaVersion: 2,
+      steps: [
+        {
+          id: 'start',
+          kind: 'start',
+          inputs: Object.fromEntries(Object.entries(types).map(([name, type]) => [name, { type }]))
+        }
+      ]
+    };
+    const { workflowStart } = chatStartOf(
+      workflow,
+      {
+        fileName: 'bill',
+        to: iban,
+        lines: ['a', iban],
+        data: { fileName: 'x', source: { kind: 'account', account: iban } },
+        files: [file]
+      },
+      'en',
+      key => key
+    );
+    const masked = maskedSendArgs(
+      {
+        apiMessage: { content: `Pay\nTo: ${iban}`, workflowStart },
+        displayMessage: { content: 'x', meta: { rawContent: `Pay\nTo: ${iban}`, workflowStart } }
+      },
+      ['iban']
+    );
+    const hidden = "<pii type='iban' id='1'/>";
+    const inputs = {
+      fileName: 'bill',
+      to: hidden,
+      lines: ['a', hidden],
+      data: { fileName: 'x', source: { kind: 'account', account: hidden } },
+      files: [file]
+    };
+    expect(masked.apiMessage.workflowStart.inputs).toEqual(inputs);
+    expect(masked.displayMessage.meta.workflowStart).toMatchObject({ workflowId: 'pay', inputs });
+  });
 });
 
 describe('ModelClearanceDialog: approval requests', () => {

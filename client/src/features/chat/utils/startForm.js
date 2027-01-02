@@ -20,10 +20,22 @@ const PLACEHOLDER = /\{\{([^{}]+)\}\}/g;
 
 /**
  * @param {Object|null} app
- * @returns {boolean} Whether the app starts its chats with a form.
+ * @returns {boolean} Whether the app starts its chats with a form of its variables.
  */
 export function isStartFormEnabled(app) {
-  return app?.startForm?.enabled === true;
+  return app?.startForm?.enabled === true && !startFormWorkflowIdOf(app);
+}
+
+/**
+ * The workflow whose form the app starts its chats with instead of its own
+ * variables (`startForm.workflow`). One the app does not offer counts as not set.
+ *
+ * @param {Object|null} app
+ * @returns {string|null}
+ */
+export function startFormWorkflowIdOf(app) {
+  const { enabled, workflow } = app?.startForm || {};
+  return enabled === true && workflow && app.workflows?.includes(workflow) ? workflow : null;
 }
 
 /**

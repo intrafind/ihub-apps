@@ -80,6 +80,7 @@ export const IN_PLACE_IHUB_TOOL_FILES = Object.freeze(
     'chat_files',
     'chat_handoff',
     'chat_sources',
+    'chat_workflows',
     'check_sub_agent',
     'delegate',
     'finish_run',

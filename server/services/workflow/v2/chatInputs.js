@@ -16,6 +16,9 @@
  * - The files attached to the message fill the first `files` input.
  * - The chat's project fills the first `project` input the model left empty.
  *
+ * A workflow started with its form in a chat takes the form's answers instead
+ * ({@link formStartData}).
+ *
  * Nothing else reaches the Start step: it keeps only the inputs it declares.
  */
 
@@ -83,6 +86,24 @@ export function chatToolParameters(workflow, language = 'en') {
     }
   }
   return { type: 'object', properties, required };
+}
+
+/**
+ * The start data of a workflow started with its filled-in form: the inputs the
+ * Start step declares, as they were given, and nothing else. An input left
+ * empty stays empty, for the message beside it only repeats the answers.
+ *
+ * @param {Object} workflow
+ * @param {Object} inputs - What the person filled in, by input name.
+ * @returns {Object}
+ */
+export function formStartData(workflow, inputs) {
+  const declared = Object.keys(startInputsOf(workflow));
+  return Object.fromEntries(
+    declared
+      .filter(name => inputs && Object.hasOwn(inputs, name) && !isEmpty(inputs[name]))
+      .map(name => [name, inputs[name]])
+  );
 }
 
 /** Whether a version 2 workflow takes the project of the chat it starts from. */

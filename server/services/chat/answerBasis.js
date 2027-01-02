@@ -46,7 +46,9 @@ export const KIND_OF_SOURCE = Object.freeze({
   file: 'file',
   audio: 'audio',
   // A sub-agent reported to the answer (`delegation/childBasis.js`).
-  subagent: 'subagents'
+  subagent: 'subagents',
+  // The record of a workflow run of the chat (`tools/chatWorkflows.js`).
+  workflowRun: 'workflowRun'
 });
 
 /**
