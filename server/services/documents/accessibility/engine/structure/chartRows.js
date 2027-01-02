@@ -6,7 +6,7 @@
  *
  * @module services/documents/accessibility/engine/structure/chartRows
  */
-import { last } from './glyphs.js';
+import { fromLeft, levelsOf } from '../runs.js';
 
 const VALUE = /^[-–+]?\d[\d.,\s]*%?$/;
 
@@ -15,16 +15,13 @@ const VALUE = /^[-–+]?\d[\d.,\s]*%?$/;
  * other. They belong to the table, however near to the chart it begins.
  */
 export function rowsBeyond([l, b, r, t], free) {
-  const rows = [];
-  const level = [...free].filter(
-    ({ turn, v0, v1, u0, u1 }) =>
-      turn === 0 && ((v0 + v1) / 2 < b || (v0 + v1) / 2 > t) && u1 > l && u0 < r
-  );
-  for (const line of level.sort((x, y) => y.base - x.base || x.u0 - y.u0)) {
-    const row = last(rows);
-    if (row && Math.abs(row[0].base - line.base) < 0.2 * line.size) row.push(line);
-    else rows.push([line]);
-  }
+  const rows = levelsOf(
+    [...free].filter(
+      ({ turn, v0, v1, u0, u1 }) =>
+        turn === 0 && ((v0 + v1) / 2 < b || (v0 + v1) / 2 > t) && u1 > l && u0 < r
+    ),
+    0.2
+  ).map(fromLeft);
   const valuesOf = row =>
     row.filter((line, at) => VALUE.test(line.text) && row.slice(0, at).some(isWords));
   const isWords = ({ text }) => /\p{L}{2}/u.test(text);

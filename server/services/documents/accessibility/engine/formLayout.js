@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/engine/formLayout
  */
 import { around } from './boxes.js';
+import { inRuns } from './runs.js';
 
 /**
  * The lines of a page from top to bottom, each with its texts from left to
@@ -18,13 +19,12 @@ import { around } from './boxes.js';
  * @returns {Array<{ y: number, texts: Array<{ words: string, box: number[], letters: Object[] }> }>}
  */
 export function linesOf(letters, size) {
-  const lines = [];
-  for (const entry of [...letters].sort((a, b) => b.letter.y - a.letter.y)) {
-    const line = lines.at(-1);
-    if (line && line.y - entry.letter.y < 0.6 * size) line.letters.push(entry);
-    else lines.push({ y: entry.letter.y, letters: [entry] });
-  }
-  return lines.map(({ y, letters: own }) => {
+  const lines = inRuns(
+    [...letters].sort((a, b) => b.letter.y - a.letter.y),
+    ([first], { letter }) => first.letter.y - letter.y < 0.6 * size
+  );
+  return lines.map(own => {
+    const { y } = own[0].letter;
     const texts = [];
     let end = -Infinity;
     for (const entry of own.sort((a, b) => a.letter.box[0] - b.letter.box[0])) {

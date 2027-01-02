@@ -10,6 +10,7 @@
  */
 import { middleValue } from './letters.js';
 import { turned } from './reviewLines.js';
+import { inGroups } from './runs.js';
 
 /** Of the width of a column: how far a head may stand from the middle of the columns it names. */
 const OFF_MIDDLE = 0.2;
@@ -127,15 +128,11 @@ function gapIn(lines) {
 }
 
 /** Pieces of one row as the lines of print they stand in, each from left to right. */
-function printLines(pieces) {
-  const lines = [];
-  for (const piece of [...pieces].sort((a, b) => middleOf(b.at) - middleOf(a.at))) {
-    const line = lines.find(([first]) => isBeside(first, piece));
-    if (line) line.push(piece);
-    else lines.push([piece]);
-  }
-  return lines.map(line => line.sort((a, b) => a.at[0] - b.at[0]));
-}
+const printLines = pieces =>
+  inGroups(
+    [...pieces].sort((a, b) => middleOf(b.at) - middleOf(a.at)),
+    ([first], piece) => isBeside(first, piece)
+  ).map(line => line.sort((a, b) => a.at[0] - b.at[0]));
 
 /** How far a head stands from a column: heads and values can have the same left, middle or right. */
 const offOf = ([left, , right], [from, to]) =>

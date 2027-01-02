@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/structure/flow
  */
+import { levelsOf } from '../runs.js';
 import { isBold, last, sharesColor, addTo, leastOf, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { partsOf } from './tableNames.js';
@@ -447,14 +448,8 @@ function rowsBetween(before, block, between) {
     ({ turn, u0, u1, size }) => !turn && u0 > left - size && u1 < right + size
   );
   if (!isClose || !isWithin) return null;
-  const rows = [];
-  for (const line of lines) {
-    const isLevel = last(rows) && Math.abs(last(rows).base - line.base) < 0.4 * line.size;
-    if (isLevel) last(rows).lines.push(line);
-    else rows.push({ base: line.base, lines: [line] });
-  }
-  return rows.map(row => {
-    const parts = row.lines.flatMap(partsOf).sort((a, b) => a.u0 - b.u0);
+  return levelsOf(lines, 0.4).map(row => {
+    const parts = row.flatMap(partsOf).sort((a, b) => a.u0 - b.u0);
     const columns = parts.map(({ u0, u1 }) => {
       const shared = ranges.map(range =>
         range ? Math.min(range[1], u1) - Math.max(range[0], u0) : -Infinity

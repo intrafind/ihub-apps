@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/structure/groupedAmounts
  */
 import { around } from '../boxes.js';
+import { levelsOf, piecesOf } from '../runs.js';
 import { leastOf, linesOf, mostOf } from './glyphs.js';
 
 const FEWEST = 3;
@@ -28,23 +29,13 @@ const startOf = part => part[0].u0;
 const endOf = part => part.at(-1).u1;
 
 /** The lines of a page, each in parts with wide gaps between them. */
-function rowsOf(glyphs) {
-  const rows = [];
-  for (const glyph of [...glyphs].sort((a, b) => b.base - a.base)) {
-    const row = rows.at(-1);
-    if (row && row.base - glyph.base < SAME_LINE * glyph.size) row.glyphs.push(glyph);
-    else rows.push({ base: glyph.base, size: glyph.size, glyphs: [glyph] });
-  }
-  for (const row of rows) {
-    row.parts = [];
-    for (const glyph of row.glyphs.sort((a, b) => a.u0 - b.u0)) {
-      const part = row.parts.at(-1);
-      if (part && glyph.u0 - endOf(part) < GAP * glyph.size) part.push(glyph);
-      else row.parts.push([glyph]);
-    }
-  }
-  return rows;
-}
+const rowsOf = glyphs =>
+  levelsOf(glyphs, SAME_LINE).map(own => ({
+    base: own[0].base,
+    size: own[0].size,
+    glyphs: own,
+    parts: piecesOf(own, GAP)
+  }));
 
 const isEntry = ({ parts }) =>
   (parts.length === 2 || parts.length === 3) &&

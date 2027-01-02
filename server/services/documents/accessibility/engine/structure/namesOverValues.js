@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/structure/namesOverValues
  */
+import { inRuns } from '../runs.js';
 import { linesOf } from './glyphs.js';
 
 /** In the size of the letters: a gap that parts two fields, and how well a value stands below. */
@@ -20,16 +21,12 @@ const isOneLine = block =>
   block?.kind === 'text' && block.lines?.length === 1 && !block.mark && !block.lines[0].turn;
 
 /** The parts of a line with wide gaps between them. */
-function partsOf({ glyphs, size }) {
-  const parts = [];
-  let end = -Infinity;
-  for (const glyph of glyphs) {
-    if (!glyph.isSpace && glyph.u0 - end > GAP * size) parts.push([]);
-    parts.at(-1)?.push(glyph);
-    if (!glyph.isSpace) end = glyph.u1;
-  }
-  return parts;
-}
+export const partsOf = ({ glyphs, size }) =>
+  inRuns(
+    glyphs.slice(glyphs.findIndex(({ isSpace }) => !isSpace)),
+    (part, glyph) =>
+      glyph.isSpace || glyph.u0 - part.findLast(({ isSpace }) => !isSpace).u1 <= GAP * size
+  );
 
 const textOf = part => part.map(({ char, isSpace }) => (isSpace ? ' ' : char)).join('');
 const startOf = part => part.find(({ isSpace }) => !isSpace).u0;

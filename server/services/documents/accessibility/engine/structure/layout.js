@@ -16,6 +16,7 @@
  */
 import { around } from '../boxes.js';
 import { textIn, TOWN } from '../letters.js';
+import { inRuns, joinedSpans } from '../runs.js';
 import { areCards } from './cards.js';
 import {
   addTo,
@@ -70,22 +71,11 @@ function spreadOnBar(band, bars, items) {
     box[2] > l && box[0] < r && (box[1] + box[3]) / 2 > b && (box[1] + box[3]) / 2 < t;
   const own = bars.find(bar => isOn(bar, band.items[0]) && bar[3] - bar[1] < 2.6 * line.size);
   const isAlone = own && items.every(item => item === band.items[0] || !isOn(own, item));
-  if (isAlone) band.spans = mergedSpans([...band.spans, [own[0], own[2]]]);
+  if (isAlone) band.spans = joinedSpans([...band.spans, [own[0], own[2]]]);
 }
 
 /** Where along the line something stands, as stretches that do not touch. */
-const spansOf = items => mergedSpans(items.map(({ box }) => [box[0], box[2]]));
-
-function mergedSpans(spans) {
-  const sorted = [...spans].sort((a, b) => a[0] - b[0]);
-  const merged = [];
-  for (const [from, to] of sorted) {
-    const span = last(merged);
-    if (span && from <= span[1]) span[1] = Math.max(span[1], to);
-    else merged.push([from, to]);
-  }
-  return merged;
-}
+const spansOf = items => joinedSpans(items.map(({ box }) => [box[0], box[2]]));
 
 const guttersOf = (spans, room) => {
   const gutters = [];
@@ -113,7 +103,7 @@ function groupsOf(bands, room, size, level) {
   for (const band of bands) {
     const own = guttersOf(band.spans, room);
     if (group) {
-      const spans = mergedSpans([...group.spans, ...band.spans]);
+      const spans = joinedSpans([...group.spans, ...band.spans]);
       const gutters = guttersOf(spans, room);
       if (group.isWide ? gutters.length > 0 : !own.length) {
         group.bands.push(band);
@@ -128,7 +118,7 @@ function groupsOf(bands, room, size, level) {
       let { spans } = next;
       while (group.bands.length) {
         const before = last(group.bands);
-        const all = mergedSpans([...spans, ...before.spans]);
+        const all = joinedSpans([...spans, ...before.spans]);
         const gutters = guttersOf(all, room);
         const isRight = gutters.length && before.spans[0][0] >= gutters[0][1] - 0.1;
         const isNear = before.low - (higher[0] || next.bands[0]).top < 2 * size;
@@ -140,9 +130,9 @@ function groupsOf(bands, room, size, level) {
       while (higher.length && isTorn(last(group.bands), higher[0]))
         group.bands.push(higher.shift());
       next.bands.unshift(...higher);
-      next.spans = mergedSpans(next.bands.flatMap(({ spans: own }) => own));
+      next.spans = joinedSpans(next.bands.flatMap(({ spans: own }) => own));
       if (!group.bands.length) groups.pop();
-      else group.spans = mergedSpans(group.bands.flatMap(({ spans }) => spans));
+      else group.spans = joinedSpans(group.bands.flatMap(({ spans }) => spans));
     }
     if (group?.isWide && !next.isWide) {
       // Names and values far below the left column alone are columns of their own.
@@ -200,7 +190,7 @@ function moveTail(group, next, room, size, level) {
     if (at <= wide) {
       if (gap < 4 * size) continue;
       const own = bands.splice(at);
-      group.spans = mergedSpans(bands.flatMap(({ spans }) => spans));
+      group.spans = joinedSpans(bands.flatMap(({ spans }) => spans));
       return own;
     }
     const isApart = gap > 2.4 * size || isRuledOff(level, before.low, tail.top, gutter, size);
@@ -208,8 +198,8 @@ function moveTail(group, next, room, size, level) {
     const isAfter = isApart || (share === null ? gap > 1.2 * size : share > 0.95);
     if (!isAfter || gap < (isApart ? 0.4 * size : least)) continue;
     next.bands.unshift(...bands.splice(at));
-    group.spans = mergedSpans(bands.flatMap(({ spans }) => spans));
-    next.spans = mergedSpans(next.bands.flatMap(({ spans }) => spans));
+    group.spans = joinedSpans(bands.flatMap(({ spans }) => spans));
+    next.spans = joinedSpans(next.bands.flatMap(({ spans }) => spans));
     return null;
   }
   return null;
@@ -682,12 +672,7 @@ function datedParts(items, gutters, size, table, read) {
 
 /** The lines of a column with nothing but dates, or numbers that grow, each with all of its pieces, or null. */
 function rowsOfDates(items) {
-  const rows = [];
-  for (const item of bandInOrder(items)) {
-    const row = last(rows);
-    if (row && isLevelWith(row[0], item)) row.push(item);
-    else rows.push([item]);
-  }
+  const rows = inRuns(bandInOrder(items), ([first], item) => isLevelWith(first, item));
   for (const row of rows) row.sort((a, b) => a.box[0] - b.box[0]);
   const isDate = row => DATE.test(row.map(({ line }) => line.text).join(' '));
   const values = rows.map(row => (row.length === 1 ? row[0].line.text : ''));
@@ -1000,7 +985,7 @@ function splitByOrder(group, room, size, level) {
     if (!(isRuled && !isUpright) && (share === null || share < 0.985)) continue;
     const part = own => ({
       bands: own,
-      spans: mergedSpans(own.flatMap(({ spans }) => spans)),
+      spans: joinedSpans(own.flatMap(({ spans }) => spans)),
       isWide: true
     });
     return [part(above), ...splitByOrder(part(below), room, size, level)];
@@ -1528,13 +1513,10 @@ function bandInOrder(items) {
   );
   if (!items.every(({ line }) => line)) return sorted;
   // A line written a hair higher than the one left of it is not read before it.
-  const rows = [];
-  for (const item of sorted) {
-    const row = last(rows);
-    const isNear = row && Math.abs(row[0].line.size - item.line.size) < 0.5 * item.line.size;
-    if (isNear && isLevelWith(row[0], item)) row.push(item);
-    else rows.push([item]);
-  }
+  const rows = inRuns(sorted, ([first], item) => {
+    const { size } = item.line;
+    return Math.abs(first.line.size - size) < 0.5 * size && isLevelWith(first, item);
+  });
   return rows.flatMap(row => row.sort((a, b) => a.box[0] - b.box[0]));
 }
 
@@ -1551,11 +1533,7 @@ const isAnswer = item => isTick(item) || /_{4}|\.{8}/.test(item.line?.text ?? ''
 
 /** The questions of a form, from the top: lines close below each other, or with one number. */
 function questionsIn(items) {
-  const bands = [];
-  for (const item of bandInOrder(items)) {
-    if (bands.length && isLevelWith(last(bands)[0], item)) last(bands).push(item);
-    else bands.push([item]);
-  }
+  const bands = inRuns(bandInOrder(items), ([first], item) => isLevelWith(first, item));
   const steps = bands.slice(1).map((band, at) => bands[at][0].line.base - band[0].line.base);
   const tight = leastOf(steps.filter((step, at) => step > 0.8 * bands[at][0].line.size));
   const questions = [];
@@ -1732,12 +1710,10 @@ function answeredBands(bands) {
 
 /** The lines of a band of names and values, each read from left to right. */
 function rowsIn(items) {
-  const rows = [];
-  for (const item of bandInOrder(items)) {
-    const row = last(rows);
-    if (row && Math.abs(row[0].line.base - item.line.base) < 0.35 * item.line.size) row.push(item);
-    else rows.push([item]);
-  }
+  const rows = inRuns(
+    bandInOrder(items),
+    ([{ line }], item) => Math.abs(line.base - item.line.base) < 0.35 * item.line.size
+  );
   return rows.map(row => {
     if (row.length === 1) return row[0];
     return asItem(rowLine(row));

@@ -9,6 +9,7 @@
  */
 import { lastIdOf } from '../planNodes.js';
 import { signOf } from './letters.js';
+import { contentFrom } from './reviewLines.js';
 
 /** What the words may be given for. Signs of notes and links have words of their own. */
 const LEFT_ALONE = new Set(['Lbl', 'Figure', 'Formula', 'Form', 'Link', 'Note', 'Artifact']);
@@ -48,15 +49,6 @@ export function sayLetters(plan, pages, { runsIn, wordsOf }) {
           .slice(from, to)
       )
     );
-  const contentOf = letters => {
-    const content = [];
-    for (const { page, key, at } of letters) {
-      const last = content[content.length - 1];
-      if (last?.page === page && last.keys[0] === key && last.to === at) last.to += 1;
-      else content.push({ page, keys: [key], from: at, to: at + 1 });
-    }
-    return content;
-  };
   const textOf = letters => letters.map(signOf).join('');
 
   /**
@@ -81,7 +73,7 @@ export function sayLetters(plan, pages, { runsIn, wordsOf }) {
     const parts = [];
     const add = (own, more) => {
       lastId += 1;
-      if (own.length) parts.push({ id: lastId, role: 'Span', content: contentOf(own), ...more });
+      if (own.length) parts.push({ id: lastId, role: 'Span', content: contentFrom(own), ...more });
     };
     let done = 0;
     for (const { from, to: end } of runs) {

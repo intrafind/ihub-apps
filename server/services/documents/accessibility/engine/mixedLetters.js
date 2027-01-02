@@ -10,6 +10,7 @@
  * @module services/documents/accessibility/engine/mixedLetters
  */
 import { signOf, sizeOf } from './letters.js';
+import { inRuns } from './runs.js';
 import { sayLetters } from './saidLetters.js';
 
 /** In the size of the letters: a step back, a letter in the same line, a gap between two words. */
@@ -79,15 +80,11 @@ function isMixed(places, size) {
   );
 }
 
-function linesOf(places, size) {
-  const lines = [];
-  for (const place of [...places].sort((one, other) => other.up - one.up)) {
-    const line = lines.at(-1);
-    if (line && line[0].up - place.up < SAME_LINE * size) line.push(place);
-    else lines.push([place]);
-  }
-  return lines.map(line => line.sort((one, other) => one.from - other.from));
-}
+const linesOf = (places, size) =>
+  inRuns(
+    [...places].sort((one, other) => other.up - one.up),
+    ([first], { up }) => first.up - up < SAME_LINE * size
+  ).map(line => line.sort((one, other) => one.from - other.from));
 
 function wordsIn(places, size) {
   return linesOf(places, size)

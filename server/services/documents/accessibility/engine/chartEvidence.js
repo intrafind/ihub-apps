@@ -13,6 +13,7 @@ import { areaOf, common, heightOf, join, middleOf, shareIn, widthOf } from './bo
 import { evenNumbers, valueOf } from './chartFacts.js';
 import { isSolid } from './drawnBars.js';
 import { levelCharts, levelRows, NUMBER } from './levelCharts.js';
+import { inGroups } from './runs.js';
 import { nearAlong, nearIn, touchingIn } from './touching.js';
 
 /** Points an axis is high at least. */
@@ -284,19 +285,16 @@ function chartsAtAxes(lines, shapes, pageArea) {
 
 /** Pieces that stand on each other, and each pile as one piece: the number over it is their sum. */
 function withPiles(pieces) {
-  const piles = [];
-  for (const piece of [...pieces].sort((a, b) => a.box[1] - b.box[1])) {
-    const { box } = piece;
-    const pile = piles.find(({ parts }) => {
+  const piles = inGroups(
+    [...pieces].sort((a, b) => a.box[1] - b.box[1]),
+    (parts, { box }) => {
       const below = parts.at(-1).box;
       return [box[0] - below[0], box[2] - below[2], box[1] - below[3]].every(
         gap => Math.abs(gap) < SAME
       );
-    });
-    if (pile) pile.parts.push(piece);
-    else piles.push({ parts: [piece] });
-  }
-  return piles.flatMap(({ parts }) =>
+    }
+  );
+  return piles.flatMap(parts =>
     parts.length < 2
       ? parts
       : [

@@ -12,6 +12,7 @@
  */
 import { around } from '../boxes.js';
 import { textIn, TOWN } from '../letters.js';
+import { inRuns } from '../runs.js';
 import { isBold, last, leastOf, median, mostOf } from './glyphs.js';
 import { isNumeric } from './textTable.js';
 
@@ -47,15 +48,8 @@ function startsNew(lines, at, step, edge) {
 }
 
 /** The lines of all columns in rows that a gap over the full width parts, from the top. */
-function rowsByGap(entries, step) {
-  const rows = [];
-  for (const entry of entries) {
-    const row = last(rows);
-    if (row && last(row).line.base - entry.line.base < 1.2 * step) row.push(entry);
-    else rows.push([entry]);
-  }
-  return rows;
-}
+const rowsByGap = (entries, step) =>
+  inRuns(entries, (row, { line }) => last(row).line.base - line.base < 1.2 * step);
 
 /**
  * The lines of all columns in rows that begin where something new begins in every column. In two

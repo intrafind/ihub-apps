@@ -9,6 +9,7 @@
  */
 import { around } from '../boxes.js';
 import { YEAR } from '../letters.js';
+import { levelsOf, piecesOf } from '../runs.js';
 import {
   boxAround,
   boxOf,
@@ -322,15 +323,7 @@ function spreadGroups(table) {
 }
 
 /** The words of a line with wide gaps between them, each as a line of its own. */
-export function partsOf({ drawn, size }) {
-  const parts = [];
-  for (const glyph of [...drawn].sort((a, b) => a.u0 - b.u0)) {
-    const before = parts.length && last(last(parts));
-    if (before && glyph.u0 - before.u1 < 1.2 * size) last(parts).push(glyph);
-    else parts.push([glyph]);
-  }
-  return parts.map(lineOf);
-}
+export const partsOf = line => piecesOf(line.drawn, 1.2, line).map(lineOf);
 
 /**
  * Names over groups of columns, right above a table whose lines or gaps leave them out:
@@ -457,18 +450,16 @@ function headAbove(blocks, index, table) {
     if (!lines.every(isInside)) break;
     used.push(blocks[at]);
   }
-  const levels = [];
-  for (const { block, line } of used
-    .flatMap(block => block.lines.map(line => ({ block, line })))
-    .sort((a, b) => a.line.base - b.line.base)) {
-    const level = last(levels);
-    if (level && line.base - level.base < 0.4 * line.size) level.entries.push({ block, line });
-    else levels.push({ base: line.base, size: line.size, entries: [{ block, line }] });
-  }
+  const levels = levelsOf(
+    used.flatMap(block => block.lines.map(line => ({ block, line }))),
+    0.4,
+    ({ line }) => line
+  ).reverse();
   const rows = [];
   const names = [];
   let low = top;
-  for (const { base, size, entries } of levels) {
+  for (const entries of levels) {
+    const { base, size } = last(entries).line;
     if (base - low > (names.length ? 1.9 : 3.2) * size) break;
     const parts = entries
       .flatMap(({ line }) => partsOf(line))
@@ -498,7 +489,7 @@ function headAbove(blocks, index, table) {
   const count = places.filter((_, at) => isFull(at)).length;
   if ([...named].filter(isFull).length < Math.max(2, 0.6 * count)) return [];
   if (!names.some(({ line }) => /\p{L}{2}|(?:19|20)\d\d/u.test(line.text))) return [];
-  const taken = new Set(levels.flatMap(level => level.entries).filter(({ isTaken }) => isTaken));
+  const taken = new Set(levels.flat().filter(({ isTaken }) => isTaken));
   const gone = new Set([...taken].map(({ line }) => line));
   // A paragraph is a part of the head as a whole or not at all.
   const own = used.filter(({ lines }) => lines.some(line => gone.has(line)));

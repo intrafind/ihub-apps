@@ -7,8 +7,9 @@
  *
  * @module services/documents/accessibility/engine/structure/labels
  */
-import { shareInside } from '../boxes.js';
-import { leastOf, linesIn, median, mostOf } from './glyphs.js';
+import { middleOf, shareInside, widthOf } from '../boxes.js';
+import { fromLeft, inGroups, levelsOf } from '../runs.js';
+import { last, leastOf, linesIn, median, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { headOf } from './nodes.js';
 
@@ -26,16 +27,10 @@ const tidy = text =>
 
 /** The words of letters that are not yet put into lines. */
 function wordsOf(letters) {
-  const rows = [];
-  for (const glyph of [...letters].sort((a, b) => b.base - a.base)) {
-    const row = rows.at(-1);
-    if (row && row[0].base - glyph.base < 0.5 * glyph.size) row.push(glyph);
-    else rows.push([glyph]);
-  }
-  return rows
+  return levelsOf(letters, 0.5)
+    .map(fromLeft)
     .map(row =>
       row
-        .sort((a, b) => a.u0 - b.u0)
         .map((glyph, index) => {
           const gap = index ? glyph.u0 - row[index - 1].u1 : 0;
           const isNext = gap > (glyph.isAfterGap ? 0.06 : 0.17) * glyph.size;
@@ -143,15 +138,14 @@ function wholeName(found, letters, fields, side) {
   return { ...found, text, glyphs: all.flatMap(({ glyphs }) => glyphs) };
 }
 
+const byLeftEdge = fields => [...fields].sort((a, b) => a.box[0] - b.box[0]);
+
 /** Rows of boxes to tick that stand behind their words: `yes [] no []`. */
 function boxesBehind(buttons, letters, size) {
-  const rows = [];
-  for (const field of [...buttons].sort((a, b) => a.box[0] - b.box[0])) {
-    const [, b, , t] = field.box;
-    const row = rows.find(own => own[0].box[1] < (b + t) / 2 && own[0].box[3] > (b + t) / 2);
-    if (row) row.push(field);
-    else rows.push([field]);
-  }
+  const rows = inGroups(byLeftEdge(buttons), ([{ box: own }], { box }) => {
+    const middle = middleOf(box, 1);
+    return own[1] < middle && own[3] > middle;
+  });
   const isBehind = ({ box: [l, b, r, t] }) => {
     const level = letters.filter(({ base }) => base > b - 0.4 * size && base < t);
     const before = l - mostOf(level.filter(({ u1 }) => u1 <= l + 1).map(({ u1 }) => u1));
@@ -292,19 +286,15 @@ export function labelFields(state) {
 /** A row of narrow fields of one width, one for each letter or digit: they share one name. */
 function labelCombs(fields, size) {
   const isSame = (a, b) => Math.abs(a - b) < 1.5;
-  const combs = [];
-  for (const field of [...fields].sort((a, b) => a.box[0] - b.box[0])) {
-    const [l, b, r, t] = field.box;
-    if (field.form.fieldType !== 'Tx' || r - l > 3 * size) continue;
-    const comb = combs.find(own => {
-      const before = own.at(-1).box;
-      const isLevel = isSame(before[1], b) && isSame(before[3], t);
-      const isNext = l > before[2] - 1.5 && l - before[2] < r - l;
-      return isLevel && isNext && Math.abs(before[2] - before[0] - r + l) < 0.25 * size;
-    });
-    if (comb) comb.push(field);
-    else combs.push([field]);
-  }
+  const narrow = fields.filter(
+    ({ box, form }) => form.fieldType === 'Tx' && widthOf(box) <= 3 * size
+  );
+  const combs = inGroups(byLeftEdge(narrow), (own, { box: [l, b, r, t] }) => {
+    const before = last(own).box;
+    const isLevel = isSame(before[1], b) && isSame(before[3], t);
+    const isNext = l > before[2] - 1.5 && l - before[2] < r - l;
+    return isLevel && isNext && Math.abs(widthOf(before) - r + l) < 0.25 * size;
+  });
   for (const comb of combs) {
     const [first] = comb;
     const [l, b, , t] = first.box;

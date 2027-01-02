@@ -36,6 +36,7 @@ import { measuredBars } from './measuredBars.js';
 import { namedRows } from './namedRows.js';
 import { pyramidOf } from './pyramid.js';
 import { namesOfShares } from './rings.js';
+import { inRuns } from './runs.js';
 import { thinSlicesOf } from './thinSlices.js';
 import { nearAlong, nearIn } from './touching.js';
 
@@ -629,12 +630,10 @@ function wholeNames(bars, categories, labels) {
   let blocks = row.map(label => [label]);
   if (axis === 1) {
     // Names of two lines are as many as there are bars of one color. A close list has more.
-    const joined = [];
-    for (const label of [...row].sort((a, b) => b.box[3] - a.box[3])) {
-      const last = joined.at(-1);
-      if (last && isNextLine(last.at(-1), label)) last.push(label);
-      else joined.push([label]);
-    }
+    const joined = inRuns(
+      [...row].sort((a, b) => b.box[3] - a.box[3]),
+      (own, label) => isNextLine(own.at(-1), label)
+    );
     const counts = [...Map.groupBy(bars, ({ color }) => String(color)).values()];
     if (joined.length === Math.max(...counts.map(({ length }) => length))) blocks = joined;
   } else {

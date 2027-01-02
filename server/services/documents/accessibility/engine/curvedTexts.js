@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/curvedTexts
  */
 import { centerOf, heightOf, join, widthOf } from './boxes.js';
+import { inGroups } from './runs.js';
 
 /** Letters of a word, and degrees from its first to its last one. */
 const FEWEST_LETTERS = 4;
@@ -212,15 +213,7 @@ const isSameMiddle = (one, other) =>
   SAME_MIDDLE * Math.min(one.size, other.size);
 
 /** Curved texts around one middle. */
-export function ringsOf(curves) {
-  const rings = [];
-  for (const curve of curves) {
-    const own = rings.find(([first]) => isSameMiddle(first, curve));
-    if (own) own.push(curve);
-    else rings.push([curve]);
-  }
-  return rings;
-}
+export const ringsOf = curves => inGroups(curves, ([first], curve) => isSameMiddle(first, curve));
 
 /**
  * Rings with a name each, cut into parts with a name each, and one number in every field: a table that
@@ -233,14 +226,10 @@ export function ringsOf(curves) {
 export function roundTable(curves) {
   const names = curves.filter(({ isNumber, text }) => !isNumber && /\p{L}{2}/u.test(text));
   const numbers = curves.filter(({ isNumber }) => isNumber);
-  const circles = [];
-  for (const curve of names) {
-    const own = circles.find(
-      ([first]) => Math.abs(first.radius - curve.radius) < SAME_RING * curve.size
-    );
-    if (own) own.push(curve);
-    else circles.push([curve]);
-  }
+  const circles = inGroups(
+    names,
+    ([first], { radius, size }) => Math.abs(first.radius - radius) < SAME_RING * size
+  );
   const parts = circles.filter(own => own.length > 1);
   const rings = circles.filter(own => own.length === 1).map(([own]) => own);
   if (parts.length !== 1 || !rings.length) return null;

@@ -11,6 +11,7 @@
 import { gapsOf, heightOf, isBeside, join, middleOf, widthOf } from './boxes.js';
 import { joinClasses } from './classRows.js';
 import { saidBy, sizeOf, YEAR } from './letters.js';
+import { inGroups } from './runs.js';
 import { byPlace, nearIn } from './touching.js';
 
 /** What stands above a legend. */
@@ -368,17 +369,15 @@ function keysOf(lines) {
     const box = join(line.box, found.box);
     return [{ ...line, key, name: found.text, edge: found.box[0], own: line.box, box }];
   });
-  const columns = [];
-  for (const entry of keys.sort((a, b) => b.box[3] - a.box[3])) {
-    const isUnderOne = ([first]) =>
-      Math.abs(first.box[0] - entry.box[0]) < SAME_EDGE ||
-      (first.own &&
-        entry.own &&
-        Math.abs(middleOf(first.own, 0) - middleOf(entry.own, 0)) < SAME_EDGE);
-    const column = columns.find(own => isUnderOne(own) && Math.abs(own[0].size - entry.size) < 0.5);
-    if (column) column.push(entry);
-    else columns.push([entry]);
-  }
+  const columns = inGroups(
+    keys.sort((a, b) => b.box[3] - a.box[3]),
+    ([first], entry) =>
+      Math.abs(first.size - entry.size) < 0.5 &&
+      (Math.abs(first.box[0] - entry.box[0]) < SAME_EDGE ||
+        (first.own &&
+          entry.own &&
+          Math.abs(middleOf(first.own, 0) - middleOf(entry.own, 0)) < SAME_EDGE))
+  );
   return columns
     .filter(
       column =>
@@ -536,13 +535,10 @@ export function legendsIn(all, shapes, { hasKeys = false, widest = WIDEST_SIGN }
     !group.isTight &&
     !isColumn(group.signs || []) &&
     group.signs?.every(isPoint);
-  const columns = [];
-  for (const line of lines) {
-    if (headings.includes(line)) continue;
-    const column = columns.find(([first]) => Math.abs(first.box[0] - line.box[0]) < SAME_EDGE);
-    if (column) column.push(line);
-    else columns.push([line]);
-  }
+  const columns = inGroups(
+    lines.filter(line => !headings.includes(line)),
+    ([first], { box }) => Math.abs(first.box[0] - box[0]) < SAME_EDGE
+  );
   const found = [];
   const single = [];
   for (const column of columns) {

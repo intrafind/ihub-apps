@@ -9,6 +9,7 @@
  */
 import { around, heightOf, isInside } from '../boxes.js';
 import { textIn } from '../letters.js';
+import { inRuns, levelsOf } from '../runs.js';
 import { isBold, last, linesOf, median, leastOf, mostOf } from './glyphs.js';
 import { gridRules, gridsOf, mergedRules, visibleRules } from './shapes.js';
 import { isWholeUnit } from './tableNames.js';
@@ -102,12 +103,7 @@ function withoutLastRows({ glyphs, parts: { sheet } }, lines, room) {
   const isLow = ({ isTop }) => !isTop;
   if (lines.filter(isLow).length < 3) return lines;
   const low = glyphs.filter(({ base, turn, form }) => !turn && !form && base < edge + 0.5 * room);
-  const levels = [];
-  for (const line of linesOf(low).lines.sort((a, b) => b.base - a.base)) {
-    const level = last(levels);
-    if (level && level.base - line.base < 0.4 * line.size) level.lines.push(line);
-    else levels.push({ base: line.base, lines: [line] });
-  }
+  const levels = levelsOf(linesOf(low).lines, 0.4).map(own => ({ base: own[0].base, lines: own }));
   const isNext = (above, below) => {
     if (!above || above.base - below.base > 2.5 * below.lines[0].size) return false;
     const level = below.lines.filter(own =>
@@ -432,13 +428,7 @@ function keepHeads({ glyphs, parts }) {
       Math.min(u1, line.u1) > Math.max(u0, line.u0);
     if (isGone(line) && lines.some(other => !isGone(other) && goesOn(other))) keep(line);
   }
-  const levels = [];
-  for (const line of lines) {
-    const level = levels.find(({ base, size }) => Math.abs(base - line.base) < 0.4 * size);
-    if (level) level.lines.push(line);
-    else levels.push({ base: line.base, size: line.size, lines: [line] });
-  }
-  levels.sort((a, b) => b.base - a.base);
+  const levels = levelsOf(lines, 0.4).map(own => ({ ...own[0], lines: own }));
   const lowest = levels.findLastIndex(({ lines }) => lines.some(isGone));
   if (lowest < 0) return;
   const isRow = ({ lines: own }) => own.length > 2;
@@ -481,12 +471,7 @@ function titlesOf({ glyphs, parts: { sheet } }, usual) {
         Math.abs(line.u0 + line.u1 - next.u0 - next.u1) < 2 * line.size)
     );
   };
-  const runs = [];
-  for (const line of lines.filter(isAlone)) {
-    const run = last(runs);
-    if (run && goesOn(last(run), line)) run.push(line);
-    else runs.push([line]);
-  }
+  const runs = inRuns(lines.filter(isAlone), (run, line) => goesOn(last(run), line));
   const isTitle = ([line]) => NAMED.test(line.text) || isBold(line) || line.size > 1.15 * usual;
   return runs.filter(run => run.length > 1 && isTitle(run));
 }

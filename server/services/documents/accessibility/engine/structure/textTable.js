@@ -10,6 +10,7 @@
  */
 import { around } from '../boxes.js';
 import { textIn } from '../letters.js';
+import { levelsOf } from '../runs.js';
 import { isBold, last, median, shareBefore, leastOf, mostOf } from './glyphs.js';
 
 /** The name of a table, with its number. */
@@ -26,20 +27,14 @@ const NUMERIC = new RegExp(
 export const isNumeric = text => /\d|^[-–—x*.]$/i.test(text) && NUMERIC.test(text);
 
 /** Lines beside each other, from the top; each knows its column. */
-function levelsOf(columns) {
+function levelsIn(columns) {
   const lines = columns.flatMap((items, column) => items.map(({ line }) => ({ line, column })));
-  lines.sort((a, b) => b.line.base - a.line.base);
-  const levels = [];
-  for (const entry of lines) {
-    const level = last(levels);
-    if (level && level.base - entry.line.base < 0.4 * Math.max(level.size, entry.line.size)) {
-      level.entries.push(entry);
-    } else {
-      levels.push({ base: entry.line.base, size: entry.line.size, entries: [entry] });
-    }
-  }
-  for (const level of levels) level.columns = new Set(level.entries.map(({ column }) => column));
-  return levels;
+  return levelsOf(lines, 0.4, ({ line }) => line).map(entries => ({
+    base: entries[0].line.base,
+    size: entries[0].line.size,
+    entries,
+    columns: new Set(entries.map(({ column }) => column))
+  }));
 }
 
 const LEADERS = /(?:[.…·]\s?){4,}$/;
@@ -115,7 +110,7 @@ export function wrappedRows(levels, hasValues) {
 export function rowsWithin(columns) {
   const filled = columns.flatMap((lines, column) => (lines.length ? [column] : []));
   if (filled.length < 2) return null;
-  const levels = levelsOf(columns.map(lines => lines.map(line => ({ line }))));
+  const levels = levelsIn(columns.map(lines => lines.map(line => ({ line }))));
   if (levels.length < 2) return null;
   const isNumber = ({ line }) => isNumeric(line.text);
   const [first, ...others] = filled;
@@ -364,7 +359,7 @@ export function textTableOf(
   const near = rules.filter(
     ({ at, from, to }) => at > box[1] && at < box[3] && from < box[2] && to > box[0]
   );
-  const levels = levelsOf(columns);
+  const levels = levelsIn(columns);
   if (levels.length < fewest) return null;
   // The line below the last row ends it, though it stands outside of the text.
   const end = box[1] - 1.5 * last(levels).size;

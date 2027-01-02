@@ -10,6 +10,7 @@
  * @module services/documents/accessibility/engine/structure/piecedRules
  */
 import { heightOf } from '../boxes.js';
+import { inRuns } from '../runs.js';
 import { last, leastOf, median, mostOf, plain } from './glyphs.js';
 import { isNumeric } from './textTable.js';
 
@@ -28,12 +29,7 @@ const MOST = 6000;
 /** Pieces that follow each other at one height, as `{ at, from, to, places }`. */
 function linesInPieces(pieces) {
   const sorted = [...pieces].sort((a, b) => b.at - a.at || a.from - b.from);
-  const levels = [];
-  for (const piece of sorted) {
-    const level = last(levels);
-    if (level && level[0].at - piece.at < 1) level.push(piece);
-    else levels.push([piece]);
-  }
+  const levels = inRuns(sorted, ([first], piece) => first.at - piece.at < 1);
   const lines = [];
   for (const level of levels) {
     let line = null;

@@ -8,10 +8,10 @@
  * @module services/documents/accessibility/engine/structure/signatures
  */
 import { linesOf } from './glyphs.js';
+import { partsOf } from './namesOverValues.js';
 
 /** In the size of the letters: the room between both, and the step to the next line. */
 const APART = 4;
-const GAP = 1.5;
 const STEP = 1.9;
 const LONGEST = 45;
 const MOST_LINES = 4;
@@ -26,18 +26,7 @@ const isText = block =>
   !block.isAskew &&
   block.lines?.every(({ turn }) => !turn);
 
-function partsOf({ glyphs, size }) {
-  const parts = [];
-  for (const glyph of glyphs) {
-    const part = parts.at(-1);
-    if (part && (glyph.isSpace || glyph.u0 - part.u1 < GAP * size)) {
-      part.glyphs.push(glyph);
-      if (!glyph.isSpace) part.u1 = glyph.u1;
-    } else if (!glyph.isSpace) parts.push({ u0: glyph.u0, u1: glyph.u1, glyphs: [glyph] });
-  }
-  for (const part of parts) part.text = linesOf(part.glyphs).lines[0]?.text.trim() || '';
-  return parts;
-}
+const peopleIn = line => partsOf(line).map(glyphs => ({ ...linesOf(glyphs).lines[0], glyphs }));
 
 const isOver = (one, other) => one.u0 < other.u1 && one.u1 > other.u0;
 
@@ -45,7 +34,7 @@ const isOver = (one, other) => one.u0 < other.u1 && one.u1 > other.u0;
 function sidesOf(lines, people) {
   const sides = [[], []];
   for (const line of lines) {
-    const parts = partsOf(line);
+    const parts = peopleIn(line);
     if (parts.length > 2) return null;
     for (const part of parts) {
       const under = people.map(person => isOver(part, person));
@@ -64,7 +53,7 @@ export function partSignatures(blocks) {
   const result = [];
   for (let at = 0; at < blocks.length; at += 1) {
     const block = blocks[at];
-    const people = isText(block) ? partsOf(block.lines[0]) : [];
+    const people = isText(block) ? peopleIn(block.lines[0]) : [];
     const { size } = people.length ? block.lines[0] : {};
     const isPair =
       people.length === 2 &&

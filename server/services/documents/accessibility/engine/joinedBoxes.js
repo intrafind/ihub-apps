@@ -22,6 +22,7 @@ import {
   shareIn,
   widthOf
 } from './boxes.js';
+import { inGroups, inRuns } from './runs.js';
 import { nearIn, touchingIn } from './touching.js';
 
 /** A page with more shapes or lines of text is a map or a large table. */
@@ -107,15 +108,10 @@ const sortedLines = lines =>
 const wordsOf = ({ lines }) => sortedLines(lines).map(({ text }) => text);
 
 /** Boxes row by row, those of one row from the left. Their edges are not drawn at the same height. */
-function inRows(boxes, size) {
-  const rows = [];
-  for (const box of [...boxes].sort(byReading)) {
-    const row = rows.at(-1);
-    if (row && row[0].box[3] - box.box[3] < size) row.push(box);
-    else rows.push([box]);
-  }
-  return rows.flatMap(row => row.sort((a, b) => a.box[0] - b.box[0]));
-}
+const inRows = (boxes, size) =>
+  inRuns([...boxes].sort(byReading), ([first], { box }) => first.box[3] - box[3] < size).flatMap(
+    row => row.sort((a, b) => a.box[0] - b.box[0])
+  );
 
 /**
  * `For-` and `schung` on two lines are one word; `E-Mail-` and `Adresse` keep the hyphen. In
@@ -638,7 +634,6 @@ function rowsIn(lines) {
 export function blocksIn(lines) {
   const known = wordsIn(lines);
   const rows = rowsIn(lines);
-  const blocks = [];
   // Words with others close beside them are entries of a list with columns.
   const hasBeside = line =>
     rows.some(
@@ -648,28 +643,23 @@ export function blocksIn(lines) {
         Math.max(other.box[0] - line.box[2], line.box[0] - other.box[2]) < BESIDE * line.size
     );
   const alone = new Set(rows.filter(line => !hasBeside(line)));
-  for (const line of rows) {
-    const isNext = block => {
-      const upper = block.at(-1);
-      const [gap, size] = [upper.box[1] - line.box[3], upper.size];
-      const starts = Math.abs(upper.box[0] - line.box[0]);
-      const middles = Math.abs(middleOf(upper.box, 0) - middleOf(line.box, 0));
-      // Lines of different widths around one middle are a name, also beside others.
-      const isCentred = middles < 0.5 * SAME_EDGE * size && starts > SAME_EDGE * size;
-      return (
-        (isCentred || (alone.has(upper) && alone.has(line))) &&
-        !upper.isTurned &&
-        !line.isTurned &&
-        Math.abs(line.size - size) < SAME_SIZE * size &&
-        line.font === upper.font &&
-        Math.abs(gap) < CLOSE * size &&
-        Math.min(starts, middles) < SAME_EDGE * size
-      );
-    };
-    const block = blocks.find(isNext);
-    if (block) block.push(line);
-    else blocks.push([line]);
-  }
+  const blocks = inGroups(rows, (block, line) => {
+    const upper = block.at(-1);
+    const [gap, size] = [upper.box[1] - line.box[3], upper.size];
+    const starts = Math.abs(upper.box[0] - line.box[0]);
+    const middles = Math.abs(middleOf(upper.box, 0) - middleOf(line.box, 0));
+    // Lines of different widths around one middle are a name, also beside others.
+    const isCentred = middles < 0.5 * SAME_EDGE * size && starts > SAME_EDGE * size;
+    return (
+      (isCentred || (alone.has(upper) && alone.has(line))) &&
+      !upper.isTurned &&
+      !line.isTurned &&
+      Math.abs(line.size - size) < SAME_SIZE * size &&
+      line.font === upper.font &&
+      Math.abs(gap) < CLOSE * size &&
+      Math.min(starts, middles) < SAME_EDGE * size
+    );
+  });
   return blocks.map(block =>
     joinedLines(
       wholeWords(

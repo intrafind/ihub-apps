@@ -8,6 +8,7 @@
  * goes through the gap before it.
  */
 
+import { fromLeft, levelsOf } from '../runs.js';
 import { last, leastOf, median, mostOf } from './glyphs.js';
 
 /** Fewer lines of text or of notes are not enough to see an edge. */
@@ -29,16 +30,8 @@ function edgesOf(words, side) {
 }
 
 /** Words by the line they stand in. */
-function rowsOf(words) {
-  const rows = [];
-  for (const word of [...words].sort((a, b) => b.base - a.base)) {
-    const row = last(rows);
-    if (row && row.base - word.base < 0.15 * word.size) row.words.push(word);
-    else rows.push({ base: word.base, words: [word] });
-  }
-  for (const row of rows) row.words.sort((a, b) => a.u0 - b.u0);
-  return rows;
-}
+const rowsOf = words =>
+  levelsOf(words, 0.15).map(own => ({ base: own[0].base, words: fromLeft(own) }));
 
 /**
  * @param {Object[]} rows - From `rowsOf`.

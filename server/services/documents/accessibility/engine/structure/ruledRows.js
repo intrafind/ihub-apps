@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/structure/ruledRows
  */
+import { joinedSpans } from '../runs.js';
 import { boxAround, isBold, last, leastOf, linesOf, median, mostOf } from './glyphs.js';
 import { rowsWithin } from './textTable.js';
 
@@ -22,7 +23,7 @@ const LONGEST = 160;
 const isLike = (a, b) => Math.abs(a.from - b.from) < 5 && Math.abs(a.to - b.to) < 5;
 
 /** Lines that were drawn cell by cell, put together. */
-function wholeLines(rules) {
+export function wholeLines(rules) {
   const whole = [];
   const sorted = [...rules].sort((a, b) => a.from - b.from);
   for (const { at, from, to } of sorted) {
@@ -61,16 +62,11 @@ function boundariesOf(rules, areas, width) {
 }
 
 /** Where the columns part: the gaps that no line of any row reaches into. */
-function gapsIn(rows, size) {
-  const spans = [];
-  const texts = rows.flat().sort((a, b) => a.u0 - b.u0);
-  for (const { u0, u1 } of texts) {
-    const span = last(spans);
-    if (span && u0 < span[1] + 0.9 * size) span[1] = Math.max(span[1], u1);
-    else spans.push([u0, u1]);
-  }
-  return spans;
-}
+const gapsIn = (rows, size) =>
+  joinedSpans(
+    rows.flat().map(({ u0, u1 }) => [u0, u1]),
+    0.9 * size
+  );
 
 /** The lines of two rows without a line between them: far more room than in a text. */
 function blocksOf(lines) {

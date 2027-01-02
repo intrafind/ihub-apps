@@ -11,6 +11,7 @@
  * @module services/documents/accessibility/engine/structure/meltedRows
  */
 import { textIn } from '../letters.js';
+import { fromLeft, joinedSpans, levelsOf } from '../runs.js';
 import { boxAround, linesIn, mostOf } from './glyphs.js';
 import { isNumeric } from './textTable.js';
 import { isRestOf } from './wrappedNames.js';
@@ -28,29 +29,24 @@ const isValue = ({ text }) => isNumeric(text.trim()) && !CODE.test(text.trim());
 const isNear = (a, b) => Math.abs(a.base - b.base) < LEVEL * Math.max(a.size, b.size);
 
 /** The lines of a column as the texts of each level, from the top. */
-function levelsOf(lines) {
-  const levels = [];
-  for (const line of [...lines].sort((a, b) => b.base - a.base)) {
-    const level = levels.at(-1);
-    if (level && isNear(level, line)) level.lines.push(line);
-    else levels.push({ base: line.base, size: line.size, lines: [line] });
-  }
-  for (const level of levels) level.lines.sort((a, b) => a.u0 - b.u0);
-  return levels;
-}
+const levelsIn = lines =>
+  levelsOf(lines, LEVEL).map(own => ({
+    base: own[0].base,
+    size: own[0].size,
+    lines: fromLeft(own)
+  }));
 
 /** Rows that a cell over several of them holds together, as `[first, last]`. */
 function bandsOf({ cells, rows }) {
-  const bands = [];
-  for (let row = 0; row < rows; row += 1) {
-    const end = mostOf(
-      cells.filter(cell => cell.row === row).map(cell => row + (cell.rowSpan || 1) - 1)
-    );
-    const band = bands.at(-1);
-    if (band && row <= band[1]) band[1] = Math.max(band[1], end);
-    else bands.push([row, Math.max(row, end)]);
-  }
-  return bands;
+  return joinedSpans(
+    Array.from({ length: rows }, (_, row) => [
+      row,
+      mostOf([
+        row,
+        ...cells.filter(cell => cell.row === row).map(cell => row + (cell.rowSpan || 1) - 1)
+      ])
+    ])
+  );
 }
 
 /**
@@ -95,9 +91,9 @@ function columnsIn(table, [first, final]) {
   const list = [...columns.values()].sort((a, b) => a.column - b.column);
   if (list.some(({ column, colSpan }, at) => list[at + 1]?.column < column + colSpan)) return null;
   for (const own of list) {
-    own.levels = levelsOf(own.lines);
+    own.levels = levelsIn(own.lines);
     own.isValues = own.lines.length > 0 && own.lines.every(isValue);
-    own.isMelted = own.isValues && own.cells.some(cell => levelsOf(linesIn(cell)).length > 1);
+    own.isMelted = own.isValues && own.cells.some(cell => levelsIn(linesIn(cell)).length > 1);
   }
   return list;
 }
@@ -146,7 +142,7 @@ function partBand(table, band) {
   const columns = columnsIn(table, band);
   const melted = columns?.filter(({ isMelted, column }) => isMelted && column > 0) || [];
   if (melted.length < FEWEST) return null;
-  const values = levelsOf(melted.flatMap(({ lines }) => lines));
+  const values = levelsIn(melted.flatMap(({ lines }) => lines));
   if (melted.flatMap(({ lines }) => lines).every(({ text }) => YEAR.test(text.trim()))) return null;
   const count = values.length;
   const isLevel = melted.every(({ levels }) => levels.length > 1);

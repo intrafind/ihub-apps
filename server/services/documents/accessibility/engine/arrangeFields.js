@@ -16,6 +16,7 @@ import { cellsIn, lastIdOf } from '../planNodes.js';
 import { around, gapsOf } from './boxes.js';
 import { findColumns, isInside, linesOf } from './formLayout.js';
 import { middleValue, sizeOf } from './letters.js';
+import { inRuns } from './runs.js';
 
 const BLOCKS = new Set(
   'P H1 H2 H3 H4 H5 H6 L LI Table TOC TOCI Sect Note BlockQuote Figure Form Caption'.split(' ')
@@ -781,12 +782,10 @@ class FormPage {
       members.push({ box: line, forms: [form.node], letters: [], isWritten: true, isNamedApart });
     }
     const heightOf = ({ box }) => middleOf(box[1], box[3]);
-    const rows = [];
-    for (const member of members.sort((a, b) => heightOf(b) - heightOf(a))) {
-      const row = rows.at(-1);
-      if (row && heightOf(row.at(-1)) - heightOf(member) < 0.55 * size) row.push(member);
-      else rows.push([member]);
-    }
+    const rows = inRuns(
+      members.sort((a, b) => heightOf(b) - heightOf(a)),
+      (row, member) => heightOf(row.at(-1)) - heightOf(member) < 0.55 * size
+    );
     return rows
       .filter(row => heightOf(row[0]) - heightOf(row.at(-1)) < 1.2 * size)
       .map(row => {

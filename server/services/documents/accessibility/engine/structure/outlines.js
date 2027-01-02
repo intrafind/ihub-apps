@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/engine/structure/outlines
  */
 import { areaOf, around, heightOf, isInside, shareInside, widthOf } from '../boxes.js';
+import { inGroups } from '../runs.js';
 import { addTo, last, leastOf, median, mostOf } from './glyphs.js';
 import { clustersOf } from './shapes.js';
 
@@ -276,12 +277,10 @@ export function joinPieces(figures, lines, body) {
     ({ isPicture, box }) => isPicture && heightOf(box) < PIECE && widthOf(box) > 0.4 * heightOf(box)
   );
   if (!pictures.length || pictures.length > 60) return figures;
-  const rows = [];
-  for (const picture of [...pictures].sort((a, b) => a.box[0] - b.box[0])) {
-    const row = rows.find(own => isNextPiece(last(own), picture));
-    if (row) row.push(picture);
-    else rows.push([picture]);
-  }
+  const rows = inGroups(
+    [...pictures].sort((a, b) => a.box[0] - b.box[0]),
+    (own, picture) => isNextPiece(last(own), picture)
+  );
   const isTitle = row => {
     const widths = row.map(({ box }) => widthOf(box));
     const box = around(row.map(own => own.box));

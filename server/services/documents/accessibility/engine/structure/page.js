@@ -7,6 +7,7 @@
  * @module services/documents/accessibility/engine/structure/page
  */
 import { areaOf, around, centerOf, heightOf, isInside, shareInside, widthOf } from '../boxes.js';
+import { inRuns, joinedSpans, levelsOf, piecesOf } from '../runs.js';
 import { byPlace } from '../touching.js';
 import { isInStrips } from '../scanInStrips.js';
 import { betterTables, withHeads } from './amounts.js';
@@ -44,7 +45,7 @@ import { marginsOf } from './margins.js';
 import { joinPieces, outlinedBlocks, outlinedLines, withOutlined } from './outlines.js';
 import { partedAtNames, withRowsInGaps } from './rowGaps.js';
 import { hasNamedColumns, isWhole, partedAtNotes, uprightsBetween } from './piecedRules.js';
-import { ruledTablesOf } from './ruledRows.js';
+import { ruledTablesOf, wholeLines } from './ruledRows.js';
 import { partSignatures } from './signatures.js';
 import { foldOf, pagesOf } from './spreads.js';
 import { asInStatutes } from './statuteTables.js';
@@ -829,13 +830,11 @@ function stripedTablesOf(glyphs, { areas, sheet }, walls, state) {
     }
     const isAlone = line =>
       !lines.some(other => other !== line && Math.abs(other.base - line.base) < 0.4 * line.size);
-    const spans = [];
-    const beside = lines.filter(line => !isAlone(line)).sort((a, b) => a.u0 - b.u0);
-    for (const { u0, u1 } of beside) {
-      const span = last(spans);
-      if (span && u0 < span[1] + 3) span[1] = Math.max(span[1], u1);
-      else spans.push([u0, u1]);
-    }
+    const beside = lines.filter(line => !isAlone(line));
+    const spans = joinedSpans(
+      beside.map(({ u0, u1 }) => [u0, u1]),
+      3
+    );
     // A text between the lines of the numbers beside it, unless it reaches over several columns.
     for (const { u0, u1 } of lines.filter(isAlone)) {
       const over = spans.filter(([from, to]) => u0 < to + 3 && u1 > from - 3);
@@ -984,12 +983,10 @@ function openTablesOf(glyphs, rules, walls, state) {
     );
     const high = names.length ? mostOf(names.map(({ v1 }) => v1)) + 1 : top.at;
     addTo(heads, names);
-    const places = [];
-    for (const { u0, u1 } of [...heads].sort((a, b) => a.u0 - b.u0)) {
-      const span = last(places);
-      if (span && u0 < span[1] + 4) span[1] = Math.max(span[1], u1);
-      else places.push([u0, u1]);
-    }
+    const places = joinedSpans(
+      heads.map(({ u0, u1 }) => [u0, u1]),
+      4
+    );
     if (places.length < 3) continue;
     const lowest = last(below).at;
     // The names of the rows can stand without a head.
@@ -1033,12 +1030,9 @@ function openTablesOf(glyphs, rules, walls, state) {
 
 /** Letters that follow each other without a gap. */
 function wordsOf(glyphs) {
-  const words = [];
-  for (const glyph of glyphs) {
-    const word = last(words);
-    const before = word && last(word);
-    const isNext =
-      before &&
+  return inRuns(glyphs, (word, glyph) => {
+    const before = last(word);
+    return (
       !glyph.isSpace &&
       !before.isSpace &&
       !glyph.form &&
@@ -1046,11 +1040,9 @@ function wordsOf(glyphs) {
       glyph.turn === 0 &&
       before.turn === 0 &&
       Math.abs(glyph.base - before.base) < 0.1 * glyph.size &&
-      Math.abs(glyph.u0 - before.u1) < 0.12 * glyph.size;
-    if (isNext) word.push(glyph);
-    else words.push([glyph]);
-  }
-  return words;
+      Math.abs(glyph.u0 - before.u1) < 0.12 * glyph.size
+    );
+  });
 }
 
 /** Whether a cell has a name that runs up or down the page, whose lines are no rows. */
@@ -1103,17 +1095,8 @@ function splitSpans(table, walls) {
   return { ...table, cells: split };
 }
 
-/** The words of a line with gaps between them that are wider than those in a number. */
-function piecesOf(glyphs) {
-  const sorted = [...glyphs].sort((a, b) => a.u0 - b.u0);
-  const pieces = [];
-  sorted.forEach((glyph, index) => {
-    // `1 234 567`, `– 1,2` and `n. a.` have gaps of their own, narrower than those of columns.
-    if (!index || glyph.u0 - sorted[index - 1].u1 > 0.6 * glyph.size) pieces.push([]);
-    last(pieces).push(glyph);
-  });
-  return pieces;
-}
+/** In letters. `1 234 567`, `– 1,2` and `n. a.` have gaps of their own, narrower than between columns. */
+const GAP = 0.6;
 
 const VALUE = /^(?:\(?[-–+±]?[\d.,]+%?\)?|[-–—.xX*…/]|n\.?a\.?)$/;
 const isValue = piece => VALUE.test(piece.map(({ char }) => char).join(''));
@@ -1312,12 +1295,7 @@ function splitNames(table) {
       return [cell];
     const bases = drawn.map(({ base }) => base);
     if (mostOf(bases) - leastOf(bases) > 0.3 * drawn[0].size) return [cell];
-    const pieces = [];
-    for (const glyph of [...drawn].sort((a, b) => a.u0 - b.u0)) {
-      const before = last(pieces)?.at(-1);
-      if (!before || glyph.u0 - before.u1 > 2 * glyph.size) pieces.push([]);
-      last(pieces).push(glyph);
-    }
+    const pieces = piecesOf(drawn, 2);
     if (pieces.length < 2) return [cell];
     const places = pieces.map(piece => {
       const [from, to] = [piece[0].u0, last(piece).u1];
@@ -1340,13 +1318,7 @@ function splitNames(table) {
 function withSides(grid, glyphs) {
   const { level, upright } = grid;
   if (!upright.some(({ from, to }) => to - from > 0.5 * heightOf(grid.box))) return grid;
-  // A line can be drawn cell by cell.
-  const whole = [];
-  for (const { at, from, to } of [...level].sort((a, b) => a.from - b.from)) {
-    const line = whole.find(own => Math.abs(own.at - at) < 1 && from < own.to + 2);
-    if (line) line.to = Math.max(line.to, to);
-    else whole.push({ at, from, to });
-  }
+  const whole = wholeLines(level);
   const long = whole.filter(({ from, to }) => to - from > 0.95 * widthOf(grid.box));
   if (long.length < 3) return grid;
   const l = leastOf(long.map(({ from }) => from));
@@ -2941,28 +2913,20 @@ function withTurned(blocks, turn) {
 }
 
 /** The lines of a cell, each with its pieces from left to right. */
-function piecesByLine(glyphs) {
-  const levels = [];
-  for (const glyph of glyphs.filter(({ isSpace }) => !isSpace).sort((a, b) => b.base - a.base)) {
-    const level = last(levels);
-    if (level && level[0].base - glyph.base < 0.4 * glyph.size) level.push(glyph);
-    else levels.push([glyph]);
-  }
-  return levels.map(piecesOf);
-}
+const piecesByLine = glyphs =>
+  levelsOf(
+    glyphs.filter(({ isSpace }) => !isSpace),
+    0.4
+  ).map(own => piecesOf(own, GAP));
 
 /** Where the values of one column stand in two, side by side with a clear gap all the way down. */
 function gapIn(cells) {
   const lines = cells.flatMap(({ glyphs }) => piecesByLine(glyphs));
   const values = lines.filter(pieces => pieces.every(isValue));
-  const spans = [];
-  const sorted = values.flat().sort((a, b) => a[0].u0 - b[0].u0);
-  for (const piece of sorted) {
-    const span = last(spans);
-    if (span && piece[0].u0 < span[1] + 0.6 * piece[0].size)
-      span[1] = Math.max(span[1], last(piece).u1);
-    else spans.push([piece[0].u0, last(piece).u1]);
-  }
+  const spans = joinedSpans(
+    values.flat().map(piece => [piece[0].u0, last(piece).u1]),
+    0.6 * (values[0]?.[0][0].size ?? 0)
+  );
   if (spans.length < 2) return null;
   const edge = (spans[0][1] + spans[1][0]) / 2;
   const both = values.filter(
@@ -3029,18 +2993,10 @@ function addRowsBelow(table, glyphs, { level }, walls, state) {
     leastOf(cells.filter(cell => cell.column === column).map(cell => cell.box[0]))
   );
   if (!edges.every(Number.isFinite)) return [];
-  const own = glyphs
-    .filter(
-      ({ turn, form, isSpace, base, u0, u1 }) =>
-        !turn && !form && !isSpace && base < box[1] && u0 > box[0] - 3 && u1 < box[2] + 3
-    )
-    .sort((a, b) => b.base - a.base);
-  const levels = [];
-  for (const glyph of own) {
-    const level = last(levels);
-    if (level && level.base - glyph.base < 0.4 * glyph.size) level.glyphs.push(glyph);
-    else levels.push({ base: glyph.base, size: glyph.size, glyphs: [glyph] });
-  }
+  const own = glyphs.filter(
+    ({ turn, form, isSpace, base, u0, u1 }) =>
+      !turn && !form && !isSpace && base < box[1] && u0 > box[0] - 3 && u1 < box[2] + 3
+  );
   const columnAt = ({ u0, u1 }) =>
     Math.max(
       0,
@@ -3048,7 +3004,9 @@ function addRowsBelow(table, glyphs, { level }, walls, state) {
     );
   const rows = [];
   let [low, count, values] = [box[1], 0, 0];
-  for (const { base, size, glyphs: letters } of levels) {
+  const levels = levelsOf(own, 0.4);
+  for (const letters of levels) {
+    const [{ base, size }] = letters;
     if (low - base > 4 * size) break;
     const parts = new Map();
     for (const letter of letters) {
@@ -3064,7 +3022,7 @@ function addRowsBelow(table, glyphs, { level }, walls, state) {
         after.u0 - before.u1 > 0.25 * size && before.u1 < edge + room && after.u0 > edge - room
       );
     };
-    const isTorn = piecesOf(letters).some(
+    const isTorn = piecesOf(letters, GAP).some(
       piece =>
         !DASHED.test(plain(piece)) &&
         piece.some(
@@ -3090,13 +3048,13 @@ function addRowsBelow(table, glyphs, { level }, walls, state) {
   const isRest =
     rows.length > 2 &&
     rest &&
-    low - rest.base < 1.45 * rest.size &&
-    rest.glyphs.every(glyph => columnAt(glyph) === 0) &&
-    /^\p{L}/u.test(plain(rest.glyphs)) &&
+    low - rest[0].base < 1.45 * rest[0].size &&
+    rest.every(glyph => columnAt(glyph) === 0) &&
+    /^\p{L}/u.test(plain(rest)) &&
     last(rows).some(glyph => columnAt(glyph) === 0) &&
-    [rest.glyphs, last(rows)].every(own => isBold({ drawn: own })) &&
+    [rest, last(rows)].every(own => isBold({ drawn: own })) &&
     !rows.slice(0, -1).every(own => isBold({ drawn: own }));
-  if (isRest) rows.push(rest.glyphs);
+  if (isRest) rows.push(rest);
   // Many rows that keep to five columns or more are rows, also with a good part of names in them.
   const isSure = rows.length > 7 && columns > 4 && count > 0.6 * columns * rows.length;
   if (rows.length < 3 || count < 0.4 * columns * rows.length) return [];
@@ -3164,7 +3122,7 @@ function isHeadOnly({ isDrawn, rows, columns, cells, box }, glyphs) {
   if (!below.length) return false;
   const first = mostOf(below.map(({ base }) => base));
   const row = below.filter(({ base, size }) => first - base < 0.4 * size);
-  const values = piecesOf(row.sort((a, b) => a.u0 - b.u0)).filter(isValue);
+  const values = piecesOf(row, GAP).filter(isValue);
   return values.length > Math.max(3, columns);
 }
 

@@ -10,6 +10,7 @@
  */
 import { join } from './boxes.js';
 import { textIn } from './letters.js';
+import { inGroups } from './runs.js';
 
 /** `bis unter`, `7,5 bis unter`, `und darüber`. */
 const RANGE =
@@ -64,23 +65,18 @@ export function joinClasses(lines) {
     pieces.forEach(piece => used.add(piece));
     rows.push({ pieces, size: word.size, box: pieces.map(({ box }) => box).reduce(join) });
   }
-  const columns = [];
-  for (const row of rows) {
-    const column = columns.find(own => {
-      const last = own.at(-1);
-      const step = last.box[1] - row.box[1];
-      return (
-        Math.abs(last.size - row.size) < 0.5 &&
-        step > 0.5 * row.size &&
-        step < ROW_STEP * row.size &&
-        Math.abs(last.box[0] - row.box[0]) < MOVED_IN * row.size &&
-        row.box[0] < last.box[2] &&
-        last.box[0] < row.box[2]
-      );
-    });
-    if (column) column.push(row);
-    else columns.push([row]);
-  }
+  const columns = inGroups(rows, (own, row) => {
+    const last = own.at(-1);
+    const step = last.box[1] - row.box[1];
+    return (
+      Math.abs(last.size - row.size) < 0.5 &&
+      step > 0.5 * row.size &&
+      step < ROW_STEP * row.size &&
+      Math.abs(last.box[0] - row.box[0]) < MOVED_IN * row.size &&
+      row.box[0] < last.box[2] &&
+      last.box[0] < row.box[2]
+    );
+  });
   const joined = new Map();
   for (const column of columns) {
     if (column.length < FEWEST_ROWS || !column.some(({ pieces }) => pieces.length > 1)) continue;

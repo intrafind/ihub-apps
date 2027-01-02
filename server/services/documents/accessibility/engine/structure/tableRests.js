@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/engine/structure/tableRests
  */
 import { around } from '../boxes.js';
+import { levelsOf } from '../runs.js';
 import { boxOf, last, leastOf, linesIn, median, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { columnsOver, partsOf, placesIn } from './tableNames.js';
@@ -36,16 +37,12 @@ function basesOf(table) {
 }
 
 /** The lines of blocks that stand level, from the top. */
-function levelsOf(blocks) {
-  const levels = [];
-  const entries = blocks.flatMap(block => block.lines.map(line => ({ block, line })));
-  for (const entry of entries.sort((a, b) => b.line.base - a.line.base)) {
-    const level = last(levels);
-    if (level && level[0].line.base - entry.line.base < 0.3 * entry.line.size) level.push(entry);
-    else levels.push([entry]);
-  }
-  return levels;
-}
+const levelsIn = blocks =>
+  levelsOf(
+    blocks.flatMap(block => block.lines.map(line => ({ block, line }))),
+    0.3,
+    ({ line }) => line
+  );
 
 /**
  * Rows right below a table, in its step and with a value in its columns: a bar behind the last row
@@ -79,7 +76,7 @@ function takeRows(blocks, index, table) {
   const taken = new Set();
   const rows = [];
   let low = last(bases);
-  for (const level of levelsOf(near)) {
+  for (const level of levelsIn(near)) {
     const { base } = level[0].line;
     if (base > low - 0.5 * step) continue;
     if (base < low - 1.5 * step) break;

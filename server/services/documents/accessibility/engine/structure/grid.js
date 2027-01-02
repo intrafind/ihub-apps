@@ -8,18 +8,16 @@
  * @module services/documents/accessibility/engine/structure/grid
  */
 import { isInside } from '../boxes.js';
+import { inRuns } from '../runs.js';
 
 const NEAR = 3.2;
 
 /** Places that lie close together, as one. */
 function placesOf(values) {
-  const sorted = [...values].sort((a, b) => a - b);
-  const places = [];
-  for (const value of sorted) {
-    const group = places[places.length - 1];
-    if (group && value - group[group.length - 1] <= NEAR) group.push(value);
-    else places.push([value]);
-  }
+  const places = inRuns(
+    [...values].sort((a, b) => a - b),
+    (group, value) => value - group.at(-1) <= NEAR
+  );
   return places.map(group => group.reduce((sum, value) => sum + value, 0) / group.length);
 }
 

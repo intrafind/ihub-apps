@@ -17,6 +17,7 @@ import {
   shareInside,
   widthOf
 } from '../boxes.js';
+import { inRuns, levelsOf, piecesOf } from '../runs.js';
 import { cellsOf } from './grid.js';
 import { boxAlong, boxOnPage, last, median, addTo, leastOf, mostOf } from './glyphs.js';
 
@@ -597,28 +598,16 @@ function stacksOf(areas, [side, end, from, to]) {
 
 /** Where lines with many numbers side by side stand: the rows of a table. */
 function numberRowsOf(glyphs) {
-  const rows = [];
-  let row = null;
-  const drawn = glyphs.filter(({ isSpace, turn }) => !isSpace && !turn);
-  for (const glyph of [...drawn].sort((a, b) => b.base - a.base)) {
-    if (!row || row.base - glyph.base > 0.25 * glyph.size) {
-      row = { base: glyph.base, glyphs: [] };
-      rows.push(row);
-    }
-    row.glyphs.push(glyph);
-  }
-  for (const each of rows) {
-    each.glyphs.sort((a, b) => a.u0 - b.u0);
-    each.words = [];
-    each.glyphs.forEach((glyph, index) => {
-      const before = each.glyphs[index - 1];
-      if (!before || glyph.u0 - before.u1 > 0.6 * glyph.size) each.words.push([]);
-      last(each.words).push(glyph);
-    });
-    each.numbers = each.words.filter(word =>
+  const rows = levelsOf(
+    glyphs.filter(({ isSpace, turn }) => !isSpace && !turn),
+    0.25
+  ).map(own => {
+    const words = piecesOf(own, 0.6);
+    const numbers = words.filter(word =>
       /^[-–+]?\d[\d.,]*%?$/.test(word.map(({ char }) => char).join(''))
     );
-  }
+    return { base: own[0].base, glyphs: words.flat(), words, numbers };
+  });
   return rows.filter(({ numbers }) => numbers.length >= 5);
 }
 
@@ -660,12 +649,10 @@ function endAlike(bars, end) {
 
 /** Bars that touch in groups of two and more, one colour for each: the years of each kind. */
 function standInGroups(bars, from, to, room) {
-  const groups = [];
-  for (const bar of [...bars].sort((a, b) => a.box[from] - b.box[from])) {
-    const group = last(groups);
-    if (group && bar.box[from] - last(group).box[to] <= room) group.push(bar);
-    else groups.push([bar]);
-  }
+  const groups = inRuns(
+    [...bars].sort((a, b) => a.box[from] - b.box[from]),
+    (group, { box }) => box[from] - last(group).box[to] <= room
+  );
   const colours = group => group.map(({ shapes: [{ color }] }) => String(color)).join('|');
   const [first] = groups;
   return (

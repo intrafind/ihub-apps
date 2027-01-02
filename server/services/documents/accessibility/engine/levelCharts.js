@@ -11,6 +11,7 @@
  */
 import { common, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
 import { evenNumbers, valueOf } from './chartFacts.js';
+import { inGroups } from './runs.js';
 
 /** `40`, `1.200`, `-5,5`, `30 %`, `800 mm`. */
 export const NUMBER =
@@ -191,16 +192,14 @@ function isSaidBy({ box, pieces }, numbers) {
 
 function chartsOfShares(lines, numbers, rows) {
   const proven = rows.filter(row => row.pieces.length > 1 && isSaidBy(row, numbers));
-  const charts = [];
-  for (const row of proven.sort((a, b) => a.box[1] - b.box[1])) {
-    const chart = charts.find(own => {
+  const charts = inGroups(
+    proven.sort((a, b) => a.box[1] - b.box[1]),
+    (own, row) => {
       const last = own.at(-1).box;
       const room = Math.max(APART[0], APART[1] * heightOf(row.box));
       return Math.abs(last[0] - row.box[0]) < SAME && row.box[1] - last[3] < room;
-    });
-    if (chart) chart.push(row);
-    else charts.push([row]);
-  }
+    }
+  );
   return charts.map(own => chartOf(own, own.map(({ box }) => box).reduce(join), [], lines));
 }
 

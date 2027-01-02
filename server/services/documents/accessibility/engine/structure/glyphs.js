@@ -12,6 +12,7 @@
  */
 import { around, centerOf, heightOf, isInside, widthOf } from '../boxes.js';
 import { curvedTextsIn } from '../curvedTexts.js';
+import { inRuns } from '../runs.js';
 
 const TURNS = [
   { of: ([l, b, r, t]) => [l, b, r, t], back: ([l, b, r, t]) => [l, b, r, t], v: (x, y) => y },
@@ -532,17 +533,12 @@ export function linesOf(glyphs, walls = []) {
   };
   const { kept, doubles } = withoutDoubles(runsOf(glyphs, isParted));
   const runs = joinRaised(kept).sort((a, b) => a.turn - b.turn || b.base - a.base || a.u0 - b.u0);
-  const rows = [];
-  for (const run of runs) {
-    const row = last(rows);
-    if (
-      row &&
-      row[0].turn === run.turn &&
-      Math.abs(row[0].base - run.base) < SAME_BASE * Math.max(run.size, row[0].size)
-    ) {
-      row.push(run);
-    } else rows.push([run]);
-  }
+  const rows = inRuns(
+    runs,
+    ([first], run) =>
+      first.turn === run.turn &&
+      Math.abs(first.base - run.base) < SAME_BASE * Math.max(run.size, first.size)
+  );
   for (const row of rows) row.sort((a, b) => a.u0 - b.u0 || a.first - b.first);
   const lines = [];
   rows.forEach((row, at) => {
