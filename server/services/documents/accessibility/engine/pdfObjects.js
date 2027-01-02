@@ -7,6 +7,7 @@
  * @module services/documents/accessibility/engine/pdfObjects
  */
 import { PDFArray, PDFDict, PDFName, PDFNull, PDFRef, PDFStream } from 'pdf-lib';
+import { join as joinBytes } from './fonts/bytes.js';
 import { unpack } from './unpack.js';
 
 export const name = value => PDFName.of(value);
@@ -15,15 +16,7 @@ export const isName = (value, wanted) => value instanceof PDFName && value === n
 
 export { unpack as contentOf };
 
-export function joinBytes(parts) {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-}
+export { joinBytes };
 
 const NEW_LINE = new Uint8Array([10]);
 

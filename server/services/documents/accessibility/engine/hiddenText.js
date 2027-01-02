@@ -12,13 +12,11 @@
  *
  * @module services/documents/accessibility/engine/hiddenText
  */
+import { cornersOn, drawn, drawPages, objectsOf, pixelsOf } from './drawnPages.js';
 import { oldLayerOf } from './oldLayer.js';
 import { nearIn } from './touching.js';
 
-const TEXT = 1;
-const FORM = 5;
 const INVISIBLE = 3;
-const DEEPEST = 8;
 const PIXELS_PER_POINT = 2;
 const LONGEST_SIDE = 3000;
 /** Pixels between two strips of a page that are drawn, and how many there are at most. */
@@ -173,49 +171,6 @@ function copyFinder({ characters, shapes, pageBox }, suspects) {
   };
 }
 
-/** The text objects of a page by their key, as `readPages` counts them. */
-function textObjects(module, page) {
-  const found = new Map();
-  const walk = (count, get, key, depth) => {
-    let [textAt, formAt] = [0, 0];
-    for (let index = 0; index < count; index += 1) {
-      const object = get(index);
-      const type = module._FPDFPageObj_GetType(object);
-      if (type === TEXT) {
-        found.set(`${key}${textAt}`, object);
-        textAt += 1;
-      } else if (type === FORM && depth < DEEPEST) {
-        walk(
-          module._FPDFFormObj_CountObjects(object),
-          inner => module._FPDFFormObj_GetObject(object, inner),
-          `${key}${formAt}/`,
-          depth + 1
-        );
-        formAt += 1;
-      }
-    }
-  };
-  walk(
-    module._FPDFPage_CountObjects(page),
-    index => module._FPDFPage_GetObject(page, index),
-    '',
-    0
-  );
-  return found;
-}
-
-/** The picture of a part of a page in memory, without the rest of the page. */
-export function drawn(module, page, { width, height }, [left, top, right, bottom]) {
-  const [wide, tall] = [right - left, bottom - top];
-  const bitmap = module._FPDFBitmap_Create(wide, tall, 0);
-  module._FPDFBitmap_FillRect(bitmap, 0, 0, wide, tall, 0xffffffff);
-  module._FPDF_RenderPageBitmap(bitmap, page, -left, -top, width, height, 0, 0);
-  const at = module._FPDFBitmap_GetBuffer(bitmap);
-  const data = module.HEAPU8.slice(at, at + wide * tall * 4);
-  module._FPDFBitmap_Destroy(bitmap);
-  return data;
-}
-
 /** Like `drawn`, but row by row. Rows without one of the places stay empty. */
 function drawnInRows(module, page, size, [left, top, right, bottom], places) {
   const line = 4 * (right - left);
@@ -260,31 +215,9 @@ function stripsOf(boxes) {
   return strips.length > MOST_STRIPS ? [strips.reduce(join)] : strips;
 }
 
-/** Boxes of a page in points as whole pixels of its picture: `[left, top, right, bottom]`. */
-export function cornersOn(module, page, { width, height }, boxes) {
-  const at = module.wasmExports.malloc(8);
-  const corner = (x, y) => {
-    module._FPDF_PageToDevice(page, 0, 0, width, height, 0, x, y, at, at + 4);
-    return [...new Int32Array(module.HEAPU8.buffer, at, 2)];
-  };
-  const places = boxes.map(([l, b, r, t]) => {
-    const [one, other] = [corner(l, b), corner(r, t)];
-    return [
-      Math.min(one[0], other[0]),
-      Math.min(one[1], other[1]),
-      Math.max(one[0], other[0]),
-      Math.max(one[1], other[1])
-    ];
-  });
-  module.wasmExports.free(at);
-  return places;
-}
-
 /** Draws the places of the suspects of a page with and without them. */
 function lookAt(module, page, suspects, isCrowded) {
-  const [wide, tall] = [module._FPDF_GetPageWidthF(page), module._FPDF_GetPageHeightF(page)];
-  const scale = Math.min(PIXELS_PER_POINT, LONGEST_SIDE / Math.max(wide, tall));
-  const size = { width: Math.ceil(wide * scale), height: Math.ceil(tall * scale) };
+  const size = pixelsOf(module, page, PIXELS_PER_POINT, LONGEST_SIDE);
   const places = cornersOn(
     module,
     page,
@@ -301,7 +234,7 @@ function lookAt(module, page, suspects, isCrowded) {
   const strips = stripsOf(seen);
   const draw = isCrowded ? drawnInRows : drawn;
   const pictures = () => strips.map(strip => draw(module, page, size, strip, seen));
-  const objects = textObjects(module, page);
+  const objects = objectsOf(module, page);
   const before = pictures();
   for (const { key } of suspects.flatMap(({ text, doubles }) => [text, ...doubles]))
     module._FPDFTextObj_SetTextRenderMode(objects.get(key), INVISIBLE);
@@ -314,25 +247,6 @@ function lookAt(module, page, suspects, isCrowded) {
     const box = [x0 - left, y0 - top, x1 - left, y1 - top];
     Object.assign(suspect, compare([before[no], after[no]], right - left, box));
   });
-}
-
-/** Looks at pages of a file. What cannot be drawn stays without a look. */
-export function drawPages(module, bytes, wanted, look) {
-  if (!wanted.length) return;
-  const at = module.wasmExports.malloc(bytes.length);
-  module.HEAPU8.set(bytes, at);
-  const document = module._FPDF_LoadMemDocument(at, bytes.length, 0);
-  try {
-    for (const entry of wanted) {
-      const own = document && module._FPDF_LoadPage(document, entry.page.index);
-      if (!own) continue;
-      look(own, entry);
-      module._FPDF_ClosePage(own);
-    }
-  } finally {
-    if (document) module._FPDF_CloseDocument(document);
-    module.wasmExports.free(at);
-  }
 }
 
 /** The same texts at the same places look the same when the file is read again. */

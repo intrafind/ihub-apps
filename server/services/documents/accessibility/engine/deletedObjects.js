@@ -9,6 +9,7 @@
  */
 import { PDFArray, PDFDict, PDFDocument, PDFNull, PDFRef, PDFStream } from 'pdf-lib';
 import { readCrossReferences } from './crossReferences.js';
+import { drawn, pixelsOf, withDocument, withPage } from './drawnPages.js';
 import { dictAt, isName, listAt, name } from './pdfObjects.js';
 import { usePdfium } from './readDocument.js';
 
@@ -96,31 +97,18 @@ function withoutObjects(doc, refs) {
 /** How a viewer draws some pages: `{ count, looks }`, or null when it cannot open the file. */
 async function looksOf(bytes, pages, flags) {
   const { module } = await usePdfium();
-  const at = module.wasmExports.malloc(bytes.length);
-  module.HEAPU8.set(bytes, at);
-  const document = module._FPDF_LoadMemDocument(at, bytes.length, 0);
-  try {
-    if (!document) return null;
-    const looks = pages.map(index => {
-      const page = module._FPDF_LoadPage(document, index);
-      if (!page) return null;
-      const [wide, tall] = [module._FPDF_GetPageWidthF(page), module._FPDF_GetPageHeightF(page)];
-      const scale = LONGEST_SIDE / Math.max(wide, tall, 1);
-      const [width, height] = [wide, tall].map(side => Math.max(1, Math.ceil(side * scale)));
-      const bitmap = module._FPDFBitmap_Create(width, height, 0);
-      module._FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xffffffff);
-      module._FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, flags);
-      const from = module._FPDFBitmap_GetBuffer(bitmap);
-      const look = module.HEAPU8.slice(from, from + width * height * 4);
-      module._FPDFBitmap_Destroy(bitmap);
-      module._FPDF_ClosePage(page);
-      return look;
-    });
-    return { count: module._FPDF_GetPageCount(document), looks };
-  } finally {
-    if (document) module._FPDF_CloseDocument(document);
-    module.wasmExports.free(at);
-  }
+  const lookAt = (document, index) =>
+    withPage(module, document, index, page =>
+      drawn(module, page, pixelsOf(module, page, Infinity, LONGEST_SIDE), undefined, flags)
+    );
+  return withDocument(module, bytes, document =>
+    document
+      ? {
+          count: module._FPDF_GetPageCount(document),
+          looks: pages.map(index => lookAt(document, index))
+        }
+      : null
+  );
 }
 
 /** In how many places two looks differ. */

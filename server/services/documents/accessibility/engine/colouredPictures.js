@@ -9,7 +9,7 @@
  * @module services/documents/accessibility/engine/colouredPictures
  */
 import { heightOf, join, widthOf } from './boxes.js';
-import { cornersOn, drawn, drawPages } from './hiddenText.js';
+import { cornersOn, drawn, drawPages, pixelsOf } from './drawnPages.js';
 import { hueAt, isGrey } from './structure/cellMarks.js';
 
 /** Points. */
@@ -91,9 +91,7 @@ function colourIn(data, width, [left, top, right, bottom]) {
 }
 
 function lookAt(module, page, signs) {
-  const [wide, tall] = [module._FPDF_GetPageWidthF(page), module._FPDF_GetPageHeightF(page)];
-  const scale = Math.min(PIXELS_PER_POINT, LONGEST_SIDE / Math.max(wide, tall));
-  const size = { width: Math.ceil(wide * scale), height: Math.ceil(tall * scale) };
+  const size = pixelsOf(module, page, PIXELS_PER_POINT, LONGEST_SIDE);
   const places = cornersOn(
     module,
     page,

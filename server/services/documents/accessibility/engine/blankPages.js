@@ -12,6 +12,7 @@
  *
  * @module services/documents/accessibility/engine/blankPages
  */
+import { drawn, drawPages, pointsOf } from './drawnPages.js';
 import { usePdfium } from './readDocument.js';
 
 const PIXELS_PER_POINT = 2;
@@ -307,24 +308,10 @@ export function isBlank(picture) {
 }
 
 /** A page as it is seen, or null when it is too large for a close look. */
-function drawn(module, document, index) {
-  const page = module._FPDF_LoadPage(document, index);
-  if (!page) return null;
-  try {
-    const width = Math.round(module._FPDF_GetPageWidthF(page) * PIXELS_PER_POINT);
-    const height = Math.round(module._FPDF_GetPageHeightF(page) * PIXELS_PER_POINT);
-    if (Math.max(width, height) > LONGEST_SIDE || Math.min(width, height) < 2 * SHADOW) return null;
-    const bitmap = module._FPDFBitmap_Create(width, height, 0);
-    if (!bitmap) return null;
-    module._FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xffffffff);
-    module._FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, 0);
-    const at = module._FPDFBitmap_GetBuffer(bitmap);
-    const data = module.HEAPU8.slice(at, at + width * height * 4);
-    module._FPDFBitmap_Destroy(bitmap);
-    return { width, height, data };
-  } finally {
-    module._FPDF_ClosePage(page);
-  }
+function pictureOf(module, page) {
+  const [width, height] = pointsOf(module, page).map(side => Math.round(side * PIXELS_PER_POINT));
+  if (Math.max(width, height) > LONGEST_SIDE || Math.min(width, height) < 2 * SHADOW) return null;
+  return { width, height, data: drawn(module, page, { width, height }) };
 }
 
 /** Text, a link, a field or a note is a thing to be told, whatever the page looks like. */
@@ -338,21 +325,13 @@ const hasContent = ({ characters, annotations }) =>
  */
 export async function findBlankPages(bytes, pages) {
   const blank = new Set();
-  const wanted = pages.filter(page => !hasContent(page));
+  const wanted = pages.filter(page => !hasContent(page)).map(page => ({ page }));
   if (!wanted.length) return blank;
   const { module } = await usePdfium();
-  const at = module.wasmExports.malloc(bytes.length);
-  module.HEAPU8.set(bytes, at);
-  const document = module._FPDF_LoadMemDocument(at, bytes.length, 0);
-  try {
-    for (const { index } of document ? wanted : []) {
-      const picture = drawn(module, document, index);
-      if (picture && isBlank(picture)) blank.add(index);
-    }
-  } finally {
-    if (document) module._FPDF_CloseDocument(document);
-    module.wasmExports.free(at);
-  }
+  drawPages(module, bytes, wanted, (own, { page }) => {
+    const picture = pictureOf(module, own);
+    if (picture && isBlank(picture)) blank.add(page.index);
+  });
   return blank;
 }
 

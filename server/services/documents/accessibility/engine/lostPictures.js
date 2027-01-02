@@ -13,6 +13,7 @@
  */
 import { areaOf, common, gapsOf, heightOf, join, shareIn, widthOf } from './boxes.js';
 import { provenCharts } from './chartEvidence.js';
+import { drawn, drawPages, objectsOf, pixelsOf } from './drawnPages.js';
 import { linesOf } from './legends.js';
 import { usePdfium } from './readDocument.js';
 
@@ -137,45 +138,7 @@ function groupsOn(page, held, figures) {
   ].filter(({ box }) => !figures.some(figure => shareIn(box, figure) > INSIDE));
 }
 
-const PATH = 2;
-const PICTURE = 3;
-const FORM = 5;
-const DEEPEST = 8;
 const NAME_BYTES = 200;
-
-/** The pictures and paths of a page by their key, as `readPages` counts them. */
-function drawnObjects(module, page) {
-  const found = new Map();
-  const walk = (count, get, key, depth) => {
-    let [pictureAt, pathAt, formAt] = [0, 0, 0];
-    for (let index = 0; index < count; index += 1) {
-      const object = get(index);
-      const type = module._FPDFPageObj_GetType(object);
-      if (type === PICTURE) {
-        found.set(`${key}i${pictureAt}`, object);
-        pictureAt += 1;
-      } else if (type === PATH) {
-        found.set(`${key}p${pathAt}`, object);
-        pathAt += 1;
-      } else if (type === FORM && depth < DEEPEST) {
-        walk(
-          module._FPDFFormObj_CountObjects(object),
-          inner => module._FPDFFormObj_GetObject(object, inner),
-          `${key}${formAt}/`,
-          depth + 1
-        );
-        formAt += 1;
-      }
-    }
-  };
-  walk(
-    module._FPDFPage_CountObjects(page),
-    index => module._FPDFPage_GetObject(page, index),
-    '',
-    0
-  );
-  return found;
-}
 
 /** The names of the marks around an object. */
 function marksOn(module, object) {
@@ -194,13 +157,9 @@ function marksOn(module, object) {
 }
 
 /** A page as it is seen, one pixel a point, also without some of its pictures. */
-function openPage(module, document, index) {
-  const page = module._FPDF_LoadPage(document, index);
-  if (!page) return null;
+function viewOf(module, page) {
   const at = module.wasmExports.malloc(8);
-  const [wide, tall] = [module._FPDF_GetPageWidthF(page), module._FPDF_GetPageHeightF(page)];
-  const scale = Math.min(1, LONGEST_SIDE / Math.max(wide, tall));
-  const [width, height] = [Math.ceil(wide * scale), Math.ceil(tall * scale)];
+  const { width, height } = pixelsOf(module, page, 1, LONGEST_SIDE);
   // The page can be turned, so three of its points tell where all others are.
   const point = (x, y) => {
     module._FPDF_PageToDevice(page, 0, 0, width * 16, height * 16, 0, x, y, at, at + 4);
@@ -216,36 +175,26 @@ function openPage(module, document, index) {
     const [one, other] = [corner(l, b), corner(r, t)];
     return [0, 1, 0, 1].map((axis, no) => Math[no < 2 ? 'min' : 'max'](one[axis], other[axis]));
   };
-  const draw = () => {
-    const bitmap = module._FPDFBitmap_Create(width, height, 0);
-    module._FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xffffffff);
-    module._FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, 0);
-    const from = module._FPDFBitmap_GetBuffer(bitmap);
-    const data = module.HEAPU8.slice(from, from + width * height * 4);
-    module._FPDFBitmap_Destroy(bitmap);
-    return data;
-  };
   let objects = null;
   return {
     width,
     height,
     placeOf,
-    draw,
+    draw: () => drawn(module, page, { width, height }),
     /** Makes pictures so small that nobody sees them, and keeps the rest of the page. */
     hide(shapes) {
-      objects ??= drawnObjects(module, page);
+      objects ??= objectsOf(module, page);
       for (const { key } of shapes)
         if (objects.has(key))
           module._FPDFPageObj_Transform(objects.get(key), 0, 0, 0, 0, -9999, -9999);
     },
     /** Whether the author of the file marked all of these as decoration. */
     isDecoration(shapes) {
-      objects ??= drawnObjects(module, page);
+      objects ??= objectsOf(module, page);
       return shapes.every(
         ({ key }) => objects.has(key) && marksOn(module, objects.get(key)).includes('Artifact')
       );
-    },
-    close: () => module._FPDF_ClosePage(page)
+    }
   };
 }
 
@@ -365,38 +314,28 @@ export async function findLostPictures(bytes, plan, pages, isOfAuthor = false) {
   });
   if (!wanted.length) return [];
   const { module } = await usePdfium();
-  const from = module.wasmExports.malloc(bytes.length);
-  module.HEAPU8.set(bytes, from);
-  const document = module._FPDF_LoadMemDocument(from, bytes.length, 0);
   const found = [];
-  try {
-    for (const { page, at, groups } of document ? wanted : []) {
-      const picture = openPage(module, document, page.index);
-      if (!picture) continue;
-      const before = picture.draw();
-      const letters = page.characters.filter(({ code }) => code > 32).map(({ box }) => box);
-      for (const group of groups) {
-        const others = figures[at].filter(box => common(box, group.box) > 0);
-        const covered = coveredIn(picture, [...letters, ...others]);
-        if (isOfAuthor && picture.isDecoration(group.shapes)) continue;
-        let without = null;
-        if (group.isPicture) {
-          picture.hide(group.shapes);
-          without = picture.draw();
-        }
-        found.push({
-          ...group,
-          at,
-          page: page.index,
-          ...lookOf(picture, covered, group.box, [before, without])
-        });
+  drawPages(module, bytes, wanted, (own, { page, at, groups }) => {
+    const picture = viewOf(module, own);
+    const before = picture.draw();
+    const letters = page.characters.filter(({ code }) => code > 32).map(({ box }) => box);
+    for (const group of groups) {
+      const others = figures[at].filter(box => common(box, group.box) > 0);
+      const covered = coveredIn(picture, [...letters, ...others]);
+      if (isOfAuthor && picture.isDecoration(group.shapes)) continue;
+      let without = null;
+      if (group.isPicture) {
+        picture.hide(group.shapes);
+        without = picture.draw();
       }
-      picture.close();
+      found.push({
+        ...group,
+        at,
+        page: page.index,
+        ...lookOf(picture, covered, group.box, [before, without])
+      });
     }
-  } finally {
-    if (document) module._FPDF_CloseDocument(document);
-    module.wasmExports.free(from);
-  }
+  });
   for (const one of found)
     one.pages = new Set(found.filter(other => isSame(one, other)).map(({ page }) => page)).size;
   return found.filter(one => isPicture(one, pages[one.at]));

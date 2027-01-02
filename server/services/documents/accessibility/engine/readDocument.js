@@ -12,6 +12,7 @@ import { readPages } from '../../../translation/engine/pdfPages.js';
 import { RepairRefusal } from '../errors.js';
 import { markColouredPictures } from './colouredPictures.js';
 import { dropDeleted } from './deletedObjects.js';
+import { withDocument } from './drawnPages.js';
 import { markHiddenText } from './hiddenText.js';
 import { partJoinedSigns } from './joinedSigns.js';
 import { contentOf, dictAt, isName, joinBytes, listAt, name, textAt } from './pdfObjects.js';
@@ -35,36 +36,31 @@ export async function usePdfium(options) {
  */
 async function withoutProtection(bytes) {
   const { module } = await usePdfium();
-  const at = module.wasmExports.malloc(bytes.length);
-  module.HEAPU8.set(bytes, at);
-  const document = module._FPDF_LoadMemDocument(at, bytes.length, 0);
-  if (!document) {
-    const isPassword = module._FPDF_GetLastError() === PASSWORD_ERROR;
-    module.wasmExports.free(at);
-    throw isPassword
-      ? new RepairRefusal('password', 'The PDF opens only with a password')
-      : new RepairRefusal('damaged', 'The PDF is damaged');
-  }
-  const parts = [];
-  // FPDF_FILEWRITE: its version, then the function that takes the next part.
-  const writer = module.wasmExports.malloc(8);
-  const write = module.addFunction((_, data, size) => {
-    parts.push(module.HEAPU8.slice(data, data + size));
-    return 1;
-  }, 'iiii');
-  try {
-    module.setValue(writer, 1, 'i32');
-    module.setValue(writer + 4, write, 'i32');
-    if (!module._FPDF_SaveAsCopy(document, writer, REMOVE_SECURITY)) {
-      throw new RepairRefusal('damaged', 'The PDF cannot be read');
+  return withDocument(module, bytes, document => {
+    if (!document) {
+      throw module._FPDF_GetLastError() === PASSWORD_ERROR
+        ? new RepairRefusal('password', 'The PDF opens only with a password')
+        : new RepairRefusal('damaged', 'The PDF is damaged');
     }
-  } finally {
-    module.removeFunction(write);
-    module.wasmExports.free(writer);
-    module._FPDF_CloseDocument(document);
-    module.wasmExports.free(at);
-  }
-  return joinBytes(parts);
+    const parts = [];
+    // FPDF_FILEWRITE: its version, then the function that takes the next part.
+    const writer = module.wasmExports.malloc(8);
+    const write = module.addFunction((_, data, size) => {
+      parts.push(module.HEAPU8.slice(data, data + size));
+      return 1;
+    }, 'iiii');
+    try {
+      module.setValue(writer, 1, 'i32');
+      module.setValue(writer + 4, write, 'i32');
+      if (!module._FPDF_SaveAsCopy(document, writer, REMOVE_SECURITY)) {
+        throw new RepairRefusal('damaged', 'The PDF cannot be read');
+      }
+    } finally {
+      module.removeFunction(write);
+      module.wasmExports.free(writer);
+    }
+    return joinBytes(parts);
+  });
 }
 
 function isSigned(doc) {
