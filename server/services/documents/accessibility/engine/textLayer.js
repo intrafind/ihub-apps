@@ -16,6 +16,7 @@ import { LAST_RESORT, Source, newDescriptor, subsetName } from './fonts/embedMis
 import { identityMap, writeTexts } from './fonts/characterMaps.js';
 import { putStream } from './fonts/pdfObjects.js';
 import { Sfnt, isTrueType } from './fonts/sfnt.js';
+import { tidy } from './letters.js';
 
 /** A font without serifs. Only the widths of its letters matter, and those are fitted. */
 const FONT = 'Arial';
@@ -77,7 +78,7 @@ export function scanOf(read, page) {
   const lines = read.lines
     .map(({ words }) => ({
       words: words.flatMap(({ text, box }) => {
-        const clean = text.replace(UNWANTED, '').replace(/\s+/g, ' ').trim();
+        const clean = tidy(text.replace(UNWANTED, ''));
         const isBox = box?.length === 4 && box.every(Number.isFinite);
         if (!clean || !isBox || !(box[2] > box[0] && box[3] > box[1]) || !isFree(box)) return [];
         return [{ text: clean, box: box.map(value => Math.round(value * 100) / 100) }];

@@ -12,8 +12,8 @@
 import { contentOf } from '../planNodes.js';
 import { areaOf, gapsOf, heightOf, join, shareIn, widthOf } from './boxes.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
+import { HEADING } from './letters.js';
 
-const HEADING = /^H\d?$/;
 /** Areas, streets and rivers: shapes with many corners. */
 const FEWEST_AREAS = 100;
 const MANY_CORNERS = 8;

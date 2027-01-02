@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/normalizePlan
  */
 import { lastIdOf, pageOf } from '../planNodes.js';
+import { HEADING } from './letters.js';
 
 const PLAIN = new Set(['Document', 'Part', 'Art', 'Div', 'NonStruct', 'Private', 'Index']);
 const INLINE = new Set(['Span', 'Link', 'Quote', 'Reference', 'Code', 'BibEntry', 'Annot', 'Form']);
@@ -17,7 +18,6 @@ const BLOCKS = new Set(
     ' '
   )
 );
-const HEADING = /^H[1-6]$/;
 const ROW_GROUPS = new Set(['THead', 'TBody', 'TFoot']);
 
 const isEmpty = node => !node.content?.length && !node.children?.length;
@@ -112,7 +112,7 @@ class Normalizer {
     if (role === 'TOCI') return this.contents(this.make('TOC', [node]));
     if (role === 'TR' || ROW_GROUPS.has(role)) return this.table(this.make('Table', [node]));
     if (['Lbl', 'LBody', 'TD', 'TH'].includes(role)) return this.blocks(this.partsOf(node));
-    if (role === 'H' || HEADING.test(role)) {
+    if (HEADING.test(role)) {
       if (isEmpty(node)) return [];
       const wanted = role === 'H' ? this.level || 1 : Number(role[1]);
       this.level = Math.min(wanted, this.level + 1);
@@ -158,7 +158,7 @@ class Normalizer {
         if (['P', 'LI', 'Lbl', 'LBody', 'TR', 'TD', 'TH', 'TOCI'].includes(child.role)) {
           return this.inline({ ...child, role: 'Span' });
         }
-        if (HEADING.test(child.role) || child.role === 'H') {
+        if (HEADING.test(child.role)) {
           return this.inline({ ...child, role: 'Span' });
         }
         return child.children ? this.inline(child) : child;

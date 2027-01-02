@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/engine/saidLetters
  */
 import { lastIdOf } from '../planNodes.js';
+import { signOf } from './letters.js';
 
 /** What the words may be given for. Signs of notes and links have words of their own. */
 const LEFT_ALONE = new Set(['Lbl', 'Figure', 'Formula', 'Form', 'Link', 'Note', 'Artifact']);
@@ -56,7 +57,7 @@ export function sayLetters(plan, pages, { runsIn, wordsOf }) {
     }
     return content;
   };
-  const textOf = letters => letters.map(({ code }) => String.fromCodePoint(code || 32)).join('');
+  const textOf = letters => letters.map(signOf).join('');
 
   /**
    * A text that cannot be divided goes to its first part as a whole. That must not be the run, or

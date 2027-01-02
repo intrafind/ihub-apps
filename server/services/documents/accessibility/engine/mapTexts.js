@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/mapTexts
  */
 import { areaOf, gapsOf, join, shareIn } from './boxes.js';
+import { saidBy, YEAR } from './letters.js';
 
 /** Between two letters of one text and two words, in heights of a letter. */
 const LETTER_GAP = 0.45;
@@ -19,7 +20,6 @@ const SAME_SIZE = 0.06;
 /** `12,3`, `(1.164,7)`, `-0,5 %`, `+ 3`. */
 export const VALUE =
   /^\(?\s?[-−–+±]?\s?\d{1,3}(?:(?:[.\s]\d{3})+|\d*)(?:[.,]\d{1,2})?\s?(?:%|‰|€)?\s?\)?$/u;
-const YEAR = /^(?:19|20)\d\d$/;
 /** `(1905)` counts something when the other numbers in brackets do. */
 const IN_BRACKETS = /^\((?:19|20)\d\d\)$/;
 const NAME = /\p{L}{2}/u;
@@ -30,18 +30,15 @@ const LARGEST_SIGN = 16;
 /** In heights of a letter, from the end of a legend to the numbers that count its areas. */
 const BESIDE_LEGEND = 14;
 
-const charOf = ({ code, says }) =>
-  says ?? (code === 2 ? '-' : code > 32 ? String.fromCodePoint(code) : ' ');
-
 /** The letters of a drawing as texts. Turned ones are names of streets and rivers. */
 export function textsOfMap(letters) {
   const upright = letters.flatMap((letter, at) => {
     const { fontSize, matrix, isHidden } = letter.text;
-    const char = charOf(letter);
+    const char = saidBy(letter);
     if (isHidden || !char.trim() || Math.abs(matrix[1]) > 0.05 * Math.abs(matrix[0])) return [];
     const size = fontSize * Math.abs(matrix[3]) || 1;
     const before = letters[at - 1];
-    const isSpaced = before?.text === letter.text && !charOf(before).trim();
+    const isSpaced = before?.text === letter.text && !saidBy(before).trim();
     return [{ char, box: letter.box, y: letter.y, size, isSpaced }];
   });
   const rows = [];

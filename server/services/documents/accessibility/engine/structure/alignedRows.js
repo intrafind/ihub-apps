@@ -11,14 +11,13 @@
  * @module services/documents/accessibility/engine/structure/alignedRows
  */
 import { around } from '../boxes.js';
+import { textIn, TOWN } from '../letters.js';
 import { isBold, last, leastOf, median, mostOf } from './glyphs.js';
 import { isNumeric } from './textTable.js';
 
 const MARK = /^(?:[•◦▪▫‣●○■□►▶➢\uE000-\uF8FF\uFFFD\-–—*·]|\(?\d{1,3}[.)]|\(?[a-z][.)])\s/u;
 const ENDED = /[.!?:;]["“”»)]?$/;
-const TOWN = /^(?:[A-Z]{1,2}[- ]?)?\d{5} \p{Lu}/u;
 const REACHED = /^(?:tel|fax|phone|e-?mail|mobil|internet|www\.)|@/i;
-const textOf = lines => lines.map(({ text }) => text).join(' ');
 const share = (items, test) => items.filter(test).length / items.length;
 
 /** The usual step from line to line in the columns. */
@@ -119,7 +118,7 @@ function areCells(grid) {
   if (isContents(columns)) return false;
   const isList = lines => lines.filter(({ text }) => MARK.test(text)).length > 1;
   if (share(body.flat(), isList) > 0.15) return false;
-  const texts = body.map(cells => cells.map(textOf));
+  const texts = body.map(cells => cells.map(own => textIn(own)));
   if (texts.some(isContact) || !areWords(texts.flat())) return false;
   const counts = body.map(cells => median(cells.map(({ length }) => length)));
   const lengths = texts.map(own => median(own.map(text => text.length)));
@@ -130,7 +129,7 @@ function areCells(grid) {
       .slice(1)
       .filter(
         (lines, at) =>
-          /^\p{Ll}{2}/u.test(lines[0]?.text) && cells[at].length && !ENDED.test(textOf(cells[at]))
+          /^\p{Ll}{2}/u.test(lines[0]?.text) && cells[at].length && !ENDED.test(textIn(cells[at]))
       )
   );
   return cut.length < 0.15 * grid.length * columns.length;
@@ -152,7 +151,7 @@ function isContents(columns) {
   const [numbers, ...others] = [columns[0], columns.at(-1)].map(cells =>
     share(
       cells.filter(({ length }) => length),
-      own => /^[\p{N}\p{P}\s]+$/u.test(textOf(own))
+      own => /^[\p{N}\p{P}\s]+$/u.test(textIn(own))
     )
   );
   return columns.length === 2 && (numbers > 0.5 || others[0] > 0.5);
@@ -162,7 +161,7 @@ function isContents(columns) {
 const isMarks = cells =>
   share(
     cells.filter(({ length }) => length),
-    lines => MARK.test(`${textOf(lines)} `) && textOf(lines).length < 5
+    lines => MARK.test(`${textIn(lines)} `) && textIn(lines).length < 5
   ) > 0.5;
 
 function tableOf(items, grid) {

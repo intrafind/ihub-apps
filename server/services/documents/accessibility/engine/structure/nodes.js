@@ -7,7 +7,7 @@
  * @module services/documents/accessibility/engine/structure/nodes
  */
 import { around } from '../boxes.js';
-import { isBold, last, median, mostOf } from './glyphs.js';
+import { isBold, last, linesIn, median, mostOf } from './glyphs.js';
 import { wordsOfMark } from './cellMarks.js';
 import { wordsOfTick } from './tickBoxes.js';
 import { entryOf } from './flow.js';
@@ -378,7 +378,7 @@ export function nodeMaker(states, language) {
     }
   }
 
-  return { blockNode, node, usedAnnotations, finish: () => addContent(owned, states) };
+  return { blockNode, node, finish: () => addContent(owned, states) };
 }
 
 const numberingOf = ({ kind, mark }) => {
@@ -451,9 +451,8 @@ function headsBelow({ cells, rows, columns }, head) {
   if (!head || columns < 2) return again;
   const byRow = Array.from({ length: rows }, () => []);
   for (const cell of cells) if (cell.blocks.length) byRow[cell.row].push(cell);
-  const linesOf = cell => cell.blocks.flatMap(({ lines = [] }) => lines);
-  const textIn = cell => textOf(linesOf(cell)).trim();
-  const isStrong = own => own.every(cell => linesOf(cell).length && linesOf(cell).every(isBold));
+  const textIn = cell => textOf(linesIn(cell)).trim();
+  const isStrong = own => own.every(cell => linesIn(cell).length && linesIn(cell).every(isBold));
   const body = byRow.slice(head).filter(({ length }) => length > 1);
   if (body.filter(isStrong).length > 0.34 * body.length) return again;
   const named = byRow.slice(0, head).flat();
@@ -484,21 +483,20 @@ export function headOf({
   headColumns = null,
   isHeadless = false
 }) {
-  const linesOf = cell => cell.blocks.flatMap(({ lines = [] }) => lines);
   const texts = new Map();
   // A field to fill in says nothing.
   const textIn = cell => {
     if (!texts.has(cell))
       texts.set(
         cell,
-        textOf(linesOf(cell))
+        textOf(linesIn(cell))
           .replace(/\uFFFC/g, '')
           .trim()
       );
     return texts.get(cell);
   };
   const isStrong = own => {
-    const lines = own.flatMap(linesOf);
+    const lines = own.flatMap(linesIn);
     return lines.length > 0 && lines.every(isBold);
   };
   const byRow = new Map();
@@ -512,7 +510,7 @@ export function headOf({
   const filled = first.filter(cell => textIn(cell));
   const rest = cells.filter(cell => cell.row > 0);
   // An answer somebody has ticked is no name of a column.
-  const isTicked = linesOf({ blocks: first.flatMap(({ blocks }) => blocks) }).some(
+  const isTicked = linesIn({ blocks: first.flatMap(({ blocks }) => blocks) }).some(
     ({ drawn = [] }) => drawn.some(({ form }) => form?.tick && !form.tick.isBlackened)
   );
   const numbers = first.filter(cell => isNumeric(textIn(cell)) && !DATE.test(textIn(cell))).length;
@@ -528,8 +526,8 @@ export function headOf({
   ]);
   // Every head starts in bold letters, with a hint in small ones below; no other row does.
   const startsStrong = own => {
-    const starts = own.filter(cell => linesOf(cell).length);
-    return starts.length > 1 && starts.every(cell => isBold(linesOf(cell)[0]));
+    const starts = own.filter(cell => linesIn(cell).length);
+    return starts.length > 1 && starts.every(cell => isBold(linesIn(cell)[0]));
   };
   const isHinted =
     startsStrong(first) &&

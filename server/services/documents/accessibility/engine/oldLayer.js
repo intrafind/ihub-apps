@@ -10,6 +10,7 @@
  */
 import { areaOf, centerOf, isInside } from './boxes.js';
 import { isOddWord, oddWordsOf } from './fonts/wordTest.js';
+import { middleValue, textIn } from './letters.js';
 import { sideBySide } from './sideBySide.js';
 import { alongText, scanOf } from './textLayer.js';
 
@@ -112,8 +113,6 @@ export function oldLayerOf(page) {
 /** A hyphen at the end of a line has codes of its own. */
 const isHyphen = code => [2, 0xad, 0x2010, 0x2011].includes(code);
 const signOf = ({ code }) => (isHyphen(code) ? '-' : String.fromCodePoint(code));
-
-const middle = values => [...values].sort((a, b) => a - b)[values.length >> 1];
 
 const plain = text =>
   [...text.normalize('NFKC').toLowerCase()].filter(sign => /[\p{L}\p{N}]/u.test(sign));
@@ -279,9 +278,9 @@ export function compareReadings(read, characters, starts = new Set()) {
     }
     const boxes = words.map(({ box }) => alongText(box, turn));
     const from = Math.min(...boxes.map(box => box[0])) - 1;
-    const low = middle(boxes.map(box => box[1]));
+    const low = middleValue(boxes.map(box => box[1]));
     const to = Math.max(...boxes.map(box => box[2])) + 1;
-    const high = middle(boxes.map(box => box[3]));
+    const high = middleValue(boxes.map(box => box[3]));
     const own = words.flatMap(({ text, confidence = 100 }) =>
       plain(text).map(letter => ({ letter, isSure: confidence >= SURE }))
     );
@@ -374,10 +373,9 @@ export function unprovenNumbers(read, layer, turn) {
   const news = read.lines.flatMap(({ words }) =>
     words.map(word => ({ ...word, box: alongText(word.box, turn) }))
   );
-  const textOf = words => words.map(({ text }) => text).join(' ');
   return groupsOf(olds, news).flatMap(({ olds: before, news: after }) => {
-    const now = textOf(after);
-    const old = textOf(before);
+    const now = textIn(after);
+    const old = textIn(before);
     // Two readings that do not know of each other and agree are right, however unsure one of them is.
     if (isSameNumber(old, now)) return [];
     const [was, is] = [old, now].map(numberOf);
@@ -418,9 +416,7 @@ async function settleNumbers(items, { page }, turn, readStrip) {
     for (const { old, now, boxes } of own) {
       const all = (side, pick) => pick(...boxes.map(box => box[side]));
       const place = [all(0, Math.min), all(1, Math.min), all(2, Math.max), all(3, Math.max)];
-      const third = wordsAt(place)
-        .map(({ text }) => text)
-        .join(' ');
+      const third = textIn(wordsAt(place));
       const hasNumber = /\p{Nd}|§/u.test(third);
       const said = hasNumber && isSameNumber(third, now) ? 'new' : 'old';
       // The same program loses the same comma twice.
@@ -473,7 +469,7 @@ export function partOf({ rotation, pageBox }, characters) {
     }
   }
   const [low, high] = [placed[from].height, placed[from + PART_LETTERS - 1].height];
-  const line = 3 * middle(characters.map(({ box }) => box[3] - box[1]));
+  const line = 3 * middleValue(characters.map(({ box }) => box[3] - box[1]));
   const part = {
     low,
     high,
@@ -486,7 +482,7 @@ export function partOf({ rotation, pageBox }, characters) {
 /** How well the old text agrees with a reading of the page, or of a part of it. */
 function agreementOf(found, { page, characters, starts }, part) {
   const lines = (found?.lines ?? []).filter(({ words }) => {
-    const height = middle(words.map(({ box }) => (box[1] + box[3]) / 2));
+    const height = middleValue(words.map(({ box }) => (box[1] + box[3]) / 2));
     return !part || (height >= part.low && height <= part.high);
   });
   if (!lines.length) return { letters: 0, missing: 0, share: 0, numbers: 0, wrongNumbers: 0 };
@@ -558,7 +554,7 @@ async function judgeParts(layers, read, atOnce) {
   });
 }
 
-const textIn = lines => lines.map(({ words }) => words.map(({ text }) => text).join(' ')).join(' ');
+const wordsIn = lines => textIn(lines.flatMap(({ words }) => words));
 
 /** The old text with its own spaces, in the order of the file. */
 const oldTextOf = (page, characters) => {
@@ -612,7 +608,7 @@ export function bestOfBoth(read, layer, turn, settled = new Map()) {
   const used = new Set();
   const said = new Set();
   let [mended, changed] = [0, 0];
-  const isGood = oddWordsOf(olds.map(({ text }) => text).join(' ')).share < FEW_ODD;
+  const isGood = oddWordsOf(textIn(olds)).share < FEW_ODD;
   /** A narrow sign often stands beside its place in an old text. */
   const besideOf = ({ text }, [from, low, to, high]) =>
     olds.find(other => {
@@ -627,7 +623,7 @@ export function bestOfBoth(read, layer, turn, settled = new Map()) {
     const place = alongText(word.box, turn);
     const own = oldAt(place);
     own.forEach(each => used.add(each));
-    const old = own.map(({ text }) => text).join('');
+    const old = textIn(own, '');
     const isSure = isSureWord(word);
     if (!old) {
       const beside = besideOf(word, place);
@@ -741,8 +737,8 @@ function mendedText(read, { page, characters, starts }, { settled, isGood }) {
   const { lines, mended, changed } = bestOfBoth(read, layer, turn, settled);
   if (isGood ? !changed : mended < FEWEST_MENDED) return null;
   // Parted in the same way, or words that stick together count as one.
-  const before = oddWordsOf(textIn([{ words: oldWordsOf(layer, turn) }])).share;
-  return oddWordsOf(textIn(lines)).share > before + 0.01 ? null : { ...read, lines };
+  const before = oddWordsOf(wordsIn([{ words: oldWordsOf(layer, turn) }])).share;
+  return oddWordsOf(wordsIn(lines)).share > before + 0.01 ? null : { ...read, lines };
 }
 
 /**

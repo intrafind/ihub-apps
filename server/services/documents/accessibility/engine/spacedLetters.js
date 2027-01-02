@@ -11,6 +11,7 @@
 import { spell } from './readingView.js';
 import { sayLetters } from './saidLetters.js';
 import { spacedRuns } from './letterGaps.js';
+import { tidy } from './letters.js';
 
 /**
  * @param {Object} plan - Is changed.
@@ -24,7 +25,7 @@ export function saySpacedLetters(plan, pages) {
       // The gap to the line above would be lost between two runs.
       return runs.length ? [{ from: runs[0].from, to: runs.at(-1).to }] : [];
     },
-    wordsOf: letters => spell(letters).replace(/\s+/g, ' ').trim()
+    wordsOf: letters => tidy(spell(letters))
   });
 }
 
@@ -58,7 +59,7 @@ export function joinSaidLetters(plan, pages) {
     const signs = letters.filter(({ code }) => code > 32).length;
     const spaced = spacedRuns(letters).reduce((sum, { from, to }) => sum + to - from, 0);
     if (!signs || spaced < signs) return;
-    const words = spell(letters).replace(/\s+/g, ' ').trim();
+    const words = tidy(spell(letters));
     // Only the spaces may differ.
     if (words.replace(/\s/g, '') !== node.actualText.replace(/\s/g, '')) return;
     node.actualText = words;

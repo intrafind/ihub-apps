@@ -10,6 +10,7 @@
  */
 import { heightOf } from './boxes.js';
 import { factsOf } from './chartFacts.js';
+import { middleValue, YEAR } from './letters.js';
 
 const FEWEST_VALUES = 4;
 /** Share of the values that the words and the page may leave out. */
@@ -17,7 +18,6 @@ const LEFT_OUT = 0.3;
 const MOST_LETTERS = 6000;
 /** Texts on a chart that are no name of a value. More of them are an explanation, or another chart. */
 const MOST_NOTES = 4;
-const YEAR = /^(?:19|20)\d\d$/;
 
 const WORDS = {
   de: {
@@ -47,11 +47,10 @@ const BROKEN = new RegExp(`(\\p{Ll})- (?!${AND}(?!\\p{L}))(?=\\p{Ll})`, 'gu');
 /** The middle one of the distances between two names, in percent of the picture. */
 function stepOf(names, axis) {
   const levels = names.map(({ place }) => place[axis]).sort((a, b) => a - b);
-  const steps = levels
-    .map((level, at) => level - levels[at - 1])
-    .filter(step => step >= 1)
-    .sort((a, b) => a - b);
-  return steps[steps.length >> 1] ?? Infinity;
+  return (
+    middleValue(levels.map((level, at) => level - levels[at - 1]).filter(step => step >= 1)) ??
+    Infinity
+  );
 }
 
 /**

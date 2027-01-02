@@ -11,6 +11,7 @@
 import { join } from './boxes.js';
 import { readableText } from './fonts/symbolFonts.js';
 import { spacedRuns } from './letterGaps.js';
+import { sizeOf, tidy } from './letters.js';
 
 const HYPHEN = /[-\u00AD\u0002\u2010]$/;
 /** `Arten- und Biotopschutz`: the hyphen at the end of the line belongs to the word. */
@@ -54,8 +55,8 @@ export function spell(letters) {
   const apart = spacedRuns(letters);
   for (const [at, letter] of letters.entries()) {
     const char = signOf(letter);
-    const { fontSize, matrix } = letter.text;
-    const size = fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
+    const { matrix } = letter.text;
+    const size = sizeOf(letter);
     if (before) {
       // Along the text and across it, whichever way it runs.
       const [dx, dy] = [letter.x - before.x, letter.y - before.y];
@@ -101,12 +102,6 @@ function areasOf(letters) {
   }
   return areas.map(area => area.map(round));
 }
-
-const tidy = text =>
-  text
-    .replace(/\u200b/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
 
 /** A cross in a box or a bar over a name, as a letter where it stands. */
 const signAt = (box, words) => ({
@@ -169,7 +164,10 @@ export function gathererOf(pages) {
       box: box?.map(round),
       areas: areasOf(letters),
       text: tidy(
-        (only === undefined && !isChanged && node.text) || [spell(letters), ...words].join(' ')
+        (
+          (only === undefined && !isChanged && node.text) ||
+          [spell(letters), ...words].join(' ')
+        ).replace(/\u200b/g, '')
       )
     };
   };

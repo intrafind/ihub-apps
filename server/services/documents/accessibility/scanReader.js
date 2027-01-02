@@ -11,6 +11,7 @@
  * @module services/documents/accessibility/scanReader
  */
 import { MAX_WIDTH, OCR_DPI, startRecognition } from '../ocr/textRecognition.js';
+import { countLetters, textIn } from './engine/letters.js';
 import { usePdfium } from './engine/readDocument.js';
 import { mainLanguage } from './engine/structure/language.js';
 import { SQUARE, outside, squaresToSkip, withoutPictures } from './scanAreas.js';
@@ -53,8 +54,7 @@ const SIGN = /^([-–—•&§+=%€$*/]|\.{2,})$/;
 /** The dots of a table of contents. Recognition makes letters of them. */
 const LEADERS = /[.…·]{4,}.*$/;
 
-const lettersIn = words =>
-  words.reduce((sum, { text }) => sum + (text.match(/[\p{L}\p{N}]/gu)?.length || 0), 0);
+const lettersIn = words => words.reduce((sum, { text }) => sum + countLetters(text), 0);
 
 /** Letters in words that recognition is sure of. */
 const wordLettersIn = lines =>
@@ -266,7 +266,7 @@ async function lineIn(recognition, cut) {
   const lines = await readWith(recognition, cut, { isLine: true });
   const words = lines.flatMap(line => line.words || []);
   return {
-    text: words.map(({ text }) => text).join(' '),
+    text: textIn(words),
     confidence: words.length ? Math.min(...words.map(({ confidence }) => confidence)) : 0
   };
 }
@@ -451,9 +451,7 @@ function createRecogniser({ start, languageDir, checkers }) {
         good = await readUpright();
       }
       if (good) {
-        const found = mainLanguage(
-          good.lines.map(({ words }) => words.map(({ text }) => text).join(' ')).join('\n')
-        );
+        const found = mainLanguage(good.lines.map(({ words }) => textIn(words)).join('\n'));
         const better = { en: 'eng', de: 'deu' }[found];
         // The names on a map are the same in every language.
         if (better && better !== language && !isMap) {

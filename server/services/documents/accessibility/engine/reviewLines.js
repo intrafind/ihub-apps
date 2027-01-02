@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/reviewLines
  */
 import { join } from './boxes.js';
+import { sizeOf } from './letters.js';
 
 /** Of the size of the letters: a wider gap is one between two columns. */
 const GAP = 1.5;
@@ -179,9 +180,9 @@ export function linerOf(pages) {
     const { letters, boxes } = indexOf(page);
     const add = (letter, key, at) => {
       if (letter.code <= 32) return;
-      const { fontSize, matrix } = letter.text;
+      const { matrix } = letter.text;
       const turn = turnOf(matrix);
-      const size = fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
+      const size = sizeOf(letter);
       if (!isSameLine(line, letter, turn, size)) {
         lines.push((line = { turn, size, letters: [] }));
       }

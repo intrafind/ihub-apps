@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/tableGrid
  */
+import { middleValue } from './letters.js';
 import { turned } from './reviewLines.js';
 
 /** Of the width of a column: how far a head may stand from the middle of the columns it names. */
@@ -46,8 +47,7 @@ function mainTurn(pieces) {
 
 /** Closer than this, two lines are in one row. */
 function leastStep(pieces) {
-  const heights = pieces.map(({ at }) => heightOf(at)).sort((a, b) => a - b);
-  return 0.6 * heights[Math.floor(heights.length / 2)];
+  return 0.6 * middleValue(pieces.map(({ at }) => heightOf(at)));
 }
 
 /** The top of each line of print. */

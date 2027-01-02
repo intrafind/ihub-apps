@@ -9,6 +9,7 @@
  */
 import { pageOf } from '../planNodes.js';
 import { centerOf } from './boxes.js';
+import { lettersOf } from './letters.js';
 
 /** Words. A shorter description can say in passing what the text says. */
 const LONG = 20;
@@ -134,7 +135,6 @@ export function withShortQuotes(said, text) {
   return short;
 }
 
-const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const numbersIn = text => text.match(/\d[\d.,]*\d|\d/g) || [];
 
 /** Whether words say a short text as it is. */

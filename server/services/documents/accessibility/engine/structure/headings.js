@@ -8,7 +8,8 @@
  *
  * @module services/documents/accessibility/engine/structure/headings
  */
-import { colorOf, isBold, last, mostOf } from './glyphs.js';
+import { lettersOf, middleValue } from '../letters.js';
+import { colorOf, isBold, last, linesIn, mostOf } from './glyphs.js';
 
 const DEEPEST = 6;
 /** `§ 1` on a line of its own. */
@@ -70,7 +71,6 @@ export const textOf = lines =>
 const STANDING =
   /^(tagesordnung|agenda|vorwort|preface|foreword|inhalt|(table of )?contents|\p{L}*verzeichnis|inhaltsübersicht)\s?:?$/iu;
 
-const spelled = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const lettersIn = text => text.match(/\p{L}/gu)?.length || 0;
 
 /** The size most of the running text has. */
@@ -96,7 +96,7 @@ function bodyOf(blocks, tables = []) {
   }
   // Where the text of a page stands in its tables, the headings above them are most of the rest.
   for (const { cells } of tables) {
-    for (const line of cells.flatMap(cell => cell.blocks.flatMap(({ lines = [] }) => lines))) {
+    for (const line of cells.flatMap(linesIn)) {
       if (Math.abs(line.size - size) > 0.06 * size) continue;
       all += line.drawn.length;
       if (isBold(line)) bold += line.drawn.length;
@@ -244,21 +244,21 @@ export function entryNumber({ text, drawn, size, isRow }) {
 function markBookmarks(candidates, bookmarks) {
   const byText = new Map();
   for (const entry of candidates) {
-    const key = spelled(entry.style.text);
+    const key = lettersOf(entry.style.text);
     if (!byText.has(key)) byText.set(key, []);
     byText.get(key).push(entry);
   }
   let found = 0;
   let at = -1;
   for (const { title, depth } of bookmarks) {
-    const key = spelled(title);
+    const key = lettersOf(title);
     if (key.length < 3) continue;
-    const plainKey = spelled(title.replace(NUMBERING, ''));
+    const plainKey = lettersOf(title.replace(NUMBERING, ''));
     const options =
       byText.get(key) ||
       candidates.filter(({ style }) => {
-        const own = spelled(style.text);
-        return own === plainKey || spelled(style.text.replace(NUMBERING, '')) === plainKey;
+        const own = lettersOf(style.text);
+        return own === plainKey || lettersOf(style.text.replace(NUMBERING, '')) === plainKey;
       });
     const entry = options.find(({ index }) => index > at) || options[0];
     if (!entry) continue;
@@ -562,8 +562,7 @@ function setLevels(headings) {
   let before = 0;
   const base = new Map();
   for (const depth of [...rankOf.keys()].sort((a, b) => a - b)) {
-    const ranks = rankOf.get(depth).sort((a, b) => a - b);
-    const rank = Math.max(before + 0.5, ranks[Math.floor(ranks.length / 2)]);
+    const rank = Math.max(before + 0.5, middleValue(rankOf.get(depth)));
     base.set(depth, rank);
     before = rank;
   }

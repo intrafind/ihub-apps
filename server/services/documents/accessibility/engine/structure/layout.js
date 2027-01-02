@@ -15,6 +15,7 @@
  * @module services/documents/accessibility/engine/structure/layout
  */
 import { around } from '../boxes.js';
+import { textIn, TOWN } from '../letters.js';
 import { areCards } from './cards.js';
 import {
   addTo,
@@ -343,9 +344,6 @@ function areLists(columns) {
   const marks = flows.reduce((sum, own) => sum + own.marks, 0);
   return marks > 2 || flows.every(({ count, heads }) => count < 3 || heads > 1);
 }
-
-/** Where a town is: `91154 Roth`. */
-const TOWN = /^(?:[A-Z]{1,2}[- ]?)?\d{5} \p{Lu}/u;
 
 /**
  * Whether an address stands beside a block with a name of its own: `Contact:` in bold letters and
@@ -784,10 +782,9 @@ const isSentence = text => /\p{L}{2}.*\s.*\p{L}{2}[.!?]$/u.test(text) && !/\d/.t
  * @returns {Object[][]|null} Each of the texts, those of one row before those of the next.
  */
 function textsBeside({ cells, rows, columns }, items, level) {
-  const textOf = lines => lines.map(({ text }) => text).join(' ');
   const told = Array.from({ length: columns }, (_, column) => {
     const own = cells.filter(cell => cell.column === column && cell.lines.length);
-    return own.length > 1 && share(own, cell => isSentence(textOf(cell.lines))) > 0.5;
+    return own.length > 1 && share(own, cell => isSentence(textIn(cell.lines))) > 0.5;
   }).filter(Boolean).length;
   const [l, b, r, t] = around(items.map(({ box }) => box));
   const cuts = level.filter(

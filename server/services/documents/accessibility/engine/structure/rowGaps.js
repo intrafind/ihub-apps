@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/structure/rowGaps
  */
+import { YEAR } from '../letters.js';
 import { linesOf } from './glyphs.js';
 
 /** So many rows must stand level with a name before a gap between two of them counts. */
@@ -83,7 +84,7 @@ export function partedAtNames(table, walls) {
     const own = filled(at);
     const isName = cell => {
       const text = textOf(cell);
-      return text.length < 40 && (/^(?:19|20)\d\d$/.test(text) || /^\p{L}{3}/u.test(text));
+      return text.length < 40 && (YEAR.test(text) || /^\p{L}{3}/u.test(text));
     };
     return (
       own.length === columns - 1 &&

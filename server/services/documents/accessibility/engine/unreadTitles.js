@@ -7,6 +7,7 @@
  *
  * @module services/documents/accessibility/engine/unreadTitles
  */
+import { sizeOf } from './letters.js';
 
 /** Of the usual size of the letters of a page: from here on a line is a title. */
 const LARGE = 1.2;
@@ -20,7 +21,6 @@ const AGAIN = /^noch\b/iu;
 const TEXTS = /^(?:P|LI|L|TOCI|H[1-6]|Table)$/;
 
 const lettersOf = ({ text }) => text.replace(/[^\p{L}]/gu, '').toLowerCase();
-const sizeOf = ({ text: { fontSize, matrix } }) => fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
 const isBold = ({ text: own }) => Boolean(own.isBold && !own.isPlain) || Boolean(own.isStrong);
 
 /** How a line looks beside the other letters of its page. */

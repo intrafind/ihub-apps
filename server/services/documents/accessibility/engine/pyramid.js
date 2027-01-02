@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/engine/pyramid
  */
 import { middleOf } from './boxes.js';
+import { middleValue } from './letters.js';
 
 /** Bars on one side, and written ages. */
 const FEWEST_ROWS = 10;
@@ -105,7 +106,7 @@ export function pyramidOf(bars, labels, nameOf) {
   const isLeft = ({ box }) => middleOf(box, 0) < zero;
   const isAtBase = ({ box }) =>
     Math.min(Math.abs(box[0] - zero), Math.abs(box[2] - zero)) < AT_BASE;
-  const thick = bars.map(({ box }) => box[3] - box[1]).sort((a, b) => a - b)[bars.length >> 1];
+  const thick = middleValue(bars.map(({ box }) => box[3] - box[1]));
   const own = bars.filter(({ box }) => Math.abs(box[3] - box[1] - thick) <= 1.5);
   const places = own.map(({ box }) => middleOf(box, 1)).sort((a, b) => a - b);
   const gaps = places
@@ -123,11 +124,9 @@ export function pyramidOf(bars, labels, nameOf) {
     Number.isInteger((age - start) / years) && Math.abs(ages.ageAt(at) - age) < WRITTEN_OFF * years;
   if (!ages.written.every(isWritten)) return null;
   // Digits do not stand in the middle of their line: all bars are off by the same bit.
-  const offsets = own
-    .map(({ box }) => placeOf(middleOf(box, 1)))
-    .map(place => place - Math.round(place))
-    .sort((a, b) => a - b);
-  const offset = offsets[offsets.length >> 1];
+  const offset = middleValue(
+    own.map(({ box }) => placeOf(middleOf(box, 1))).map(place => place - Math.round(place))
+  );
   if (Math.abs(offset) > MOST_OFFSET) return null;
   if (!own.every(({ box }) => isNear(placeOf(middleOf(box, 1)), offset))) return null;
   const ageOf = ({ box }) => start + years * Math.round(placeOf(middleOf(box, 1)) - offset);

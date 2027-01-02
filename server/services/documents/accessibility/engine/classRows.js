@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/classRows
  */
 import { join } from './boxes.js';
+import { textIn } from './letters.js';
 
 /** `bis unter`, `7,5 bis unter`, `und darüber`. */
 const RANGE =
@@ -86,7 +87,7 @@ export function joinClasses(lines) {
     const left = Math.min(...column.map(({ box }) => box[0]));
     for (const { pieces, size, box } of column) {
       const line = {
-        text: pieces.map(({ text }) => text).join(' '),
+        text: textIn(pieces),
         box: [left, box[1], box[2], box[3]],
         size
       };

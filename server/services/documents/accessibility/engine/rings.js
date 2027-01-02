@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/rings
  */
 import { areaOf, gapsOf, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
+import { textIn } from './letters.js';
 import { touchingIn } from './touching.js';
 
 /** Points. A smaller ring is a sign. */
@@ -318,7 +319,6 @@ export function namesOfShares(labels, drawn, names) {
   for (const word of words) {
     if (!blocks.some(block => block.includes(word))) blocks.push(blockAt(word));
   }
-  const textOf = block => block.map(({ text }) => text).join(' ');
   const besideOf = share => blocks.filter(block => block.some(line => isNextTo(line, share)));
   const isOver = (block, share) =>
     middleOf(block.map(({ box }) => box).reduce(join), 1) > middleOf(share.box, 1);
@@ -362,8 +362,8 @@ export function namesOfShares(labels, drawn, names) {
       (isOnlyOfColor && names.get(slice.color)) ||
       (isName(own) && own) ||
       (isColored && !isMissing && ' ') ||
-      (beside.length === 1 && !isTaken(beside[0]) && textOf(beside[0])) ||
-      (atSlice.length === 1 && isAlone(atSlice[0]) && textOf(atSlice[0])) ||
+      (beside.length === 1 && !isTaken(beside[0]) && textIn(beside[0])) ||
+      (atSlice.length === 1 && isAlone(atSlice[0]) && textIn(atSlice[0])) ||
       '';
     if (name.trim()) found.set(share, name);
     else open.push(share);

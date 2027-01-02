@@ -22,14 +22,15 @@ import {
   widthOf,
   within
 } from './boxes.js';
-import { curveFacts, namesAtCurves } from './curveNames.js';
+import { curveFacts, isGray, namesAtCurves } from './curveNames.js';
 import { curvedTextsIn, ringsOf, roundTable } from './curvedTexts.js';
 import { isSolid } from './drawnBars.js';
-import { isSign, signOf } from './gatherCharts.js';
+import { isSign, signBeside } from './gatherCharts.js';
 import { isMapLike, SCALE, SCALE_BAR } from './gatherMaps.js';
 import { labelsAt } from './arrows.js';
 import { blocksIn, diagramsIn, looseBoxesIn, partedBy } from './joinedBoxes.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
+import { lettersOf, middleValue, YEAR } from './letters.js';
 import { hasMoreAreas, pinsIn, placesIn } from './mapTexts.js';
 import { measuredBars } from './measuredBars.js';
 import { namedRows } from './namedRows.js';
@@ -41,7 +42,6 @@ import { nearAlong, nearIn } from './touching.js';
 /** `12,5 %`, `(0,1%)`, `112,4 Mio. Euro`, `670 €/ha`. */
 const NUMBER =
   /^[^\p{L}\d]{0,3}\d[\d\s.,’']*\s?(?:(?:Tsd|Mio|Mill|Mrd)\.?)?\s?(?:%|‰|°|(?:€|Euro|EUR|Prozent|[mck]?m|ha|m²|m³|t|kg|Mg|[kMGT]?Wh?|Kfz|Pkw)(?:\/(?:\p{L}+|m²|24\s?h))?)?[)*¹²³]{0,2}$/u;
-const YEAR = /^(?:19|20)\d\d$/;
 /** A number that is no year: `749 (10,60 EUR/m²)`, `Raps (22 %)`. The one within a name is none. */
 const VALUE = /^[^\p{L}\d]{0,3}(?!(?:19|20)\d\d(?![\d.,]*\d))\d|\p{L}.*[\s(][\d.,]+[^\p{L}\d]*$/u;
 /** Names a bar and is no value. */
@@ -305,9 +305,6 @@ function markAxes(labels, all) {
 }
 
 /** Grounds and shadows are gray, and so are some bars: a legend outside need not name it. */
-const isGray = color =>
-  !Array.isArray(color) || Math.max(...color) - Math.min(...color) < 0.05 * Math.max(...color, 1);
-
 /** The names of the legend by the color of their sign. A color with two names says nothing. */
 function legendOf(labels, shapes, years = []) {
   const signsNear = nearIn(shapes.filter(isSign));
@@ -316,7 +313,7 @@ function legendOf(labels, shapes, years = []) {
   for (const label of labels) {
     if ((label.isNumber && !years.includes(label)) || isLegendHeading(label.text)) continue;
     const [left, low, , high] = label.box;
-    const sign = signOf(label, signsNear([left - 2 * label.size, low, left + 2, high]));
+    const sign = signBeside(label, signsNear([left - 2 * label.size, low, left + 2, high]));
     if (!sign) continue;
     const color = String(sign.isFilled === false ? sign.lineColor : sign.color);
     names.set(color, names.has(color) ? null : { label, color });
@@ -713,8 +710,7 @@ function isScaleOf({ box }, labels) {
 /** The lines in the largest letters, when they are much larger than the others: the title. */
 function titleInside(labels, box) {
   const isWord = ({ text }) => /\p{L}{3}/u.test(text);
-  const sizes = labels.map(({ size }) => size).sort((a, b) => a - b);
-  const usual = sizes[sizes.length >> 1];
+  const usual = middleValue(labels.map(({ size }) => size));
   const largest = Math.max(...labels.filter(isWord).map(({ size }) => size));
   if (labels.length < FEWEST_BESIDE_TITLE || !(largest > LARGER * usual)) return undefined;
   const lines = labels.filter(({ size }) => Math.abs(size - largest) < 0.5);
@@ -741,8 +737,6 @@ const withPlaces = (labels, { box }) => ({
   })),
   legend: []
 });
-
-const letterSigns = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 /** A shape without what its window cuts off. */
 const asSeen = shape => ({
@@ -785,11 +779,11 @@ function factsOfOne(figure, page) {
   if (figure.isDiagram) {
     const diagram = diagramOf(figure, page);
     if (diagram) {
-      const titles = letterSigns(diagram.groups.map(({ title }) => title).join(' '));
+      const titles = lettersOf(diagram.groups.map(({ title }) => title).join(' '));
       const outside = labelsOf(
         letters.filter(letter => !diagram.boxes.some(({ box }) => insideOf(letter.box, box) > 0.5))
       );
-      const isOther = text => letterSigns(text) && !titles.includes(letterSigns(text));
+      const isOther = text => lettersOf(text) && !titles.includes(lettersOf(text));
       const atLines = labelsAt(
         outside.filter(({ text }) => isOther(text)),
         diagram.joints.map(({ pieces = [] }) => pieces)
@@ -819,7 +813,7 @@ function factsOfOne(figure, page) {
   const isNamed = ({ color, name }) => {
     const signs = near.filter(shape => isSign(shape) && String(shape.color) === color);
     const words = signs.length ? labelsOf(characters) : [];
-    return words.every(label => !signOf(label, signs) || name.startsWith(label.text));
+    return words.every(label => !signBeside(label, signs) || name.startsWith(label.text));
   };
   const outer = found.every(isNamed) ? found : [];
   // An entry can have two lines.

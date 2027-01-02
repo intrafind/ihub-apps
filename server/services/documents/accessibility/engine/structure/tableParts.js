@@ -9,11 +9,10 @@
  * @module services/documents/accessibility/engine/structure/tableParts
  */
 import { around } from '../boxes.js';
-import { boxAround, last, leastOf, lineOf, median, mostOf } from './glyphs.js';
+import { boxAround, last, leastOf, lineOf, linesIn, median, mostOf } from './glyphs.js';
 import { headOf } from './nodes.js';
 import { columnsOver, partsOf, placesIn } from './tableNames.js';
 
-const linesIn = ({ blocks }) => blocks.flatMap(({ lines = [] }) => lines);
 const isPlain = cell => cell.blocks.every(({ kind }) => kind === 'text');
 const blocksOf = lines => (lines.length ? [{ kind: 'text', lines, mark: null }] : []);
 const rowsIn = ({ rows, cells }) =>

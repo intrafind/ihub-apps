@@ -9,6 +9,7 @@
  */
 import { centerOf, heightOf, isInside } from './boxes.js';
 import { isDescription } from './chooseStructure.js';
+import { countLetters } from './letters.js';
 import { sideBySide } from './sideBySide.js';
 
 /** Recognition is this sure of every word of a line, of 100, and so sure of all together. */
@@ -19,8 +20,6 @@ const ROOM = 40;
 /** With more strips than this, the page is read from the first to the last one. */
 const MOST_STRIPS = 4;
 const LOGO_LINES = 3;
-
-const lettersOf = text => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
 
 /** Lines the author of the file has given words, such as the description of a logo. */
 function isSaid({ page, keys }, old) {
@@ -64,9 +63,9 @@ function wordsOn(line, words) {
     .filter(({ box }) => isInside(line.box, ...centerOf(box), 0.3 * size))
     .sort((a, b) => a.box[0] - b.box[0]);
   if (!own.length || own.some(({ confidence }) => !(confidence >= SURE))) return null;
-  const letters = own.reduce((sum, { text }) => sum + lettersOf(text), 0);
+  const letters = own.reduce((sum, { text }) => sum + countLetters(text), 0);
   const sure =
-    own.reduce((sum, { text, confidence }) => sum + confidence * lettersOf(text), 0) / letters;
+    own.reduce((sum, { text, confidence }) => sum + confidence * countLetters(text), 0) / letters;
   const isWhole = letters >= 0.75 * line.letters && letters <= 1.35 * line.letters + 1;
   return isWhole && sure >= SURE_LINE ? own : null;
 }

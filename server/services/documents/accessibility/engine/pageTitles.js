@@ -9,13 +9,13 @@
  * @module services/documents/accessibility/engine/pageTitles
  */
 import { pageOf } from '../planNodes.js';
+import { HEADING, sizeOf } from './letters.js';
 
 const FEWEST_PAGES = 3;
 /** Points: two titles at the same place, and in the same size. */
 const SAME_PLACE = 3;
 const SAME_SIZE = 0.3;
 const MOST_LETTERS = 200;
-const HEADING = /^H[1-6]$/;
 
 /** Where a text stands and what its letters look like, from the first letter of it. */
 function lookOf({ box, content = [] }, pages) {
@@ -24,11 +24,11 @@ function lookOf({ box, content = [] }, pages) {
     ({ text, code }) => code > 32 && keys.includes(text.key)
   );
   if (!box || !letter) return null;
-  const { fontSize, matrix, font, isBold } = letter.text;
+  const { font, isBold } = letter.text;
   return {
     left: box[0],
     top: box[3],
-    size: fontSize * Math.hypot(matrix[2], matrix[3]),
+    size: sizeOf(letter),
     font: `${font?.name.replace(/^[A-Z]{6}\+/, '')}|${Boolean(isBold)}`
   };
 }

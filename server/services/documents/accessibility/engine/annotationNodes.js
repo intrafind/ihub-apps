@@ -10,6 +10,7 @@
 import { PDFDict, PDFHexString } from 'pdf-lib';
 import { lastIdOf } from '../planNodes.js';
 import { placeInCells } from './fieldsInCells.js';
+import { lettersOf } from './letters.js';
 import { nameOfLink } from './linkNames.js';
 import { dictAt, listAt, name, textAt } from './pdfObjects.js';
 import { HIDDEN } from './readDocument.js';
@@ -138,7 +139,6 @@ const isAlike = (a, b) => {
     words.some(other => word.startsWith(other) || other.startsWith(word))
   );
 };
-const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 /** Whether one name is the other, or how it begins. */
 const isSameName = (a, b) => {
   const [short, long] = [lettersOf(a), lettersOf(b)].sort((x, y) => x.length - y.length);

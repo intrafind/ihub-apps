@@ -7,6 +7,7 @@
  *
  * @module services/documents/accessibility/engine/drawnBlanks
  */
+import { isWhite } from './structure/shapes.js';
 import { areaOf, heightOf, widthOf } from './boxes.js';
 
 /** A box to tick is at least so wide and high, in points, and a box for a signature at most so high. */
@@ -19,7 +20,6 @@ const MOST_SHAPES = 3000;
 /** So near stands the text that says what to write, in points. */
 const NEAR = 24;
 
-const isWhite = color => !color || color.every(part => part > 250);
 const isWithin = (inner, outer) =>
   inner[0] >= outer[0] - 1 &&
   inner[1] >= outer[1] - 1 &&

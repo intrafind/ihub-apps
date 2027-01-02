@@ -34,11 +34,11 @@ import { barsOf, isSolid } from './drawnBars.js';
 import { drawnDiagrams } from './gatherDiagrams.js';
 import { gatherMaps, hasLooseLegend } from './gatherMaps.js';
 import { linesOf } from './legends.js';
+import { HEADING, middleValue, signOf, sizeOf } from './letters.js';
 import { ringsIn } from './rings.js';
 import { gathererOf } from './readingView.js';
 import { nearIn } from './touching.js';
 
-const HEADING = /^H[1-6]?$/;
 /** What names a drawing or says where it comes from. */
 const ABOUT =
   /^\W*(?:Abb(?:ildung)?|Bild|Fig(?:ure)?|Grafik|Graphik|Karte|Diagramm|Tab(?:elle)?|Table|Chart|Schaubild|Übersicht|Quellen?|Source|Datenquelle|Datenbasis|Daten|Stand|Anmerkung(?:en)?|Hinweis|Note|Seite|Page|Kartengrundlage|Eigene|Entwurf)(?![\p{L}-])|©|https?:|www\./iu;
@@ -279,7 +279,7 @@ class Page {
   /** How many texts of a place are numbers. */
   numbersIn(place) {
     return [...this.letters.values()].filter(letters => {
-      const text = letters.map(({ code }) => String.fromCodePoint(code || 32)).join('');
+      const text = letters.map(signOf).join('');
       return shareIn(letters.map(({ box }) => box).reduce(join), place) > 0.9 && NUMBER.test(text);
     }).length;
   }
@@ -369,15 +369,14 @@ class Page {
     const letters = this.lettersOf(node).filter(({ code }) => code > 32);
     if (!letters.length) return null;
     const box = letters.map(letter => letter.box).reduce(join);
-    const [{ text }] = letters;
-    const size = text.fontSize * Math.hypot(text.matrix[2], text.matrix[3]) || 1;
+    const size = sizeOf(letters[0]);
     return {
       node,
       box,
       size,
       letters,
       count: letters.length,
-      isTurned: isSideways(text.matrix)
+      isTurned: isSideways(letters[0].text.matrix)
     };
   }
 }
@@ -413,7 +412,7 @@ export const isSign = ({ box, isPicture }) =>
   !isPicture && widthOf(box) <= 36 && heightOf(box) <= 16 && widthOf(box) + heightOf(box) > 3;
 
 /** The sign of the legend right before a text. */
-export const signOf = ({ box, size }, signs) =>
+export const signBeside = ({ box, size }, signs) =>
   signs.find(
     sign =>
       sign.box[2] <= box[0] + 2 &&
@@ -429,7 +428,7 @@ const signsBefore = ({ box: [left, low, , high], size }, { signsNear }) =>
 /** The signs before a text or before the entries of a list. */
 const signsAt = (node, seen, page) =>
   (node.role === 'L' ? (node.children || []).map(entry => page.look(entry)) : [seen])
-    .map(part => part && signOf(part, signsBefore(part, page)))
+    .map(part => part && signBeside(part, signsBefore(part, page)))
     .filter(Boolean);
 
 /** A sign belongs to a legend when others in its row or column look different. A bullet does not. */
@@ -482,7 +481,7 @@ function candidatesOf(nodes, page) {
 
 /** Texts of the page that no node holds: a legend or a number that was taken for the foot of the page. */
 function leftOut(page) {
-  const said = letters => letters.map(({ code }) => String.fromCodePoint(code || 32)).join('');
+  const said = letters => letters.map(signOf).join('');
   const known = new Set();
   for (const [key, letters] of page.letters) {
     if (page.owned.has(key)) known.add(`${said(letters)} ${letters[0].box.map(Math.round)}`);
@@ -497,8 +496,7 @@ function leftOut(page) {
     .map(([key, letters]) => ({
       role: 'P',
       text: said(letters).trim(),
-      content: [{ page: page.index, keys: [key] }],
-      isLeftOut: true
+      content: [{ page: page.index, keys: [key] }]
     }))
     .filter(({ text }) => text);
 }
@@ -585,8 +583,7 @@ function isAxisName({ box, size, text, kind, count, node }, chartAround) {
   const { box: chart, core, frame, labels, drawn } = chartAround;
   if (kind !== 'name' && kind !== 'long') return false;
   if (HEADING.test(node.role) || heightOf(box) > 3 * size) return false;
-  const sizes = labels.map(label => label.size).sort((a, b) => a - b);
-  if (size > 1.2 * (sizes[sizes.length >> 1] ?? size)) return false;
+  if (size > 1.2 * (middleValue(labels.map(label => label.size)) ?? size)) return false;
   const [across, up] = gapsOf(box, chart);
   const isInFrame = Boolean(frame) && shareIn(box, frame) > 0.9;
   if (AVERAGE.test(text)) return Math.max(across, up) < 2.2 * size;
@@ -930,7 +927,7 @@ function completeProven(chart, nodes, taken, page) {
       box,
       count: (text.match(LETTERS) || []).length
     }));
-    const sign = signOf(seen, signsBefore(seen, page));
+    const sign = signBeside(seen, signsBefore(seen, page));
     const box = sign ? join(seen.box, sign.box) : seen.box;
     return [{ ...seen, text: page.textOf(node), kind: 'name', names: 1, reach: box, lines }];
   });

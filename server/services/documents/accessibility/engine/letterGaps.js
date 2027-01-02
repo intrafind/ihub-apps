@@ -6,6 +6,7 @@
  *
  * @module services/documents/accessibility/engine/letterGaps
  */
+import { signOf, sizeOf } from './letters.js';
 
 /** In the size of the letters: a usual gap between two words is smaller than this one. */
 const APART = 0.35;
@@ -18,7 +19,6 @@ const LEAST_LETTERS = 6;
 /** The share of letters among the signs of such a line; the others are its numbers. */
 const LEAST_WORDS = 0.4;
 
-const sizeOf = ({ text }) => text.fontSize * Math.hypot(text.matrix[2], text.matrix[3]) || 1;
 const isLevel = ({ text }) => text.matrix[0] > 0 && Math.abs(text.matrix[1]) < 0.01;
 
 /**
@@ -32,7 +32,7 @@ export function spacedRuns(letters) {
     if (to - from < LEAST_LETTERS) return;
     const own = letters.slice(from, to);
     // Numbers that stand apart are the values of a row.
-    const words = own.filter(({ code }) => /\p{L}/u.test(String.fromCodePoint(code || 32)));
+    const words = own.filter(letter => /\p{L}/u.test(signOf(letter)));
     if (words.length < LEAST_WORDS * own.length) return;
     const gaps = own.slice(1).map((letter, at) => letter.box[0] - own[at].box[2]);
     const size = sizeOf(own[0]);

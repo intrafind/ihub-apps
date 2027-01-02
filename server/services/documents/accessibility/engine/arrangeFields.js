@@ -15,6 +15,7 @@
 import { cellsIn, lastIdOf } from '../planNodes.js';
 import { around, gapsOf } from './boxes.js';
 import { findColumns, isInside, linesOf } from './formLayout.js';
+import { middleValue, sizeOf } from './letters.js';
 
 const BLOCKS = new Set(
   'P H1 H2 H3 H4 H5 H6 L LI Table TOC TOCI Sect Note BlockQuote Figure Form Caption'.split(' ')
@@ -39,7 +40,6 @@ const FAR = 80;
 
 const plainOf = text => String(text || '').replace(FILLING, '');
 const middleOf = (low, high) => (low + high) / 2;
-const sizeOf = ({ text: { fontSize, matrix } }) => fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
 /** Not a text at the margin that runs up the page. */
 const isUpright = ({ letter: { text } }) => Math.abs(text.matrix[1]) <= Math.abs(text.matrix[0]);
 const isBold = ({ text }) =>
@@ -91,8 +91,7 @@ class FormPage {
       if (!this.byKey.has(key)) this.byKey.set(key, []);
       this.byKey.get(key).push(letter);
     }
-    const sizes = page.characters.map(sizeOf).sort((a, b) => a - b);
-    this.size = sizes[sizes.length >> 1] || 10;
+    this.size = middleValue(page.characters.map(sizeOf)) || 10;
   }
 
   make(role, rest) {

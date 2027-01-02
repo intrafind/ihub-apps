@@ -23,7 +23,7 @@ import { boxAlong, boxOnPage, last, median, addTo, leastOf, mostOf } from './gly
 const THIN = 2.6;
 /** More areas than this are a drawing, not the grounds of texts. */
 const MOST_AREAS = 600;
-const isWhite = color => !color || color.every(value => value >= 250);
+export const isWhite = color => !color || color.every(value => value >= 250);
 
 /** What is left of a shape in the area it may be drawn in. */
 function clipped(box, clip) {

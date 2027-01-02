@@ -10,6 +10,7 @@
  * @module services/documents/accessibility/engine/structure/amounts
  */
 import { around } from '../boxes.js';
+import { textIn, YEAR } from '../letters.js';
 import { DATE } from './layout.js';
 import { headOf as namesOf } from './nodes.js';
 import { TABLE_NAME, wrappedRows } from './textTable.js';
@@ -81,11 +82,11 @@ function joinDate(words) {
     const own = words.slice(0, count);
     const isClose = own.every(({ u0, size }, at) => !at || u0 - own[at - 1].u1 < 0.7 * size);
     if (!isClose || !/\d$|\p{L}\.?$/u.test(last(own).text)) continue;
-    if (!DATE.test(own.map(({ text }) => text).join(' '))) continue;
+    if (!DATE.test(textIn(own))) continue;
     const date = {
       ...own[0],
       u1: last(own).u1,
-      text: own.map(({ text }) => text).join(' '),
+      text: textIn(own),
       glyphs: own.flatMap(({ glyphs }) => glyphs),
       isAmount: false,
       hasDigit: false
@@ -170,14 +171,14 @@ function areNames(row, above) {
   const numbers = words.filter(({ hasDigit }) => hasDigit).map(({ text }) => text);
   // `EU 2019`, `EU 2020`: each year is a part of a name.
   const isNamed = ({ text, u0 }, at) =>
-    /^(?:19|20)\d\d$/.test(text) &&
+    YEAR.test(text) &&
     at > 0 &&
     /\p{L}/u.test(words[at - 1].text) &&
     u0 - words[at - 1].u1 < 0.45 * size;
   if (words.every((word, at) => !word.hasDigit || isNamed(word, at))) return true;
   if (!(above?.base - base < 1.6 * size)) return false;
   return (
-    numbers.every(text => /^(?:19|20)\d\d$/.test(text)) ||
+    numbers.every(text => YEAR.test(text)) ||
     (numbers.length > 2 &&
       numbers.length === words.length &&
       numbers.slice(1).every((text, at) => Number(text) === Number(numbers[at]) + 1))
@@ -402,7 +403,7 @@ function dropYears(stretch, places) {
   const { rows, full } = stretch;
   const [top, next] = full;
   const years = top.words.filter(({ hasDigit }) => hasDigit);
-  const isOfYears = years.every(({ text }) => /^(?:19|20)\d\d$/.test(text));
+  const isOfYears = years.every(({ text }) => YEAR.test(text));
   const from = rows.indexOf(next);
   const between = rows.slice(rows.indexOf(top) + 1, from);
   const isNamed = between.some(({ words }) => words.length > 1);

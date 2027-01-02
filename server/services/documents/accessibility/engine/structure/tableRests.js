@@ -8,13 +8,12 @@
  * @module services/documents/accessibility/engine/structure/tableRests
  */
 import { around } from '../boxes.js';
-import { boxOf, last, leastOf, median, mostOf } from './glyphs.js';
+import { boxOf, last, leastOf, linesIn, median, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { columnsOver, partsOf, placesIn } from './tableNames.js';
 import { joinTitles, partDays, partValues, takePart } from './tableParts.js';
 import { isNumeric } from './textTable.js';
 
-const linesIn = ({ blocks }) => blocks.flatMap(({ lines = [] }) => lines);
 const wordsIn = cell => textOf(linesIn(cell)).trim();
 const ENTRY = /^(?:\(?(?:\d{1,2}|[a-z])[.)]|[•–-])\s/;
 const MOST_BETWEEN = 4;

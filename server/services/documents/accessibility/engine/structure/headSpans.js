@@ -8,9 +8,8 @@
  *
  * @module services/documents/accessibility/engine/structure/headSpans
  */
-import { leastOf, mostOf } from './glyphs.js';
+import { leastOf, linesIn, mostOf } from './glyphs.js';
 
-const linesIn = ({ blocks }) => blocks.flatMap(({ lines = [] }) => lines);
 const MOST_COLUMNS = 40;
 
 /** Where the texts of each column, or its cells, begin and end. */

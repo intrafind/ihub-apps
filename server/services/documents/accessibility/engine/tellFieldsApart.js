@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/tellFieldsApart
  */
 import { hasOwnName, isBareAnswer } from './annotationNodes.js';
+import { HEADING, tidy } from './letters.js';
 import { gathererOf } from './readingView.js';
 
 /** A longer text explains something and is no title. */
@@ -24,7 +25,7 @@ function fieldsOf(plan, pages) {
   let title = '';
   let before = null;
   const visit = (node, own) => {
-    const isTitle = /^H\d?$/.test(node.role);
+    const isTitle = HEADING.test(node.role);
     if (isTitle) title = wordsOf(node);
     if (node.role === 'Form') {
       for (const { page, annotation } of node.content || [])
@@ -86,7 +87,7 @@ function nameAnswers(plan, pages) {
     }
     if (node.content?.length) {
       const own = gather({ content: node.content, children: [] }).text || '';
-      text = `${text} ${own}`.replace(/\s+/g, ' ').trim();
+      text = tidy(`${text} ${own}`);
     }
     node.children?.forEach(visit);
   };

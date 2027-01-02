@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/structure/textTable
  */
 import { around } from '../boxes.js';
+import { textIn } from '../letters.js';
 import { isBold, last, median, shareBefore, leastOf, mostOf } from './glyphs.js';
 
 /** The name of a table, with its number. */
@@ -319,8 +320,6 @@ function joinHeadLines(rows) {
   return rows;
 }
 
-const textOf = lines => lines.map(({ text }) => text).join(' ');
-
 /**
  * Whether a column holds nothing but a name in the head, above the gap between the names of its
  * neighbours: `2031` over `Plan` and `Actual`. It is the name of both, not one more column.
@@ -391,7 +390,7 @@ export function textTableOf(
     const fewer = columns.toSpliced(over - 1, 2, [...columns[over - 1], ...columns[over]]);
     return textTableOf(items, fewer, { level: rules, isSure, isStriped, fewest });
   }
-  const texts = grid.map(row => row.map(textOf));
+  const texts = grid.map(row => row.map(own => textIn(own)));
   const filled = texts.filter(row => row.filter(Boolean).length >= 2).length;
   if (filled < 0.6 * rows.length && !isSure) return null;
   const table = () => {
@@ -494,7 +493,7 @@ export function textTableOf(
  */
 export function spreadNames(table) {
   const linesIn = cell => cell.lines || [];
-  const text = cell => textOf(linesIn(cell));
+  const text = cell => textIn(linesIn(cell));
   const at = row => table.cells.filter(cell => cell.row === row && cell.column > 0);
   const count = table.columns - 1;
   for (let row = 0; row < Math.min(3, table.rows - 2); row += 1) {

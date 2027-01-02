@@ -10,6 +10,7 @@
  * @module services/documents/accessibility/engine/tornTables
  */
 import { isCell } from '../planNodes.js';
+import { middleValue } from './letters.js';
 
 /** So often the head of a table comes back, and so many of its cells hold the text of others. */
 const FEWEST_HEADS = 2;
@@ -19,8 +20,6 @@ const SENTENCE = 20;
 /** Points between two columns, and between a text and the column it is in. */
 const APART = 15;
 const BESIDE = 4;
-
-const median = values => values.toSorted((a, b) => a - b)[values.length >> 1];
 
 /** Left, right, number of letters and words of each text of a page, by key. */
 function textsOf({ characters }) {
@@ -69,7 +68,7 @@ function cellsWithOthers(rows) {
     const own = even.flatMap(({ texts }) =>
       texts[at].length ? [Math.min(...texts[at].map(({ left }) => left))] : []
     );
-    return own.length > 1 ? median(own) : null;
+    return own.length > 1 ? middleValue(own) : null;
   });
   return even.reduce((sum, { texts }) => {
     const wrong = texts.filter((own, at) => {

@@ -49,7 +49,6 @@ export function readDrawing(bytes, kindOf) {
   const textEdges = [];
   const counts = { texts: 0, paths: 0, pictures: 0, shadings: 0, forms: 0 };
   let path = null;
-  let depthOfText = 0;
   let font = null;
   const saved = [];
   for (const instruction of instructionsOf(bytes)) {
@@ -80,10 +79,8 @@ export function readDrawing(bytes, kindOf) {
     if (name === 'Tf') font = operands.at(-2)?.name ?? null;
     else if (name === 'q') saved.push(font);
     else if (name === 'Q') font = saved.length ? saved.pop() : font;
-    else if (name === 'BT' || name === 'ET') {
-      depthOfText = name === 'BT' ? 1 : 0;
-      textEdges.push({ start, end });
-    } else if (showsText(instruction)) {
+    else if (name === 'BT' || name === 'ET') textEdges.push({ start, end });
+    else if (showsText(instruction)) {
       atoms.push({
         key: String(counts.texts),
         kind: 'text',
@@ -91,8 +88,7 @@ export function readDrawing(bytes, kindOf) {
         end,
         isBlank: isBlank(bytes, instruction),
         font,
-        strings: operands.filter(({ type, isEmpty }) => type === 'string' && !isEmpty),
-        isInText: depthOfText > 0
+        strings: operands.filter(({ type, isEmpty }) => type === 'string' && !isEmpty)
       });
       counts.texts += 1;
     } else if (SHOWING.has(name)) {

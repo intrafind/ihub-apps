@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/scanAreas
  */
+import { countLetters } from './engine/letters.js';
 
 /** The page is looked at in squares of this size, in pixels at 300 dpi: about as high as two lines. */
 export const SQUARE = 100;
@@ -31,26 +32,25 @@ const STRAY = 0.03;
 const REACH = 6;
 
 const WORD = /^[(„"‚'»]*\p{L}[\p{L}\-/.]*\p{L}[)“"‘'«.,;:!?]*$/u;
-const lettersOf = text => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
 
 /** Whether this is a word or a number, and not a scrap. */
 const isGood = ({ text, confidence, isSure }) =>
   isSure ||
   (confidence >= GOOD &&
-    ((WORD.test(text) && lettersOf(text) > 2) || /^[-(]?\d[\d.,/:-]+[)%€.,;]*$/.test(text)));
+    ((WORD.test(text) && countLetters(text) > 2) || /^[-(]?\d[\d.,/:-]+[)%€.,;]*$/.test(text)));
 
 /**
  * What says nothing: numbers and dashes stand in tables and on maps, and a word that is hard to read is still
  * one.
  */
 const isUnclear = ({ text, confidence }) =>
-  !/\p{L}/u.test(text) || (confidence >= UNCLEAR && WORD.test(text) && lettersOf(text) > 3);
+  !/\p{L}/u.test(text) || (confidence >= UNCLEAR && WORD.test(text) && countLetters(text) > 3);
 
 /** Whether a line is text for sure, wherever it stands. */
 function isText(words) {
   const sure = words.filter(word => isGood(word) && word.confidence >= LINE_SURE);
-  const letters = sure.reduce((sum, { text }) => sum + lettersOf(text), 0);
-  const all = words.reduce((sum, { text }) => sum + lettersOf(text), 0);
+  const letters = sure.reduce((sum, { text }) => sum + countLetters(text), 0);
+  const all = words.reduce((sum, { text }) => sum + countLetters(text), 0);
   return (sure.length >= LINE_WORDS || letters >= LINE_LETTERS) && letters >= 0.6 * all;
 }
 

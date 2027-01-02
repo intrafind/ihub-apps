@@ -8,7 +8,18 @@
  * @module services/documents/accessibility/engine/structure/tableNames
  */
 import { around } from '../boxes.js';
-import { boxAround, boxOf, isBold, last, leastOf, lineOf, median, mostOf } from './glyphs.js';
+import { YEAR } from '../letters.js';
+import {
+  boxAround,
+  boxOf,
+  isBold,
+  last,
+  leastOf,
+  lineOf,
+  linesIn,
+  median,
+  mostOf
+} from './glyphs.js';
 import { textOf } from './headings.js';
 import { spreadHeads } from './headSpans.js';
 import { isNumeric } from './textTable.js';
@@ -29,7 +40,6 @@ const WHOLE_UNIT = new RegExp(
 export const isWholeUnit = text =>
   WHOLE_UNIT.test(text.replace(/^[\s\-–—([]+|[\s\-–—)\]:]+$/g, ''));
 
-const linesIn = ({ blocks }) => blocks.flatMap(({ lines = [] }) => lines);
 const wordsIn = cell => textOf(linesIn(cell));
 const isFilled = ({ blocks }) => blocks.length > 0;
 const cover = ({ row, rowSpan }, at) => row <= at && row + rowSpan > at;
@@ -40,7 +50,7 @@ function headEnd({ cells, rows }) {
     const own = cells.filter(cell => cell.row === at && cell.column > 0 && isFilled(cell));
     const values = own.filter(cell => {
       const text = wordsIn(cell);
-      return isNumeric(text) && !/^(?:19|20)\d\d$/.test(text);
+      return isNumeric(text) && !YEAR.test(text);
     });
     if (own.length && values.length > 0.5 * own.length) return at;
   }
@@ -335,7 +345,7 @@ function groupsAbove(blocks, index, table) {
   if (first.some(({ colSpan, rowSpan }) => colSpan > 1 || rowSpan > 1)) return [];
   const names = [...first].sort((a, b) => a.column - b.column).slice(1);
   const texts = names.map(wordsIn);
-  if (!texts.every(text => text && (!isNumeric(text) || /^(?:19|20)\d\d$/.test(text)))) return [];
+  if (!texts.every(text => text && (!isNumeric(text) || YEAR.test(text)))) return [];
   const above = [];
   for (let at = index - 1; at >= 0 && blocks[at].kind === 'text'; at -= 1) {
     const { lines, isTurned } = blocks[at];

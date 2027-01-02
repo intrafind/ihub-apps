@@ -13,6 +13,7 @@ import { contentOf, pageOf } from '../planNodes.js';
 import { factsOf, valueOf } from './chartFacts.js';
 import { SCALE, SCALE_BAR } from './gatherMaps.js';
 import { linesOf } from './legends.js';
+import { lettersOf, YEAR } from './letters.js';
 
 /** What a description may leave out: so many different numbers or names, and this share of them. */
 const LEFT_OUT = { numbers: 2, ofNumbers: 0.2, names: 4, ofNames: 0.3 };
@@ -22,11 +23,9 @@ const LEFT_OUT_BY_AUTHOR = { numbers: 2, ofNumbers: 0.3, names: 5, ofNames: 0.5 
 const FEW_ON_PHOTO = 5;
 const NUMBER =
   /^[^\p{L}\d]{0,3}\d[\d\s.,’']*[^\p{L}\d]{0,3}(?:\s?(?:Tsd|Mio|Mrd|Kfz|Pkw|EUR|Euro|ha|km|t|kg|GWh|MWh|kWh|TWh)\b.{0,12})?$/u;
-const YEAR = /^(?:19|20)\d\d$/;
 const NAME = /\p{L}{3}/u;
 const MEANT = /\p{L}{3,}|\d[\d.,]*\d|\d/gu;
 
-const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 /** Whether a text is heard: as one, or each of its words. */
 function hearerOf(text) {
   const letters = lettersOf(text);

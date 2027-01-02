@@ -10,7 +10,7 @@
  *
  * @module services/documents/accessibility/engine/structure/wrappedNames
  */
-import { isBold, last, lineOf, median, mostOf } from './glyphs.js';
+import { isBold, last, lineOf, linesIn, median, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { SOURCE_NOTE } from './piecedRules.js';
 import { isNumeric } from './textTable.js';
@@ -31,7 +31,6 @@ const NO_NOUN = /(?:^|\s)\p{Ll}{3,}(?:e|en|er|es|em)$/u;
 const OPEN_START = /^(?:und|oder|sowie|bzw\.|an der|am|and|or)\s/u;
 const HIGHEST_STEP = 1.45;
 
-const linesIn = ({ blocks }) => blocks.flatMap(({ lines = [] }) => lines);
 const isPlain = cell =>
   cell.rowSpan === 1 &&
   cell.colSpan === 1 &&

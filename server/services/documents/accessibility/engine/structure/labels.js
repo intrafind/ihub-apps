@@ -8,7 +8,7 @@
  * @module services/documents/accessibility/engine/structure/labels
  */
 import { shareInside } from '../boxes.js';
-import { median, leastOf, mostOf } from './glyphs.js';
+import { leastOf, linesIn, median, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { headOf } from './nodes.js';
 
@@ -397,15 +397,14 @@ export function isTorn(blocks) {
 export function labelCells(table, isUnsure = false) {
   const { cells } = table;
   const head = headOf(table);
-  const linesOf = cell => cell.blocks.flatMap(({ lines = [] }) => lines);
-  const textIn = cell => tidy(textOf(linesOf(cell)));
+  const textIn = cell => tidy(textOf(linesIn(cell)));
   const formsIn = cell => [
-    ...linesOf(cell).flatMap(({ drawn }) => drawn.flatMap(({ form }) => (form ? [form] : []))),
+    ...linesIn(cell).flatMap(({ drawn }) => drawn.flatMap(({ form }) => (form ? [form] : []))),
     ...cell.blocks.flatMap(({ kind, form }) => (kind === 'form' ? [form] : []))
   ];
   // The first words of a head: a hint how to fill in the field can follow in small letters.
   const nameOf = cell => {
-    const lines = linesOf(cell);
+    const lines = linesIn(cell);
     const main = lines.filter(({ size }) => size > 0.9 * lines[0].size);
     return tidy(textOf(main));
   };
@@ -413,11 +412,11 @@ export function labelCells(table, isUnsure = false) {
   const hasWords = cell => textIn(cell).length > 3;
   // Several boxes in one cell stand beside the lines of the cell before: `1.` and `2.` below a text.
   const nameByLines = cell => {
-    const marks = linesOf(cell).flatMap(({ drawn }) => drawn.filter(({ form }) => form));
+    const marks = linesIn(cell).flatMap(({ drawn }) => drawn.filter(({ form }) => form));
     const before = cells.find(
       ({ row, column, colSpan }) => row === cell.row && column + colSpan === cell.column
     );
-    const lines = before ? linesOf(before) : [];
+    const lines = before ? linesIn(before) : [];
     const pairs = marks.map(({ form, place: [, low, , high] }) => {
       const level = lines.filter(({ base, size }) => base > low - 0.4 * size && base < high);
       return { form, line: level.length === 1 && level[0] };

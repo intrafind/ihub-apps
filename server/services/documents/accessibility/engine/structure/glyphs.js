@@ -56,6 +56,9 @@ export function median(values) {
   return sorted[Math.floor((sorted.length - 1) / 2)];
 }
 
+/** The lines in a cell of a table. */
+export const linesIn = ({ blocks = [] }) => blocks.flatMap(({ lines = [] }) => lines);
+
 /** Quarter turns of a text, or null for text that runs any other way or is mirrored. */
 function turnOf([a, b, c, d]) {
   const turns = Math.atan2(b, a) / (Math.PI / 2);

@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/engine/barExtremes
  */
 import { middleOf, shareIn } from './boxes.js';
+import { middleValue } from './letters.js';
 
 const FEWEST_BARS = 3;
 /** Points two bars of one chart may differ in their thickness. */
@@ -111,7 +112,7 @@ export function extremesOf(bars, chart) {
   const { isUpright, categories, categoryOf, seriesOf, writtenOf, numbers, isFrame } = chart;
   const along = isUpright ? 1 : 0;
   const thickOf = ({ box }) => box[3 - along] - box[1 - along];
-  const usual = bars.map(thickOf).sort((a, b) => a - b)[bars.length >> 1];
+  const usual = middleValue(bars.map(thickOf));
   const isUsual = bar => Math.abs(thickOf(bar) - usual) <= SAME_THICKNESS;
   const own = bars.filter(isUsual);
   const isGround = ({ box }) => own.filter(bar => shareIn(bar.box, box) > 0.9).length > 1;

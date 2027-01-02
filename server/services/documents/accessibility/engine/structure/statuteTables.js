@@ -9,16 +9,15 @@
  * @module services/documents/accessibility/engine/structure/statuteTables
  */
 import { around } from '../boxes.js';
-import { boxOf } from './glyphs.js';
+import { YEAR } from '../letters.js';
+import { boxOf, linesIn } from './glyphs.js';
 import { textOf } from './headings.js';
 import { isNumeric } from './textTable.js';
 
 /** The row that counts the columns stands no further down. */
 const LOWEST = 6;
-const YEAR = /^(?:19|20)\d\d$/;
 const PARAGRAPH = /^(?:§|Art\.|Artikel)\s?\d{1,3}\s?[a-z]?\.?$/;
 
-const linesIn = ({ blocks = [] }) => blocks.flatMap(({ lines = [] }) => lines);
 const textIn = cell => textOf(linesIn(cell)).trim();
 const isPlain = ({ blocks = [] }) => blocks.every(({ kind }) => kind === 'text');
 

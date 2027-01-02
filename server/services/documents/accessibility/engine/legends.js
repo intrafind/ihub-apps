@@ -10,6 +10,7 @@
  */
 import { gapsOf, heightOf, isBeside, join, middleOf, widthOf } from './boxes.js';
 import { joinClasses } from './classRows.js';
+import { saidBy, sizeOf, YEAR } from './letters.js';
 import { byPlace, nearIn } from './touching.js';
 
 /** What stands above a legend. */
@@ -44,7 +45,6 @@ const FEWEST_KEYS = 4;
 /** From one entry of a small legend to the next, in heights of a letter. */
 const TIGHT = 2.2;
 const COUNT = /^\(\s?\d[\d.\s]*\)$/;
-const YEARS = /^(?:19|20)\d\d$/;
 /** Shapes of one look and size. More are the points of a chart. */
 const MOST_ALIKE = 12;
 const MOST_POINTS = 5;
@@ -53,9 +53,6 @@ const MOST_UNDER = 12;
 const KEY = /^(\p{Lu}{1,2}|\d{1,2})(?:$|\s(?=\p{L}{3})(.+))/u;
 /** Other shapes among the entries of a legend, for each entry. */
 const MOST_STRAY = 8;
-
-const charOf = ({ code, says }) =>
-  says ?? (code === 2 ? '-' : code >= 32 ? String.fromCodePoint(code) : ' ');
 
 /**
  * Letters as the lines a reader sees: words on one line, close to each other.
@@ -69,7 +66,7 @@ export function linesOf(letters, widest = 0.8, isParted = () => false) {
   const lines = [];
   let last = null;
   for (const letter of letters) {
-    const char = charOf(letter);
+    const char = saidBy(letter);
     if (!char.trim()) {
       // The space some programs write inside of `ft` and other joined letters parts no words.
       const [end, right] = [letter.box?.[2], last?.box[2]];
@@ -77,8 +74,8 @@ export function linesOf(letters, widest = 0.8, isParted = () => false) {
       if (last && !isWithin) last.isSpaced = true;
       continue;
     }
-    const { fontSize, matrix } = letter.text;
-    const size = fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
+    const { matrix } = letter.text;
+    const size = sizeOf(letter);
     const length = Math.hypot(matrix[0], matrix[1]) || 1;
     const [cos, sin] = [matrix[0] / length, matrix[1] / length];
     let gap = Infinity;
@@ -200,7 +197,7 @@ function withoutTrees(lines) {
 /** `200`, `300`, `400` in one row are the scale of a map. Years are not. */
 const isScale = ({ entries }) =>
   entries.length > 2 &&
-  entries.every(text => /^\d+$/.test(text) && !YEARS.test(text)) &&
+  entries.every(text => /^\d+$/.test(text) && !YEAR.test(text)) &&
   entries.every(
     (text, at) => !at || Number(text) - Number(entries[at - 1]) === entries[1] - entries[0]
   ) &&
@@ -300,7 +297,7 @@ function runsOf(entries, heading, shapesNear) {
     // Years, each with a color of its own, are the series of a chart. Other numbers stand on it.
     const isOfYears =
       run.length > 1 &&
-      run.every(({ text }) => YEARS.test(text)) &&
+      run.every(({ text }) => YEAR.test(text)) &&
       new Set(run.map(({ sign }) => sign.look)).size === run.length;
     if (!isOfYears && run.every(({ text }) => /^[-−–\d.,\s]+$/.test(text))) return false;
     // The names of boxes or formulas: `b`, `c2`.

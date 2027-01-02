@@ -10,7 +10,8 @@
  *
  * @module services/documents/accessibility/engine/structure/meltedRows
  */
-import { boxAround, mostOf } from './glyphs.js';
+import { textIn } from '../letters.js';
+import { boxAround, linesIn, mostOf } from './glyphs.js';
 import { isNumeric } from './textTable.js';
 import { isRestOf } from './wrappedNames.js';
 
@@ -23,7 +24,6 @@ const LONGEST_GROUP = 48;
 const CODE = /[,;/]$/;
 const YEAR = /^(?:19|20)\d\d(?:\s?[/–-]\s?(?:\d\d){1,2})?$/;
 
-const linesIn = ({ blocks }) => blocks.flatMap(({ lines = [] }) => lines);
 const isValue = ({ text }) => isNumeric(text.trim()) && !CODE.test(text.trim());
 const isNear = (a, b) => Math.abs(a.base - b.base) < LEVEL * Math.max(a.size, b.size);
 
@@ -105,12 +105,7 @@ function columnsIn(table, [first, final]) {
 /** `insgesamt`, `männlich`, `weiblich` are names, `Bau von Straßen` and `und Wegen` are one. */
 function isGoingOn(above, below, edge) {
   const [upper, lower] = [above, below].map(({ lines }) => lines);
-  const [words] = [
-    upper
-      .map(({ text }) => text)
-      .join(' ')
-      .trim()
-  ];
+  const words = textIn(upper).trim();
   if (!/\s/.test(words) && !/-$/.test(words)) return false;
   return isRestOf(upper, lower, edge);
 }

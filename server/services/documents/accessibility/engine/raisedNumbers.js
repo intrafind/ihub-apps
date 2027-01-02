@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/raisedNumbers
  */
+import { signOf, sizeOf } from './letters.js';
 import { sayLetters } from './saidLetters.js';
 
 const RAISED = '⁰¹²³⁴⁵⁶⁷⁸⁹';
@@ -21,8 +22,7 @@ const LENGTHS = new Set(['m', 'km', 'dm', 'cm', 'mm', 'µm', 'μm']);
 const LONGEST_UNIT = 2;
 
 const isDigit = ({ code }) => code >= 48 && code <= 57;
-const isLetter = ({ code }) => /\p{L}/u.test(String.fromCodePoint(code || 32));
-const sizeOf = ({ text }) => text.fontSize * Math.hypot(text.matrix[2], text.matrix[3]);
+const isLetter = letter => /\p{L}/u.test(signOf(letter));
 
 /** How far a letter stands from another, along its text and up from it, and whether both run alike. */
 function placeOf(letter, before) {

@@ -115,9 +115,8 @@ export function openComposite(descendant, bytes) {
   const compact = isTrueType(bytes) ? null : (cffIn(bytes) ?? bytes);
   if (compact) {
     const program = new Cff(compact);
-    const isWrapped = compact !== bytes;
     const glyphOf = cid => (program.isCid ? program.glyphOfCid(cid) || -1 : cid);
-    return { program, isWrapped, compact, glyphOf, isOutline: false };
+    return { program, compact, glyphOf, isOutline: false };
   }
   const program = new Sfnt(bytes);
   const stream = streamIn(descendant, 'CIDToGIDMap');

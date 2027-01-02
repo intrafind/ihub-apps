@@ -8,6 +8,8 @@
  *
  * @module services/documents/accessibility/engine/struckText
  */
+import { isWhite } from './structure/shapes.js';
+import { signOf, tidy } from './letters.js';
 import { spell } from './readingView.js';
 import { sayLetters } from './saidLetters.js';
 import { nearIn } from './touching.js';
@@ -28,8 +30,7 @@ const THICKEST = 0.16;
 /** How far it may go on beside the words. Longer lines part rows, or are to be written on. */
 const LONGEST_END = 1.6;
 
-const isWhite = color => !color || color.every(value => value >= 250);
-const isSign = ({ code }) => /[\p{L}\p{N}\p{S}]/u.test(String.fromCodePoint(code || 32));
+const isSign = letter => /[\p{L}\p{N}\p{S}]/u.test(signOf(letter));
 
 /** Thin boxes of a page: `rects` are drawn in one go. */
 function linesOf({ shapes }) {
@@ -149,7 +150,7 @@ export function sayStruckText(plan, pages) {
   const word = SAYS[String(plan.language || '').slice(0, 2)] || SAYS.en;
   const wordsOf = letters => {
     for (const letter of letters) said.add(idOf(letter));
-    return `${word}: ${spell(letters).replace(/\s+/g, ' ').trim()} `;
+    return `${word}: ${tidy(spell(letters))} `;
   };
   sayLetters(plan, pages, { runsIn, wordsOf });
   // What is drawn in a picture is told by its description.

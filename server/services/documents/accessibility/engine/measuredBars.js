@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/engine/measuredBars
  */
 import { middleOf } from './boxes.js';
+import { middleValue } from './letters.js';
 
 const FEWEST_BARS = 3;
 const FEWEST_NUMBERS = 3;
@@ -59,7 +60,7 @@ export function measuredBars(bars, { isUpright, numbers, categoryOf, seriesOf })
   const scale = scaleOf(numbers, along);
   if (!scale) return [];
   const thickOf = ({ box }) => box[3 - along] - box[1 - along];
-  const usual = bars.map(thickOf).sort((a, b) => a - b)[bars.length >> 1];
+  const usual = middleValue(bars.map(thickOf));
   const own = bars.filter(bar => Math.abs(thickOf(bar) - usual) <= SAME_THICKNESS);
   if (own.length < FEWEST_BARS) return [];
   const found = own.map(bar => {

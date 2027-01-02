@@ -27,7 +27,7 @@ const FEWEST_COLORED = 2;
 const NAME = /\p{L}{2}/u;
 const LONGEST_NAME = 60;
 
-const isGray = color =>
+export const isGray = color =>
   !Array.isArray(color) || Math.max(...color) - Math.min(...color) < 0.05 * Math.max(...color, 1);
 
 /** The corner of each curve that is closest to a number, when it is close enough. */

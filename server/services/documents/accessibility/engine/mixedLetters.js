@@ -9,6 +9,7 @@
  *
  * @module services/documents/accessibility/engine/mixedLetters
  */
+import { signOf, sizeOf } from './letters.js';
 import { sayLetters } from './saidLetters.js';
 
 /** In the size of the letters: a step back, a letter in the same line, a gap between two words. */
@@ -20,9 +21,6 @@ const MOST_LETTERS = 200;
 const FEW_LETTERS = 60;
 const FROM_THE_RIGHT = /[\u0590-\u08ff]/;
 const HYPHEN = /[\u0002\u00ad-]$/;
-
-const textOf = ({ code }) => String.fromCodePoint(code || 32);
-const sizeOf = ({ text }) => text.fontSize * Math.hypot(text.matrix[2], text.matrix[3]) || 1;
 
 /** Where the letters stand along and across the text of the first one, or null for a slanted mix. */
 function placesOf(letters) {
@@ -96,7 +94,7 @@ function wordsIn(places, size) {
     .map(line =>
       line.reduce((words, { letter, from }, at) => {
         const isApart = at > 0 && from - line[at - 1].to > WORD_GAP * size;
-        return words + (isApart ? ' ' : '') + textOf(letter);
+        return words + (isApart ? ' ' : '') + signOf(letter);
       }, '')
     )
     .reduce((words, line) => {
@@ -119,7 +117,7 @@ export function sayMixedLetters(plan, pages) {
   const runsIn = letters => {
     const own = letters.filter(isDrawn);
     if (own.length < 3 || own.length > MOST_LETTERS) return [];
-    if (FROM_THE_RIGHT.test(own.map(textOf).join(''))) return [];
+    if (FROM_THE_RIGHT.test(own.map(signOf).join(''))) return [];
     const places = placesOf(own);
     return places && isMixed(places, sizeOf(own[0])) ? [{ from: 0, to: letters.length }] : [];
   };

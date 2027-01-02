@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/engine/structure/running
  */
 import { around, heightOf, isInside } from '../boxes.js';
+import { textIn } from '../letters.js';
 import { isBold, last, linesOf, median, leastOf, mostOf } from './glyphs.js';
 import { gridRules, gridsOf, mergedRules, visibleRules } from './shapes.js';
 import { isWholeUnit } from './tableNames.js';
@@ -499,7 +500,7 @@ function keepWhole(states, usual) {
   const isGone = ({ drawn }) => drawn.some(({ isRunning }) => isRunning);
   for (const state of states) {
     if (!state.glyphs.some(({ isRunning }) => isRunning)) {
-      for (const run of titlesOf(state, usual)) said.add(run.map(({ text }) => text).join(' '));
+      for (const run of titlesOf(state, usual)) said.add(textIn(run));
       continue;
     }
     for (const run of titlesOf(state, usual)) {
@@ -645,7 +646,7 @@ export function dropRepeated(blocks, states) {
   for (const block of blocks) {
     let key = null;
     if (block.kind === 'text' && (block.isAskew || (block.isTurned && isAtEdge(block)))) {
-      key = normal(block.lines.map(({ text }) => text).join(' '));
+      key = normal(textIn(block.lines));
     } else if (block.kind === 'figure' && !block.links && !block.isScan && !isLarge(block)) {
       // Charts at the same place have numbers of their own.
       const words = (block.glyphs || []).map(({ char }) => char).join('');

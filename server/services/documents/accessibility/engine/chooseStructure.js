@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/chooseStructure
  */
 
+import { HEADING } from './letters.js';
 import { putSignsIn } from './signsInOld.js';
 import { hasTornTables } from './tornTables.js';
 
@@ -40,7 +41,7 @@ function orderOf(nodes) {
 }
 
 const headingsOf = roles =>
-  Object.entries(roles).reduce((sum, [role, count]) => sum + (/^H\d?$/.test(role) ? count : 0), 0);
+  Object.entries(roles).reduce((sum, [role, count]) => sum + (HEADING.test(role) ? count : 0), 0);
 
 /** What stands in a text and is no text of its own. */
 const IN_TEXT = /^(?:Span|Link|Quote|Reference|Code|BibEntry|Annot|Form|Lbl)$/;

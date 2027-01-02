@@ -9,13 +9,13 @@
  * @module services/documents/accessibility/engine/mapWords
  */
 import { factsOf } from './chartFacts.js';
+import { HEADING } from './letters.js';
 
 const FEWEST_ENTRIES = 3;
 /** Of the entries. Signs and heights beside lines look like a legend too. */
 const MOST_WITH_WORDS = 0.7;
 const WORD = /\p{L}{4}/u;
 const FEWEST_HEADS = 2;
-const HEADING = /^H\d?$/;
 /** Points between the left edge of a heading and the signs of its entries. */
 const BESIDE = 6;
 /** Heights of a heading between it and its first sign. */

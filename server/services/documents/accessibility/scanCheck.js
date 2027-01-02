@@ -9,6 +9,7 @@
  *
  * @module services/documents/accessibility/scanCheck
  */
+import { middleValue } from './engine/letters.js';
 import { cutOut, hasInk, inkRows, inkSpan, isPiece, roomBetweenDigits } from './scanPicture.js';
 
 /** Recognition is this sure of a number that needs no second look, of 100. */
@@ -32,7 +33,6 @@ const MOST_WIDTH = 0.4;
 const LEAST_COLUMN = 3;
 
 const heightOf = ({ y0, y1 }) => y1 - y0;
-const middle = values => [...values].sort((a, b) => a - b)[values.length >> 1] ?? 0;
 const digitsOf = text => text.replace(/\D/g, '');
 const around = boxes => ({
   x0: Math.min(...boxes.map(({ x0 }) => x0)),
@@ -297,7 +297,7 @@ class PageCheck {
     const sure = lines.filter(({ words }) =>
       words.some(({ confidence }) => confidence >= LEAST_KEPT)
     );
-    const usual = middle(sure.map(({ bbox }) => heightOf(bbox)));
+    const usual = middleValue(sure.map(({ bbox }) => heightOf(bbox)));
     if (sure.length < 5 || !usual) return lines;
     const { width } = this.picture;
     const column = around(sure.map(({ bbox }) => bbox));
@@ -364,7 +364,7 @@ class PageCheck {
         .filter(({ text, confidence }) => confidence && isNumber(text))
         .map(word => ({ line, word }))
     );
-    const usual = middle(numbers.map(({ word }) => heightOf(word.bbox)));
+    const usual = middleValue(numbers.map(({ word }) => heightOf(word.bbox)));
     if (numbers.filter(({ word }) => WITH_COMMA.test(word.text)).length < LEAST_COLUMN) return;
     /** How many decimals the column of a number has. */
     const decimalsOf = new Map();
@@ -403,7 +403,7 @@ class PageCheck {
         .filter(({ text, isUnsure }) => isUnsure || isNumber(text) || /^\d$/.test(text))
         .map(word => ({ line, word }))
     );
-    const usual = middle(numbers.map(({ word }) => heightOf(word.bbox)));
+    const usual = middleValue(numbers.map(({ word }) => heightOf(word.bbox)));
     if (numbers.length < 2 * LEAST_COLUMN || !usual) return;
     const real = columnsOf(numbers, usual);
     for (const line of new Set(numbers.map(({ line: own }) => own))) {

@@ -10,6 +10,7 @@
 import { pageOf } from '../planNodes.js';
 import { gapOf } from './boxes.js';
 import { isDescription } from './chooseStructure.js';
+import { lettersOf, textIn } from './letters.js';
 import { repeatOf } from './repeatedWords.js';
 
 /** What office programs write when nobody describes a picture. */
@@ -24,7 +25,6 @@ const SMALLEST_AREA = 5000;
 /** Share of a description that may stand beside the words of the caption. */
 const MOST_NEW = 0.15;
 
-const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 function repeats(alt, text) {
   const [own, other] = [lettersOf(alt), lettersOf(text)];
   if (!own || !other) return !own;
@@ -50,7 +50,7 @@ export function findEmptyWords(nodes) {
       parts.forEach(visit);
       // A caption in parts: its number, its words.
       if (parts.length > 1 && parts.every(({ text, box }) => text && box)) {
-        texts.push({ ...parts[0], text: parts.map(({ text }) => text).join(' ') });
+        texts.push({ ...parts[0], text: textIn(parts) });
       }
     }
   };

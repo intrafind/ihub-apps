@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/scanDoubts
  */
+import { middleValue } from './engine/letters.js';
 
 /** `3`, `3.`, `3.12`, `(3)`, and what stands behind `§`. */
 const SECTION = /^\(?((?:\d{1,2}\.){0,3})(\d{1,3})[.)]?$/;
@@ -24,8 +25,6 @@ const SURE_HEADING = 75;
 const LONGEST_HEADING = 25;
 
 const heightOf = ({ y0, y1 }) => y1 - y0;
-const middleOf = values => [...values].sort((a, b) => a - b)[values.length >> 1];
-
 /**
  * How many numbers of sections do not go on by one, in rows that otherwise do. A row may begin again.
  *
@@ -73,10 +72,10 @@ export function leftOut(words, kept) {
 export function unsureInHeadings(lines) {
   const tall = lines.flatMap(({ words }) => {
     const own = words.filter(({ text }) => WORD.test(text));
-    return own.length ? [{ words: own, height: middleOf(own.map(w => heightOf(w.bbox))) }] : [];
+    return own.length ? [{ words: own, height: middleValue(own.map(w => heightOf(w.bbox))) }] : [];
   });
   if (tall.length < 3) return [];
-  const usual = middleOf(tall.map(({ height }) => height));
+  const usual = middleValue(tall.map(({ height }) => height));
   const most = Math.max(...tall.map(({ height }) => height));
   if (most < LARGER * usual) return [];
   const words = tall.filter(({ height }) => height > 0.8 * most).flatMap(line => line.words);

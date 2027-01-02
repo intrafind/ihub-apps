@@ -8,10 +8,10 @@
  *
  * @module services/documents/accessibility/engine/structure/cards
  */
+import { TOWN } from '../letters.js';
 import { median } from './glyphs.js';
 import { isNumeric } from './textTable.js';
 
-const TOWN = /^(?:[A-Z]{1,2}[- ]?)?\d{5} \p{Lu}/u;
 /** How to reach somebody, with its value: a name such as `Phone` alone is the name of a row. */
 const REACHED =
   /^(?:(?:tel(?:efon)?|phone|fax|telefax|mobil(?:e|telefon)?)\b[.:]{0,2}\s?[+(\d]|(?:e-?mail:?\s?)?\S+@\S+\.\p{L}{2,}$|(?:https?:\/\/|www\.)\S+$)/iu;

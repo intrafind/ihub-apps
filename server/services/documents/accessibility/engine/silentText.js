@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/silentText
  */
 import { join } from './boxes.js';
+import { countLetters, signOf } from './letters.js';
 
 /** Headers and footers stand in this outer share of a page. */
 const EDGE = 0.12;
@@ -24,7 +25,6 @@ const DIGITS = { i: 1, v: 5, x: 10, l: 50, c: 100, d: 500, m: 1000 };
 const COUNTED = 3;
 
 const plainKey = key => key.split('#')[0];
-const signsIn = text => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
 const lettersOf = text => text.replace(/[^\p{L}]/gu, '');
 /** A line without its numbers, which can be those of the page. */
 const nameOf = text => {
@@ -88,7 +88,7 @@ function linesOf(characters) {
     const size = Math.max(3, t - b, before ? before[3] - before[1] : 0);
     const isLevel = before && (Math.abs(before[1] - b) < 0.6 * size || Math.abs(before[0] - l) < 3);
     const gap = before ? Math.max(l - before[2], before[0] - r, b - before[3], before[1] - t) : 0;
-    const sign = String.fromCodePoint(character.code || 32);
+    const sign = signOf(character);
     if (isLevel && gap < 3 * size) {
       line.text += gap > 0.2 * size ? ` ${sign}` : sign;
       line.box = join(line.box, character.box);
@@ -181,7 +181,7 @@ export function silentLines(plan, pages) {
     cells.every(([left]) => left >= r) || cells.every(([, , right]) => right <= l);
   return texts.flatMap(({ silent, cells }, page) =>
     silent.flatMap(({ text, box }) => {
-      if (!signsIn(text)) return [];
+      if (!countLetters(text)) return [];
       const isOuter = isAtEdge(box, pages[page]);
       const isRow = isInRow(box, cells);
       // The number of the page, also a Roman one, and one that stands beside a whole table.
@@ -204,7 +204,7 @@ export function silentLines(plan, pages) {
         /\p{L}/u.test(text) &&
         [-1, 0, 1].some(dx => heardAt.has(`${Math.round(box[0] / 6) + dx}/${text}`));
       if (isHeadAgain) return [];
-      const isSame = signsIn(text) > 3 && pagesAt.get(stand({ box }, text)).size > 1;
+      const isSame = countLetters(text) > 3 && pagesAt.get(stand({ box }, text)).size > 1;
       if (isSame && isAtEdge(box, pages[page], INNER)) return [];
       return [{ page, text, box }];
     })
