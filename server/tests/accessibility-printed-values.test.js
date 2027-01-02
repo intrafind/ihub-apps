@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { namedRows } from '../services/documents/accessibility/engine/namedRows.js';
+import { markPageTitles } from '../services/documents/accessibility/engine/pageTitles.js';
 import {
   sayPrintedValues,
   valueRows
@@ -316,5 +317,38 @@ describe('a description that says north without an arrow', () => {
     const { alt, asked } = await wordsAfter([{ ...guess, north: 'up' }]);
     assert.equal(asked.length, 1);
     assert.match(alt, /Im Norden/);
+  });
+});
+
+describe('the title of a page with a picture below it', () => {
+  /** Three pages with a heading and a text, and a page with a text over a picture. */
+  const planWith = ({ x = 60, size = 18, heads = 3 } = {}) => {
+    const pages = [];
+    const children = [];
+    const on = (page, node) => {
+      children.push({ ...node, id: children.length + 1, content: [{ ...node.content[0], page }] });
+    };
+    for (let at = 0; at < heads; at += 1) {
+      const { write, page } = sheet();
+      on(at, write('Costs of the plan', 60, 780, { role: 'H2', size: 18 }));
+      on(at, write(SENTENCE, 60, 700));
+      pages.push(page);
+    }
+    const { write, page } = sheet();
+    on(heads, { role: 'Figure', box: [60, 40, 500, 760], content: [{ keys: [] }] });
+    on(heads, write('Traffic in the town', x, 780, { size }));
+    pages.push(page);
+    const plan = { children };
+    markPageTitles(plan, pages);
+    return plan.children.slice(-2).map(({ role }) => role);
+  };
+
+  it('is a heading like those of the other pages, and read first', () => {
+    assert.deepEqual(planWith(), ['H2', 'Figure']);
+  });
+
+  it('stays a text at another place, in other letters, or with few pages like it', () => {
+    for (const other of [{ x: 90 }, { size: 11 }, { heads: 2 }])
+      assert.deepEqual(planWith(other), ['Figure', 'P']);
   });
 });

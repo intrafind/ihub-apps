@@ -46,6 +46,7 @@ import { checkOldLayers } from './engine/oldLayer.js';
 import { readOldStructure } from './engine/oldStructure.js';
 import { dropRemains } from './engine/deletedObjects.js';
 import { removeUnused } from './engine/pdfObjects.js';
+import { markPageTitles } from './engine/pageTitles.js';
 import { sayPrintedValues } from './engine/printedValues.js';
 import { planStructure } from './engine/planStructure.js';
 import { freeOtherPages } from './engine/onePage.js';
@@ -348,6 +349,7 @@ export async function repairPdf(bytes, options = {}) {
       dropBoxLetters(plan, pages);
       moveFieldsApart(plan, pages);
     }
+    if (first && !old.isKept) markPageTitles(plan, pages);
     if (first) freeDataRows(plan, pages);
     normalizePlan(plan, pages);
     // Also what an author tagged: a tree that looks careful can have a wrong head on every page.
