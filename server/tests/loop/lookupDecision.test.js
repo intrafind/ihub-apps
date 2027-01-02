@@ -132,6 +132,24 @@ test('no search needed: the turn is the one without the question', async () => {
   assert.equal(result.usage.promptTokens, 200);
 });
 
+test('a decision that uses up the tokens: one last call, without tools', async () => {
+  const { result, requests } = await run([calls('answer_directly'), says('Short')], {
+    policies: { tools: { choice: 'decide' }, budgets: { maxTokensPerRun: 105 } }
+  });
+  assert.equal(result.content, 'Short');
+  assert.equal(requests.length, 2);
+  assert.deepEqual(offered(requests[1]), []);
+});
+
+test('the decision does not have to fit the form of the answer', async () => {
+  const { requests } = await run([calls('answer_directly'), says('{}')], {
+    options: { responseSchema: { type: 'object', properties: {} } }
+  });
+  assert.equal(requests[0].body.responseSchema ?? null, null);
+  assert.equal(requests[0].body.responseFormat ?? null, null);
+  assert.equal(requests[1].body.responseFormat, 'json');
+});
+
 test('no usable decision: the turn goes on without', async () => {
   for (const first of [
     says('It was 12.82 in 2025'),

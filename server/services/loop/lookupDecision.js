@@ -17,6 +17,7 @@
  *
  * @module services/loop/lookupDecision
  */
+import { matchTool } from './toolArgs.js';
 import { isToolChoiceRejection, markForcedToolUseUnavailable } from './toolChoice.js';
 
 /** The way out of the forced call. */
@@ -127,6 +128,9 @@ export async function decideLookup({
         tools: [...searchTools, ANSWER_DIRECTLY_TOOL],
         toolChoice: 'required',
         nativeWebSearch: null,
+        // The form of the answer is not that of this decision.
+        responseSchema: null,
+        responseFormat: null,
         maxTokens: MAX_OUTPUT_TOKENS,
         thinkingEnabled: false
       },
@@ -148,10 +152,11 @@ export async function decideLookup({
     return { decision: 'failed', response: null };
   }
   const calls = (response?.toolCalls || []).filter(call => call.function?.name?.trim());
-  const names = new Set(searchTools.flatMap(tool => [tool.id, tool.name]));
   // Cut off at the output limit: the query may be half a query.
   const searches =
-    response.finishReason === 'length' ? [] : calls.filter(call => names.has(call.function.name));
+    response.finishReason === 'length'
+      ? []
+      : calls.filter(call => matchTool(call.function.name, searchTools));
   const direct = calls.some(call => call.function.name === ANSWER_DIRECTLY_TOOL.id);
   return {
     decision: searches.length > 0 ? 'search' : direct ? 'direct' : 'failed',

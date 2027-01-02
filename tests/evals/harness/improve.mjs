@@ -25,6 +25,7 @@
  * `--rounds 0` tries no change and only collects such runs.
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -207,16 +208,20 @@ export function exampleOf(record, dumps) {
   // Only while it ran: the next run may have the same words.
   const from = Date.parse(record.startedAt);
   const to = Date.parse(record.endedAt);
-  const request = dumps
+  const requests = dumps
     .filter(dump => dump.at >= from && dump.at <= to && Array.isArray(dump.body?.messages))
     .filter(({ body }) =>
       body.messages.some(
         message => message.role === 'user' && asText(message.content).includes(record.prompt)
       )
     )
-    .sort((a, b) => a.body.messages.length - b.body.messages.length || a.at - b.at)
-    .at(-1);
+    .sort((a, b) => a.body.messages.length - b.body.messages.length || a.at - b.at);
+  const request = requests.at(-1);
   if (!request) return null;
+  // The same messages twice: the first answer was thrown away (its reasoning had used up the
+  // output limit), so its thought does not belong to the answer that was kept.
+  const sent = requests.map(({ body }) => JSON.stringify(body.messages));
+  const steps = new Set(sent).size === sent.length ? record.steps : [];
   const messages = [...request.body.messages, { role: 'assistant', content: record.answer }];
   return {
     task: record.task,
@@ -225,8 +230,8 @@ export function exampleOf(record, dumps) {
     model: record.model,
     tools: request.body.tools || [],
     // `reasoning` says whether the thoughts are in the messages.
-    reasoning: withReasoning(messages, record.steps) !== null,
-    messages: withReasoning(messages, record.steps) ?? messages
+    reasoning: withReasoning(messages, steps) !== null,
+    messages: withReasoning(messages, steps) ?? messages
   };
 }
 
@@ -393,8 +398,13 @@ async function main() {
   // Without a round the good runs are all that is wanted: examples to train on.
   if (rounds === 0) {
     const stayed = kept('kept.json');
-    const records = await withIhub(stayed, () => runAll('collected'));
+    // Runs with other instructions are other runs.
+    const lane = stayed.length
+      ? `collected-${crypto.createHash('sha256').update(JSON.stringify(stayed)).digest('hex').slice(0, 8)}`
+      : 'collected';
+    const records = await withIhub(stayed, () => runAll(lane));
     console.log(`${records.filter(isRight).length} of ${records.length} runs are fully right.`);
+    removeDisposableContents(root, contentsName);
     return;
   }
 

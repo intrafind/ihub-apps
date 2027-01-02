@@ -57,8 +57,14 @@ function budget(seed, german) {
         name: 'amounts are formulas',
         weight: 2,
         test: ({ files }) =>
-          files.flatMap(f => f.formulas || []).filter(x => /\*|PRODUCT/i.test(x)).length >=
-          items.length
+          // Cell times cell: with a number written in, a change of the cell changes nothing.
+          files
+            .flatMap(f => f.formulas || [])
+            .filter(x =>
+              /\$?[A-Z]{1,3}\$?\d+\s*\*\s*\$?[A-Z]{1,3}\$?\d|PRODUCT\(\s*\$?[A-Z]{1,3}\$?\d/i.test(
+                x
+              )
+            ).length >= items.length
       },
       {
         name: 'the rates are cells of their own',
@@ -141,6 +147,8 @@ function reorder(seed, german) {
     pack: random.pick([5, 10, 12, 20, 25]),
     price: random.int(120, 9900) / 100
   }));
+  // At least one article has to be ordered.
+  if (articles.every(a => a.stock >= a.minimum)) articles[0].stock = 0;
   const low = articles.filter(a => a.stock < a.minimum);
   const total = low.reduce((sum, a) => sum + round2(a.pack * a.price), 0);
   const dearest = [...low].sort((a, b) => b.pack * b.price - a.pack * a.price)[0];
@@ -326,6 +334,8 @@ function meeting(seed, german) {
     if (i !== free) for (const name of people) if (random.next() < 0.3) busy[name].add(i);
   });
   const found = slots[free];
+  // 11, 11:00 or 11.00, but not 11:30.
+  const full = '(?!\\d|[:.]\\d*[1-9])';
   return {
     kind: 'common-hour',
     files: [
@@ -351,7 +361,7 @@ function meeting(seed, german) {
     checks: [
       says(
         'the earliest hour',
-        `${found.day}[^.\\n]{0,40}?(?<!\\d)0?${found.hour}(?!\\d)|(?<!\\d)0?${found.hour}(?!\\d)[^.\\n]{0,40}?${found.day}`,
+        `${found.day}[^.\\n]{0,40}?(?<!\\d)0?${found.hour}${full}|(?<!\\d)0?${found.hour}${full}[^.\\n]{0,40}?${found.day}`,
         2
       ),
       {

@@ -182,6 +182,10 @@ describe('running a query', () => {
     );
     const once = await ask('SELECT sum(amount) FROM (SELECT DISTINCT * FROM orders)');
     assert.deepEqual(once, { columns: ['sum(amount)'], rows: [[18]], more: false });
+    // These two count a repeated row as often as it is there.
+    for (const sql of ['SELECT count(DISTINCT id), sum(amount)', 'SELECT DISTINCT sum(amount)']) {
+      assert.equal((await ask(`${sql} FROM orders`)).notes.length, 1, sql);
+    }
     assert.equal((await ask('')).tables[0].repeatedRows, 1);
   });
 
@@ -196,6 +200,20 @@ describe('running a query', () => {
     }
     // The list of tables stays as it was described.
     assert.deepEqual((await run('SELECT name FROM sqlite_master')).rows, [['sales']]);
+  });
+
+  it('leaves quoted text alone, and takes file names with an apostrophe or a reserved start', async () => {
+    const text = "read_csv('sales.csv')";
+    const asText = `'${text.replaceAll("'", "''")}'`;
+    assert.deepEqual((await run(`SELECT ${asText} /* ${text} */`)).rows, [[text]]);
+    const loadFiles = async () => [
+      csv("Anna's list.csv", 'id;amount\nA1;10\n'),
+      csv('sqlite_export.csv', 'id;amount\nA1;7\n')
+    ];
+    const { rows, error } = await run("SELECT amount FROM read_csv('Anna''s list.csv')", {
+      loadFiles
+    });
+    assert.deepEqual(rows, [[10]], error);
   });
 
   it('refuses everything but reading', async () => {

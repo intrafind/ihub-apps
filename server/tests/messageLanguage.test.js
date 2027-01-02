@@ -52,6 +52,19 @@ test('names the language of the newest message, or of the one before a short rep
   assert.equal(answerLanguageLine([]), '');
 });
 
+test('a message in two languages names none, and no earlier one either', () => {
+  const question = user('What is the minimum wage in this country?');
+  const mixed = 'Please summarize: Der Vertrag ist für die Kunden und nicht für das Lager.';
+  assert.equal(languageOfMessage(mixed), null);
+  assert.equal(answerLanguageLine([question, user(mixed)]), '');
+  assert.equal(
+    languageOfMessage(
+      'Bitte fasse zusammen: Der Vertrag ist für die Kunden und nicht für das Lager.'
+    ),
+    'German'
+  );
+});
+
 test('leaves an app with a template of its own alone', () => {
   const text = 'This is the text of the letter for you.';
   const template = { en: 'Translate into {{targetLanguage}}: {{content}}' };

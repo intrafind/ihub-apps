@@ -73,12 +73,33 @@ function normalize(groups) {
     const [first, second] = worded.match(/\d+/g);
     return `d:${second}-${two(month)}-${two(first)}`;
   }
-  const digits = groups.num.replace(/[.,]/g, '');
   if (groups.pct) return `p:${groups.num.replace(',', '.')}`;
+  const digits = groups.num.replace(/[.,]/g, '');
   // A year or a small whole number stands on every page.
   if (!/[.,]/.test(groups.num) && (digits.length < 3 || /^(19|20)\d\d$/.test(digits))) return null;
-  // `8.850` and `8,850` are one amount; `1.600` and `1.6` are not told apart from `16`.
-  return digits.length < 2 ? null : `n:${digits}`;
+  return digits.length < 2 ? null : valueOf(groups.num);
+}
+
+/**
+ * A number without the signs that only make it readable: `8.850`, `8,850` and `8850` are one
+ * amount, `14,60` and `14.60` another one than `1460`. `3.5.16` is a version and keeps its parts.
+ */
+function valueOf(number) {
+  const signs = number.match(/[.,]/g) || [];
+  const grouped = (text, sign) => {
+    const [head, ...rest] = text.split(sign);
+    return /^[1-9]\d{0,2}$/.test(head) && rest.every(part => /^\d{3}$/.test(part));
+  };
+  if (signs.length === 0) return `n:${number}`;
+  const [first] = signs;
+  if (signs.every(sign => sign === first)) {
+    if (grouped(number, first)) return `n:${number.replaceAll(first, '')}`;
+    return signs.length === 1 ? `n:${number.replace(',', '.')}` : `v:${number}`;
+  }
+  // Two signs: the last one is the decimal point, and the other one may only group.
+  const at = number.lastIndexOf(signs.at(-1));
+  const whole = number.slice(0, at);
+  return grouped(whole, first) ? `n:${whole.replaceAll(first, '')}.${number.slice(at + 1)}` : null;
 }
 
 /**
@@ -96,7 +117,7 @@ export function figuresOf(text) {
 }
 
 /** A figure that says enough to be looked up; `3.5` or `12,5` only helps to confirm another one. */
-const isTelling = key => !key.startsWith('n:') || key.length >= 5;
+const isTelling = key => !key.startsWith('n:') || key.replace(/\D/g, '').length >= 3;
 
 const wordsOf = text =>
   new Set((text.toLowerCase().match(/\p{L}{5,}/gu) || []).filter(word => !MONTH_OF.has(word)));
@@ -118,7 +139,7 @@ function backing(keys, words, page) {
   return best;
 }
 
-/** The passages of an answer: lines, and of a table row the cells that hold figures. */
+/** The passages of an answer: lines, and a table row up to its last cell with a figure. */
 function passagesOf(answer) {
   const withoutCode = answer.replace(/```[\s\S]*?(```|$)/g, match => match.replace(/[^\n]/g, ' '));
   const passages = [];
@@ -126,9 +147,18 @@ function passagesOf(answer) {
     // A heading, or a line that only announces what follows.
     if (!line.trim() || /^\s*#/.test(line) || /:\**\s*$/.test(line)) continue;
     if (/^\s*\|/.test(line)) {
-      const cells = line.split('|').map(cell => cell.trim());
-      const last = cells.findLast(cell => figuresOf(cell).some(({ key }) => isTelling(key)));
-      if (last) passages.push({ text: last, context: line });
+      const cells = line.split('|');
+      const last = cells.findLastIndex(cell => figuresOf(cell).some(({ key }) => isTelling(key)));
+      // With the cells before it: two rows can hold the same figure.
+      if (last >= 0) {
+        passages.push({
+          text: cells
+            .slice(0, last + 1)
+            .join('|')
+            .trimEnd(),
+          context: line
+        });
+      }
     } else {
       passages.push({ text: line.trim(), context: line });
     }

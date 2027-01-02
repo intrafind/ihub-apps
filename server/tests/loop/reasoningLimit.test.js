@@ -21,7 +21,10 @@ async function run(script, model = { ...MODELS.openai, thinking: { enabled: true
   const { client } = makeClient({
     maxRetries: 0,
     transport: request => {
-      requests.push(request);
+      // A copy: the loop goes on writing into the same list of messages.
+      requests.push(
+        structuredClone({ body: { ...request.body, messages: request.body.messages } })
+      );
       return sseResponse(left.shift());
     }
   });

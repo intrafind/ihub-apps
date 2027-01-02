@@ -886,8 +886,7 @@ export class AgentLoop {
           const availableTools = tools.filter(
             t => !ctx.disabledTools.has(t.id) && !(wrapUp && gathers(t))
           );
-          const offeredTools =
-            availableTools.length > 0 && !forceFinish ? availableTools : undefined;
+          let offeredTools = availableTools.length > 0 && !forceFinish ? availableTools : undefined;
           ctx.offeredTools = offeredTools || [];
 
           // "Call a tool first": forced through the provider where the model
@@ -965,6 +964,13 @@ export class AgentLoop {
                 finishReason: response.finishReason,
                 usage: normalizeUsage({ promptTokens: 0, completionTokens: 0 }, 'provider')
               };
+            } else if (tokensUsedUp()) {
+              // The decision took the last tokens: this call is the last one, without tools.
+              closeTokenBudget(iteration);
+              offeredTools = undefined;
+              ctx.offeredTools = [];
+              choicePlan = { ...choicePlan, force: false, nudge: null };
+              callMessageCount = ctx.messages.length;
             }
           }
           const stream = decided

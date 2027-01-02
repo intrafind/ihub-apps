@@ -230,6 +230,12 @@ describe('the improvement loop', () => {
       messages: [ask, call, result, { role: 'assistant', content: 'Done.' }]
     });
     expect(exampleOf(record, [{ at: at + 1000, body: { contents: [] } }])).toBeNull();
+    // Asked twice with the same messages: the first answer was thrown away with its thought.
+    const thought = { kind: 'thought', text: 'Let me see' };
+    const asked = { at: at + 1000, body: { messages: [ask] } };
+    const thinking = { ...record, steps: [thought] };
+    expect(exampleOf(thinking, [asked]).reasoning).toBe(true);
+    expect(exampleOf(thinking, [asked, { ...asked, at: at + 2000 }]).reasoning).toBe(false);
   });
 
   it('puts the thought of each model call into its message', () => {
@@ -269,6 +275,8 @@ describe('the improvement loop', () => {
       expect(known.has(JSON.stringify(task.files))).toBe(false);
       known.add(JSON.stringify(task.files));
     }
+    // No set may fail to build, whatever its numbers.
+    expect(tasksOf('practice-179494')).toHaveLength(14);
     const held = tasksOf('held').map(task => task.prompt);
     for (const task of tasksOf('practice-2')) expect(held).not.toContain(task.prompt);
     expect(() => tasksOf('practice-0')).toThrow(/Unknown split/);

@@ -52,15 +52,24 @@ function nameByFile(database, tables) {
   const taken = new Set(tables.map(table => table.name.toLowerCase()));
   for (const { name, file } of tables) {
     const key = file.toLowerCase();
-    if (taken.has(key) || tables.filter(t => t.file.toLowerCase() === key).length > 1) continue;
+    // SQLite keeps names that start with `sqlite_` for itself.
+    if (
+      key.startsWith('sqlite_') ||
+      taken.has(key) ||
+      tables.filter(t => t.file.toLowerCase() === key).length > 1
+    )
+      continue;
     database.exec(`CREATE TEMP VIEW ${quoted(file)} AS SELECT * FROM main.${quoted(name)}`);
   }
 }
 
 /** `read_csv('orders.csv')`, as other databases read a file, means the table of that file. */
+const FILE_READ_RE =
+  /--[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]|'(?:[^']|'')*'|\bread_(?:csv|csv_auto|xlsx)\s*\(\s*'((?:[^']|'')+)'[^()]*\)/gi;
 const withoutFileReads = sql =>
-  sql.replace(/\bread_(?:csv|csv_auto|xlsx)\s*\(\s*'([^']+)'[^()]*\)/gi, (_call, file) =>
-    quoted(file.split(/[\\/]/).at(-1))
+  // Quoted text and comments match first, and stay as they are.
+  sql.replace(FILE_READ_RE, (match, file) =>
+    file ? quoted(file.replaceAll("''", "'").split(/[\\/]/).at(-1)) : match
   );
 
 /** The rows that fit the limits. They are counted here, so nothing huge reaches the server. */
@@ -105,7 +114,9 @@ function repeatedRows(rows) {
  * did. So a result that may contain them says that they are there.
  */
 function repeatNotes(tables, sql) {
-  if (/\bdistinct\b/i.test(sql)) return [];
+  // `count(DISTINCT id)` and `SELECT DISTINCT sum(amount)` still add up every row.
+  if (/\bselect\s+distinct\b(?!\s+(?:sum|count|avg|total|min|max|group_concat)\s*\()/i.test(sql))
+    return [];
   const text = sql.toLowerCase();
   return tables
     .filter(

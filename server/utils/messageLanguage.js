@@ -32,12 +32,16 @@ const LANGUAGES = Object.entries(WORDS).map(([name, words]) => [name, new Set(wo
 /** How much of a long message is read. */
 const MAX_CHARS = 4000;
 
-function languageOfPassage(text) {
+function hitsOf(text) {
   const words = text.toLowerCase().match(/\p{L}+/gu) || [];
-  const [best, second] = LANGUAGES.map(([name, known]) => ({
+  return LANGUAGES.map(([name, known]) => ({
     name,
     hits: words.filter(word => known.has(word)).length
   })).sort((a, b) => b.hits - a.hits);
+}
+
+function languageOfPassage(text) {
+  const [best, second] = hitsOf(text);
   return best.hits >= 2 && best.hits >= 2 * second.hits ? best.name : null;
 }
 
@@ -52,16 +56,29 @@ function languageOfPassage(text) {
  * @returns {string|null}
  */
 export function languageOfMessage(text) {
+  return read(text).language;
+}
+
+/** The language of a message, and whether it is unclear because there are two of them. */
+function read(text) {
   const lines = String(text || '')
     .split('\n')
     .map(line => line.trim())
     .filter(Boolean);
-  if (!lines.length) return null;
+  if (!lines.length) return { language: null, mixed: false };
   const language = languageOfPassage(lines.join('\n').slice(0, MAX_CHARS));
-  if (!language || lines.length === 1) return language;
-  if (languageOfPassage(lines[0].slice(0, MAX_CHARS)) !== language) return null;
+  const first = languageOfPassage(lines[0].slice(0, MAX_CHARS));
   const last = languageOfPassage(lines.at(-1).slice(-MAX_CHARS));
-  return last === null || last === language ? language : null;
+  // "Please summarize: Der Vertrag …", on one line: no word of the request is in the language of the rest.
+  const request = /^([^:]{1,80}):\s/.exec(lines[0]);
+  const asked = request ? hitsOf(request[1]).filter(({ hits }) => hits > 0) : [];
+  const [best, second] = hitsOf(lines.join('\n').slice(0, MAX_CHARS));
+  const spoken = new Set([language, first, last].filter(Boolean));
+  const mixed =
+    spoken.size > 1 ||
+    (language === null && best.hits >= 2 && second.hits >= 2) ||
+    (language !== null && asked.length > 0 && !asked.some(({ name }) => name === language));
+  return { language: mixed || (lines.length > 1 && !first) ? null : language, mixed };
 }
 
 /** Whether the app puts words of its own around what the person typed. */
@@ -95,7 +112,9 @@ export function answerLanguageLine(messages) {
   const candidates =
     newest && newest.content.trim().length > 80 ? [newest] : typed.slice(-5).reverse();
   for (const message of candidates) {
-    const language = languageOfMessage(message.content);
+    const { language, mixed } = read(message.content);
+    // The newest message in two languages: the language of an earlier one would be a guess.
+    if (mixed && message === newest) return '';
     if (language) {
       return `The user writes in ${language}. Write your answer in ${language}, unless the user or the instructions above ask for another language, for example for a translation.`;
     }

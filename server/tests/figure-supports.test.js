@@ -4,6 +4,7 @@
 /** Links for an answer that names no source: `services/sources/figureSupports.js`. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { insertSupportMarkers } from '../../shared/sources/citations.js';
 import {
   figuresOf,
   figureSupports,
@@ -28,6 +29,13 @@ test('one date, amount or rate has one form, however it is written', () => {
     assert.deepEqual(keys(`until ${date}.`), ['d:2026-11-12'], date);
   }
   assert.deepEqual(keys('8.850 Euro'), keys('8,850 euros'));
+  assert.deepEqual(keys('14,60 14.60 1.460,50 1,460.50'), [
+    'n:14.60',
+    'n:14.60',
+    'n:1460.50',
+    'n:1460.50'
+  ]);
+  assert.deepEqual(keys('1460 1.460 3.51.6 3.5.16'), ['n:1460', 'n:1460', 'v:3.51.6', 'v:3.5.16']);
   assert.deepEqual(keys('19 %, 19%, 19 Prozent, 2,75 %'), ['p:19', 'p:19', 'p:19', 'p:2.75']);
 });
 
@@ -58,7 +66,17 @@ test('a table row gets its link in the cell of the figure, a repeated figure non
   const pages = [{ url: WAGE, text: 'Umsatzsteuer: Speisen 7 %, Getränke 19 %' }];
   const answer =
     '| Leistung | Satz | Hinweis |\n|---|---|---|\n| Speisen | **7 %** | ja |\n\nAlso Speisen: 7 %.';
-  assert.deepEqual(figureSupports(answer, pages), [{ text: '**7 %**', urls: [WAGE] }]);
+  assert.deepEqual(figureSupports(answer, pages), [{ text: '| Speisen | **7 %**', urls: [WAGE] }]);
+});
+
+test('of two rows with the same figure, the one the page backs gets the link', () => {
+  const pages = [{ url: WAGE, text: 'Pears cost 14.60 euros' }];
+  const answer = '| Apples | 14.60 |\n| Pears | 14.60 |';
+  const supports = figureSupports(answer, pages);
+  assert.match(
+    insertSupportMarkers(answer, supports),
+    /Apples \| 14\.60 \|\n\| Pears \| 14\.60\S*\[1\]/
+  );
 });
 
 test('code is left alone', () => {

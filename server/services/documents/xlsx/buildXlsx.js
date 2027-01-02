@@ -265,13 +265,16 @@ export function sheetNameQuoter(names) {
     .sort((a, b) => b.length - a.length)
     .map(name => name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`));
   const reference = new RegExp(`(?<![\\p{L}\\p{N}_.])(${alternatives.join('|')})!`, 'giu');
-  return formula =>
-    mapOutsideQuotes(formula, part =>
-      part.replace(reference, (match, written) => {
-        if (PLAIN_SHEET_NAME_RE.test(written) && !CELL_LIKE_NAME_RE.test(written)) return match;
-        return `'${known.get(written.toLowerCase()).replaceAll("'", "''")}'!`;
-      })
-    );
+  const quote = (match, written) => {
+    // `A2-Costs!B2` is a subtraction when there is a sheet "Costs", even beside a sheet "A2-Costs".
+    const calculation = /^(.*[-+*/^&=<>,;(]\s*)([^-+*/^&=<>,;(]+)$/su.exec(written);
+    if (calculation && known.has(calculation[2].toLowerCase())) {
+      return calculation[1] + quote(`${calculation[2]}!`, calculation[2]);
+    }
+    if (PLAIN_SHEET_NAME_RE.test(written) && !CELL_LIKE_NAME_RE.test(written)) return match;
+    return `'${known.get(written.toLowerCase()).replaceAll("'", "''")}'!`;
+  };
+  return formula => mapOutsideQuotes(formula, part => part.replace(reference, quote));
 }
 
 // A factor such as `*0.19`, `*19%`, `*(1+0.19)` or `*1.19`; whole numbers
