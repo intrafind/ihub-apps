@@ -633,13 +633,9 @@ function StepForm({
               onChange={v => set('instructions', v)}
             />
             {readsLine()}
-            {(model || offersTools || offersSkills) && (
-              <Options>
-                {offersTools && tools}
-                {offersSkills && skills}
-                {model}
-              </Options>
-            )}
+            {offersTools && tools}
+            {offersSkills && skills}
+            {model && <Options>{model}</Options>}
           </>
         );
       case 'find-documents':
@@ -696,11 +692,11 @@ function StepForm({
         return (
           <>
             {textWithValues('instructions', 'What the step does', { labelKey: 'task' })}
+            {tools}
+            {offersSkills && skills}
             <Options>
               {text('system', 'Role of the model', { rows: 3 })}
               {model}
-              {tools}
-              {offersSkills && skills}
               <CheckboxField
                 label={label('freshContext', 'Run on its own, with a fresh context')}
                 value={step.freshContext}

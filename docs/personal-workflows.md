@@ -72,7 +72,8 @@ its answer. The plan becomes one of your workflows and opens here. See
 2. Give the workflow a name and, if you like, a description.
 3. Open **Start** and add the inputs the workflow asks for when it starts, such as a list of
    topics.
-4. Select **Add step** and pick what the step does. The steps run from top to bottom.
+4. Select **Add step** and pick what the step does. The steps run from top to bottom. The plus
+   between two steps adds one there.
 5. In each step, write in your own words what it should do.
 6. Select **Create workflow**.
 
@@ -95,9 +96,10 @@ Where documents can be searched depends on your installation. Without iFinder, *
 searches in a project, and the workflow asks for the project at the start. Without iFinder and
 projects, the step is not offered, and the assistant tells you that it cannot search.
 
-An approval or a **Branch** decides which steps run. A step below a Branch says **Only when “…” is
-Yes**, or that it runs whichever way the Branch goes. Select **Run only for Yes** when a step must
-not run after a rejection. The steps below an approval use the text as it was approved.
+A **Branch** decides which steps run, for example after an approval. Its steps stand indented under
+it, marked **Yes** or **No**. Select **Add a step for No** to say what happens after a rejection. A
+step below the Branch may say that it runs whichever way the Branch goes. Select **Run only for
+Yes** when it must not run after a rejection. The steps below an approval use the text as it was approved.
 
 A step that was connected by hand, for example in the full step editor, keeps its connections.
 
@@ -129,7 +131,7 @@ email, is left out, and a note under the box says so.
 ### Let the assistant use tools
 
 If your administrator allows it, an **Agent step** can search the web or use a connected
-system. Open **Options** in the step, select **Choose tools** and tick what it may use. The list
+system. Open the step, select **Choose tools** and tick what it may use. The list
 shows only what is allowed for personal workflows and what you may use yourself. Without
 anything allowed, there is no list.
 

@@ -13,10 +13,11 @@
  * @module services/chat/chatContextToolIds
  */
 
-/** The tool ids per kind, list first. */
+/** The tool ids per kind, list first (`tables`: files `chat_files_query` can calculate with). */
 export const CHAT_CONTEXT_TOOL_IDS_BY_KIND = Object.freeze({
   sources: Object.freeze(['chat_sources_list', 'chat_sources_read']),
   files: Object.freeze(['chat_files_list', 'chat_files_read']),
+  tables: Object.freeze(['chat_files_query']),
   artifacts: Object.freeze(['chat_artifacts_list', 'chat_artifacts_read']),
   handoff: Object.freeze(['chat_handoff_read']),
   workflows: Object.freeze(['chat_workflows_list', 'chat_workflows_read'])

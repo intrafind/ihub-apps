@@ -108,7 +108,7 @@ When the workbook holds figures from a web search or other sources:
 
 Once a workbook exists, change it with `edit_xlsx` instead of writing every sheet again: the `filename`, and any of
 
-- `changes`, sheet operations applied in order, `sheet` being a name or a 1-based number: `{"op":"setCells","sheet":"Summary","cell":"B3","values":[[125000,"=B3*1.1"]]}` (row 1 sets column headers), `appendRows`, `insertRows` (`before` a row number), `deleteRows` (`row`, `count`), `replaceSheet` (`with`), `addSheet` (`sheet`, optional `after`), `deleteSheet`, `renameSheet` (`to`).
+- `changes`, sheet operations applied in order, `sheet` being a name or a 1-based number: `{"op":"setCells","sheet":"Summary","cell":"B3","values":[[125000,"=B3*1.1"]]}` (row 1 sets column headers), `appendRows`, `insertRows` (`before` a row number), `deleteRows` (`row`, `count`), `replaceSheet` (`with`), `addSheet` (`with`, optional `after`), `deleteSheet`, `renameSheet` (`to`).
 - `edits`, exact text replacements in cell texts and formulas; each `oldText` must occur once in the whole workbook.
 - `set`, workbook settings (`title`, `author`, …).
 

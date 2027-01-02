@@ -20,7 +20,10 @@
  */
 
 const DEFAULT_TTL_MS = 15 * 60 * 1000;
-const WEB_SEARCH_PATTERN = /web[\s_-]?search/i;
+// Google names its search `google_search`, or the flag that lets it stand next
+// to function tools.
+const WEB_SEARCH_PATTERN =
+  /web[\s_-]?search|google_?search|built-in tools|server_?side_?tool_?invocations/i;
 const REJECTION_STATUSES = new Set([400, 422]);
 
 /** @type {Map<string, {until: number, reason: string|null}>} */

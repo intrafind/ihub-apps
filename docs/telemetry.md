@@ -1013,6 +1013,12 @@ iHub product counters & gauges:
 - `ihub.money_finder.calculation.wait.duration` - histogram (seconds) of that wait, by
   `ihub.money_finder.wait_outcome`: `started`, `refused` (20 already waited) or `cancelled` (the run
   was stopped)
+- `ihub.table_query.queued` - up-down counter of the queries over
+  [uploaded tables](chat-files.md#calculate-with-uploaded-tables) that wait for their turn, per
+  process (sum across workers)
+- `ihub.table_query.wait.duration` - histogram (seconds) of that wait, by
+  `ihub.table_query.wait_outcome`: `started`, `refused` (too many waited) or `cancelled` (the answer
+  was stopped). A process runs two queries at the same time; if waits are long, add `WORKERS`
 - `ihub.extraction.queue.duration` - histogram (seconds) of the time a file waited for a
   free extraction thread; rising values mean a server process gets more files than one thread reads; add `WORKERS`
 - `ihub.stream.outcome` - streaming chat outcomes (`completed`, `aborted`, `error`)

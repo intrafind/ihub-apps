@@ -64,6 +64,10 @@ const SHIPPED = {
   chat_artifacts_read: ['read', 'returns the text of one of them'],
   chat_files_list: ['read', 'lists the files uploaded to this chat'],
   chat_files_read: ['read', 'returns the text of one uploaded file'],
+  chat_files_query: [
+    'read',
+    'calculates with uploaded tables; the database is in memory and read-only'
+  ],
   chat_handoff_read: ['read', 'returns the conversation handed over to this agent chat'],
   chat_sources_list: ['read', 'lists the sources earlier answers of this chat found'],
   chat_sources_read: ['read', 'returns the stored text of one source'],
@@ -291,7 +295,7 @@ describe('the shipped definitions as the tool list carries them', () => {
     const carried = [
       ...loaded.filter(tool => tools.has(tool.id)),
       ...chatContextToolsFor({
-        inventory: { sources: true, files: true, artifacts: true, workflows: true },
+        inventory: { sources: true, files: true, tables: true, artifacts: true, workflows: true },
         language: 'de'
       })
     ];
@@ -673,6 +677,7 @@ describe('resolveUntrustedInput', () => {
       'chat_artifacts_list',
       'chat_artifacts_read',
       'chat_files_list',
+      'chat_files_query',
       'chat_files_read',
       'chat_handoff_read',
       'chat_sources_list',

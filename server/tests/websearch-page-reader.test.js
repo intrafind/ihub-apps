@@ -82,12 +82,21 @@ describe('page reader alongside web search', () => {
     }
   });
 
-  it('is not offered next to Google native search, which drops function tools', async () => {
+  it('is not offered next to Google native search on a model that drops function tools', async () => {
     const offered = await getToolsForApp(nativeApp(), 'en', {
       modelProvider: 'google',
       user: STAFF
     });
     assert.deepEqual(ids(offered), []);
+  });
+
+  it('is offered next to Google native search on Gemini 3 and later', async () => {
+    const offered = await getToolsForApp(nativeApp(), 'en', {
+      modelProvider: 'google',
+      model: { id: 'gemini-4-neon', provider: 'google' },
+      user: STAFF
+    });
+    assert.deepEqual(ids(offered), [READ_URL_TOOL_ID]);
   });
 
   it('is not offered with web search when no engine and no native search are available', async () => {

@@ -165,6 +165,46 @@ describe('masking completely or not at all', () => {
     );
   });
 
+  it("masks changed arguments and text in Gemini's own parts, and no other provider's", () => {
+    const turn = provider => ({
+      role: 'assistant',
+      content: `Writing to ${EMAIL}`,
+      tool_calls: [{ id: 'c', function: { name: 'send', arguments: `{"to":"${EMAIL}"}` } }],
+      providerContent: {
+        provider,
+        blocks: [
+          { text: `Writing to ${EMAIL}`, thoughtSignature: 's' },
+          { functionCall: { id: 'c', name: 'send', args: { to: EMAIL } } },
+          { toolResponse: { id: 't' } }
+        ]
+      }
+    });
+    const { messages } = mask([turn('google')]);
+    const { blocks } = messages.at(-1).providerContent;
+    assert.ok(!JSON.stringify(messages).includes(EMAIL));
+    assert.equal(blocks[1].functionCall.args.to, "<pii type='email' id='1'/>");
+    assert.equal(blocks[0].thoughtSignature, 's');
+    assert.deepEqual(blocks[2], { toolResponse: { id: 't' } });
+    const other = turn('anthropic');
+    assert.equal(mask([other]).messages.at(-1).providerContent, other.providerContent);
+  });
+
+  it("finds values that only Gemini's own parts still hold", () => {
+    const shortened = {
+      role: 'assistant',
+      content: 'Done',
+      tool_calls: [{ id: 'c', function: { name: 'send', arguments: '{"to":"[shortened]"}' } }],
+      providerContent: {
+        provider: 'google',
+        blocks: [{ functionCall: { id: 'c', name: 'send', args: { to: EMAIL } } }]
+      }
+    };
+    const { messages } = mask([shortened]);
+    assert.ok(!JSON.stringify(messages).includes(EMAIL));
+    const own = messages.at(-1).providerContent.blocks[0].functionCall;
+    assert.equal(own.args.to, "<pii type='email' id='1'/>");
+  });
+
   it('keeps what the other detectors found when one fails', () => {
     const failing = {
       secrets: () => [],

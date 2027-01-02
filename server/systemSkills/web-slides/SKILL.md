@@ -46,7 +46,7 @@ A web deck draws the shape types named under "Shapes: the free canvas" below, ex
 
 Give the `filename` and any of:
 
-- `changes`, applied in order: `{"op":"update","slide":3,"set":{"title":"…"}}` (named fields only; `null` removes one), `{"op":"replace","slide":3,"with":{…}}`, `{"op":"insert","after":4,"slide":{…}}` (`after: 0` = first), `{"op":"delete","slide":5}`, `{"op":"move","slide":6,"to":2}`. Numbers count from 1, as the deck stands after the operations before.
+- `changes`, applied in order: `{"op":"update","slide":3,"set":{"title":"…"}}` (named fields only; `null` removes one), `{"op":"replace","slide":3,"with":{…}}`, `{"op":"insert","after":4,"with":{…}}` (`after: 0` = first), `{"op":"delete","slide":5}`, `{"op":"move","slide":6,"to":2}`. Numbers count from 1, as the deck stands after the operations before.
 - `edits`: exact text replacements; each `oldText` occurs once in the deck.
 - `set`: `title`, `footer`, `slideNumbers`, `aspectRatio`, `transition`, `reveal`.
 

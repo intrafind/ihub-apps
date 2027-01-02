@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { matchesModelFilter, modelSupportsTools } from '../../../shared/modelCapabilities.js';
+import {
+  matchesModelFilter,
+  modelSupportsTools,
+  webSearchNeedsToolModel
+} from '../../../shared/modelCapabilities.js';
 import { appHasToolBindings } from '../shared/utils/boundIntegrationRefs.js';
 
 /** A transcription model: answers audio with its transcript, never a prompt. */
@@ -33,7 +37,8 @@ export function routerAvailableFor(router, appId) {
  * Applies, in order:
  *   1. app.allowedModels — restrict to listed model IDs
  *   2. a bound integration / app.websearch.enabled — require model.supportsTools (not of a
- *      transcription model: it never answers a prompt, so it uses no tools)
+ *      transcription model: it never answers a prompt, so it uses no tools), unless the web search
+ *      allows models without tools
  *   3. app.settings.model.filter — match arbitrary model properties
  *
  * @param {Array<Object>} models - Full list of available models
@@ -51,7 +56,7 @@ export function filterModelsForApp(models, app) {
     filtered = filtered.filter(model => app.allowedModels.includes(model.id));
   }
 
-  if (appHasToolBindings(app) || app?.websearch?.enabled) {
+  if (appHasToolBindings(app) || webSearchNeedsToolModel(app)) {
     filtered = filtered.filter(model => isTranscriptionModel(model) || modelSupportsTools(model));
   }
 
