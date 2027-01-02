@@ -1,19 +1,7 @@
 {
   "looks": {
     "0": [
-      {
-        "harm": "misleads",
-        "tables": [
-          {
-            "id": "block: Persons",
-            "headRows": 1,
-            "headColumns": 0,
-            "asText": "no",
-            "below": [1]
-          }
-        ],
-        "verdict": "wrong"
-      },
+      {"harm":"misleads","tables":[{"id":"block: Persons","headRows":1,"headColumns":0,"asText":"no","below":[1]}],"verdict":"wrong"},
       "right"
     ]
   }

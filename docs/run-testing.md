@@ -390,7 +390,7 @@ PR_TITLE="test: more goldens" node scripts/check-test-only-diff.js --base origin
 
 ## The repair of PDFs
 
-`server/tests/accessibility-golden.test.js` repairs about 240 small PDFs and compares what a person hears with what was accepted before. Run it before and after each change of `server/services/documents/accessibility/`. It is part of `npm run test:quick`.
+`server/tests/accessibility-golden.test.js` repairs about 480 small PDFs in half a minute and compares what a person hears with what was accepted before. Run it before and after each change of `server/services/documents/accessibility/`. It is part of `npm run test:quick`.
 
 ```bash
 npm run test:pdf-repair           # compare
@@ -399,13 +399,15 @@ npm run test:pdf-repair:accept    # accept what is heard now; look at the git di
 
 Each folder in `server/tests/fixtures/accessibility/` holds the PDFs, and the text file beside it what was accepted:
 
-- The first line has the title, the language, the PDF/UA claim and the repairs of the fonts.
+- The line with `!` says which rule the case stands for. **Read it before you accept another text:** is the rule still kept? You write this line, and it stays when you accept.
+- The next line has the title, the language, the PDF/UA claim and the repairs of the fonts.
 - Each page has its flags, then each text with its role. In a table `*` is a head, `*row` the name of a row, `2w` a cell over two columns and `2h` one over two rows.
+- `fields` has the names of form fields and comments, `pictures in cells` what is said for a sign or a picture in a table.
 - `written` changes with any tag or attribute of the new file, also when the words stay the same.
 
 **Answers of a model.** `<case>.answers.json` holds what a model or a text recognition said: `pictures` (found by page and place), `looks` (for each page the answers of its first and second look) and `scans`. A look names blocks by their words, such as `block: Costs` or `line: Rent`. A step that fits nothing any more is refused, and the text shows it.
 
-**Add a case.** Put a PDF into a folder and accept it. Draw it yourself: files of customers and authorities do not belong in the repository.
+**Add a case.** Put a PDF into a folder, accept it, and write a line with `!` below its name, such as `! charts: a source below a chart is no table`. Add a case for a rule about what is read or flagged. Write a test for everything the text does not show: attacks, limits, rights, the bytes of the file. Keep each answer of a model on one line. Draw the PDF yourself, for example with `fileOf` from `server/tests/helpers/repairedPdf.js`: files of customers and authorities do not belong in the repository.
 
 **Files outside of the repository.** This compares two versions of the repair, for example before and after a clean-up:
 

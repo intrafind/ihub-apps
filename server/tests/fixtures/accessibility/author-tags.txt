@@ -1,4 +1,5 @@
 #### asks-a-person-what-a-stamp-says
+! drawings and comments over a page: asks a person what a stamp says
 "Chapter 1 about parks", en-GB, PDF/UA-1, tags of the author, font-embedded
 page 1: picture-text
   H1 Chapter 1 about parks
@@ -8,9 +9,11 @@ page 1: picture-text
   H1 Chapter 3 about parks
   P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
   Annot
+fields: Stamp
 written: 8 tags cb5a824005
 
 #### asks-once-for-a-picture-in-a-picture
+! pictures of an author with tagged parts: asks once for a picture in a picture
 "Chapter 1 about parks", en-GB, PDF/UA-1, tags of the author, font-embedded
 page 1: picture-text
   H1 Chapter 1 about parks
@@ -22,7 +25,37 @@ page 1: picture-text
   P
 written: 10 tags 0ce18bab56
 
+#### gets-the-name-that-only-stands-at-its-places
+! a field with several places: gets the name that only stands at its places
+! a field with several places: keeps the name of its author
+"Chapter 1 about parks", en-GB, PDF/UA-1, tags of the author, font-embedded
+page 1: no flag
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 3 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  Form
+  Form
+fields: Your street | Your street
+written: 9 tags a008694ccb
+
+#### goes-when-it-is-none
+! languages an author has given: goes when it is none
+"Chapter 1 about parks", en-GB, PDF/UA-1, tags of the author, font-embedded
+page 1: no flag
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 3 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  P Les parcs de la ville sont ouverts.
+written: 8 tags 68da8eb9b8
+
 #### is-mended-at-fields-comments-and-lists-of-properties-as
+! languages an author has given: is mended at fields, comments and lists of properties as well
 "Chapter 1 about parks", en-GB, PDF/UA-1, tags of the author, font-embedded
 page 1: no flag
   H1 Chapter 1 about parks
@@ -32,9 +65,25 @@ page 1: no flag
   H1 Chapter 3 about parks
   P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
   Annot
+fields: Rectangle
 written: 8 tags 41dabc3dc2
 
-#### leaves-the-marks-of-a-printer-out-of-the-structure
+#### keeps-the-words-the-author-has-for-the-pictures-in-a-frame
+! pictures of an author with tagged parts: keeps the words the author has for the pictures in a frame
+"Chapter 1 about parks", en-GB, PDF/UA-1, tags of the author, font-embedded
+page 1: picture-text
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 3 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  Figure {alt: The arms of the town}
+  Figure
+written: 9 tags f6ba8ec63f
+
+#### keeps-the-words-the-author-has-for-the-pictures-in-a-frame-2
+! pictures of an author with tagged parts: keeps the words the author has for the pictures in a frame
 "Chapter 1 about parks", en-GB, PDF/UA-1, tags of the author, font-embedded
 page 1: no flag
   H1 Chapter 1 about parks
@@ -43,9 +92,52 @@ page 1: no flag
   P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
   H1 Chapter 3 about parks
   P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  Figure {alt: The arms of the town}
+  Figure {alt: A photo of a park}
+written: 9 tags 76658257b9
+
+#### leaves-the-marks-of-a-printer-out-of-the-structure
+! drawings and comments over a page: leaves the marks of a printer out of the structure
+"Chapter 1 about parks", en-GB, PDF/UA-1, tags of the author, font-embedded
+page 1: no flag
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 3 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+fields: Annotation
 written: 7 tags 8b2527dc91
 
+#### loses-the-signs-behind-it-that-nobody-sees
+! languages an author has given: loses the signs behind it that nobody sees
+"Chapter 1 about parks", en-GB, PDF/UA-1, tags of the author, font-embedded
+page 1: no flag
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 3 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  P Les parcs de la ville sont ouverts. {fr-FR}
+written: 8 tags 15f05cb10f
+
+#### says-what-kind-of-drawing-it-is-when-nobody-has-written-more
+! drawings and comments over a page: says what kind of drawing it is when nobody has written more
+"Chapter 1 about parks", en-GB, PDF/UA-1, tags of the author, font-embedded
+page 1: no flag
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 3 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  Annot
+fields: Rectangle
+written: 8 tags cb5a824005
+
 #### still-says-the-tagged-text-in-a-picture-that-is-decoration
+! pictures of an author with tagged parts: still says the tagged text in a picture that is decoration
 "Chapter 1 about parks", en-GB, PDF/UA-1, tags of the author, font-embedded
 page 1: picture-text
   H1 Chapter 1 about parks
@@ -56,3 +148,16 @@ page 1: picture-text
   P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
   Figure Open on Sunday
 written: 9 tags 23bb6a0018
+
+#### still-says-the-tagged-text-in-a-picture-that-is-decoration-2
+! pictures of an author with tagged parts: still says the tagged text in a picture that is decoration
+"Chapter 1 about parks", en-GB, PDF/UA-1, tags of the author, font-embedded
+page 1: no flag
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  H1 Chapter 3 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets.
+  P Open on Sunday
+written: 8 tags 26202eaa62

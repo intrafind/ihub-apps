@@ -1,4 +1,5 @@
 #### asks-a-person-where-two-glyphs-say-f-and-nothing-tells-what
+! letters: asks a person where two glyphs say `f` and nothing tells what the wide one is
 "case", de-DE, PDF/UA-1, tags of the author
 page 1: unreadable-text
   Table
@@ -17,12 +18,14 @@ page 1: unreadable-text
 written: 52 tags 9acf1008e0
 
 #### make-whole-sentences-and-no-headings-inside-of-them
+! recognised words: make whole sentences and no headings inside of them
 "The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by", en-GB, PDF/UA-1, font-embedded
 page 1: read-from-scan
   P The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town
 written: 2 tags c49aab5529
 
 #### puts-a-word-together-that-is-drawn-with-its-end-first
+! letters: puts a word together that is drawn with its end first
 "Performer", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P Performer
@@ -30,6 +33,9 @@ page 1: no flag
 written: 4 tags 48ea40529f
 
 #### says-fi-where-the-font-calls-a-glyph-so-and-the-file-says
+! letters: says `fi` where the font calls a glyph so and the file says only `f`
+! letters: asks a person where two glyphs say `f` and nothing tells what the wide one is
+! letters: takes a wide `f` among capitals for a drawn `F`, of which nothing is missing
 "case", de-DE, PDF/UA-1, text-of-characters
 page 1: no flag
   Table
@@ -46,3 +52,79 @@ page 1: no flag
     | fisher | fish | finer
     | fisher | fish | finer
 written: 52 tags 79936d382c
+
+#### says-fi-where-the-font-calls-a-glyph-so-and-the-file-says-2
+! letters: says `fi` where the font calls a glyph so and the file says only `f`
+"case", de-DE, PDF/UA-1, tags of the author
+page 1: no flag
+  Table
+    | * fisher | * fish | * finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+written: 52 tags 79936d382c
+
+#### takes-a-wide-f-among-capitals-for-a-drawn-f-of-which-2
+! letters: takes a wide `f` among capitals for a drawn `F`, of which nothing is missing
+"case", de-DE, PDF/UA-1, tags of the author
+page 1: no flag
+  Table
+    | * fSHER | * fISH | * fNER
+    | fSHER | fISH | fNER
+    | fSHER | fISH | fNER
+    | fSHER | fISH | fNER
+    | fSHER | fISH | fNER
+    | fSHER | fISH | fNER
+    | fSHER | fISH | fNER
+    | fSHER | fISH | fNER
+    | fSHER | fISH | fNER
+    | fSHER | fISH | fNER
+    | fSHER | fISH | fNER
+    | fSHER | fISH | fNER
+written: 52 tags 173b55fb5e
+
+#### takes-a-wide-f-for-a-small-capital-where-other-letters-have
+! letters: takes a wide `f` for a small capital where other letters have a second drawing, too
+"case", de-DE, PDF/UA-1
+page 1: no flag
+  Table
+    | * fsher | * fish | * fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+written: 52 tags 34f14a4799
+
+#### takes-a-wide-f-for-a-small-capital-where-other-letters-have-2
+! letters: takes a wide `f` for a small capital where other letters have a second drawing, too
+"case", de-DE, PDF/UA-1, tags of the author
+page 1: no flag
+  Table
+    | * fsher | * fish | * fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+    | fsher | fish | fnerfishe
+written: 52 tags 34f14a4799

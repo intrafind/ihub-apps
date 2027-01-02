@@ -1,40 +1,5 @@
 {
   "pictures": [
-    {
-      "page": 0,
-      "box": [80, 485, 330, 630],
-      "answer": {
-        "kind": "chart",
-        "description": "Vier Städte im Vergleich.",
-        "unit": "",
-        "values": [
-          {
-            "series": "",
-            "category": "Rom",
-            "value": "12",
-            "from": "estimate"
-          },
-          {
-            "series": "",
-            "category": "Bern",
-            "value": "20",
-            "from": "estimate"
-          },
-          {
-            "series": "",
-            "category": "Wien",
-            "value": "9",
-            "from": "estimate"
-          },
-          {
-            "series": "",
-            "category": "Prag",
-            "value": "24",
-            "from": "estimate"
-          }
-        ],
-        "sure": true
-      }
-    }
+    {"page":0,"box":[80,485,330,630],"answer":{"kind":"chart","description":"Vier Städte im Vergleich.","unit":"","values":[{"series":"","category":"Rom","value":"12","from":"estimate"},{"series":"","category":"Bern","value":"20","from":"estimate"},{"series":"","category":"Wien","value":"9","from":"estimate"},{"series":"","category":"Prag","value":"24","from":"estimate"}],"sure":true}}
   ]
 }

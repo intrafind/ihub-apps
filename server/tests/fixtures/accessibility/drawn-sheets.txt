@@ -1,4 +1,5 @@
 #### keeps-the-title-block-as-text-beside-the-drawn-emblem-in-it
+! a sheet whose letters are drawn: keeps the title block as text beside the drawn emblem in it
 "The trunks are fixed with posts of wood that are driven into the ground on both sides, and with a rope of coconut fibre", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text, unsure-table
   P The trunks are fixed with posts of wood that are driven into the ground on both sides, and with a rope of coconut fibre that is laid around them several times before it is tied up.
@@ -9,3 +10,11 @@ page 1: picture-text, unsure-table
     | *row Drawn by | Office for rivers
     | *row Checked by | Office for rivers
 written: 20 tags 7d758ce003
+
+#### reads-the-text-that-lies-over-them-beside-the-sketch
+! a sheet whose letters are drawn: reads the text that lies over them, beside the sketch
+"The trunks are fixed with posts of wood that are driven into the ground on both sides, and with a rope of coconut fibre", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The trunks are fixed with posts of wood that are driven into the ground on both sides, and with a rope of coconut fibre that is laid around them several times before it is tied up.
+  Figure
+written: 3 tags 93d38e9adb

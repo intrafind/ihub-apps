@@ -1,21 +1,7 @@
 {
   "looks": {
     "1": [
-      {
-        "harm": "misleads",
-        "verdict": "wrong",
-        "split": [
-          {
-            "id": "block: Opening hours",
-            "parts": [
-              {
-                "before": "hours",
-                "role": "P"
-              }
-            ]
-          }
-        ]
-      },
+      {"harm":"misleads","verdict":"wrong","split":[{"id":"block: Opening hours","parts":[{"before":"hours","role":"P"}]}]},
       "right"
     ]
   }

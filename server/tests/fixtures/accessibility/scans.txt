@@ -1,10 +1,12 @@
 #### goes-where-it-is-only-signs-and-the-page-is-a-picture-to
+! a scan with the text of an old recognition: goes where it is only signs, and the page is a picture to describe
 "case", de-DE, PDF/UA-1
 page 1: picture-text, scanned
   Figure
 written: 2 tags a2ae5d33b6
 
 #### is-not-taken-out-next-to-text-that-is-drawn
+! a scan with the text of an old recognition: is not taken out next to text that is drawn
 "Bckanntrnachung", de-DE, PDF/UA-1, font-embedded
 page 1: unsure-order
   H1 Bckanntrnachung
@@ -17,6 +19,7 @@ page 1: unsure-order
 written: 8 tags a08382ef1c
 
 #### keeps-letters-no-font-has-and-drops-signs-that-are-none
+! text on a scanned page: keeps letters no font has, and drops signs that are none
 "Bekanntmachung", de-DE, PDF/UA-1
 page 1: read-from-scan
   H1 Bekanntmachung

@@ -1,4 +1,51 @@
+#### keeps-the-shares-around-a-small-circle-with-it
+! text beside a drawing: keeps the shares around a small circle with it
+"Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  Figure 25,5 % 48,0 % 26,5 %
+written: 3 tags 735224bb81
+
+#### leaves-the-bars-of-a-chart-between-their-help-lines-together
+! text beside a drawing: leaves the bars of a chart between their help lines together
+"Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text, unsure-order
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  Figure 2019 2021 2023 2025
+  P 1.204
+  P 2.318
+  P 3.421
+  P 4.507
+written: 7 tags 1b50942ec1
+
+#### reads-the-foot-of-a-page-after-the-line-to-sign-on
+! text at the edges of pages: reads the foot of a page after the line to sign on
+"Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Ort und Datum
+  P Unterschrift der Leitung und Siegel der Gemeinde
+  P Satzung über die Wege am Fluss
+page 2: no flag
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+page 3: no flag
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+written: 19 tags 54ce488309
+
 #### reads-the-head-between-two-lines-above-rows-that-go-on-over
+! names that belong to something: reads the head between two lines above rows that go on over the pages
 "69 1483 Stoffe aus Werk 69 1.204 24", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   Table
@@ -78,6 +125,7 @@ page 3: no flag
 written: 420 tags d2944e04d1
 
 #### reads-the-number-of-a-figure-and-its-title-as-one-line
+! names that belong to something: reads the number of a figure and its title as one line
 "Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
@@ -87,7 +135,57 @@ page 1: picture-text
   P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
 written: 6 tags 1fce729bc1
 
+#### reads-the-unit-at-the-top-of-each-page-with-a-table
+! text at the edges of pages: reads the unit at the top of each page with a table
+"- in EUR -", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Caption - in EUR -
+  Table
+    | * Bereich | * Plan | * Ergebnis
+    | *row Schulen 1 | 1.204 | 2.318
+    | *row Straßen 1 | 2.318 | 3.421
+    | *row Parks 1 | 3.421 | 4.507
+    | *row Kultur 1 | 4.507 | 5.612
+    | *row Sport 1 | 5.612 | 6.733
+    | *row Wasser 1 | 6.733 | 1.204
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+page 2: no flag
+  Caption - in EUR -
+  Table
+    | * Bereich | * Plan | * Ergebnis
+    | *row Schulen 2 | 1.204 | 3.421
+    | *row Straßen 2 | 2.318 | 4.507
+    | *row Parks 2 | 3.421 | 5.612
+    | *row Kultur 2 | 4.507 | 6.733
+    | *row Sport 2 | 5.612 | 1.204
+    | *row Wasser 2 | 6.733 | 2.318
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+page 3: no flag
+  Caption - in EUR -
+  Table
+    | * Bereich | * Plan | * Ergebnis
+    | *row Schulen 3 | 1.204 | 4.507
+    | *row Straßen 3 | 2.318 | 5.612
+    | *row Parks 3 | 3.421 | 6.733
+    | *row Kultur 3 | 4.507 | 1.204
+    | *row Sport 3 | 5.612 | 2.318
+    | *row Wasser 3 | 6.733 | 3.421
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+page 4: no flag
+  Caption - in EUR -
+  Table
+    | * Bereich | * Plan | * Ergebnis
+    | *row Schulen 4 | 1.204 | 5.612
+    | *row Straßen 4 | 2.318 | 6.733
+    | *row Parks 4 | 3.421 | 1.204
+    | *row Kultur 4 | 4.507 | 2.318
+    | *row Sport 4 | 5.612 | 3.421
+    | *row Wasser 4 | 6.733 | 4.507
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+written: 133 tags 334d31cce7
+
 #### reads-the-words-that-signs-stand-beside
+! text beside a drawing: reads the words that signs stand beside
 "Sprachen", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
@@ -99,3 +197,13 @@ page 1: picture-text
   Figure
   P Polnisch
 written: 9 tags e4144ee072
+
+#### reads-what-stands-on-both-sides-of-an-emblem-between-two
+! text beside a drawing: reads what stands on both sides of an emblem between two long lines
+"Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Mo - Fr 8 bis 12 Uhr
+  Figure
+  P Samstag 9 bis 11 Uhr
+written: 5 tags 327e930293

@@ -6,7 +6,8 @@
  * their order, tables, flags, and the properties of the file. See `docs/run-testing.md`.
  *
  * Each folder in `fixtures/accessibility/` has its PDFs, answers of models and of text recognition
- * for some of them, and one text with what is heard.
+ * for some of them, and one text with what is heard. A line with `!` there says which rule a case
+ * stands for: read it before you accept another text.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,6 +19,8 @@ const CASES = new URL('./fixtures/accessibility/', import.meta.url);
 const IS_ACCEPTING = process.env.UPDATE_GOLDENS === '1';
 const MOST_LINES = 40;
 const ABOUT = '#### ';
+/** Written by hand below the name of a case. It is kept when a new text is accepted. */
+const REASON = '! ';
 
 const engine = await engineOf();
 const pathOf = name => fileURLToPath(new URL(name, CASES));
@@ -39,7 +42,7 @@ async function heard(folder, name) {
   );
 }
 
-/** The accepted texts of a folder by the names of their cases. */
+/** What was accepted in a folder by the names of its cases, and what each case stands for. */
 function acceptedIn(folder) {
   const file = pathOf(`${folder}.txt`);
   if (!fs.existsSync(file)) return new Map();
@@ -47,7 +50,14 @@ function acceptedIn(folder) {
   return new Map(
     parts.map(part => {
       const [name, ...lines] = part.trimEnd().split('\n');
-      return [name, lines.join('\n')];
+      const isReason = line => line.startsWith(REASON);
+      return [
+        name,
+        {
+          reasons: lines.filter(isReason).map(line => line.slice(REASON.length)),
+          text: lines.filter(line => !isReason(line)).join('\n')
+        }
+      ];
     })
   );
 }
@@ -60,20 +70,25 @@ const folders = fs
 
 for (const folder of folders) {
   const names = namesIn(folder);
+  const accepted = acceptedIn(folder);
   if (IS_ACCEPTING) {
     it(`accepts ${folder}`, async () => {
       assert.ok(!process.env.CI, 'Accept new texts on your own machine, and commit them');
       const parts = [];
-      for (const name of names) parts.push(`${ABOUT}${name}\n${await heard(folder, name)}\n`);
+      for (const name of names) {
+        const reasons = (accepted.get(name)?.reasons || []).map(reason => `${REASON}${reason}`);
+        parts.push([`${ABOUT}${name}`, ...reasons, await heard(folder, name), ''].join('\n'));
+      }
       fs.writeFileSync(pathOf(`${folder}.txt`), parts.join('\n'));
     });
     continue;
   }
   describe(folder, () => {
-    const accepted = acceptedIn(folder);
     for (const name of names) {
-      it(name, async () => {
-        const changes = differenceOf(accepted.get(name) ?? '', await heard(folder, name));
+      const { reasons = [], text = '' } = accepted.get(name) || {};
+      it(reasons.join('; ') || name, async () => {
+        assert.ok(reasons.length, `Write a line "${REASON}…" that says what ${name} stands for`);
+        const changes = differenceOf(text, await heard(folder, name));
         const shown = changes.slice(0, MOST_LINES).join('\n');
         const more = changes.length - MOST_LINES;
         assert.equal(

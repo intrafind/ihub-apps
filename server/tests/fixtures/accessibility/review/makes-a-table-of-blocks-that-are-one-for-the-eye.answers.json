@@ -1,20 +1,7 @@
 {
   "looks": {
     "1": [
-      {
-        "harm": "misleads",
-        "verdict": "wrong",
-        "newTables": [
-          {
-            "rows": [
-              [[1], [2]],
-              [[3], [4]]
-            ],
-            "headRows": 0,
-            "headColumns": 1
-          }
-        ]
-      },
+      {"harm":"misleads","verdict":"wrong","newTables":[{"rows":[[[1],[2]],[[3],[4]]],"headRows":0,"headColumns":1}]},
       "right"
     ]
   }

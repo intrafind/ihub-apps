@@ -178,6 +178,7 @@ function compare(files, [old, now]) {
     tooLong: 0,
     left: [],
     about: [],
+    names: [],
     words: [],
     rarer: [],
     flags: []
@@ -198,6 +199,8 @@ function compare(files, [old, now]) {
     found.pages += before.pages.length;
     if (before.about !== after.about)
       found.about.push(`${name}\n    - ${before.about}\n    + ${after.about}`);
+    const names = differenceOf((before.names || []).join('\n'), (after.names || []).join('\n'));
+    if (names.length) found.names.push([name, ...names].join('\n    '));
     if (!after.pages.length && before.pages.length) {
       found.words.push(`${name}: ${after.about}`);
       continue;
@@ -237,6 +240,7 @@ function report(found, { isQuiet }) {
   list('New flags (pages)', found.newFlags);
   list('Words heard less often (files)', found.rarer);
   list('Other title, language, claim or fixes (files)', found.about);
+  list('Other names of fields, comments or pictures in cells (files)', found.names);
   list('Heard alike, but with other tags (files)', found.tags);
   list('Not compared (files)', found.left);
   console.log(`\nChanged pages: ${found.changed.length}`);

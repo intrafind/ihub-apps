@@ -1,20 +1,7 @@
 {
   "looks": {
     "0": [
-      {
-        "harm": "misleads",
-        "tables": [
-          {
-            "titleRows": 1,
-            "headRows": 1,
-            "headColumns": 1,
-            "groupRows": [],
-            "asText": "no",
-            "id": "block: Kind"
-          }
-        ],
-        "verdict": "wrong"
-      },
+      {"harm":"misleads","tables":[{"titleRows":1,"headRows":1,"headColumns":1,"groupRows":[],"asText":"no","id":"block: Kind"}],"verdict":"wrong"},
       "right"
     ]
   }

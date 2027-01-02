@@ -1,7 +1,52 @@
 #### is-read-and-flagged-under-a-picture-which-can-show-the-same
+! text that nobody sees: is read and flagged under a picture, which can show the same words
 "The office is open on every working day from eight and nobody has to wait for longer than a few minutes", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text, unseen-text
   P The office is open on every working day from eight and nobody has to wait for longer than a few minutes
   Figure
   P Lines of the page before
 written: 4 tags c3649a8c8d
+
+#### is-read-when-the-window-cuts-away-only-a-part-of-it
+! text that nobody sees: is read when the window cuts away only a part of it
+! text that nobody sees: is silent under an area, and read on one
+! text that nobody sees: is silent in the color of its ground, and read when it is only pale
+! text that nobody sees: is read once when a program wrote it again above the area that covers it
+! In the file: The first copy at the very same place, and a little beside it.
+"The office is open on every working day from eight and nobody has to wait for longer than a few minutes", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office is open on every working day from eight and nobody has to wait for longer than a few minutes
+  P Lines of the page before
+written: 3 tags 01805c891d
+
+#### is-silent-in-the-color-of-its-ground-and-read-when-it-is
+! text that nobody sees: is silent in the color of its ground, and read when it is only pale
+"The office is open on every working day from eight and nobody has to wait for longer than a few minutes", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office is open on every working day from eight and nobody has to wait for longer than a few minutes
+written: 2 tags cb7849691f
+
+#### is-silent-under-a-picture-when-the-same-words-stand-on-it
+! text that nobody sees: is silent under a picture when the same words stand on it
+"The office is open on every working day from eight and nobody has to wait for longer than a few minutes", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight and nobody has to wait for longer than a few minutes
+  Figure
+  P Lines of the page before
+written: 4 tags c3649a8c8d
+
+#### is-silent-when-the-window-of-its-form-cuts-it-away
+! text that nobody sees: is silent when the window of its form cuts it away
+"The office is open on every working day from eight and nobody has to wait for longer than a few minutes", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office is open on every working day from eight and nobody has to wait for longer than a few minutes
+  P The words in the window can be seen by all
+written: 3 tags ac5a16e8dc
+
+#### stays-with-its-link
+! text that nobody sees: stays with its link
+"The office is open on every working day from eight and nobody has to wait for longer than a few minutes", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office is open on every working day from eight and nobody has to wait for longer than a few minutes
+  P Lines of the page before
+written: 4 tags 757413d58a

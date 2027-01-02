@@ -1,26 +1,7 @@
 {
   "looks": {
     "1": [
-      {
-        "harm": "misleads",
-        "verdict": "wrong",
-        "order": [
-          "block: City of Example, annual repo",
-          "block: Chapter 2 about parks",
-          "block: The city looks after many pa",
-          "block: Opening hours",
-          "block: All parks are open from sunr",
-          "block: Park",
-          6
-        ],
-        "roles": [
-          {
-            "id": "block: City of Example, annual repo",
-            "role": "P",
-            "level": 0
-          }
-        ]
-      },
+      {"harm":"misleads","verdict":"wrong","order":["block: City of Example, annual repo","block: Chapter 2 about parks","block: The city looks after many pa","block: Opening hours","block: All parks are open from sunr","block: Park",6],"roles":[{"id":"block: City of Example, annual repo","role":"P","level":0}]},
       "right"
     ]
   }

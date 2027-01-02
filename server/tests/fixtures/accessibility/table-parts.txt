@@ -1,4 +1,21 @@
+#### are-heads-further-down-as-well
+! heads and letters drawn again: are heads further down as well
+"Bestand der Lager", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Bestand der Lager
+  Table
+    | * Lager | * Preis je Stück
+    | *row Ahlen | 1204
+    | *row Beckum | 1241
+    | *row Greven | 1278
+    | * Werkstatt | * Preis je Stück
+    | *row Hamm | 1315
+    | *row Detmold | 1352
+    | *row Freren | 1389
+written: 29 tags eaab37218b
+
 #### are-no-table-in-columns-below-bold-lines-and-are-read-one
+! texts side by side: are no table in columns below bold lines, and are read one column after the other
 "Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
@@ -9,6 +26,7 @@ page 1: no flag
 written: 6 tags 63e9fda875
 
 #### are-no-table-when-each-is-a-sentence-below-a-drawing
+! texts side by side: are no table when each is a sentence below a drawing
 "Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
@@ -24,6 +42,7 @@ page 1: no flag
 written: 11 tags 9572e2f849
 
 #### are-said-once-when-only-a-part-is-drawn-twice
+! heads and letters drawn again: are said once when only a part is drawn twice
 "Bestand der Lager", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   P Bestand der Lager
@@ -37,7 +56,73 @@ page 1: no flag
     | *row Freren | 1389 | 1700
 written: 33 tags be037033c1
 
+#### goes-to-a-person-when-it-came-out-as-a-row-of-it
+! the number of the page below a table: goes to a person when it came out as a row of it
+"Einwohner je Ortsteil", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P Einwohner je Ortsteil
+  Table
+    | * Ortsteil | * 2029 | * 2030 | * 2031
+    | *row Ahlener Land | 1204 | 1515 | 1826
+    | *row Beckumer Land | 1241 | 1552 | 1863
+    | *row Grevener Land | 1278 | 1589 | 1900
+    | *row Hammer Land | 1315 | 1626 | 1937
+    | *row Ahlener Land | 1352 | 1663 | 1974
+    | *row Beckumer Land | 1389 | 1700 | 2011
+    | *row Grevener Land | 1426 | 1737 | 2048
+    | *row Hammer Land | 1463 | 1774 | 2085
+    | *row Ahlener Land | 1500 | 1811 | 2122
+    | *row Beckumer Land | 1537 | 1848 | 2159
+    | *row Grevener Land | 1574 | 1885 | 2196
+    | *row Hammer Land | 1611 | 1922 | 2233
+    | *row Ahlener Land | 1648 | 1959 | 2270
+    | *row Beckumer Land | 1685 | 1996 | 2307
+    | *row Grevener Land | 1722 | 2033 | 2344
+    | *row Hammer Land | 1759 | 2070 | 2381
+    | *row Ahlener Land | 1796 | 2107 | 2418
+    | *row Beckumer Land | 1833 | 2144 | 2455
+    | *row Grevener Land | 1870 | 2181 | 2492
+    | *row Hammer Land | 1907 | 2218 | 2529
+    | *row Ahlener Land | 1944 | 2255 | 2566
+    | *row Beckumer Land | 1981 | 2292 | 2603
+    | *row Grevener Land | 2018 | 2329 | 2640
+    | *row Hammer Land | 2055 | 2366 | 2677
+    | *row Ahlener Land | 2092 | 2403 | 2714
+    | *row Beckumer Land | 2129 | 2440 | 2751
+    | *row Grevener Land | 2166 | 2477 | 2788
+    | *row Hammer Land | 2203 | 2514 | 2825
+    | *row Ahlener Land | 2240 | 2551 | 2862
+    | *row Beckumer Land | 2277 | 2588 | 2899
+    | *row Grevener Land | 2314 | 2625 | 2936
+    | *row Hammer Land | 2351 | 2662 | 2973
+    | *row Ahlener Land | 2388 | 2699 | 3010
+    | *row Beckumer Land | 2425 | 2736 | 3047
+    | *row Grevener Land | 2462 | 2773 | 3084
+    | *row Hammer Land | 2499 | 2810 | 3121
+    | *row Ahlener Land | 2536 | 2847 | 3158
+    | *row Beckumer Land | 2573 | 2884 | 3195
+    | *row Grevener Land | 2610 | 2921 | 3232
+    | *row Hammer Land | 2647 | 2958 | 3269
+    | *row Ahlener Land | 2684 | 2995 | 3306
+    | *row Beckumer Land | 2721 | 3032 | 3343
+    | *row Grevener Land | 2758 | 3069 | 3380
+    | *row Hammer Land | 2795 | 3106 | 3417
+    | *row Ahlener Land | 2832 | 3143 | 3454
+    | *row Beckumer Land | 2869 | 3180 | 3491
+    | *row Grevener Land | 2906 | 3217 | 3528
+    | *row Hammer Land | 2943 | 3254 | 3565
+    | *row Ahlener Land | 2980 | 3291 | 3602
+    | *row Beckumer Land | 3017 | 3328 | 3639
+    | *row Grevener Land | 3054 | 3365 | 3676
+    | *row Hammer Land | 3091 | 3402 | 3713
+    | *row Ahlener Land | 3128 | 3439 | 3750
+    | *row Beckumer Land | 3165 | 3476 | 3787
+    | *row Grevener Land | 3202 | 3513 | 3824
+    |  | 15 |  |
+written: 290 tags 2502b20171
+
 #### has-a-column-for-each-day-also-where-the-names-close-up
+! a calendar: has a column for each day, also where the names close up
 "März 2030", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   P März 2030
@@ -52,6 +137,7 @@ page 1: no flag
 written: 54 tags c7cbcfceaa
 
 #### keep-one-table-with-its-heads-with
+! inner titles: keep one table with its heads, over a gap or with lines between the columns
 "Wahlen in der Stadt", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   P Wahlen in der Stadt
@@ -80,6 +166,7 @@ page 1: no flag
 written: 143 tags 720f5672a6
 
 #### keeps-the-heads-and-the-names-of-its-rows
+! a second part under its own title: keeps the heads and the names of its rows
 "Werte der Gebäude", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   P Werte der Gebäude
@@ -108,3 +195,13 @@ page 1: no flag
     | *row August | 11.511 EUR | 10.311 EUR
     | *row November | 11.622 EUR | 10.422 EUR
 written: 96 tags 47914e3f70
+
+#### stay-a-table-in-a-drawn-grid
+! texts side by side: stay a table in a drawn grid
+"Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  Table
+    | * Nutze Geräte ohne Risiko. | * Halte die Wege frei. | * Trage feste Schuhe.
+    | Melde jeden Schaden. | Hebe Kisten zu zweit. | Lies die Anleitung.
+written: 13 tags bc4ae59b83

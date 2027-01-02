@@ -1,4 +1,5 @@
 #### are-silent-when-they-are-the-number-of-the-page-and-no
+! corrections of a page: texts at the edge of a page: are silent when they are the number of the page, and no other number or title
 "Body number 0 is about parks.", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   P Body number 0 is about parks.
@@ -7,6 +8,7 @@ page 2: no flag
 written: 3 tags c2d9d0fc71
 
 #### asks-once-more-when-nothing-was-possible-and-says-why
+! the second look in a repair: asks once more when nothing was possible, and says why
 "Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text, unsure-order
   P City of Example, annual report
@@ -34,6 +36,7 @@ page 2: picture-text
 written: 50 tags b69bd560aa
 
 #### divides-them-with-the-letters
+! corrections of a page: blocks with words that are said instead of their letters: divides them with the letters
 "Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P City of Example, annual report
@@ -62,6 +65,7 @@ page 2: picture-text
 written: 51 tags 146f0b1046
 
 #### does-not-read-a-page-twice-when-a-picture-says-all-of-its
+! the second look in a repair: does not read a page twice when a picture says all of its text
 "Report of the parks 1", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   Figure
@@ -70,6 +74,7 @@ page 1: picture-text
 written: 4 tags 30e1c3d113
 
 #### does-not-read-a-page-twice-when-a-picture-says-all-of-its-2
+! the second look in a repair: does not read a page twice when a picture says all of its text
 "Report of the parks 1", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   H1 Report of the parks 1
@@ -77,6 +82,7 @@ page 1: no flag
 written: 3 tags 639009a357
 
 #### does-not-read-a-value-once-more-that-is-drawn-twice-at-its
+! tables that are laid again: does not read a value once more that is drawn twice at its place
 "Staff and helpers", de-DE, PDF/UA-1, font-embedded
 page 1: unsure-order, unsure-table
   P Kind
@@ -93,6 +99,7 @@ page 1: unsure-order, unsure-table
 written: 12 tags 885c5a7483
 
 #### does-not-take-a-fault-for-small-in-a-table-or-on-a-page
+! the second look in a repair: does not take a fault for small in a table or on a page with a chart
 "Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text, unsure-table
   P City of Example, annual report
@@ -120,6 +127,7 @@ page 2: picture-text
 written: 50 tags b69bd560aa
 
 #### finds-the-only-table-of-a-page-also-under-a-wrong-number
+! tables that are laid again: finds the only table of a page also under a wrong number
 "Costs in 2024", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P Costs in 2024
@@ -131,6 +139,7 @@ page 1: no flag
 written: 19 tags b5fb88b734
 
 #### flags-a-title-right-above-a-text-that-nobody-read-but-no
+! the second look in a repair: flags a title right above a text that nobody read, but no head of the pages
 "City of Example", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P City of Example
@@ -153,6 +162,7 @@ page 5: no flag
 written: 14 tags c8e49d60fe
 
 #### gives-blocks-another-role-and-a-level-to-entries-of-a-list
+! corrections of a page: gives blocks another role, and a level to entries of a list
 "Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P City of Example, annual report
@@ -180,6 +190,7 @@ page 2: picture-text
 written: 55 tags c73e3de80e
 
 #### gives-heads-of-one-letter-or-digit-a-column-each-also
+! tables that are laid again: with many narrow columns: gives heads of one letter or digit a column each, also between two columns
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: unsure-table
   Table
@@ -191,6 +202,7 @@ page 1: unsure-table
 written: 38 tags 979b665e59
 
 #### gives-heads-of-one-letter-or-digit-a-column-each-also-19
+! tables that are laid again: with many narrow columns: gives heads of one letter or digit a column each, also between two columns
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: unsure-table
   Table
@@ -202,6 +214,7 @@ page 1: unsure-table
 written: 39 tags ab0cbea541
 
 #### gives-the-rows-of-a-melted-cell-their-own-values-and-takes
+! tables that are laid again: gives the rows of a melted cell their own values, and takes a note out
 "Costs in 2024", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P Costs in 2024
@@ -213,6 +226,7 @@ page 1: no flag
 written: 18 tags f069a841c7
 
 #### goes-back-to-the-table-as-it-was-when-the-last-look-does
+! tables that are laid again: goes back to the table as it was when the last look does not find it right
 "Costs in 2024", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   H1 Costs in 2024
@@ -226,6 +240,7 @@ page 1: no flag
 written: 29 tags 299fb2ed6d
 
 #### is-only-laid-by-the-second-look-when-code-can-tell-that-it
+! tables that are laid again: when nobody can say that the laid table is right: is only laid by the second look when code can tell that it is better
 "Costs in 2024", en-GB, PDF/UA-1, font-embedded
 page 1: unsure-table
   H1 Costs in 2024
@@ -236,7 +251,15 @@ page 1: unsure-table
     | *row Without heating. |  |
 written: 21 tags 81ebc6a8e5
 
+#### keep-a-hyphen-that-belongs-to-them-at-the-end-of-a-line
+! the words of a page: keep a hyphen that belongs to them at the end of a line
+"The office looks after nature, land- and water- ways, and all of its information about the protection of species is on t", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office looks after nature, land- and water- ways, and all of its information about the protection of species is on the pages of the city, in the Artenund Biotopschutz of the region, and it says more about www.example.org/parkand-garden for everybody who would like to know more about this.
+written: 2 tags 249443f70f
+
 #### keeps-an-entry-that-goes-on-over-the-page-when-its-list
+! tables that are laid again: keeps an entry that goes on over the page when its list changes
 "1. Set up an office", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P 1. Set up an office
@@ -247,6 +270,7 @@ page 2: no flag
 written: 5 tags 5c43d008db
 
 #### lays-only-the-rows-of-its-page-when-a-table-goes-on-under
+! tables that are laid again: lays only the rows of its page when a table goes on, under the number 0
 "Costs in 2024", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P Costs in 2024
@@ -261,6 +285,7 @@ page 2: unsure-table
 written: 20 tags febac173ef
 
 #### leaves-a-table-alone-whose-rows-changed-since-the-page-was
+! tables that are laid again: leaves a table alone whose rows changed since the page was shown
 "Costs in 2024", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P Costs in 2024
@@ -277,6 +302,7 @@ page 2: no flag
 written: 19 tags ebccd5369d
 
 #### lets-nothing-fall-silent-but-page-numbers-and-heads-that
+! corrections of a page: lets nothing fall silent but page numbers and heads that repeat
 "Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P City of Example, annual report
@@ -304,6 +330,7 @@ page 2: picture-text, unsure-order
 written: 50 tags b69bd560aa
 
 #### makes-a-table-of-blocks-that-are-one-for-the-eye
+! corrections of a page: makes a table of blocks that are one for the eye
 "Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P City of Example, annual report
@@ -330,6 +357,7 @@ page 2: picture-text
 written: 58 tags 1348b2e1ff
 
 #### makes-one-table-of-two-parts-so-the-heads-are-said-on-the
+! tables that are laid again: makes one table of two parts, so the heads are said on the second page
 "Costs in 2024", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P Costs in 2024
@@ -344,6 +372,7 @@ page 2: no flag
 written: 20 tags febac173ef
 
 #### makes-one-table-of-two-parts-so-the-heads-are-said-on-the-2
+! tables that are laid again: makes one table of two parts, so the heads are said on the second page
 "Costs in 2024", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P Costs in 2024
@@ -358,6 +387,7 @@ page 2: unsure-table
 written: 20 tags febac173ef
 
 #### puts-the-parts-together-after-a-look-at-each-page
+! tables that are laid again: puts the parts together after a look at each page
 "Costs in 2024", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P Costs in 2024
@@ -372,6 +402,7 @@ page 2: unsure-table
 written: 20 tags febac173ef
 
 #### reads-what-was-hidden-when-it-gets-a-role-and-a-place
+! corrections of a page: reads what was hidden when it gets a role and a place
 "Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P City of Example, annual report
@@ -400,6 +431,7 @@ page 2: picture-text
 written: 51 tags 096dbc1d5a
 
 #### refuses-a-table-without-all-of-its-columns-rows-or-blocks
+! tables that are laid again: refuses a table without all of its columns, rows or blocks, and changes nothing
 "Costs in 2024", en-GB, PDF/UA-1, font-embedded
 page 1: unsure-table
   P Costs in 2024
@@ -411,6 +443,7 @@ page 1: unsure-table
 written: 21 tags 7c56e941e8
 
 #### shows-every-block-with-a-number-and-what-is-not-read
+! corrections of a page: shows every block with a number, and what is not read
 "Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P City of Example, annual report
@@ -438,6 +471,7 @@ page 2: picture-text
 written: 50 tags b69bd560aa
 
 #### stays-with-a-flag-when-the-values-of-several-rows-are-no
+! tables that are laid again: when nobody can say that the laid table is right: stays with a flag when the values of several rows are no longer in one cell
 "Costs in 2024", en-GB, PDF/UA-1, font-embedded
 page 1: unsure-table
   P Costs in 2024
@@ -449,6 +483,7 @@ page 1: unsure-table
 written: 21 tags 7c56e941e8
 
 #### takes-a-misread-word-only-when-the-block-has-it-and-it
+! the second look in a repair: takes a misread word only when the block has it and it differs
 "Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text, unreadable-text
   P City of Example, annual report

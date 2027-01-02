@@ -1,4 +1,5 @@
 #### go-into-the-plan-in-straight-rows-when-they-count-on-and
+! the numbers of a plan in straight rows: came out as a table, so the page goes to a person
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: unsure-table
   Table
@@ -11,6 +12,7 @@ page 1: unsure-table
 written: 57 tags d121e6ff1d
 
 #### go-into-the-plan-when-each-stands-in-a-turned-field-of-its
+! the numbers of a plan in turned fields: are loose texts, and the page goes to a person
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: unsure-order
   P 41
@@ -64,6 +66,7 @@ page 1: unsure-order
 written: 49 tags bff0b9eb51
 
 #### takes-the-signs-of-its-trees-also-when-they-came-out-as-a
+! the signs of trees on a plan: are a table without a flag; a better result is welcome here
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   Table

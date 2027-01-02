@@ -1,18 +1,10 @@
 {
   "looks": {
     "0": [
-      {
-        "verdict": "wrong",
-        "problems": ["letters"],
-        "misread": [
-          {
-            "id": "block: All parks are open from sunr",
-            "word": "sunrise",
-            "right": "sunset"
-          }
-        ]
-      }
+      {"verdict":"wrong","problems":["letters"],"misread":[{"id":"block: All parks are open from sunr","word":"sunrise","right":"sunset"}]}
     ],
-    "1": ["right"]
+    "1": [
+      "right"
+    ]
   }
 }

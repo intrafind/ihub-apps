@@ -1,42 +1,53 @@
 #### drops-a-comment-that-only-its-window-and-its-answer-name
+! what is in a file but on no page: drops a comment that only its window and its answer name
 "The city looks after many parks and playgrounds and it plants new trees along the streets.", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The city looks after many parks and playgrounds and it plants new trees along the streets.
   Annot
   Annot
+fields: an answer
 written: 4 tags c00e91bea7
 
 #### drops-a-deleted-drawing-when-no-viewer-shows-it-any-more
+! deleted parts of a file: a deleted drawing is dropped when no viewer shows it any more
 "The city looks after many parks and playgrounds and it plants new trees along the streets.", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The city looks after many parks and playgrounds and it plants new trees along the streets.
   P secre t drawing
   Annot
+fields: secret remark
 written: 4 tags b887b74155
 
 #### drops-a-deleted-page-that-the-list-of-pages-still-names
+! what is in a file but on no page: drops a deleted page that the list of pages still names
 "The city looks after many parks and playgrounds and it plants new trees along the streets.", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The city looks after many parks and playgrounds and it plants new trees along the streets.
   Annot
+fields: secret remark
 written: 3 tags 629866f942
 
 #### drops-a-page-that-is-not-in-the-document-any-more-to-which
+! what is in a file but on no page: drops a page that is not in the document any more, to which a link leads
 "The city looks after many parks and playgrounds and it plants new trees along the streets.", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The city looks after many parks and playgrounds and it plants new trees along the streets.
 written: 4 tags 5ea4ddbb46
 
 #### keeps-what-a-page-needs-when-a-wrong-list-has-it-as-free
+! deleted parts of a file: what a page needs is kept when a wrong list has it as free
 "The city looks after many parks and playgrounds and it plants new trees along the streets.", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The city looks after many parks and playgrounds and it plants new trees along the streets.
   Annot
+fields: secret remark
 written: 3 tags 629866f942
 
 #### repairs-a-file-whose-list-cannot-be-read-as-a-viewer-does
+! what is in a file but on no page: repairs a file whose list cannot be read as a viewer does
 "The city looks after many parks and playgrounds and it plants new trees along the streets.", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The city looks after many parks and playgrounds and it plants new trees along the streets.
   Annot
+fields: secret remark
 written: 3 tags 629866f942

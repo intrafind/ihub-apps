@@ -1,4 +1,5 @@
 #### page
+! text behind a picture that stands in the drawing itself: is read
 "The office is open on every working day from eight", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight
@@ -6,12 +7,14 @@ page 1: picture-text
 written: 3 tags 5ee864c88d
 
 #### page-10
+! a drawing without a mark: gets one, and the text is read once
 "The office is open on every working day from eight", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The office is open on every working day from eight
 written: 2 tags dde83db1f6
 
 #### page-4
+! words behind a drawing without a mark: are read
 "The office is open on every working day from eight", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The office is open on every working day from eight
@@ -19,6 +22,7 @@ page 1: no flag
 written: 3 tags 99710c7786
 
 #### page-9
+! words behind a picture that stands in the drawing itself: are read
 "The office is open on every working day from eight", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight

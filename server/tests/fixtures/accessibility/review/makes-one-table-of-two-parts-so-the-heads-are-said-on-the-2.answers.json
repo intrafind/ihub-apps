@@ -1,22 +1,7 @@
 {
   "looks": {
     "1": [
-      {
-        "harm": "misleads",
-        "verdict": "wrong",
-        "layTables": [
-          {
-            "rows": [],
-            "headRows": 0,
-            "headColumns": 1,
-            "groupRows": [],
-            "cells": [],
-            "out": [],
-            "blocks": ["block: Travel"],
-            "columns": ["line: Travel", "line: 12", "line: 14"]
-          }
-        ]
-      },
+      {"harm":"misleads","verdict":"wrong","layTables":[{"rows":[],"headRows":0,"headColumns":1,"groupRows":[],"cells":[],"out":[],"blocks":["block: Travel"],"columns":["line: Travel","line: 12","line: 14"]}]},
       "right"
     ]
   }

@@ -1,0 +1,246 @@
+#### are-its-heads-when-they-stand-above-the-lines
+! what belongs to a table: are its heads, when they stand above the lines
+! what belongs to a table: are its heads, when they stand above the lines
+! what belongs to a table: are its heads, when they stand above the lines
+! what belongs to a table: are its heads, when they stand above the lines
+"The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Ev", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+  Table
+    | * Area | * 2024 | * 2025 | * 2026
+    | *row Roads | 1.200 | 1.350 | 1.400
+    | *row Schools | 2.450 | 2.500 | 2.650
+    | *row Parks | 310 | 325 | 340
+    | *row Library | 480 | 470 | 495
+written: 30 tags dd7246e539
+
+#### does-not-get-the-text-below-it
+! what a table has lost to the page: does not get the text below it
+! what a table has lost to the page: does not get the text below it
+! what a table has lost to the page: does not get the text below it
+! what a table has lost to the page: does not get the text below it
+"The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Ev", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+  Table
+    | * Area | * 2024 | * 2025 | * 2026
+    | *row Roads | 1.200 | 1.350 | 1.400
+    | *row Schools | 2.450 | 2.500 | 2.650
+    | *row Parks | 310 | 325 | 340
+    | *row Library | 480 | 470 | 495
+    | *row Bridges | 520 | 530 | 515
+    | *row Theatre | 260 | 275 | 290
+  P Source: office of the mayor, 2026
+written: 41 tags dc23543372
+
+#### gets-its-last-row-back-that-stands-below-the-frame
+! what a table has lost to the page: gets its last row back that stands below the frame
+! what a table has lost to the page: gets its last row back that stands below the frame
+! what a table has lost to the page: gets its last row back that stands below the frame
+! what a table has lost to the page: gets its last row back that stands below the frame
+"The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Ev", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+  Table
+    | * Area | * 2024 | * 2025 | * 2026
+    | *row Roads | 1.200 | 1.350 | 1.400
+    | *row Schools | 2.450 | 2.500 | 2.650
+    | *row Parks | 310 | 325 | 340
+    | *row Library | 480 | 470 | 495
+    | *row Bridges | 520 | 530 | 515
+    | *row Theatre | 260 | 275 | 290
+    | *row Museum | 140 | 150 | 165
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+written: 46 tags d63243afd8
+
+#### gets-the-remark-beside-one-of-its-rows
+! what a table has lost to the page: gets the remark beside one of its rows
+! what a table has lost to the page: gets the remark beside one of its rows
+! what a table has lost to the page: gets the remark beside one of its rows
+! what a table has lost to the page: gets the remark beside one of its rows
+"The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Ev", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+  Table
+    | * Area | * 2024 | * 2025 | * 2026
+    | *row Roads | 1.200 | 1.350 | 1.400 with the new bus lane
+    | *row Schools | 2.450 | 2.500 | 2.650
+    | *row Parks | 310 | 325 | 340
+    | *row Library | 480 | 470 | 495
+    | *row Bridges | 520 | 530 | 515
+    | *row Theatre | 260 | 275 | 290
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+written: 43 tags 9dcc056d75
+
+#### gives-a-name-to-the-row-of-amounts-and-to-the-row-of-shares
+! what a table has lost to the page: gives a name to the row of amounts and to the row of shares below it
+! what a table has lost to the page: gives a name to the row of amounts and to the row of shares below it
+! what a table has lost to the page: gives a name to the row of amounts and to the row of shares below it
+! what a table has lost to the page: gives a name to the row of amounts and to the row of shares below it
+"The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Ev", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+  Table
+    | * Area | * 2024 | * 2025 | * 2026
+    | *row 2h Houses | 210 | 230 | 250
+    | 20 % | 30 % | 40 %
+    | *row 2h Gardens | 310 | 330 | 350
+    | 21 % | 31 % | 41 %
+    | *row 2h Shops | 410 | 430 | 450
+    | 22 % | 32 % | 42 %
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+written: 38 tags 6c2a068f9a
+
+#### goes-to-a-person-when-nothing-tells-where-its-rows-begin
+! a table of words without lines: goes to a person when nothing tells where its rows begin
+! a table of words without lines: goes to a person when nothing tells where its rows begin
+! a table of words without lines: goes to a person when nothing tells where its rows begin
+! a table of words without lines: goes to a person when nothing tells where its rows begin
+"Plan of measures for the coming year", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  H1 Plan of measures for the coming year
+  H2 Measure
+  P Plant new trees along the main road
+  P Repair the old bridge
+  P Open the library on Saturday Show films in the park
+  P Mend the roof of the town hall Count the bicycles at the station
+  H2 Goal
+  P More shade in summer and cooler streets for everybody
+  P Safe way to school
+  P People who work can borrow books
+  P Meeting place for young people in the evening Less heat is lost in winter
+  P Enough stands for all who ride there
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+written: 14 tags dca83f8b49
+
+#### is-a-table-drawn
+! a table of words without lines: is a table, drawn row by row or column by column
+! a table of words without lines: is a table, drawn row by row or column by column
+! a table of words without lines: is a table, drawn row by row or column by column
+! a table of words without lines: is a table, drawn *
+"Plan of measures for the coming year", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Plan of measures for the coming year
+  Table
+    | * Measure | * Responsible | * Goal
+    | *row Plant new trees along the main road | Parks office | More shade in summer and cooler streets for everybody
+    | *row Repair the old bridge | Building office | Safe way to school
+    | *row Open the library on Saturday | Culture office and the friends of the library | People who work can borrow books
+    | *row Show films in the park | Youth office | Meeting place for young people in the evening
+    | *row Mend the roof of the town hall | Building office | Less heat is lost in winter
+    | *row Count the bicycles at the station | Traffic office | Enough stands for all who ride there
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+written: 34 tags 65c7c857d1
+
+#### is-a-table-drawn-2
+! a table of words without lines: is a table, drawn row by row or column by column
+! a table of words without lines: is a table, drawn row by row or column by column
+! a table of words without lines: is a table, drawn row by row or column by column
+! a table of words without lines: is a table, drawn *
+"Plan of measures for the coming year", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Plan of measures for the coming year
+  Table
+    | * Measure | * Responsible | * Goal
+    | *row Plant new trees along the main road | Parks office | More shade in summer and cooler streets for everybody
+    | *row Repair the old bridge | Building office | Safe way to school
+    | *row Open the library on Saturday | Culture office and the friends of the library | People who work can borrow books
+    | *row Show films in the park | Youth office | Meeting place for young people in the evening
+    | *row Mend the roof of the town hall | Building office | Less heat is lost in winter
+    | *row Count the bicycles at the station | Traffic office | Enough stands for all who ride there
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+written: 34 tags 58fae5da69
+
+#### is-its-unit-also-when-it-stands-above-the-table
+! what belongs to a table: is its unit, also when it stands above the table
+! what belongs to a table: is its unit, also when it stands above the table
+! what belongs to a table: is its unit, also when it stands above the table
+! what belongs to a table: is its unit, also when it stands above the table
+"The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Ev", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+  Caption in Tausend Euro
+  Table
+    | * Area | * 2024 | * 2025 | * 2026
+    | *row Roads | 1.200 | 1.350 | 1.400
+    | *row Schools | 2.450 | 2.500 | 2.650
+    | *row Parks | 310 | 325 | 340
+    | *row Library | 480 | 470 | 495
+written: 31 tags caac8f4048
+
+#### is-its-unit-in-the-corner-where-nobody-hears-it
+! what belongs to a table: is its unit in the corner, where nobody hears it
+! what belongs to a table: is its unit in the corner, where nobody hears it
+! what belongs to a table: is its unit in the corner, where nobody hears it
+! what belongs to a table: is its unit in the corner, where nobody hears it
+"The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Ev", en-GB, PDF/UA-1, font-embedded
+page 1: looks-different
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+  P Spending of the town
+  Caption in T€
+  Table
+    | *  | * 2024 | * 2025 | * 2026
+    | *row Roads | 1.200 | 1.350 | 1.400
+    | *row Schools | 2.450 | 2.500 | 2.650
+    | *row Parks | 310 | 325 | 340
+    | *row Library | 480 | 470 | 495
+written: 32 tags 91a2e4fc9e
+
+#### is-not-repeated-when-it-is-a-small-line-that-runs-over-all
+! the title at the top of a page: is not repeated when it is a small line that runs over all pages
+! the title at the top of a page: is not repeated when it is a small line that runs over all pages
+! the title at the top of a page: is not repeated when it is a small line that runs over all pages
+! the title at the top of a page: is not repeated when it is a small line that runs over all pages
+"The town and its schools", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Council meeting in spring
+  H1 The town and its schools
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+page 2: no flag
+  H1 Roads and bridges
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+page 3: no flag
+  H1 Water and woods
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+written: 8 tags 1eb8af1e40
+
+#### is-not-seen-in-text-that-stands-in-two-columns
+! a table of words without lines: is not seen in text that stands in two columns
+! a table of words without lines: is not seen in text that stands in two columns
+! a table of words without lines: is not seen in text that stands in two columns
+! a table of words without lines: is not seen in text that stands in two columns
+"Schools", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Schools
+  P The town council met in March and spoke about the budget for the coming year. Most of the money goes to schools, roads and the new library. It opens in the autumn after two years of building. People who live
+  H1 Roads
+  P the budget for the coming year. Most of the money goes to schools, roads and the new library. It opens in the autumn after two years of building. People who live nearby can send their comments to the office until
+  H1 Library
+  P money goes to schools, roads and the new library. It opens in the autumn after two years of building. People who live nearby can send their comments to the office until the end of the month. The mayor thanked all
+  H1 Fair
+  P in March and spoke about the budget for the coming year. Most of the money goes to schools, roads and the new library. It opens in the autumn after two years of building. People who live
+  H1 Water
+  P coming year. Most of the money goes to schools, roads and the new library. It opens in the autumn after two years of building. People who live nearby can send their comments to the office until
+  H1 Sports
+  P roads and the new library. It opens in the autumn after two years of building. People who live nearby can send their comments to the office until the end of the month. The mayor thanked all
+written: 13 tags 7374605537
+
+#### is-read-when-it-is-the-largest-text-of-the-page
+! the title at the top of a page: is read when it is the largest text of the page
+! the title at the top of a page: is read when it is the largest text of the page
+! the title at the top of a page: is read when it is the largest text of the page
+! the title at the top of a page: is read when it is the largest text of the page
+"Council meeting in spring", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Council meeting in spring
+  H2 The town and its schools
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+page 2: no flag
+  H1 Council meeting in spring
+  H2 Roads and bridges
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+page 3: no flag
+  H1 Council meeting in spring
+  H2 Water and woods
+  P The town council will look at the plan again in autumn and will then say which of the measures were finished in time. Everybody can send ideas for the next year to the office of the mayor, by letter or by electronic mail, until the end of October.
+written: 10 tags 518964830d

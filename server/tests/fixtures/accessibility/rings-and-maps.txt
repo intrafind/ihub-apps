@@ -1,4 +1,5 @@
 #### are-left-out-where-two-names-are-as-close-unless-the-model
+! the numbers at the places of a map: are left out where two names are as close, unless the model is sure of one
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
@@ -7,6 +8,7 @@ page 1: no flag
 written: 4 tags 78b7cefe89
 
 #### belong-to-the-map-with-the-name-beside-them
+! numbers of a map in the size of a heading: belong to the map with the name beside them
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text, unsure-table
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
@@ -15,6 +17,7 @@ page 1: picture-text, unsure-table
 written: 4 tags 04c81db084
 
 #### is-in-the-picture-with-each-class-as-one-entry
+! the legend of a map in columns: is in the picture, with each class as one entry
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
@@ -23,6 +26,7 @@ page 1: picture-text
 written: 4 tags 5374fb36f6
 
 #### is-one-picture-with-its-labels-and-each-share-has-the-name
+! a ring of shares: is one picture with its labels, and each share has the name that stands at it
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
@@ -30,6 +34,7 @@ page 1: picture-text
 written: 3 tags d053f706da
 
 #### says-of-a-share-without-a-provable-name-that-nobody-is-sure
+! a ring of shares: says of a share without a provable name that nobody is sure of it
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
@@ -37,6 +42,7 @@ page 1: picture-text
 written: 3 tags df238841cd
 
 #### sends-the-page-to-a-person-when-its-signs-have-colors
+! the legend of a map that stays outside of its picture: sends the page to a person when its signs have colors
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
@@ -50,6 +56,7 @@ page 1: picture-text
 written: 14 tags f0ad27e2c8
 
 #### takes-the-names-of-the-legend-by-the-color-of-the-slice
+! a ring of shares: takes the names of the legend by the color of the slice with this size
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
@@ -57,6 +64,7 @@ page 1: picture-text
 written: 3 tags 39dc26d6e6
 
 #### takes-the-names-of-the-legend-by-the-color-of-the-slice-3
+! a ring of shares: takes the names of the legend by the color of the slice with this size
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.

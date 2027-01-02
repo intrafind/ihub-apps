@@ -1,4 +1,13 @@
+#### does-not-join-the-signs-of-a-row-that-stand-apart
+! a repair: does not join the signs of a row that stand apart
+"1 2 3 4 5 6 7 8", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P 1 2 3 4 5 6 7 8
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+written: 3 tags 80f2487653
+
 #### does-not-say-the-letter-of-a-symbol-font-that-draws-a-box
+! a repair: does not say the letter of a symbol font that draws a box to tick
 "The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
@@ -6,9 +15,23 @@ page 1: no flag
   Form for the garden
   P for the house
   Form for the house
+fields: for the garden | for the house
 written: 6 tags e0e9f5a8a1
 
+#### does-not-say-the-letter-of-a-symbol-font-that-draws-a-box-2
+! a repair: does not say the letter of a symbol font that draws a box to tick
+"The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  P x for the garden
+  Form for the garden
+  P x for the house
+  Form for the house
+fields: for the garden | for the house
+written: 6 tags c162f37fb0
+
 #### go-into-one-picture-that-still-has-to-be-described
+! loose labels of a chart: go into one picture that still has to be described
 "The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text, unsure-order
   P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
@@ -19,6 +42,7 @@ page 1: picture-text, unsure-order
 written: 6 tags 25e6d237f8
 
 #### is-parted-where-whoever-looks-at-the-page-says-it
+! a table that goes on with other heads: is parted where whoever looks at the page says it
 "The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
@@ -33,6 +57,7 @@ page 1: no flag
 written: 26 tags 12b820504d
 
 #### is-parted-where-whoever-looks-at-the-page-says-it-2
+! a table that goes on with other heads: is parted where whoever looks at the page says it
 "The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets", en-GB, PDF/UA-1, font-embedded
 page 1: unsure-table
   P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
@@ -45,7 +70,28 @@ page 1: unsure-table
     | *row large | 120
 written: 23 tags e013a0964b
 
+#### says-white-boxes-to-tick-on-a-coloured-ground
+! a repair: says white boxes to tick on a coloured ground
+"The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  P not ticked: Yes, I agree with it
+  P not ticked: No, I do not agree
+  P not ticked: I have not decided yet
+written: 8 tags 1ccf20919c
+
+#### says-white-boxes-to-tick-on-a-coloured-ground-2
+! a repair: says white boxes to tick on a coloured ground
+"The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  LI+1 Yes, I agree with it
+  LI+1 No, I do not agree
+  LI+1 I have not decided yet
+written: 9 tags e30d98d332
+
 #### says-words-whose-letters-stand-apart-as-words
+! a repair: says words whose letters stand apart as words
 "Diese Satzung i s t aufgehoben m i t Datum", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P Diese Satzung ist aufgehoben mit Datum
@@ -53,6 +99,7 @@ page 1: no flag
 written: 3 tags 17a19b4d2b
 
 #### stay-when-all-of-them-are-to-change-by-the-same
+! the levels of a list: stay when all of them are to change by the same
 "The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.

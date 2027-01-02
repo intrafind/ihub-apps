@@ -1,10 +1,24 @@
 #### leaves-squares-without-a-word-beside-them-alone
+! boxes to tick that are drawn: leaves squares without a word beside them alone
 "Ein Muster aus Feldern steht unter diesem Text.", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   P Ein Muster aus Feldern steht unter diesem Text.
 written: 2 tags 2b0808cf10
 
+#### leaves-the-bars-of-a-chart-alone
+! names that are blacked out: leaves the bars of a chart alone
+"Die Zahl der Gäste nach Monaten", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  P Die Zahl der Gäste nach Monaten
+  P Januar
+  P Februar
+  P März
+  P April
+  Figure
+written: 7 tags 89ba457821
+
 #### puts-each-value-behind-its-name
+! names over their values: puts each value behind its name
 "Der Antrag wird mit diesen Angaben gestellt und danach geprüft.", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   P Der Antrag wird mit diesen Angaben gestellt und danach geprüft.
@@ -13,7 +27,30 @@ page 1: no flag
   P Die Mittel stehen im Haushalt des kommenden Jahres bereit.
 written: 5 tags a65da9b34a
 
+#### reads-questions-with-their-boxes-in-two-columns-from-the
+! boxes to tick that are drawn: reads questions with their boxes in two columns from the top to the end
+"A1 Die Daten werden an andere Stellen weitergegeben und dort verarbeitet", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P A1 Die Daten werden an andere Stellen weitergegeben und dort verarbeitet
+  P nicht angekreuzt: Ja angekreuzt: Nein
+  P A2 Die Daten werden an andere Stellen weitergegeben und dort verarbeitet
+  P angekreuzt: Ja nicht angekreuzt: Nein
+  P A3 Die Daten werden an andere Stellen weitergegeben und dort verarbeitet
+  P nicht angekreuzt: Ja angekreuzt: Nein
+  P A4 Die Daten werden an andere Stellen weitergegeben und dort verarbeitet
+  P angekreuzt: Ja nicht angekreuzt: Nein
+  P B1 Die Daten werden an andere Stellen weitergegeben und dort verarbeitet
+  P nicht angekreuzt: Ja angekreuzt: Nein
+  P B2 Die Daten werden an andere Stellen weitergegeben und dort verarbeitet
+  P angekreuzt: Ja nicht angekreuzt: Nein
+  P B3 Die Daten werden an andere Stellen weitergegeben und dort verarbeitet
+  P nicht angekreuzt: Ja angekreuzt: Nein
+  P B4 Die Daten werden an andere Stellen weitergegeben und dort verarbeitet
+  P angekreuzt: Ja nicht angekreuzt: Nein
+written: 33 tags 0b44047d32
+
 #### says-each-of-them-and-goes-on-with-the-table-in-the-next
+! names that are blacked out: says each of them, and goes on with the table in the next column
 "Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im H", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   P Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt
@@ -30,3 +67,13 @@ page 1: no flag
     | geschwärzt | geschwärzt
   P und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht
 written: 50 tags e1cf16712f
+
+#### says-which-answer-is-ticked-where-it-stands
+! boxes to tick that are drawn: says which answer is ticked, where it stands
+"Die Anlage ist neu:", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Die Anlage ist neu:
+  P angekreuzt: ja
+  P nicht angekreuzt: nein
+  P Die Angaben sind nach bestem Wissen gemacht und werden geprüft.
+written: 7 tags dd36543e66

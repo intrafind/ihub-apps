@@ -1,4 +1,5 @@
 #### agenda-of-a-council
+! the agenda of a council with its points: is one table
 "Invitation to the meeting of the council", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   H1 Invitation to the meeting of the council

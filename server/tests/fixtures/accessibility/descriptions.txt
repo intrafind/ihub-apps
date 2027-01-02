@@ -1,10 +1,12 @@
 #### follows-the-written-numbers-where-some-bars-have-one
+! a chart whose bars have no written numbers: follows the written numbers where some bars have one
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   Figure 101,2 101,2 20 10 Rom Bern Wien Prag 30 0
 written: 2 tags c91f6b524d
 
 #### is-measured-from-its-bars-the-longest-one-and-the-ages-with
+! an age pyramid: is measured from its bars: the longest one, and the ages with fewer people
 "600 400 200 0 200 400 600", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   P 50-51
@@ -18,84 +20,98 @@ page 1: no flag
 written: 9 tags a532cf0287
 
 #### loses-the-values-of-a-model-that-saw-another-bar-as-the
+! a chart whose bars have no written numbers: loses the values of a model that saw another bar as the highest
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   Figure 20 10 Rom Bern Wien Prag 0 30 {alt: Vier Städte im Vergleich. Am höchsten ist der Balken bei „Bern“, am niedrigsten bei „Wien“.}
 written: 2 tags 1b44fcf885
 
 #### names-a-bar-with-its-group-and-measures-none-whose-group-is
+! a chart with two series: names a bar with its group, and measures none whose group is not known
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   Figure 30 20 10 Stadt Land Stadt Land 0 wenig Geld viel Geld Weg zu weit Geld fehlt
 written: 2 tags 002e12198c
 
 #### names-the-series-of-which-no-value-could-be-kept
+! an answer about a chart: names the series of which no value could be kept
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   Figure 21 18 15 12 9 24 20 10 2008 2013 2018 Mieter Eigentümer 30 0 {alt: Die Belastung der Mieter steigt. Werte (%): Mieter: 2008 12; 2013 15; 2018 18. Eigentümer: 2008 24; 2013 21; 2018 9. Zu „Gäste“ fehlen hier Werte. Einige weitere Werte fehlen hier.}
 written: 2 tags 5006b3e651
 
 #### page
+! a chart without a summary from the model: says its values
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   Figure 21 18 15 12 9 24 20 10 2008 2013 2018 Mieter Eigentümer 30 0 {alt: Werte (Eigentümer / Mieter): 2008 24 / 12; 2013 21 / 15; 2018 9 / 18.}
 written: 2 tags 5af944c53f
 
 #### says-a-name-of-two-lines-as-a-whole-and-none-for-the-sign
+! a chart whose bars have no written numbers: says a name of two lines as a whole, and none for the sign of a note
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   Figure 20 10 Rom Rhein- Wien Prag 0 land Süd 30
 written: 2 tags e1bcc14be8
 
 #### says-a-name-of-two-lines-as-a-whole-and-none-for-the-sign-2
+! a chart whose bars have no written numbers: says a name of two lines as a whole, and none for the sign of a note
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   Figure 20 10 Rom 4) Wien Prag 0 30
 written: 2 tags bcc25646d8
 
 #### says-how-many-values-are-missing
+! an answer about a chart: says how many values are missing
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   Figure 21 18 15 12 9 24 20 10 2008 2013 2018 Mieter Eigentümer 30 0 {alt: Die Belastung der Mieter steigt. Werte (%): Mieter: 2008 12; 2013 15; 2018 18. Eigentümer: 2008 24; 2013 21; 2018 9.}
 written: 2 tags cc740a6e77
 
 #### says-how-many-values-are-missing-3
+! an answer about a chart: says how many values are missing
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   Figure 21 18 15 12 9 24 20 10 2008 2013 2018 Mieter Eigentümer 30 0 {alt: Die Belastung der Mieter steigt. Werte (%): Mieter: 0. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 1. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 2. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 3. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 4. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 5. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 6. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 7. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 8. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 9. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 10. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 11. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 12. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 13. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 14. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 15. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 16. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 17. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 18. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 19. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 20. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 21. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 22. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 23. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 24. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 25. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 26. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 27. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 28. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 29. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 30. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 31. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 32. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 33. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 34. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 35. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 36. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 37. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 38. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 39. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 40. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 41. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 42. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 43. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 44. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 45. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 46. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 47. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 48. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 49. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 50. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 51. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 52. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 53. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 54. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 55. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 56. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 57. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 58. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 59. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 60. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 61. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 62. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 63. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 64. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 65. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 66. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 67. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 68. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 69. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 70. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 71. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 72. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 73. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 74. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 75. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 76. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 77. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 78. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 79. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 80. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 81. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 82. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 83. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 84. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 85. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 86. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 87. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 88. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 89. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 90. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 91. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 92. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 93. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 94. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 95. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 96. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 97. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 98. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 99. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 100. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 101. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 102. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12; 103. Woche mit einem langen Namen und mehr und mehr und mehr und mehr und mehr und mehr und mehr und mehr etwa 12. Einige weitere Werte fehlen hier. Auch in der Legende: Eigentümer.}
 written: 2 tags f89fec30aa
 
 #### says-long-names-once-when-the-values-would-not-fit-otherwise
+! an answer about a chart: says long names once when the values would not fit otherwise
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: no flag
   Figure 21 18 15 12 9 24 20 10 2008 2013 2018 Mieter Eigentümer 30 0 {alt: Die Belastung der Mieter steigt. Werte (%): Verfügbarkeit von Fachkräften in Bereich 0: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 1: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 2: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 3: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 4: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 5: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 6: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 7: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 8: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 9: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 10: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 11: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 12: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 13: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 14: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 15: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 16: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. Verfügbarkeit von Fachkräften in Bereich 17: 2018 etwa 12; 2023 etwa 12; 2024 etwa 12. 2013: Eigentümer 21; Mieter 15. 2018: Eigentümer 9; Mieter 18. 2008: Eigentümer 24; Mieter 12.}
 written: 2 tags 5ab89834b7
 
 #### says-openly-when-nobody-can-tell-which-bar-it-is-and-leaves
+! a chart whose bars have no written numbers: says openly when nobody can tell which bar it is, and leaves a guess out
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   Figure 2005 2010 2015 2000 30 20 10 0
 written: 2 tags 958ecb747d
 
 #### says-openly-when-nobody-can-tell-which-bar-it-is-and-leaves-4
+! a chart whose bars have no written numbers: says openly when nobody can tell which bar it is, and leaves a guess out
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   Figure 20 10 Rom Rom Wien Prag 0 30 {alt: Vier Städte im Vergleich. Welcher Balken am höchsten und welcher am niedrigsten ist, lässt sich hier nicht sicher sagen.}
 written: 2 tags bd552a1bcd
 
 #### says-what-nobody-can-read-instead-of-guessing-it
+! an answer about a chart: says what nobody can read instead of guessing it
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   Figure 21 18 15 12 9 24 20 10 2008 2013 2018 Mieter Eigentümer 30 0 {alt: Die Belastung der Mieter steigt. Werte (%): Mieter: 2008 12; 2013 15; 2018 18; 2023 ohne lesbare Zahl im Bild. Eigentümer: 2008 24; 2013 21; 2018 9.}
 written: 2 tags 9da2289d6c
 
 #### survives-anything-a-model-sends
+! an answer about a chart: survives anything a model sends
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   Figure 21 18 15 12 9 24 20 10 2008 2013 2018 Mieter Eigentümer 30 0 {alt: Die Belastung der Mieter steigt. Auch in der Legende: Eigentümer.}
 written: 2 tags ad45c1e4df
 
 #### takes-no-values-in-a-row-of-bars-for-an-axis-because-some
+! what the file says about a chart: takes no values in a row of bars for an axis because some of them count evenly
 "186 186 189 191 193 195 197 200 203 205", de-DE, PDF/UA-1, font-embedded
 page 1: unsure-order
   P 186 186 189 191 193 195 197 200 203 205

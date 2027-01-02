@@ -1,10 +1,12 @@
 #### goes-to-a-person-when-nothing-proves-a-letter
+! a font whose table of letters is another one than readers take: goes to a person when nothing proves a letter
 "Darstellung derVer‰nderungen und Erm‰chtigungen f¸rdas Jahr", de-DE, PDF/UA-1, text-of-characters, text-read-by-shape
 page 1: unreadable-text
   P mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
 written: 2 tags 0158b474c6
 
 #### is-read-from-the-picture-of-the-page
+! a font whose letters say something else: is read from the picture of the page
 "��enin� �o�rs", en-GB, PDF/UA-1, font-embedded, text-of-characters
 page 1: no flag
   H1 Opening hours
@@ -16,6 +18,7 @@ page 1: no flag
 written: 7 tags 4439e73547
 
 #### says-from-the-start-what-its-outlines-show
+! a font whose table of letters is another one than readers take: says from the start what its outlines show
 "Darstellung der Veränderungen und Ermächtigungen für das Jahr", de-DE, PDF/UA-1, text-of-characters, text-read-by-shape
 page 1: no flag
   P Darstellung der Veränderungen und Ermächtigungen für das Jahr

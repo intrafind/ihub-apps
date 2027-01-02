@@ -1,4 +1,5 @@
 #### gives-three-names-in-one-wide-cell-to-their-three-columns
+! heads of tables: gives three names in one wide cell to their three columns
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: unsure-table
   Table
@@ -12,7 +13,30 @@ page 1: unsure-table
     | *row 46 |  | 488 | 505 | 522
 written: 52 tags 064215b302
 
+#### keep-a-short-name-beside-a-long-text-below-two-names-of
+! rows of tables: keep a short name beside a long text below two names of columns
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Area | * What may be done, and where
+    | Priority on foot | Line 0 says what the council plans for the people of the town Line 1 says what the council plans for the people of the town Line 2 says what the council plans for the people of the town Line 3 says what the council plans for the people of the town
+    | Priority by bus | Line 0 says what the council plans for the people of the town Line 1 says what the council plans for the people of the town Line 2 says what the council plans for the people of the town Line 3 says what the council plans for the people of the town
+    | Each on its own | Line 0 says what the council plans for the people of the town Line 1 says what the council plans for the people of the town Line 2 says what the council plans for the people of the town Line 3 says what the council plans for the people of the town
+    | Main roads | Line 0 says what the council plans for the people of the town Line 1 says what the council plans for the people of the town Line 2 says what the council plans for the people of the town Line 3 says what the council plans for the people of the town
+written: 19 tags bb90760b4c
+
+#### keeps-a-bold-sentence-that-begins-at-the-end-of-a-line-in
+! bold words: keeps a bold sentence that begins at the end of a line in its text
+"What the state of the stocks is can be read in the chapter above, and the numbers of the last years are in the annex of", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P What the state of the stocks is can be read in the chapter above, and the numbers of the last years are in the annex of this report. Even after the Reform of 2013 the pressure on the stocks is high and keeps them from growing.
+  P Line 0 of the next text, which is as long as the lines of the first one Line 1 of the next text, which is as long as the lines of the first one Line 2 of the next text, which is as long as the lines of the first one Line 3 of the next text, which is as long as the lines of the first one Line 4 of the next text, which is as long as the lines of the first one Line 5 of the next text, which is as long as the lines of the first one Line 6 of the next text, which is as long as the lines of the first one Line 7 of the next text, which is as long as the lines of the first one
+written: 3 tags 69a260e9c0
+
 #### keeps-the-head-the-first-row-and-the-last-one-in-the-table
+! a column of coloured dots: keeps the head, the first row and the last one in the table
+! a column of coloured dots: is not torn by a ground that covers a part of one row
+! a column of coloured dots: says what the legend calls each colour, and needs nobody for it
 "going on", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   Table
@@ -26,4 +50,31 @@ page 1: no flag
   LI+1 done
   LI+1 going on
   LI+1 planned
+pictures in cells: done | going on | planned | done | going on | planned
 written: 45 tags 53141890d8
+
+#### says-the-colour-and-asks-a-person-when-no-legend-names-it
+! a column of coloured dots: says the colour and asks a person when no legend names it
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | * No | * Task | * State
+    | *row 1 | Open the library on Sunday, as the council wants it to be |
+    | *row 2 | Plant trees along the river, as the council wants it to be |
+    | *row 3 | Repair the old bridge, as the council wants it to be |
+    | *row 4 | Build a playground, as the council wants it to be |
+    | *row 5 | Write a plan for the heat, as the council wants it to be |
+    | *row 6 | Ask the young people, as the council wants it to be |
+pictures in cells: dot, blue | dot, orange | dot, teal | dot, blue | dot, orange | dot, teal
+written: 38 tags eb84580954
+
+#### takes-what-a-number-of-a-scale-stands-for-as-no-heading
+! bold words: takes what a number of a scale stands for as no heading
+"How do you like the town?", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 How do you like the town?
+  P We asked four hundred people in the streets of the town, and most of them have answered every one of our questions about the town they live in.
+  P 3 = average
+  P 5 = very bad
+  P The marks are those of a school, and the best one of them is the first one. Nobody gave the last one, and only a few people gave the one before it.
+written: 6 tags 8c2789ec97

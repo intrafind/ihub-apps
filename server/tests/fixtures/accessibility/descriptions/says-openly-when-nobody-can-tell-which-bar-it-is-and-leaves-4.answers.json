@@ -1,15 +1,5 @@
 {
   "pictures": [
-    {
-      "page": 0,
-      "box": [80, 485, 330, 630],
-      "answer": {
-        "kind": "chart",
-        "description": "Vier Städte im Vergleich. Am höchsten liegt Bern.",
-        "unit": "",
-        "values": [],
-        "sure": true
-      }
-    }
+    {"page":0,"box":[80,485,330,630],"answer":{"kind":"chart","description":"Vier Städte im Vergleich. Am höchsten liegt Bern.","unit":"","values":[],"sure":true}}
   ]
 }

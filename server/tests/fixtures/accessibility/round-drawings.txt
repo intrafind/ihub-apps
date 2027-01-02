@@ -1,4 +1,5 @@
 #### are-all-said-by-the-color-of-the-pin-and-the-legend
+! numbers on the pins of a map: are all said, by the color of the pin and the legend
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
@@ -7,6 +8,7 @@ page 1: no flag
 written: 4 tags 1532b28676
 
 #### are-not-sorted-when-most-numbers-stand-without-a-pin
+! numbers on the pins of a map: are not sorted when most numbers stand without a pin
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
@@ -15,6 +17,7 @@ page 1: picture-text
 written: 4 tags 24daf7ce05
 
 #### are-whole-words-and-stay-with-their-rings-in-one-picture
+! words along a circle: are whole words, and stay with their rings in one picture
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
@@ -22,6 +25,7 @@ page 1: picture-text
 written: 3 tags fef0496d5d
 
 #### is-never-said-to-have-a-part-in-a-color-that-was-measured
+! a name that stands for several areas: is never said to have a part in a color that was measured otherwise
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: silent-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
@@ -30,6 +34,7 @@ page 1: silent-text
 written: 4 tags 914d7bc894
 
 #### is-no-matter-when-each-name-has-one-area
+! a name that stands for several areas: is no matter when each name has one area
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: silent-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
@@ -38,6 +43,7 @@ page 1: silent-text
 written: 4 tags 82df08b82b
 
 #### keep-the-unit-of-a-number-on-their-circle
+! words along a circle: keep the unit of a number on their circle
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
@@ -45,6 +51,7 @@ page 1: picture-text
 written: 3 tags ced6b3ca9c
 
 #### lead-to-the-first-box-on-their-way
+! arrows that end before their box: lead to the first box on their way
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.

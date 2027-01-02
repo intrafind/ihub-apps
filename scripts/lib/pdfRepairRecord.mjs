@@ -183,6 +183,17 @@ export const pageCountOf = bytes =>
     () => 0
   );
 
+/** What is said at a field or a comment. A link says its own words. */
+function nameOf(annotation) {
+  if (!(annotation instanceof PDFDict)) return [];
+  const kind = String(annotation.get(PDFName.of('Subtype')));
+  if (/^\/(Link|Popup)$/.test(kind)) return [];
+  const textAt = (dict, key) => dict?.lookup(PDFName.of(key))?.decodeText?.();
+  const parent = annotation.lookup(PDFName.of('Parent'));
+  const name = ['TU', 'Contents'].flatMap(key => [annotation, parent].map(at => textAt(at, key)));
+  return [tidy(name.find(Boolean)) || `${kind.slice(1)} without a name`];
+}
+
 /** The tags of the new file without the numbers of its objects, and its properties. */
 async function writtenIn(bytes) {
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
@@ -200,17 +211,20 @@ async function writtenIn(bytes) {
     return own?.decodeText?.() ?? String(own);
   };
   const tags = [];
-  const visit = value => {
+  const inCells = [];
+  const visit = (value, isInCell = false) => {
     const own = context.lookup(value);
-    if (own instanceof PDFArray) return own.asArray().forEach(visit);
+    if (own instanceof PDFArray) return own.asArray().forEach(part => visit(part, isInCell));
     if (!(own instanceof PDFDict)) return undefined;
     if (own.has(PDFName.of('S'))) {
       const facts = ['S', 'Alt', 'ActualText', 'Lang', 'A', 'ID', 'E']
         .map(key => own.get(PDFName.of(key)))
         .map(entry => (entry ? shown(entry) : ''));
       tags.push(facts.join('~'));
+      if (isInCell && facts[1]) inCells.push(tidy(facts[1]));
     }
-    return own.has(PDFName.of('K')) ? visit(own.get(PDFName.of('K'))) : undefined;
+    const isCell = isInCell || /^\/T[HD]$/.test(String(own.get(PDFName.of('S'))));
+    return own.has(PDFName.of('K')) ? visit(own.get(PDFName.of('K')), isCell) : undefined;
   };
   const root = catalog.lookup(PDFName.of('StructTreeRoot'));
   if (root) visit(root);
@@ -218,6 +232,12 @@ async function writtenIn(bytes) {
   const xmp = metadata ? Buffer.from(metadata.getContents()).toString('utf8') : '';
   return {
     tags,
+    inCells,
+    fields: doc
+      .getPages()
+      .flatMap(page =>
+        (page.node.Annots()?.asArray() || []).map(value => context.lookup(value)).flatMap(nameOf)
+      ),
     title: doc.getTitle() || '',
     language: catalog.lookup(PDFName.of('Lang'))?.decodeText?.() || '',
     isClaimed: /pdfuaid:part\D+1/.test(xmp),
@@ -260,8 +280,8 @@ async function heardIn(bytes) {
  * @param {Object} engine - From `engineOf`.
  * @param {Object} [answers] - What models and text recognition said: `{ pictures, looks, scans }`.
  * @returns {Promise<{ about: string, pages: Array<{ flags: string[], lines: string[],
- *   words: string[] }>,
- *   written: string }>}
+ *   words: string[] }>, names: string[], written: string }>} `names`: of fields, comments and of
+ *   pictures in cells, which the pages do not show.
  */
 export async function recordOf(bytes, engine, answers = {}) {
   const {
@@ -273,8 +293,9 @@ export async function recordOf(bytes, engine, answers = {}) {
     fileName: 'case.pdf',
     ...playerOf(bytes, answers, engine)
   });
-  if (!made) return { about: `refused: ${report.refused}`, pages: [], written: 'nothing' };
-  const { tags, title, language, isClaimed, pageCount } = await writtenIn(made);
+  if (!made)
+    return { about: `refused: ${report.refused}`, pages: [], names: [], written: 'nothing' };
+  const { tags, inCells, fields, title, language, isClaimed, pageCount } = await writtenIn(made);
   const fixes = [...new Set(report.fixes.map(({ code }) => code))].sort();
   const heard = await heardIn(made);
   return {
@@ -295,6 +316,10 @@ export async function recordOf(bytes, engine, answers = {}) {
         words: wordsIn(entries)
       };
     }),
+    names: [
+      ...(fields.length ? [`fields: ${fields.join(' | ')}`] : []),
+      ...(inCells.length ? [`pictures in cells: ${inCells.join(' | ')}`] : [])
+    ],
     written: `${tags.length} tags ${createHash('sha256')
       .update(JSON.stringify([tags, heard]))
       .digest('hex')
@@ -303,13 +328,14 @@ export async function recordOf(bytes, engine, answers = {}) {
 }
 
 /** A record as text. The last line changes with any tag or attribute of the new file. */
-export const textOf = ({ about, pages, written }) =>
+export const textOf = ({ about, pages, names, written }) =>
   [
     about,
     ...pages.flatMap(({ flags, lines }, at) => [
       `page ${at + 1}: ${flags.join(', ') || 'no flag'}`,
       ...lines.map(line => `  ${line}`)
     ]),
+    ...names,
     `written: ${written}`
   ].join('\n');
 
