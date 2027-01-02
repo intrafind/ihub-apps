@@ -131,14 +131,14 @@ written: 53 tags f647735496
 "Districts of the town", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   P Districts of the town
-  Figure NorthfieldOakhamMillbrookEastonLowbridge
+  Figure Northfield Oakham Millbrook Easton Lowbridge
 written: 3 tags d85fffef9e
 
 #### keeps-the-measurements-out-of-the-rows-points-apart
 "The office is open on every working day from eight until noon and in the afternoon by appointment only because most of t", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
-  Figure 600600515610505
+  Figure 600 600 515 610 505
   Table
     | * Type | * Width | * Height | * Weight
     | *row A 10 | 140 | 130 | 2,4
@@ -470,7 +470,7 @@ written: 4 tags 2e68d1faa4
 "The office is open on every working day from eight until noon and in the afternoon by appointment only because most of t", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
-  Figure 81,272,363,454,545,636,7NorthOld townRiver sideHillHarbourWest endUpper fields90,1 {alt: Values: North 90,1; Old town 81,2; River side 72,3; Hill 63,4; Harbour 54,5; West end 45,6; Upper fields 36,7.}
+  Figure 81,2 72,3 63,4 54,5 45,6 36,7 North Old town River side Hill Harbour West end Upper fields 90,1 {alt: Values: North 90,1; Old town 81,2; River side 72,3; Hill 63,4; Harbour 54,5; West end 45,6; Upper fields 36,7.}
 written: 3 tags e00c6f49e1
 
 #### stays-text-with-its-short-lines-and-lists

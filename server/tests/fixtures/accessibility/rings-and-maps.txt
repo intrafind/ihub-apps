@@ -2,7 +2,7 @@
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
-  Figure AltdorfBergheimNeustadt12,345,67,8TalheimSeefeldWaldau91,233,458,1KirchbergMoosachOberauUnterau18,764,927,5 {alt: Karte des Anteils der Haushalte. Numbers at the places: Altdorf: 12,3; Bergheim: 45,6; Neustadt: 7,8; Talheim: 91,2; Seefeld: 33,4; Waldau: 58,1; Kirchberg: 64,9; Moosach: 27,5; Oberau: 18,7.}
+  Figure Altdorf Bergheim Neustadt 12,3 45,6 7,8 Talheim Seefeld Waldau 91,2 33,4 58,1 Kirchberg Moosach Oberau Unterau 18,7 64,9 27,5 {alt: Karte des Anteils der Haushalte. Numbers at the places: Altdorf: 12,3; Bergheim: 45,6; Neustadt: 7,8; Talheim: 91,2; Seefeld: 33,4; Waldau: 58,1; Kirchberg: 64,9; Moosach: 27,5; Oberau: 18,7.}
   Caption Karte 1: Anteil der Haushalte in den Gemeinden des Kreises
 written: 4 tags 78b7cefe89
 
@@ -18,7 +18,7 @@ written: 4 tags 04c81db084
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
-  Figure AltdorfBergheimNeustadt12,345,67,8TalheimSeefeldWaldau91,233,458,1KirchbergMoosach64,927,5-2,5unter-2,51bis unter2,522,5bis unter7,537,5oder mehr4 {alt: Legend in the picture: unter -2,5; -2,5 bis unter 2,5; 2,5 bis unter 7,5; 7,5 oder mehr.}
+  Figure Altdorf Bergheim Neustadt 12,3 45,6 7,8 Talheim Seefeld Waldau 91,2 33,4 58,1 Kirchberg Moosach 64,9 27,5 -2,5 unter -2,5 1 bis unter 2,5 2 2,5 bis unter 7,5 3 7,5 oder mehr 4 {alt: Legend in the picture: unter -2,5; -2,5 bis unter 2,5; 2,5 bis unter 7,5; 7,5 oder mehr.}
   Caption Karte 1: Anteil der Haushalte in den Gemeinden des Kreises
 written: 4 tags 5374fb36f6
 
@@ -33,14 +33,14 @@ written: 3 tags d053f706da
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
-  Figure 25 %50 %25 % {alt: Anteile der Wege. Values (%): Auto 50; Bus 25; Rad 25. It is not certain what these shares belong to: 25 %, 50 %, 25 %.}
+  Figure 25 % 50 % 25 % {alt: Anteile der Wege. Values (%): Auto 50; Bus 25; Rad 25. It is not certain what these shares belong to: 25 %, 50 %, 25 %.}
 written: 3 tags df238841cd
 
 #### sends-the-page-to-a-person-when-its-signs-have-colors
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
-  Figure AltdorfBergheimNeustadtTalheimSeefeldWaldauKirchbergMoosach
+  Figure Altdorf Bergheim Neustadt Talheim Seefeld Waldau Kirchberg Moosach
   Caption Karte 1: Anteil der Haushalte in den Gemeinden des Kreises
   P Legende
   LI+1 Wohnbauflächen

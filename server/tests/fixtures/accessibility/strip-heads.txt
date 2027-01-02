@@ -19,7 +19,7 @@ written: 48 tags 0aee9d9ec2
 "The prices count in all trains. Tickets are sold at the machine.", en-GB, PDF/UA-1, font-embedded
 page 1: picture-text, unsure-table
   P The prices count in all trains. Tickets are sold at the machine.
-  Figure Level 1Level 2Level 3Level 4Level 5
+  Figure Level 1 Level 2 Level 3 Level 4 Level 5
   Table
     | *row Single | 3.50 | 4.50 | 6.00 | 8.50 | 11.00
     | *row Month | 52.00 | 62.50 | 83.50 | 95.00 | 120.00

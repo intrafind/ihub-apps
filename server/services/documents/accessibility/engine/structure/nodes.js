@@ -252,7 +252,13 @@ export function nodeMaker(states, language) {
 
   function figureNode(block) {
     const { page, pageBox, shapes, glyphs = [], links = [], isPicture, outlined, mark } = block;
-    const text = glyphs.length ? textIn(glyphs.map(glyph => ({ glyph }))) : '';
+    // The labels of a drawing stand all over it: the next one begins with a word of its own.
+    const isApart = ({ base, u0, u1, size }, before = { base, u0, u1 }) =>
+      Math.abs(base - before.base) > 0.5 * size || Math.max(u0 - before.u1, before.u0 - u1) > size;
+    const words = glyphs.map((glyph, at) => ({
+      glyph: isApart(glyph, glyphs[at - 1]) ? { ...glyph, isWord: true } : glyph
+    }));
+    const text = textIn(words);
     const own = drawing(
       'Figure',
       glyphs.map(glyph => ({ glyph, page })),

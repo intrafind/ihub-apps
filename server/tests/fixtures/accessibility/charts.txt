@@ -19,7 +19,7 @@ written: 14 tags a2fbb809f2
 #### can-be-made-of-years-and-those-are-no-axis
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
-  Figure 172546
+  Figure 17 25 46
   LI+1 2011
   LI+1 2012
   LI+1 2013
@@ -29,7 +29,7 @@ written: 9 tags d0e79c20e5
 "Wohin die Menschen im letzten Jahr gezogen sind und warum", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
   P Wohin die Menschen im letzten Jahr gezogen sind und warum
-  Figure geschiedenverwitwetledigverheiratet und zusammenlebend mit Kindern unter 6andere Gründe0102030
+  Figure geschieden verwitwet ledig verheiratet und zusammenlebend mit Kindern unter 6 andere Gründe 0 10 20 30
   P % aller Befragten, die 2017 geantwortet haben
 written: 4 tags d3a92987d2
 
@@ -43,7 +43,7 @@ written: 3 tags 2c0e864e55
 #### has-the-names-under-its-bars-when-they-came-out-as-a-table
 "Quelle: Darstellung:", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
-  Figure 6040200NordWestSüd.Ost.
+  Figure 60 40 20 0 Nord West Süd. Ost.
   Caption Quelle: Darstellung:
   P Kraftfahrtamt Statistikstelle
 written: 4 tags b1d69818a9
@@ -51,7 +51,7 @@ written: 4 tags b1d69818a9
 #### is-a-figure-when-it-is-drawn-from-lines-only
 "Die Zahl der Anträge steigt seit dem Jahr 2008 fast ohne Pause.", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
-  Figure 2010200820132018300
+  Figure 20 10 2008 2013 2018 30 0
   P Die Zahl der Anträge steigt seit dem Jahr 2008 fast ohne Pause.
 written: 3 tags 4b5b6234fe
 
@@ -85,7 +85,7 @@ written: 17 tags 8d0f7e84ca
 #### keeps-a-table-beside-it-that-has-only-level-lines-where-the
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text, unreadable-text
-  Figure 3020100
+  Figure 30 20 10 0
   P Jahr
   P 2008
   P 2013
@@ -116,8 +116,8 @@ written: 13 tags 5d0094f6ef
 #### makes-two-figures-of-two-charts-that-came-as-one-each-with
 "case", de-DE, PDF/UA-1, font-embedded
 page 1: picture-text
-  Figure 504030201060
-  Figure 514131211161
+  Figure 50 40 30 20 10 60
+  Figure 51 41 31 21 11 61
 written: 3 tags aee60e00bd
 
 #### puts-the-numbers-names-and-the-legend-of-a-chart-into-its
@@ -159,12 +159,12 @@ written: 7 tags 3bc1c2c14b
 page 1: picture-text
   P Die Gründe nach dem Alter der Befragten
   P Zuzug
-  Figure 020400204002040
+  Figure 0 20 40 0 20 40 0 20 40
   P 18 bis 24 Jahre
   P 25 bis 29 Jahre
   P ab 30 Jahre
   P Wegzug
-  Figure 020400204002040
+  Figure 0 20 40 0 20 40 0 20 40
 written: 9 tags 72358719e9
 
 #### takes-the-name-of-the-axis-and-the-bars-that-were-left-out

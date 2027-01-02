@@ -25,7 +25,7 @@ written: 3 tags fef0496d5d
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: silent-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
-  Figure NorthamEasthamWesthamSouthamMidhamOverhamless than 10 eurosmore than 10 euros {alt: What the office did. Color of the area at the name: more than 10 euros: Northam. The map has more colored areas than names: the color is that of the area at the name, and other parts of the region can have another one. Also in the legend: less than 10 euros.}
+  Figure Northam Eastham Westham Southam Midham Overham less than 10 euros more than 10 euros {alt: What the office did. Color of the area at the name: more than 10 euros: Northam. The map has more colored areas than names: the color is that of the area at the name, and other parts of the region can have another one. Also in the legend: less than 10 euros.}
   P Map 1: Rents in the districts
 written: 4 tags 914d7bc894
 
@@ -33,7 +33,7 @@ written: 4 tags 914d7bc894
 "The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
 page 1: silent-text
   P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
-  Figure NorthamEasthamWesthamSouthamMidhamOverhammore than 10 eurosless than 10 euros {alt: What the office did. Classes: more than 10 euros: Northam. Also in the legend: less than 10 euros.}
+  Figure Northam Eastham Westham Southam Midham Overham more than 10 euros less than 10 euros {alt: What the office did. Classes: more than 10 euros: Northam. Also in the legend: less than 10 euros.}
   P Map 1: Rents in the districts
 written: 4 tags 82df08b82b
 
