@@ -132,7 +132,10 @@ const websearchSchema = z
     // can call tools.
     allowModelsWithoutTools: z.boolean().optional(),
     useNativeSearch: z.boolean().optional().prefault(true),
-    maxResults: z.number().int().min(1).max(20).optional().prefault(5),
+    // Unset = the default of webSearchResolver.buildWebsearchTool (10).
+    maxResults: z.number().int().min(1).max(20).optional(),
+    // Readable result pages a search returns the text of (extractContent).
+    maxPages: z.number().int().min(1).max(20).optional(),
     extractContent: z.boolean().optional().prefault(true),
     contentMaxLength: z.number().int().min(500).max(50000).optional().prefault(3000),
     enabledByDefault: z.boolean().optional().prefault(false),

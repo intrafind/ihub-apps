@@ -27,7 +27,7 @@
 import { modelCanRequireToolUse } from '../../../shared/modelCapabilities.js';
 
 /** Values of `policies.tools.choice` (and of an app's `toolChoice`). */
-export const TOOL_CHOICES = Object.freeze(['auto', 'required']);
+export const TOOL_CHOICES = Object.freeze(['auto', 'required', 'decide']);
 
 /** How long a model's refusal of a forced tool call is remembered. */
 const DEFAULT_TTL_MS = 60 * 60 * 1000;

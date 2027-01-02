@@ -1,5 +1,6 @@
 {
   "id": "plan_set",
+  "strict": true,
   "name": {
     "en": "Set the plan",
     "de": "Plan festlegen"

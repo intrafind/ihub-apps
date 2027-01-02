@@ -283,6 +283,9 @@ const sessions = new Map();
 /** Everything around the model's turn (sign-in, upload, reading the result) ends within a minute. */
 const aside = () => AbortSignal.timeout(60_000);
 
+/** Forgets the sign-in to an iHub that was started anew: it has new signing keys. */
+export const forgetSession = base => sessions.delete(base);
+
 async function signIn(base) {
   if (sessions.has(base)) return sessions.get(base);
   const response = await fetch(`${base}/api/auth/local/login`, {

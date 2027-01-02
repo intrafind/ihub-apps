@@ -221,8 +221,10 @@ export const interactionSourceSchema = z.object({
       actsAs: z.enum(['user']),
       appId: z.string().max(200).optional(),
       appName: z.string().max(200).optional(),
-      /** A sub-agent only reads: the card says what it may do from this field. */
+      /** None of its tools changes anything: the card says what it may do from this field. */
       readsOnly: z.literal(true).optional(),
+      /** It has a tool that can change something in a connected system. */
+      mayChange: z.literal(true).optional(),
       /** It read content from outside the organization before it asked. */
       readOutside: z.literal(true).optional()
     })

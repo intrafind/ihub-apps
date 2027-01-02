@@ -361,6 +361,7 @@ export function buildSubAgentInteraction(interaction) {
       actsAs: subAgent.actsAs || 'user',
       appName: subAgent.appName || '',
       readsOnly: subAgent.readsOnly === true,
+      mayChange: subAgent.mayChange === true,
       readOutside: subAgent.readOutside === true
     },
     prompt: interaction.prompt || {},

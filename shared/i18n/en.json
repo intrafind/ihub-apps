@@ -961,6 +961,7 @@
       "backgroundShowAll": "{{count}} sub-agents · Show all",
       "mayLabel": "May",
       "readsOnly": "Read only. It changes nothing.",
+      "mayChange": "Use the tools of this chat, also the ones that change something.",
       "hasReadLabel": "Has read",
       "readOutside": "Content from outside, such as web pages. Check what it asks for.",
       "timeLeft_one": "The sub-agent waits {{count}} more minute, then goes on without you.",
@@ -1901,6 +1902,7 @@
         "supportsVision": "Supports Vision",
         "supportsAudio": "Supports Audio",
         "parallelToolCalls": "Read-only tool calls side by side",
+        "decideSearchFirst": "Decide first whether to search",
         "subAgents": "Sub-agents",
         "enabled": "Enabled",
         "defaultModel": "Default Model",
@@ -1962,6 +1964,7 @@
         "supportsVision": "Enable if this model can process image inputs",
         "supportsAudio": "Enable if this model can process audio inputs",
         "parallelToolCalls": "Only has an effect while the feature \"Read-only tool calls side by side\" is on (Admin → Features). Turn it off for a model whose tool calls should run one after the other.",
+        "decideSearchFirst": "In a chat with web search, iHub asks the model before each answer whether a search is needed. Helps small models, which often answer from memory. Adds about one second to an answer without a search.",
         "subAgents": "Only has an effect while the feature \"Sub-agents\" is on (Admin → Features). An app sets how much it hands to sub-agents; this setting can lower that for every chat on this model, and never raises it. Every sub-agent runs on the model of its chat.",
         "supportsImageGeneration": "Enable if this model can generate images (e.g., Gemini Image models)",
         "maxReferenceImages": "Maximum number of reference images (1-14)",
@@ -4138,6 +4141,8 @@
         "websearchMaxResults": "Max Results",
         "websearchExtractContent": "Extract Content",
         "websearchExtractContentDesc": "Fetch and extract full page content from search results",
+        "websearchMaxPages": "Pages Read per Search",
+        "websearchMaxPagesDesc": "How many result pages a search reads. A page that cannot be read is replaced by the next result. The other results come with their short excerpt only. 1–20, default 3.",
         "websearchContentMaxLength": "Content Max Length",
         "websearchContentMaxLengthDesc": "Maximum characters extracted per page (500–50000)",
         "websearchEnabledByDefault": "Enabled by Default",
@@ -4653,7 +4658,7 @@
         "delegationOff": "Off (default)",
         "delegationNormal": "Normal: up to 3 sub-agents",
         "delegationExtensive": "Extensive: up to the sub-agent limits",
-        "delegationHelp": "A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits. A model can lower the level for its chats (Admin → Models, Sub-agents).",
+        "delegationHelp": "A chat of this app can hand parts of a task to sub-agents, which work with the tools of the chat and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits. A model can lower the level for its chats (Admin → Models, Sub-agents).",
         "delegationNumbers": "With the installation's limits: up to {{agents}} sub-agents per answer, each with a budget of {{tokens}} tokens, so about {{total}} tokens per answer for sub-agents. A sub-agent can go over its budget with its last step. A group can set other limits for its members.",
         "delegationLimitsLink": "Change the limits",
         "redaction": {
@@ -11413,6 +11418,8 @@
         "subAgentsMaxTokensPerAnswerHint": "A sub-agent gets what is left of this. When too little is left, no further sub-agent starts and the answer goes on without it.",
         "subAgentsMaxOutputChars": "Characters of a report the answer reads",
         "subAgentsMaxOutputCharsHint": "The answer reads a summary of this length. The full report is kept with the chat.",
+        "subAgentsMaxFileChars": "Characters of a file a sub-agent gets",
+        "subAgentsMaxFileCharsHint": "A longer file is cut after its beginning, and the sub-agent is told so. With a small model or several long files it can be less.",
         "subAgentsBackground": "Sub-agents may work on after the answer",
         "subAgentsBackgroundHint": "The answer ends, the sub-agent works on, and its report continues the chat. Only in saved chats. Applies to the next answer.",
         "groupMax": "Longest a group may keep",
@@ -14448,6 +14455,7 @@
       "again": "Test again",
       "cancel": "Cancel test",
       "cancelFailed": "The test could not be cancelled. Please try again.",
+      "fix": "Fix it in the conversation",
       "outdated": "You changed the workflow after this test started. Test again to see the change."
     },
     "live": "Live",
@@ -15201,7 +15209,25 @@
       "hintChange": "For example: \"Also list the contract end dates\" or \"Remove the summary\". Enter sends, Shift+Enter starts a new line.",
       "open": "Build or change it in a conversation",
       "close": "Close the conversation",
-      "closed": "The conversation is closed."
+      "closed": "The conversation is closed.",
+      "leftOut": "Left out: {{things}}.",
+      "leftOutThing": "“{{name}}” ({{reason}})",
+      "leftOutReasons": {
+        "kind": "there is no such step",
+        "place": "such a step cannot be there",
+        "search": "no document search is set up",
+        "limit": "too many steps at once",
+        "noWords": "it was not clear what it should do",
+        "webSearch": "web search is not available to you",
+        "action": "this action is not available to you",
+        "skill": "this skill is not available to you",
+        "input": "the action has no such input",
+        "inputType": "the input cannot be of this type",
+        "byHand": "it was set by hand in more detail"
+      },
+      "unfinished": "Still to fill in by you: {{steps}}.",
+      "fixTestStep": "The test stopped at the step “{{step}}” with this error: {{error}}\nPlease change the workflow so that it works.",
+      "fixTest": "The test stopped with this error: {{error}}\nPlease change the workflow so that it works."
     },
     "run": {
       "startedAt": "Started {{time}}",
@@ -20180,7 +20206,7 @@
         "off": "None",
         "normal": "Normal: up to 3 per answer",
         "extensive": "Extensive: up to the sub-agent limits",
-        "hint": "The agent can hand parts of a task to sub-agents, which work with read-only tools and report back. The model of the agent can lower this level."
+        "hint": "The agent can hand parts of a task to sub-agents, which work with the tools of the chat and report back. The model of the agent can lower this level."
       },
       "memoryScope": {
         "label": "Memory",

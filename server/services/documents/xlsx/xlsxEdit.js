@@ -120,7 +120,11 @@ function cellsOfRow(row) {
 
 /** Write a block of values into a sheet, starting at `cell`; row 1 is the header. */
 function setCells(sheet, cell, given, where) {
-  const values = parseStructured(given, `${where}.values`, 'a list of rows');
+  const parsed = parseStructured(given, `${where}.values`, 'a list of rows');
+  // `["=B2*0.19"]` is one row: small models leave the outer list out.
+  const isRow =
+    Array.isArray(parsed) && parsed.length > 0 && !parsed.some(v => v && typeof v === 'object');
+  const values = isRow ? [parsed] : parsed;
   if (!Array.isArray(values) || values.length === 0 || !values.every(Array.isArray)) {
     throw invalid(`${where}.values must be a list of rows, each a list of values: [["a", 1]].`);
   }

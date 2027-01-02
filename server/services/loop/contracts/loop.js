@@ -80,8 +80,10 @@ export const toolPoliciesSchema = z.object({
    * `required` makes the first model call of a turn call a tool (provider tool
    * choice where the model allows it, an instruction where it does not); every
    * later call is `auto`, so the model can answer from the tool results.
+   * `decide` asks the model before the first step whether to search the web,
+   * when a search engine is on offer (`loop/lookupDecision.js`).
    */
-  choice: z.enum(['auto', 'required']).prefault('auto')
+  choice: z.enum(['auto', 'required', 'decide']).prefault('auto')
 });
 
 export const contextPoliciesSchema = z.object({

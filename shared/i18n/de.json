@@ -603,6 +603,7 @@
       "backgroundShowAll": "{{count}} Sub-Agenten · Alle anzeigen",
       "mayLabel": "Darf",
       "readsOnly": "Nur lesen. Er ändert nichts.",
+      "mayChange": "Die Werkzeuge dieses Chats nutzen, auch solche, die etwas ändern.",
       "hasReadLabel": "Hat gelesen",
       "readOutside": "Inhalte von außen, zum Beispiel Webseiten. Prüfen Sie, wonach er fragt.",
       "timeLeft_one": "Der Sub-Agent wartet noch {{count}} Minute und arbeitet dann ohne Sie weiter.",
@@ -2702,6 +2703,7 @@
         "supportsVision": "Unterstützt Bilderkennung",
         "supportsAudio": "Unterstützt Audio",
         "parallelToolCalls": "Lesende Tool-Aufrufe nebeneinander",
+        "decideSearchFirst": "Zuerst entscheiden, ob gesucht wird",
         "subAgents": "Sub-Agenten",
         "enabled": "Aktiviert",
         "defaultModel": "Standardmodell",
@@ -2763,6 +2765,7 @@
         "supportsVision": "Aktivieren, wenn dieses Modell Bildeingaben verarbeiten kann",
         "supportsAudio": "Aktivieren, wenn dieses Modell Audioeingaben verarbeiten kann",
         "parallelToolCalls": "Wirkt nur, solange die Funktion „Lesende Tool-Aufrufe nebeneinander“ eingeschaltet ist (Admin → Funktionen). Schalten Sie die Option für ein Modell aus, dessen Tool-Aufrufe nacheinander ausgeführt werden sollen.",
+        "decideSearchFirst": "In einem Chat mit Websuche fragt iHub das Modell vor jeder Antwort, ob eine Suche nötig ist. Das hilft kleinen Modellen, die oft aus dem Gedächtnis antworten. Eine Antwort ohne Suche dauert dadurch etwa eine Sekunde länger.",
         "subAgents": "Wirkt nur, solange die Funktion „Sub-Agenten“ eingeschaltet ist (Admin → Funktionen). Eine App legt fest, wie viel sie an Sub-Agenten abgibt. Diese Einstellung kann das für jeden Chat mit diesem Modell senken, aber nie erhöhen. Jeder Sub-Agent läuft mit dem Modell seines Chats.",
         "supportsImageGeneration": "Aktivieren, wenn dieses Modell Bilder erzeugen kann (z.B. Gemini Bildmodelle)",
         "maxReferenceImages": "Maximale Anzahl von Referenzbildern (1-14)",
@@ -4965,6 +4968,8 @@
         "websearchMaxResults": "Max. Ergebnisse",
         "websearchExtractContent": "Inhalt extrahieren",
         "websearchExtractContentDesc": "Vollständigen Seiteninhalt aus Suchergebnissen abrufen und extrahieren",
+        "websearchMaxPages": "Gelesene Seiten pro Suche",
+        "websearchMaxPagesDesc": "Wie viele Ergebnisseiten eine Suche liest. Für eine nicht lesbare Seite rückt das nächste Ergebnis nach. Die übrigen Ergebnisse kommen nur mit ihrem kurzen Auszug. 1–20, Standard 3.",
         "websearchContentMaxLength": "Max. Inhaltslänge",
         "websearchContentMaxLengthDesc": "Maximale Zeichen pro extrahierter Seite (500–50000)",
         "websearchEnabledByDefault": "Standardmäßig aktiviert",
@@ -5480,7 +5485,7 @@
         "delegationOff": "Aus (Standard)",
         "delegationNormal": "Normal: bis zu 3 Sub-Agenten",
         "delegationExtensive": "Umfangreich: bis zu den Grenzen für Sub-Agenten",
-        "delegationHelp": "Ein Chat dieser App kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit lesenden Tools und berichtet dem Chat. Normal erlaubt bis zu 3 pro Antwort mit je dem halben Token-Budget; Umfangreich erlaubt so viele, wie die Grenzen für Läufe von Sub-Agenten zulassen. Nie mehr als diese Grenzen. Ein Modell kann die Stufe für seine Chats senken (Admin → Modelle, Sub-Agenten).",
+        "delegationHelp": "Ein Chat dieser App kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit den Tools des Chats und berichtet dem Chat. Normal erlaubt bis zu 3 pro Antwort mit je dem halben Token-Budget; Umfangreich erlaubt so viele, wie die Grenzen für Läufe von Sub-Agenten zulassen. Nie mehr als diese Grenzen. Ein Modell kann die Stufe für seine Chats senken (Admin → Modelle, Sub-Agenten).",
         "delegationNumbers": "Mit den Limits der Installation: bis zu {{agents}} Sub-Agenten pro Antwort, jeder mit einem Budget von {{tokens}} Tokens, also etwa {{total}} Tokens pro Antwort für Sub-Agenten. Ein Sub-Agent kann sein Budget mit dem letzten Schritt überschreiten. Eine Gruppe kann für ihre Mitglieder andere Limits setzen.",
         "delegationLimitsLink": "Limits ändern",
         "redaction": {
@@ -12240,6 +12245,8 @@
         "subAgentsMaxTokensPerAnswerHint": "Ein Sub-Agent bekommt, was davon übrig ist. Ist zu wenig übrig, startet kein weiterer Sub-Agent, und die Antwort geht ohne ihn weiter.",
         "subAgentsMaxOutputChars": "Zeichen eines Berichts, die die Antwort liest",
         "subAgentsMaxOutputCharsHint": "Die Antwort liest eine Zusammenfassung dieser Länge. Der ganze Bericht bleibt beim Chat.",
+        "subAgentsMaxFileChars": "Zeichen einer Datei, die ein Sub-Agent erhält",
+        "subAgentsMaxFileCharsHint": "Eine längere Datei wird nach ihrem Anfang abgeschnitten, und der Sub-Agent erfährt es. Bei einem kleinen Modell oder mehreren langen Dateien kann es weniger sein.",
         "subAgentsBackground": "Sub-Agenten dürfen nach der Antwort weiterarbeiten",
         "subAgentsBackgroundHint": "Die Antwort endet, der Sub-Agent arbeitet weiter, und sein Bericht setzt den Chat fort. Nur in gespeicherten Chats. Gilt ab der nächsten Antwort.",
         "groupMax": "Längste Aufbewahrung durch eine Gruppe",
@@ -14447,6 +14454,7 @@
       "again": "Erneut testen",
       "cancel": "Test abbrechen",
       "cancelFailed": "Der Test konnte nicht abgebrochen werden. Bitte versuchen Sie es erneut.",
+      "fix": "Im Gespräch beheben lassen",
       "outdated": "Sie haben den Workflow nach dem Start dieses Tests geändert. Testen Sie erneut, um die Änderung zu sehen."
     },
     "live": "Live",
@@ -15200,7 +15208,25 @@
       "hintChange": "Zum Beispiel: „Liste auch die Enddaten der Verträge auf“ oder „Entferne die Zusammenfassung“. Eingabe sendet, Umschalt+Eingabe beginnt eine neue Zeile.",
       "open": "Im Gespräch erstellen oder ändern",
       "close": "Gespräch schließen",
-      "closed": "Das Gespräch ist geschlossen."
+      "closed": "Das Gespräch ist geschlossen.",
+      "leftOut": "Weggelassen: {{things}}.",
+      "leftOutThing": "„{{name}}“ ({{reason}})",
+      "leftOutReasons": {
+        "kind": "einen solchen Schritt gibt es nicht",
+        "place": "ein solcher Schritt ist dort nicht möglich",
+        "search": "es ist keine Dokumentensuche eingerichtet",
+        "limit": "zu viele Schritte auf einmal",
+        "noWords": "es war nicht klar, was er tun soll",
+        "webSearch": "die Websuche steht Ihnen nicht zur Verfügung",
+        "action": "diese Aktion steht Ihnen nicht zur Verfügung",
+        "skill": "dieser Skill steht Ihnen nicht zur Verfügung",
+        "input": "die Aktion hat keine solche Eingabe",
+        "inputType": "die Eingabe kann nicht von diesem Typ sein",
+        "byHand": "es wurde von Hand genauer eingestellt"
+      },
+      "unfinished": "Von Ihnen noch auszufüllen: {{steps}}.",
+      "fixTestStep": "Der Test ist beim Schritt „{{step}}“ mit diesem Fehler stehen geblieben: {{error}}\nBitte ändere den Workflow so, dass er funktioniert.",
+      "fixTest": "Der Test ist mit diesem Fehler stehen geblieben: {{error}}\nBitte ändere den Workflow so, dass er funktioniert."
     },
     "run": {
       "startedAt": "Gestartet {{time}}",
@@ -20179,7 +20205,7 @@
         "off": "Keine",
         "normal": "Normal: bis zu 3 pro Antwort",
         "extensive": "Umfangreich: bis zu den Grenzen für Sub-Agenten",
-        "hint": "Der Agent kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit lesenden Tools und berichtet zurück. Das Modell des Agenten kann diese Stufe senken."
+        "hint": "Der Agent kann Teile einer Aufgabe an Sub-Agenten übergeben; ein Sub-Agent arbeitet mit den Tools des Chats und berichtet zurück. Das Modell des Agenten kann diese Stufe senken."
       },
       "memoryScope": {
         "label": "Gedächtnis",

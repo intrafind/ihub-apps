@@ -192,16 +192,16 @@ export const DEFAULT_WEB_SEARCH_RESEARCH_GUIDANCE =
   'over one search per detail.\n' +
   '- Run several searches with different wording (and in another language where that ' +
   'helps), not just one.\n' +
-  '- When results are thin or disagree, search again with more precise terms before ' +
-  'answering.\n' +
-  '- When the search excerpts are not enough, open the most relevant pages and read them ' +
-  'in full.\n' +
+  '- After each search, check what is still missing for the answer. When a fact is missing, ' +
+  'or results are thin or disagree, search again with more precise terms, or open the most ' +
+  'relevant page and read it, before answering.\n' +
   '- Check key claims against more than one source. Prefer the primary source (the maker, ' +
   'the law, the official documentation or statistics) to blogs, shops and forums.\n' +
   '- Combine the findings into one answer. Cite the best source of each figure, price, date ' +
   'and claim the answer depends on, once and right after it, not several for the same one.\n' +
-  '- Stop searching once the question is answered, and do not search for things you ' +
-  'already know reliably.';
+  '- Stop searching once the question is answered. General knowledge that does not change ' +
+  'needs no search; figures, prices, dates, deadlines, legal rules and versions do, even when ' +
+  'you think you know them.';
 
 /**
  * Resolve the research guidance text configured for an app.
@@ -275,7 +275,8 @@ export const WEB_SEARCH_CITATION_GUIDANCE =
   '[1](https://example.com/page). Number sources in the order you first cite them and reuse ' +
   'the number when you cite the same source again. Cite only the addresses of the search ' +
   "results and of the pages you opened, never an address written inside a page's text, and " +
-  'never URLs from memory.';
+  'never URLs from memory. A statement no source supports gets no number, and without a search ' +
+  'in this conversation there are no numbers at all.';
 
 /**
  * How to cite pages read with the page reader next to native search. The
@@ -299,7 +300,8 @@ export const WEB_SEARCH_FIGURES_GUIDANCE =
   'Take figures, prices, dates and names about the world only from what your searches, page ' +
   'reads and condensed notes returned; figures the user gave you, and what you calculate from ' +
   'them, are fine. When one you need is missing, search for it; if it still cannot be found, ' +
-  'say that it is not available. Never fill it in from memory, not even approximately. When a ' +
+  'say that it is not available. Never fill it in from memory, not even approximately, and ' +
+  'never leave a placeholder such as "[value]" in the answer. When a ' +
   'calculation needs a value you could not find, or a fact the user did not give (such as the ' +
   'country), say that you assume it, and how the result changes with another value.';
 
@@ -549,6 +551,7 @@ class RequestBuilder {
     attachedProjectIds = [],
     testProjectId = null,
     resolvedApp = null,
+    toolFilter = null,
     offersDelegation = false,
     offersFollowUps = false,
     offersNotify = false,
@@ -570,7 +573,8 @@ class RequestBuilder {
       // passes it, built from the signed-in user and never from the request
       // body: that is how a content admin tries an unpublished app. Every
       // other caller (MCP, A2A, the inference API, a scheduled task of an app) leaves it out and gets the lookup in the published apps above,
-      // where an unpublished app does not exist. A workflow step and a
+      // where an unpublished app does not exist. A sub-agent gets the app of the
+      // turn that started it, which passed this check. A workflow step and a
       // scheduled task that runs as an agent hand in the app they built
       // themselves on the server. An app with another id is not used.
       const configuredApp =
@@ -1029,9 +1033,12 @@ class RequestBuilder {
         offersFollowUps: offersFollowUps === true,
         offersNotify: offersFollowUps === true && offersNotify === true
       };
+      const appTools = withoutTools ? [] : await getToolsForApp(search.app, language, context);
       const offeredTools = applyIntegrationScopes(
         llmMessages,
-        withoutTools ? [] : await getToolsForApp(search.app, language, context),
+        // A sub-agent keeps the tools it may use (`assemble/fromBrief.js`): applied
+        // here, the guidance and the tool search name only those.
+        typeof toolFilter === 'function' ? appTools.filter(toolFilter) : appTools,
         integrationScopes,
         integrationSearches
       );

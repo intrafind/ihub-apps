@@ -255,7 +255,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'failover.outcome',
   // endpoints of a model with several servers: the position in its list, ENDPOINT_CALL_OUTCOMES
   'model.endpoint',
-  'endpoint.outcome'
+  'endpoint.outcome',
+  // whether a model searches the web before it answers: LOOKUP_DECISIONS
+  'lookup.decision'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -426,6 +428,7 @@ let modelFailoversCounter = null;
 let modelCircuitOpenGauge = null;
 let modelEndpointCallsCounter = null;
 let modelEndpointDownCounter = null;
+let lookupDecisionsCounter = null;
 /** The models whose circuit is open now (`services/routing/modelCircuit.js`). */
 let circuitOpenSource = () => [];
 let routingDurationHistogram = null;
@@ -2359,6 +2362,11 @@ function initializeOperationsInstruments(meter) {
     description:
       'Times a worker started to skip an endpoint of a model because it failed (per process: sum across workers)',
     unit: '{mark}'
+  });
+  lookupDecisionsCounter = meter.createCounter('ihub.model.lookup_decisions', {
+    description:
+      'Decisions of a model whether to search the web before it answers (per process: sum across workers)',
+    unit: '{decision}'
   });
   modelCircuitOpenGauge = meter.createObservableGauge('ihub.model.circuit_open', {
     description:
@@ -4757,6 +4765,28 @@ export function recordEndpointDown({ modelId, index, reason }) {
     modelEndpointDownCounter.add(1, {
       ...endpointLabels(modelId, index),
       'failover.reason': inSet(reason, FAILOVER_REASON_SET)
+    });
+  });
+}
+
+/** What a model decided at the start of an answer (`ihub.model.lookup_decisions`). */
+export const LOOKUP_DECISIONS = Object.freeze(['search', 'direct', 'failed']);
+const LOOKUP_DECISION_SET = new Set(LOOKUP_DECISIONS);
+
+/**
+ * Count one decision of a model whether to search the web before it answers.
+ *
+ * @param {string} modelId - A configured model id
+ * @param {'search'|'direct'|'failed'} decision - `failed`: no decision, the answer goes on without
+ * @example
+ * recordLookupDecision('local-qwen', 'search');
+ */
+export function recordLookupDecision(modelId, decision) {
+  if (!lookupDecisionsCounter) return;
+  safely('lookup decision', () => {
+    lookupDecisionsCounter.add(1, {
+      'gen_ai.request.model': String(modelId || 'unknown'),
+      'lookup.decision': inSet(decision, LOOKUP_DECISION_SET)
     });
   });
 }

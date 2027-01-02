@@ -2166,6 +2166,10 @@
                             "type": "boolean",
                             "const": true
                           },
+                          "mayChange": {
+                            "type": "boolean",
+                            "const": true
+                          },
                           "readOutside": {
                             "type": "boolean",
                             "const": true
@@ -4183,6 +4187,10 @@
                 "type": "boolean",
                 "const": true
               },
+              "mayChange": {
+                "type": "boolean",
+                "const": true
+              },
               "readOutside": {
                 "type": "boolean",
                 "const": true
@@ -4557,7 +4565,7 @@
               },
               "choice": {
                 "type": "string",
-                "enum": ["auto", "required"]
+                "enum": ["auto", "required", "decide"]
               }
             },
             "required": [
@@ -5594,6 +5602,10 @@
                     "maxLength": 200
                   },
                   "readsOnly": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "mayChange": {
                     "type": "boolean",
                     "const": true
                   },
@@ -8866,6 +8878,10 @@
                             "maxLength": 200
                           },
                           "readsOnly": {
+                            "type": "boolean",
+                            "const": true
+                          },
+                          "mayChange": {
                             "type": "boolean",
                             "const": true
                           },

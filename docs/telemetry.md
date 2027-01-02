@@ -917,6 +917,12 @@ iHub product counters & gauges:
   `failover.outcome` (`switched`: another model took over on its own; `offered`: the chat offered
   another model; `no_candidate`: no model may take over). Alert when one model fails over more than
   a few times an hour
+- `ihub.model.lookup_decisions` - counter of the decisions whether to search the web before an answer
+  ([Decide first whether to search](models.md#decide-first-whether-to-search)), by
+  `gen_ai.request.model` and `lookup.decision` (`search`, `direct`: no search needed; `failed`: no
+  decision, the answer went on without). The decision is a model call with purpose
+  `search-decision` and its own span. Many `failed` mean that the model's server is overloaded or does
+  not accept a forced tool call: turn the setting off for that model
 - `ihub.model.circuit_open` - gauge, `1` per `gen_ai.request.model` while the model is skipped
   after failing `failover.circuit.failures` times within `failover.circuit.windowSeconds`. The
   worker processes share every failure over the cluster bus and so skip the same models: aggregate

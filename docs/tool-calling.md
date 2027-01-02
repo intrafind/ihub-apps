@@ -1289,7 +1289,8 @@ iHub Apps ships with a set of pre-configured built-in tools that cover the most 
     "enabled": true,
     "provider": "auto",
     "useNativeSearch": true,
-    "maxResults": 5,
+    "maxResults": 10,
+    "maxPages": 3,
     "extractContent": true,
     "contentMaxLength": 3000,
     "enabledByDefault": false
@@ -1310,7 +1311,8 @@ iHub Apps ships with a set of pre-configured built-in tools that cover the most 
 | `enabled` | Boolean | `false` | Enable web search for this app |
 | `provider` | String | `"auto"` | `"auto"` or the id of an installed engine: `"brave"`, `"staan"` or a third-party engine's id |
 | `useNativeSearch` | Boolean | `true` | Prefer native search for Gemini/OpenAI/Anthropic models |
-| `maxResults` | Number | `5` | Maximum search results (1-20) |
+| `maxResults` | Number | `10` | Maximum number of search results (1-20). With an engine that has no `maxPages` of its own (a third-party one), `5` |
+| `maxPages` | Number | `3` | How many result pages a search reads with `extractContent` (1-20). A page that cannot be read is replaced by the next result; the other results come with their excerpt only |
 | `extractContent` | Boolean | `true` | Extract full page content from results |
 | `contentMaxLength` | Number | `3000` | Max extracted content per page (500-50,000) |
 | `enabledByDefault` | Boolean | `false` | Whether search is active by default for users |

@@ -204,6 +204,11 @@ describe('edit helpers', () => {
       () => applySheetChanges(sheets, [{ op: 'deleteSheet', sheet: 'Summary' }]),
       /at least one sheet/
     );
+    // One row without the outer list, as small models write it.
+    const [oneRow] = applySheetChanges(sheets, [
+      { op: 'setCells', sheet: 'Summary', cell: 'A2', values: '["DACH", 7]' }
+    ]);
+    assert.deepEqual(oneRow.rows[0], ['DACH', 7]);
     // A cell past the sheet's end is refused before any row is padded.
     assert.throws(
       () =>

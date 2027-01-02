@@ -50,6 +50,18 @@ export function modelCanRequireToolUse(model) {
 }
 
 /**
+ * Whether the model has to decide at the start of an answer whether to look
+ * something up, in a chat with web search. Small models otherwise answer from
+ * memory. On for the models of a local server unless `decideSearchFirst` says
+ * otherwise.
+ * @param {Object} [model] - Model config
+ * @returns {boolean}
+ */
+export function decidesSearchFirst(model) {
+  return model?.decideSearchFirst ?? model?.provider === 'local';
+}
+
+/**
  * Whether an app's web search leaves only the models that can call tools.
  * `websearch.allowModelsWithoutTools` keeps the others: with them the app
  * answers without web search and every other tool.

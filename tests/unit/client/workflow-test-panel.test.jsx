@@ -212,6 +212,47 @@ describe('testing a workflow from its editor', () => {
     expect(props.onProblems).toHaveBeenLastCalledWith(refused);
   });
 
+  it('hands a failed test to the conversation, with the step and the error', async () => {
+    useWorkflowExecution.mockReturnValue({
+      state: {
+        status: 'failed',
+        completedNodes: [],
+        data: {},
+        errors: [{ message: `Refused ${'x'.repeat(3000)}`, stepId: 'write' }]
+      },
+      refetch: jest.fn()
+    });
+    const onFix = jest.fn();
+    const { props } = renderPanel({ onFix });
+    fireEvent.change(screen.getByLabelText(/Topic/), { target: { value: 'Rivers' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start test' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix it in the conversation' }));
+    const [said] = onFix.mock.calls[0];
+    expect(said).toMatch(/^The test stopped at the step “Write it” with this error: Refused x/);
+    // A message of the conversation holds 2,000 characters.
+    expect(said.length).toBeLessThan(2000);
+    // Beside the page the panel stays open.
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps the button that started a change focused while the workflow changes', async () => {
+    useWorkflowExecution.mockReturnValue({
+      state: { status: 'failed', completedNodes: [], data: {}, errors: [{ message: 'Refused' }] },
+      refetch: jest.fn()
+    });
+    const onFix = jest.fn();
+    const { props, rerender } = renderPanel({ onFix });
+    fireEvent.change(screen.getByLabelText(/Topic/), { target: { value: 'Rivers' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start test' }));
+    const button = await screen.findByRole('button', { name: 'Fix it in the conversation' });
+    button.focus();
+    rerender(<WorkflowTestPanel {...props} disabled />);
+    expect(button).toHaveFocus();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(button);
+    expect(onFix).not.toHaveBeenCalled();
+  });
+
   it('keeps the entered values for another test', async () => {
     useWorkflowExecution.mockReturnValue({
       state: {

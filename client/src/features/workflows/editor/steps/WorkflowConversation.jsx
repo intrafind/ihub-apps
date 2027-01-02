@@ -1,13 +1,29 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
+import { stepTitle } from '../../steps/stepLabels';
 import { SMALL_BUTTON_CLASS } from './stepFields';
 
 /** How many messages the conversation keeps: the server reads at most 20. */
 const KEPT_MESSAGES = 20;
+
+/** Why something the person asked for is not in the workflow, by the server's reason. */
+const LEFT_OUT_REASONS = Object.freeze({
+  kind: 'there is no such step',
+  place: 'such a step cannot be there',
+  search: 'no document search is set up',
+  limit: 'too many steps at once',
+  noWords: 'it was not clear what it should do',
+  webSearch: 'web search is not available to you',
+  action: 'this action is not available to you',
+  skill: 'this skill is not available to you',
+  input: 'the action has no such input',
+  inputType: 'the input cannot be of this type',
+  byHand: 'it was set by hand in more detail'
+});
 
 /**
  * Building a personal workflow in a conversation: the person says what the
@@ -18,7 +34,8 @@ const KEPT_MESSAGES = 20;
  *
  * @param {Object} props
  * @param {(messages: Array<{role: string, text: string}>) =>
- *   Promise<{reply: string, added: number, changed: number, removed: number}>} props.onSend -
+ *   Promise<{reply: string, added: number, changed: number, removed: number,
+ *   leftOut: Array<{name: string, reason: string}>, unfinished: Object[]}>} props.onSend -
  *   Drafts from the conversation and applies the answer to the step list.
  * @param {(error: Error) => string} props.errorMessage - The message of a failed draft.
  * @param {() => void} [props.onClose] - Hides the conversation: "Start with an empty list" for a
@@ -29,6 +46,9 @@ const KEPT_MESSAGES = 20;
  * @param {boolean} [props.disabled=false] - No message can be sent, for example while saving.
  * @param {() => void} [props.onUndo] - "Undo last change": puts the steps back as they were
  *   before the last answer; without it there is nothing to undo. The conversation announces it.
+ * @param {{key: number, text: string}|null} [props.request] - A text to send for the person, such
+ *   as a failed test.
+ * @param {() => void} [props.onRequestTaken] - Told that the conversation took the request.
  */
 function WorkflowConversation({
   onSend,
@@ -37,9 +57,11 @@ function WorkflowConversation({
   editing = false,
   onUndo = null,
   onBusyChange = null,
-  disabled = false
+  disabled = false,
+  request = null,
+  onRequestTaken = null
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const announce = useAnnounce();
   const id = useId();
   const [messages, setMessages] = useState([]);
@@ -92,9 +114,38 @@ function WorkflowConversation({
       .filter(Boolean)
       .join(' ');
 
-  const submit = async event => {
-    event?.preventDefault();
-    const said = text.trim();
+  /** What the person has to know besides the answer: what is not in the workflow, and not finished. */
+  const notesOf = ({ leftOut = [], unfinished = [] }) =>
+    [
+      leftOut.length
+        ? t('workflows.conversation.leftOut', 'Left out: {{things}}.', {
+            things: leftOut
+              .map(({ name, reason }) =>
+                t('workflows.conversation.leftOutThing', '“{{name}}” ({{reason}})', {
+                  name,
+                  reason: t(
+                    `workflows.conversation.leftOutReasons.${reason}`,
+                    LEFT_OUT_REASONS[reason] || reason
+                  )
+                })
+              )
+              .join(', ')
+          })
+        : '',
+      unfinished.length
+        ? t('workflows.conversation.unfinished', 'Still to fill in by you: {{steps}}.', {
+            steps: unfinished
+              .map(step =>
+                t('workflows.test.stepName', '“{{name}}”', {
+                  name: stepTitle(t, step, i18n.language)
+                })
+              )
+              .join(', ')
+          })
+        : ''
+    ].filter(Boolean);
+
+  const submit = async said => {
     if (!said || busy || disabled) return;
     const mine = keyed({ role: 'user', text: said });
     const asked = [...messages, mine].slice(-KEPT_MESSAGES);
@@ -102,14 +153,14 @@ function WorkflowConversation({
     onBusyChange?.(true);
     setError(null);
     setMessages(asked);
-    setText('');
     try {
       const answer = await onSend(asked.map(({ role, text: words }) => ({ role, text: words })));
       if (!mountedRef.current) return;
       const summary = summaryOf(answer);
       const reply = answer.reply || summary || t('workflows.conversation.noChange', 'No change.');
-      setMessages([...asked, keyed({ role: 'assistant', text: reply, summary })]);
-      announce([reply, summary].filter(Boolean).join(' '));
+      const notes = notesOf(answer);
+      setMessages([...asked, keyed({ role: 'assistant', text: reply, summary, notes })]);
+      announce([reply, summary, ...notes].filter(Boolean).join(' '));
     } catch (error_) {
       if (!mountedRef.current) return;
       // The message was not answered: back into the box, to send again, unless
@@ -128,6 +179,26 @@ function WorkflowConversation({
       }
     }
   };
+
+  const send = event => {
+    event.preventDefault();
+    const said = text.trim();
+    if (!said || busy || disabled) return;
+    setText('');
+    void submit(said);
+  };
+
+  // A text another part of the page wants sent: once, and only when a message can be sent, so
+  // it waits for an answer on its way and for a save.
+  const takenRef = useRef(null);
+  const takeRequest = useEffectEvent(() => {
+    takenRef.current = request.key;
+    onRequestTaken?.();
+    void submit(request.text);
+  });
+  useEffect(() => {
+    if (request && !busy && !disabled && takenRef.current !== request.key) takeRequest();
+  }, [request, busy, disabled]);
 
   const undo = () => {
     onUndo();
@@ -196,6 +267,15 @@ function WorkflowConversation({
               {message.summary && message.summary !== message.text && (
                 <span className="mt-1 block text-xs text-fg-muted">{message.summary}</span>
               )}
+              {message.notes?.map(note => (
+                <span
+                  key={note}
+                  className="mt-1 block text-xs font-medium text-warning wrap-anywhere"
+                  data-testid="workflow-conversation-note"
+                >
+                  {note}
+                </span>
+              ))}
             </li>
           ))}
           {busy && (
@@ -205,7 +285,7 @@ function WorkflowConversation({
           )}
         </ol>
       )}
-      <form onSubmit={submit} className="mt-3">
+      <form onSubmit={send} className="mt-3">
         <label htmlFor={`${id}-text`} className="block text-sm font-medium text-fg">
           {editing || messages.length
             ? t('workflows.conversation.followUp', 'What should change?')
@@ -231,7 +311,7 @@ function WorkflowConversation({
           onChange={event => setText(event.target.value)}
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              void submit(event);
+              send(event);
             }
           }}
           className="mt-2 w-full rounded-control border border-line bg-surface px-2 py-1.5 text-sm text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"

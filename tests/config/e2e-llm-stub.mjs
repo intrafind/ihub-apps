@@ -306,7 +306,10 @@ const WHOLE_WORKFLOW_DRAFT_LINE = 'Answer format: iHub workflow draft, version 1
  * - on an empty workflow: a Find documents step for "find" or "search" (the
  *   words after "about"), a For each with an Ask the assistant step for
  *   "each", and a Write a report step for "report"; a message of three words
- *   or fewer gets a question back and no steps;
+ *   or fewer gets a question back and no steps. A message with "approve" gets a Start input, a
+ *   letter, an approval of it and a Branch with the first action set up here, and a step that
+ *   sends an email, which the server leaves out;
+ * - on a failed test ("The test stopped …"): every step kept, the one it names with a longer task;
  * - on a workflow that has steps: one Ask the assistant step with the
  *   person's words, inside the first For each when there is one, else above
  *   the report.
@@ -321,6 +324,11 @@ export function wholeWorkflowDraftFor(body) {
   const user = textOf(messages.findLast(message => message.role === 'user')?.content);
   const said = (/"""\n([\s\S]*?)\n"""/.exec(user)?.[1] ?? '').trim();
   const { top, inner } = outlineSteps(user);
+  if (!top.length && /\bapprove/i.test(said)) {
+    return JSON.stringify(approvalDraft(textOf(system.content)));
+  }
+  const failed = /^(?:The test stopped|Der Test ist) .*?[“„]([^”“]+)[”“]/.exec(said)?.[1];
+  if (failed) return JSON.stringify(repairDraft(failed, user));
   return JSON.stringify(top.length ? followUpDraft(said, top, inner) : firstDraft(said));
 }
 
@@ -338,6 +346,73 @@ function outlineSteps(user) {
     }
   }
   return { top, inner };
+}
+
+/** A workflow with an input, an approval and a Branch: the kinds beyond the simple steps. */
+function approvalDraft(system) {
+  const actions = [...system.matchAll(/^ {2}- "([^"]+:[^"]+)":/gm)].map(match => match[1]);
+  const action = actions.find(id => id.endsWith(':draw_flow')) ?? actions[0];
+  return {
+    name: 'Letter to a customer',
+    description: 'Writes a letter and goes on when you approve it.',
+    inputs: [{ name: 'customer', type: 'text', label: 'Customer', required: true }],
+    steps: [
+      { kind: 'assistant', title: 'Write the letter', task: 'Write a letter to the customer.' },
+      {
+        kind: 'ask',
+        title: 'Approve the letter',
+        question: 'May this letter go out?',
+        answer: 'approve'
+      },
+      {
+        kind: 'branch',
+        title: 'Is it approved?',
+        if: { from: 'Approve the letter', is: 'approve' },
+        yes: [
+          ...(action ? [{ kind: 'action', title: 'Draw the next steps', action }] : []),
+          { kind: 'send-email', title: 'Send the letter by email' }
+        ],
+        no: [{ kind: 'assistant', title: 'Improve it', task: 'Write a better letter.' }]
+      },
+      { kind: 'report', title: 'Sum up', task: 'Say what was done.' }
+    ],
+    reply: 'I built the steps with your approval before anything happens.'
+  };
+}
+
+/** The answer to a failed test: the step it stopped at, at any level, gets a longer task. */
+function repairDraft(title, user) {
+  const steps = [];
+  // The lists the next line may belong to, the innermost last.
+  const open = [{ depth: -1, list: steps }];
+  let found = false;
+  for (const line of user.split('\n')) {
+    const [, indent, way, id, rest] =
+      /^( *)(?:(yes|no):|- id "([^"]+)", [\w-]+(?:: (.*))?)/.exec(line) || [];
+    if (indent === undefined) continue;
+    while (open.at(-1).depth >= indent.length) open.pop();
+    const { list, step: owner } = open.at(-1);
+    if (way) {
+      owner[way] = [];
+      open.push({ depth: indent.length, list: owner[way] });
+      continue;
+    }
+    const step = { id };
+    const named = [`${title} (`, `${title} [`].some(start => rest?.startsWith(start));
+    if (!found && (rest === title || named)) {
+      found = true;
+      step.task = 'Write a letter to the customer. Use at most five sentences.';
+    }
+    if (list) list.push(step);
+    else (owner.inside ??= []).push(step);
+    open.push({ depth: indent.length, step });
+  }
+  return {
+    steps,
+    reply: found
+      ? 'I made the task of that step shorter. Please test it again.'
+      : 'I do not find that step.'
+  };
 }
 
 /** The first draft of an empty workflow, or a question back for a few words. */

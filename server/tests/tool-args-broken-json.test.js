@@ -8,9 +8,14 @@
  *
  * Run: node --test server/tests/tool-args-broken-json.test.js
  */
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { convertGenericToolsToVLLM, isGrammarSafe } from '../adapters/toolCalling/VLLMConverter.js';
+import {
+  convertGenericToolsToVLLM,
+  isGrammarSafe,
+  losesParameters
+} from '../adapters/toolCalling/VLLMConverter.js';
 import { brokenJsonArguments } from '../services/loop/toolArgs.js';
 import { transcriptOf } from '../services/workflow/v2/steps/AgentStep.js';
 import { stepMessageText } from '../services/run/assemble/fromStep.js';
@@ -52,6 +57,44 @@ describe('vLLM strict tools', () => {
     assert.equal(strictOf(tool({}, { type: 'string', pattern: '\\bx' })), undefined);
     assert.equal(strictOf(tool({ strict: false })), undefined);
     assert.equal(strictOf(tool({ strict: true }, { type: 'string', pattern: '\\bx' })), true);
+  });
+});
+
+describe('vLLM strict tools and optional parameters', () => {
+  const object = (properties, required = []) => ({ type: 'object', properties, required });
+  const text = { type: 'string' };
+
+  it('is not strict where the order of the grammar can lose a parameter', () => {
+    assert.equal(losesParameters(object({ sql: text, fileIds: text })), true);
+    assert.equal(losesParameters(object({ focus: text, url: text }, ['url'])), true);
+    // Also deeper: the entries of a list.
+    const items = object({ title: text, tools: text, uses: text }, ['title']);
+    assert.equal(losesParameters(object({ steps: { type: 'array', items } }, ['steps'])), true);
+    const [tool] = convertGenericToolsToVLLM([
+      { id: 'query', description: 'x', parameters: object({ sql: text, fileIds: text }) }
+    ]);
+    assert.equal(tool.function.strict, undefined);
+  });
+
+  it('plan_set stays strict: its nested steps break without it', () => {
+    const file = new URL('../defaults/tools/plan_set.json', import.meta.url);
+    const [tool] = convertGenericToolsToVLLM([JSON.parse(readFileSync(file, 'utf8'))]);
+    assert.equal(tool.function.strict, true);
+  });
+
+  it('stays strict where nothing can be lost', () => {
+    assert.equal(losesParameters(object({ url: text, focus: text }, ['url'])), false);
+    assert.equal(losesParameters(object({ a: text, b: text }, ['a', 'b'])), false);
+    assert.equal(losesParameters(object({})), false);
+    // A parameter that is called `properties` or `required`.
+    const described = { type: 'string', description: 'What it is' };
+    assert.equal(
+      losesParameters(object({ required: text, properties: described }, ['required'])),
+      false
+    );
+    // Further down it still counts.
+    const list = { type: 'array', items: object({ a: text, b: text }) };
+    assert.equal(losesParameters(object({ list }, ['list'])), true);
   });
 });
 

@@ -72,6 +72,7 @@ const ORIGIN_KEYS = Object.freeze({
     maxTokens: 'subAgents.maxTokens',
     maxTokensPerAnswer: 'subAgents.maxTokensPerAnswer',
     maxOutputChars: 'subAgents.maxOutputChars',
+    maxFileChars: 'subAgents.maxFileChars',
     background: 'subAgents.background'
   })
 });

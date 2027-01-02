@@ -217,6 +217,7 @@ files, then restart the server.
 | `sampling`                     | Object  | -        | Optional sampling overrides for this model: `temperature` (0–2), `topP` (0–1) and `topK` (integer ≥ 1). The only way a sampling parameter is ever sent to the provider; a key that is not set is left out of the request. See [Sampling Parameters](#sampling-parameters) |
 | `supportsTemperature`          | Boolean | `true`   | Whether the provider accepts sampling parameters for this model. Set `false` for models that reject them — Claude Opus 5, Sonnet 5 and Fable 5.x return a `400` for `temperature`, so the adapter ignores `sampling` instead of failing every request. See [Sampling Parameters](#sampling-parameters) |
 | `parallelToolCalls`            | Boolean | `true`   | Only read while the feature **Read-only tool calls side by side** is on (**Admin → Features**). `false` takes this model out: a chat on it runs every tool call alone, in the order the model asked for them. Unset or `true` follows the feature; the field never turns the feature on. In the model's settings it is the checkbox **Read-only tool calls side by side**. See [Tool Calling](tool-calling.md#read-only-tool-calls-side-by-side-preview) |
+| `decideSearchFirst`            | Boolean | `true` for provider `local`, otherwise `false` | In a chat with web search, iHub asks the model before each answer whether a search is needed. In the model's settings it is the checkbox **Decide first whether to search**. See [Decide first whether to search](#decide-first-whether-to-search) |
 | `subAgents`                    | String  | `allowed` | Only read while the feature **Sub-agents** is on (**Admin → Features**). `normal` caps chats on this model at the level **Normal**, `off` allows no sub-agents. The lower of the app's level and this setting applies; the field never raises the level of an app. In the model's settings it is the field **Sub-agents**. See [Sub-agents](sub-agents.md#turn-it-on) |
 | `supportsImageGeneration`      | Boolean | `false`  | Whether the model can generate images                                                          |
 | `imageGeneration`              | Object  | -        | Default image generation parameters for this model. See [Image Generation Defaults](#image-generation-defaults) below |
@@ -466,6 +467,21 @@ Tools are the actions of installed integrations (Admin → Integrations). Apps, 
 profiles get them by binding the installation under `integrations`; tool files are no longer used and there is no tool
 list in a config. A model must support tool calling (`supportsTools`) when it runs with a bound
 integration or with web search. See [Integrations](integrations.md).
+
+### Decide first whether to search
+
+Small models often answer from memory, even when the app has web search and the facts have changed.
+With **Admin → Models → (model) → Decide first whether to search** (`decideSearchFirst`), iHub asks the
+model before each answer whether a web search is needed. If it is, the search comes first. The setting
+is on for models of the provider `local` and off for all others until you change it.
+
+- It works only in a chat where one of the [search engines](web-tools.md) (such as Brave, Staan or
+  SearXNG) is on. The model provider's own web search is not affected.
+- The question is a short model call of its own, with the last messages of the chat and no reasoning.
+  It adds about one second to an answer without a search.
+- The model's server must accept a forced tool call (`tool_choice: "required"`). vLLM does. When a
+  server refuses it or needs more than 30 seconds, the answer starts without the question.
+- An app's own `toolChoice` has priority.
 
 ## Providers
 

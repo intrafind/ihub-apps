@@ -1924,7 +1924,7 @@ test(
  * Run one step of parallel `lookup` calls whose results come back in the
  * order given (`finishOrder`, call ids), each failing or not as `fails` says.
  */
-async function runFinishingInOrder({ keys, fails, finishOrder }) {
+async function runFinishingInOrder({ keys, fails, finishOrder, message = 'HTTP 404 not found' }) {
   const { loop } = makeLoop([
     toolTurn(keys.map(key => ({ name: 'lookup', args: { key } }))),
     textTurn('done')
@@ -1949,9 +1949,7 @@ async function runFinishingInOrder({ keys, fails, finishOrder }) {
         });
       }
       await new Promise(resolve => gates.set(call.id, resolve));
-      return fails.includes(args.key)
-        ? { error: true, message: 'HTTP 404 not found' }
-        : { ok: true, key: args.key };
+      return fails.includes(args.key) ? { error: true, message } : { ok: true, key: args.key };
     }
   });
 }
@@ -1970,11 +1968,21 @@ test(
     assert.deepEqual(reset.disabledTools, []);
     assert.equal(reset.messages.filter(m => m._nudge).length, 0);
 
-    // Three failures trip the breaker, the first call finishing last: the
-    // nudge comes after the whole tool block, not after the tripping call.
+    // Three calls of one step that fail are one try: the model has not seen
+    // an error yet, so it keeps the tool and can correct them.
+    const oneTry = await runFinishingInOrder({
+      keys: ['a', 'b', 'c'],
+      fails: ['a', 'b', 'c'],
+      finishOrder: ['call_1', 'call_2', 'call_3']
+    });
+    assert.deepEqual(oneTry.disabledTools, []);
+
+    // Rate limits count per call and trip the breaker, the first call finishing last:
+    // the nudge comes after the whole tool block, not after the tripping call.
     const trip = await runFinishingInOrder({
       keys: ['a', 'b', 'c'],
       fails: ['a', 'b', 'c'],
+      message: 'HTTP 429 too many requests',
       finishOrder: ['call_3', 'call_2', 'call_1']
     });
     assert.deepEqual(trip.disabledTools, ['lookup']);
@@ -1983,7 +1991,6 @@ test(
       trip.messages.slice(at + 1, at + 5).map(m => (m._nudge ? 'nudge' : m.tool_call_id)),
       ['call_1', 'call_2', 'call_3', 'nudge']
     );
-    assert.match(trip.messages[at + 4].content, /failed 3× in a row/);
   }
 );
 

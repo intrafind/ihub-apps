@@ -19,6 +19,7 @@ import {
   answerHoldsSecret,
   askInParentChat,
   asksForSecret,
+  asksBeforeChange,
   childApprovalSeam,
   childQuestionSeam,
   childSurfaceOf,
@@ -33,6 +34,7 @@ import {
 } from '../../services/loop/runClock.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { interactionSchema } from '../../services/loop/contracts/interaction.js';
+import { resolveToolApproval } from '../../utils/toolApproval.js';
 
 after(async () => {
   await shutdownStorageBootstrap();
@@ -205,6 +207,59 @@ test('a tool that needs no approval is not asked for', async () => {
   assert.equal(result, null);
   assert.equal(info.allowedBy, 'not_needed');
   assert.equal(frames.length, 0);
+  await interactionService.stop();
+});
+
+test('a call that may change something asks, unless an admin said that it never asks', () => {
+  const installation = approval => ({ installationById: () => ({ id: 'crm', approval }) });
+  const asks = (tool, options = {}) =>
+    asksBeforeChange(tool, resolveToolApproval(tool, null, null, {}), {
+      installationById: () => null,
+      ...options
+    });
+  const crm = sideEffect => ({
+    id: 'crm__x',
+    sideEffect,
+    _integration: { instanceId: 'crm', action: 'x' }
+  });
+  assert.equal(asks(crm('read')), false);
+  assert.equal(asks(crm('write')), true);
+  assert.equal(asks({ id: 'm', _mcp: {} }), true, 'an MCP tool that declares nothing');
+  assert.equal(asks({ id: 'm', _mcp: { annotations: { readOnlyHint: true } } }), false);
+  const never = installation({ default: 'never' });
+  assert.equal(asks(crm('write'), never), false, 'the admin chose it');
+  assert.equal(asks(crm('destructive'), never), true, 'never for a call that deletes');
+  const allowed = sideEffect =>
+    asksBeforeChange(
+      crm(sideEffect),
+      { sideEffect, rule: { decision: 'allow' } },
+      { installationById: () => null }
+    );
+  assert.equal(allowed('write'), false, 'an admin wrote a rule that allows it');
+  assert.equal(allowed('destructive'), true, 'a rule does not cover a call that deletes');
+});
+
+test('a write the chat would run without asking is put to the person, with what it may do', async () => {
+  const { interactionService, frames, deps } = await setup();
+  const surface = surfaceFor('subagent-wwww');
+  surface.readsOnly = false;
+  const seam = childApprovalSeam({ surface, app: { id: 'concierge' } }, deps);
+  const tool = { id: 'add_note', name: 'Add note', sideEffect: 'write', approval: 'never' };
+  const info = { toolDef: tool, toolId: tool.id, name: tool.id, args: {}, call: { id: 'w' } };
+  assert.equal(seam.mayTakeOver({}, info), true);
+  const pending = seam.preTool({ iteration: 0, messages: [] }, info);
+  await until(() => frames.some(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED));
+  const { interaction } = frames.find(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED).data;
+  assert.equal(interaction.source.subAgent.mayChange, true);
+  assert.equal(interaction.source.subAgent.readsOnly, undefined);
+  assert.equal(interaction.prompt.displayData.sideEffect, 'write');
+  assert.ok(interactionSchema.safeParse(interaction).success);
+  await interactionService.answer(
+    interaction.id,
+    { decision: 'reject', reason: 'No' },
+    { channel: 'chat' }
+  );
+  assert.equal(JSON.parse((await pending).message.content).code, 'USER_REJECTED');
   await interactionService.stop();
 });
 

@@ -20,6 +20,7 @@ import { chatCompactionSettings } from './chatPersistence.js';
 import modelDiscoveryService from '../ModelDiscoveryService.js';
 import { DELEGATE_TOOL_ID } from '../delegation/delegateToolIds.js';
 import { resolve as resolveLimits } from '../run/limits.js';
+import { decidesSearchFirst } from '../../../shared/modelCapabilities.js';
 
 /** The log component of a chat turn, whichever module writes the line. */
 export const COMPONENT = 'ChatService';
@@ -103,6 +104,10 @@ export function chatContextPolicies(model) {
  * may have working (`subAgents.maxConcurrentPerUser`, 10 at most). More at once
  * would only be refused. The opt-out of a model holds for them too.
  *
+ * A model that decides first whether to search (`decidesSearchFirst`) has to
+ * choose between its tools and a direct answer in the first step of a turn with
+ * web search. An app's own `toolChoice` wins.
+ *
  * @param {Object} params
  * @param {Object} params.app - the app (its `toolChoice`)
  * @param {Object} [params.model] - resolved model config
@@ -120,15 +125,16 @@ export function chatToolPolicies({ app, model, user, features = configCache.getF
     !optedOut && isFeatureEnabled('subAgents', features) ? subAgentsAtOnceFor(user) : 0;
   const alwaysParallel =
     subAgentsAtOnce > 1 ? { alwaysParallel: { [DELEGATE_TOOL_ID]: subAgentsAtOnce } } : {};
+  const choice = app?.toolChoice ?? (decidesSearchFirst(model) ? 'decide' : undefined);
   return sideBySide
     ? {
         parallel: true,
         parallelMode: 'readOnly',
         maxParallel: 4,
         ...alwaysParallel,
-        choice: app?.toolChoice
+        choice
       }
-    : { parallel: false, ...alwaysParallel, choice: app?.toolChoice };
+    : { parallel: false, ...alwaysParallel, choice };
 }
 
 /** The most sub-agents one step starts at once, however high the limit per person is. */

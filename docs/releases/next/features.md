@@ -766,7 +766,7 @@ the **Research assistant**, the **Topic deep dive**, the **Checked task** and th
 - Pick a step's model, tools and action from lists; an action then shows one field for each input it takes.
 - Insert earlier results into a text from a list, and build conditions and returned fields row by row. No IDs, braces or JSON.
 - Let a **For each** repeat until a condition holds, limit a step's time, and search one fixed project or search profile.
-- Or say it: **Build or change it in a conversation** opens an assistant beside the list that adds, changes or removes steps.
+- Or say it: **Build or change it in a conversation** opens an assistant beside the list that adds, changes or removes steps of every kind but **Write result**. When a test fails, **Fix it in the conversation** sends it the error.
 - Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
 - While your run works, its page shows under each step the searches, tools and connected systems it uses.
 
@@ -881,7 +881,7 @@ You can now write down the steps of a task you repeat, such as "find the documen
 one, write a report", and run it whenever you need it.
 
 - **Agents & workflows** lists your workflows and the ones shared with you.
-- **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps; ask for changes, or change the steps yourself. A saved workflow opens with the same conversation, so you can change it later in a sentence. Each step is written in your own words; the steps pass their results down by themselves.
+- **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps, also questions to you, approvals, branches, and actions of connected systems. Ask for changes, or change the steps yourself. A saved workflow opens with the same conversation, so you can change it later in a sentence. Each step is written in your own words; the steps pass their results down by themselves.
 - **Share** gives people or groups **Can use** (run and copy) or **Can edit**. A workflow you shared stays for 30 days when your account is deleted, so that others can copy it.
 - A workflow runs with the rights of the person who starts it.
 - Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.
@@ -1013,9 +1013,12 @@ You can now add a skill to every app at once, instead of listing it in each app.
 **For:** users · **Available:** preview, off by default
 
 For research that takes many searches, a chat can now hand parts of the task to sub-agents. Each
-sub-agent reads on its own and writes a report; the answer uses the reports. Your administrator
+sub-agent works on its own and writes a report; the answer uses the reports. Your administrator
 switches sub-agents on for an app.
 
+- A sub-agent has the tools of the chat: web search, your projects and the connected systems. It asks
+  you before it changes something there, unless your administrator lets that tool run without asking.
+- A sub-agent gets up to 80,000 characters of a file with its task and can read on by itself.
 - A line above the answer says what the sub-agents came to: **3 sub-agents · 2 done · 1 running**.
 - Select it to see a row per sub-agent, with its steps. **Report** opens its report beside the chat.
 - A sub-agent can ask you a question, on a card under the answer.
@@ -1954,6 +1957,7 @@ Gemini can now search the web and use the app's other tools in the same answer. 
 Upload a CSV or Excel file and ask for totals, averages, rankings or comparisons. iHub now calculates the result from the rows of your file. It tells the model when only the beginning of a file is stored. Before, the model added up the rows itself, which was slow and could be wrong.
 
 - German and English number formats both work.
+- If rows are in the file twice, iHub tells the model, so that it does not count them twice by mistake.
 - Your file is only read, never changed.
 - The model must support tools.
 
@@ -1967,3 +1971,22 @@ The **Chat** app now delivers a finished result you can use, and commits to one 
 
 - If you changed the instructions of the **Chat** app in one language, that text stays as it is.
 - To change the new text, open **Admin → Apps → Chat** and edit the system prompt.
+
+## Local Models Search the Web When Needed, and Show Their Sources
+
+**For:** admins · users · **Available:** on by default for models of a local server
+
+Small local models often answered from memory, even with web search on, and gave old prices, rates or
+versions. iHub now asks the model before each answer whether a web search is needed. If it is, the
+search comes first.
+
+- If the model names no sources, iHub links the amounts, rates and dates in the answer to the pages it
+  found them on.
+- Both work in chats that search with Brave, Staan or SearXNG.
+- An answer without a search takes about one second longer.
+- To switch it off, or on for another small model, open **Admin → Models**, edit the model and change
+  **Decide first whether to search**.
+
+![The setting "Decide first whether to search" of a model](../../assets/screenshots/releases/model-decide-search-first.png)
+
+**Learn more:** [Decide first whether to search](../../models.md#decide-first-whether-to-search)

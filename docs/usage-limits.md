@@ -241,6 +241,7 @@ Every key is below `platform.json → runs`. *Scope* says what a limit is counte
 | `subAgents.maxTokens` | `200000` | 1–10000000 | run | yes | Tokens one sub-agent may use; at **Normal** delegation half of it |
 | `subAgents.maxTokensPerAnswer` | `2000000` | 1–100000000 | run | yes | Tokens all sub-agents of one answer may use together; a sub-agent gets what is left, and with too little left no further one starts ([Sub-agents](sub-agents.md)) |
 | `subAgents.maxOutputChars` | `4000` | 100–1000000 | run | yes | Characters of the summary a sub-agent returns to the answer; its full report is kept |
+| `subAgents.maxFileChars` | `80000` | 1000–1000000 | run | yes | Characters of one file of the chat a sub-agent gets with its task; less with a small context window ([Sub-agents](sub-agents.md#files-for-a-sub-agent)) |
 | `subAgents.background` | `false` | — | installation | no | Whether sub-agents may go on after the answer that started them ([Sub-agents in the background](sub-agents.md#sub-agents-in-the-background)) |
 
 `runs.chatJobs` and `runs.chatOnRunService` are not limits: `chatJobs` stores the turns of kept chats as runs, and `chatOnRunService` is the internal switch of the run service (see [Platform → Run Limits and Switches](platform.md#run-limits-and-switches)).

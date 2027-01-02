@@ -149,7 +149,7 @@ function DelegationSelect({ delegation, onChange }) {
       <p id="app-delegation-help" className="mt-1 text-sm text-fg-muted">
         {t(
           'admin.apps.edit.delegationHelp',
-          'A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits. A model can lower the level for its chats (Admin → Models, Sub-agents).'
+          'A chat of this app can hand parts of a task to sub-agents, which work with the tools of the chat and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits. A model can lower the level for its chats (Admin → Models, Sub-agents).'
         )}
       </p>
       {numbers && (

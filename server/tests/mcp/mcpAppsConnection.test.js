@@ -171,6 +171,12 @@ describe('toMcpArguments', () => {
       appConfig: { id: 'app' },
       passthrough: true,
       _fileData: {},
+      integrationScopes: {},
+      integrationSearches: {},
+      contextChatId: 'parent',
+      turnSkills: ['docx'],
+      chatToolSelection: { websearchEnabled: true },
+      clientTimezone: 'Europe/Berlin',
       language: 'de'
     };
     expect(toMcpArguments(params, { properties: { elements: {} } })).toEqual({ elements: '[]' });

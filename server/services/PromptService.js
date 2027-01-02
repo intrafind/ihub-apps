@@ -14,6 +14,7 @@ import {
   focusQueriesFromMessages,
   focusQueryFromMessages
 } from './knowledge/focusQuery.js';
+import { answerLanguageLine } from '../utils/messageLanguage.js';
 import { resolveProjectScope } from './knowledge/ProjectScope.js';
 import {
   planKnowledgeScope,
@@ -735,6 +736,14 @@ class PromptService {
           const schemaStr = JSON.stringify(outputSchema);
           systemPrompt += ` The JSON must match this schema: ${schemaStr}`;
         }
+      }
+
+      // Small local models answer in another language than the question's unless
+      // it is named. Last, so that the prompt before it stays the same (cache).
+      const model = findModel(configCache.getModels?.()?.data || [], modelId || modelName);
+      if (!outputSchema && model?.provider === 'local') {
+        const languageLine = answerLanguageLine(messages);
+        if (languageLine) systemPrompt += `\n\n${languageLine}`;
       }
 
       const systemMessage = { role: 'system', content: systemPrompt };

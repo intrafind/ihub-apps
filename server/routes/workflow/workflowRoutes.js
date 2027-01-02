@@ -101,6 +101,7 @@ import {
   parseWorkflowDraftRequest,
   startPersonalRun
 } from '../userWorkflowRoutes.js';
+import { draftCapabilitiesFor } from '../../services/userWorkflows/draftCapabilities.js';
 import { draftWorkflow } from '../../services/userWorkflows/workflowDrafter.js';
 import { appReviseLimiter } from '../../middleware/rateLimiting.js';
 import { removeMarketplaceInstallation } from '../../utils/installationCleanup.js';
@@ -1081,13 +1082,13 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *     description: |
    *       For content admins, from the admin workflow editor. Takes and returns what
    *       `POST /api/user-workflows/_draft` does: `{ messages, workflow, language? }` in,
-   *       `{ name, description, steps, reply }` out. `steps` is the whole list in order, or
-   *       null when the answer keeps the steps. Nothing is stored. Counts against the
+   *       `{ name, description, inputs, steps, reply, leftOut }` out.
+   *       `steps` is the whole list in order, or null when the answer keeps the steps. Nothing is stored. Counts against the
    *       caller's budget of drafting turns.
    *     tags: [Workflows]
    *     responses:
    *       200:
-   *         description: The draft (`name`, `description`, `steps`, `reply`)
+   *         description: The draft (`name`, `description`, `inputs`, `steps`, `reply`, `leftOut`)
    *       400:
    *         description: The conversation or the workflow is not valid
    *       403:
@@ -1116,6 +1117,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       const draft = await draftWorkflow({
         ...request,
         user: req.user,
+        capabilities: await draftCapabilitiesFor({ user: req.user, language: request.language }),
         signal: controller.signal,
         ...(deps.llmClient ? { llmClient: deps.llmClient } : {})
       });
