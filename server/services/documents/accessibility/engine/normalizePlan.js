@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/normalizePlan
  */
+import { isSumOrUnit } from './structure/nodes.js';
 import { lastIdOf, pageOf } from '../planNodes.js';
 import { HEADING } from './letters.js';
 
@@ -360,6 +361,7 @@ class Normalizer {
       line.isGroup = names.has(line);
       if (line.isGroup) {
         const name = cells.find(cell => !isEmpty(cell));
+        line.isOpening = !isSumOrUnit(wordsOf(name).trim());
         for (const cell of cells) if (cell !== name && cell.role === 'TH') cell.role = 'TD';
         for (const cell of cells) delete cell.scope;
         name.scope = 'Row';
@@ -386,7 +388,7 @@ class Normalizer {
       part.map(({ row, cells }) => ({ ...row, content: undefined, children: cells }));
     const bodies = [[]];
     lines.slice(heads).forEach((line, at, body) => {
-      if (at && line.isGroup && !body[at - 1].isGroup) bodies.push([]);
+      if (at && line.isOpening && !body[at - 1].isOpening) bodies.push([]);
       bodies.at(-1).push(line);
     });
     return [

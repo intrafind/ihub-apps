@@ -8,7 +8,7 @@
  *
  * @module services/documents/accessibility/engine/structure/headings
  */
-import { lettersOf, middleValue } from '../letters.js';
+import { joinedLines, lettersOf, middleValue } from '../letters.js';
 import { colorOf, isBold, last, linesIn, mostOf } from './glyphs.js';
 
 const DEEPEST = 6;
@@ -53,15 +53,7 @@ const SENTENCES =
   /(?:\p{Ll}{4,}|\s(?:ist|hat|war|is|was))[.!?]["“”]?\s+["„“]?\p{Lu}\p{Ll}+\s\p{L}/u;
 
 export const textOf = lines =>
-  lines
-    .map(({ text }) => text)
-    .reduce(
-      (text, line) =>
-        /\p{L}-$/u.test(text) && /^\p{Ll}/u.test(line)
-          ? text.slice(0, -1) + line
-          : `${text}${text ? ' ' : ''}${line}`,
-      ''
-    )
+  joinedLines(lines.map(({ text }) => text))
     .replace(/\s+/g, ' ')
     // Some programs write the Greek sign that looks like a semicolon.
     .replaceAll('\u037e', ';')

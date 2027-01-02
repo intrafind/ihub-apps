@@ -10,7 +10,7 @@
  */
 import { gapsOf, heightOf, isBeside, join, middleOf, widthOf } from './boxes.js';
 import { joinClasses } from './classRows.js';
-import { saidBy, sizeOf, YEAR } from './letters.js';
+import { joinedLines, saidBy, sizeOf, YEAR } from './letters.js';
 import { inGroups } from './runs.js';
 import { byPlace, nearIn } from './touching.js';
 
@@ -174,12 +174,6 @@ function signAt({ box, size }, signsNear) {
   };
 }
 
-/** `Bebauungs-` and `plänen` are one word. */
-const joined = lines =>
-  lines.reduce((text, line) =>
-    /\p{L}-$/u.test(text) && /^\p{Ll}/u.test(line) ? text.slice(0, -1) + line : `${text} ${line}`
-  );
-
 const isEntry = ({ text }) =>
   text.length <= LONGEST_ENTRY &&
   /[\p{L}\p{N}]/u.test(text) &&
@@ -244,7 +238,7 @@ function entriesOf(column, signsNear) {
     if (steps.length && Math.min(...steps) > 1.3 * step) entry.lines.unshift(...above.lines);
   });
   return entries.map(({ lines, size, sign }) => ({
-    text: joined(lines.map(({ text }) => text)),
+    text: joinedLines(lines.map(({ text }) => text)),
     isOnMap: lines.some(line => line.isOnMap),
     box: [...lines.map(({ box }) => box), ...(sign ? [sign.box] : [])].reduce(join),
     size,

@@ -252,10 +252,10 @@ page 1: unsure-table
 written: 21 tags 81ebc6a8e5
 
 #### keep-a-hyphen-that-belongs-to-them-at-the-end-of-a-line
-! the words of a page: are joined at the end of a line; that `Arten- und` and an address lose their hyphen here is a known fault
+! the words of a page: are joined at the end of a line; the hyphen stays in `Arten- und` and in an address
 "The office looks after nature, land- and water- ways, and all of its information about the protection of species is on t", en-GB, PDF/UA-1, font-embedded
 page 1: no flag
-  P The office looks after nature, land- and water- ways, and all of its information about the protection of species is on the pages of the city, in the Artenund Biotopschutz of the region, and it says more about www.example.org/parkand-garden for everybody who would like to know more about this.
+  P The office looks after nature, land- and water- ways, and all of its information about the protection of species is on the pages of the city, in the Arten- und Biotopschutz of the region, and it says more about www.example.org/park-and-garden for everybody who would like to know more about this.
 written: 2 tags 249443f70f
 
 #### keeps-an-entry-that-goes-on-over-the-page-when-its-list

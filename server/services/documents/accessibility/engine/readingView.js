@@ -11,13 +11,8 @@
 import { join } from './boxes.js';
 import { readableText } from './fonts/symbolFonts.js';
 import { spacedRuns } from './letterGaps.js';
-import { sizeOf, tidy } from './letters.js';
+import { beforeLine, sizeOf, tidy } from './letters.js';
 
-const HYPHEN = /[-\u00AD\u0002\u2010]$/;
-/** `Arten- und Biotopschutz`: the hyphen at the end of the line belongs to the word. */
-const GOES_WITH = /^(?:und|oder|bzw|sowie|bis|and|or|to)(?!\p{L})/u;
-/** In an address the hyphen belongs to it, too. */
-const ADDRESS = /(?:\/\/|www\.|@)\S*$/;
 const round = value => Math.round(value * 10) / 10;
 
 /** Letters and shapes of the pages by the key of the object they belong to. */
@@ -71,13 +66,10 @@ export function spell(letters) {
       const isNewLine = !isRaised && (Math.abs(dy * cos - dx * sin) > 0.5 * size || along < -size);
       const [width, height] = [before.box[2] - before.box[0], before.box[3] - before.box[1]];
       const gap = along - (Math.abs(cos) * width + Math.abs(sin) * height);
-      if (isNewLine && HYPHEN.test(text) && /\p{Ll}/u.test(char)) {
-        const next = letters
-          .slice(at, at + 6)
-          .map(signOf)
-          .join('');
-        if (!ADDRESS.test(text)) text = GOES_WITH.test(next) ? `${text} ` : text.slice(0, -1);
-      } else if (isNewLine || gap > (spaced ? spaced.room : room * size)) text += ' ';
+      if (isNewLine) {
+        const next = letters.slice(at, at + 6).map(signOf);
+        text = beforeLine(text, next.join(''));
+      } else if (gap > (spaced ? spaced.room : room * size)) text += ' ';
     }
     text += char;
     isPair = before?.x === letter.x && before.y === letter.y;

@@ -9,7 +9,7 @@
  *
  * @module services/documents/accessibility/engine/mixedLetters
  */
-import { signOf, sizeOf } from './letters.js';
+import { beforeLine, signOf, sizeOf } from './letters.js';
 import { inRuns } from './runs.js';
 import { sayLetters } from './saidLetters.js';
 
@@ -21,7 +21,6 @@ const WORD_GAP = 0.18;
 const MOST_LETTERS = 200;
 const FEW_LETTERS = 60;
 const FROM_THE_RIGHT = /[\u0590-\u08ff]/;
-const HYPHEN = /[\u0002\u00ad-]$/;
 
 /** Where the letters stand along and across the text of the first one, or null for a slanted mix. */
 function placesOf(letters) {
@@ -94,12 +93,7 @@ function wordsIn(places, size) {
         return words + (isApart ? ' ' : '') + signOf(letter);
       }, '')
     )
-    .reduce((words, line) => {
-      if (!words) return line;
-      return HYPHEN.test(words) && /^\p{Ll}/u.test(line)
-        ? words.slice(0, -1) + line
-        : `${words} ${line}`;
-    }, '')
+    .reduce((words, line) => beforeLine(words, line) + line, '')
     .replace(/[\u0002\u00ad]/g, '');
 }
 

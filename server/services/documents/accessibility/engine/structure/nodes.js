@@ -394,6 +394,11 @@ const numberingOf = ({ kind, mark }) => {
 const WEEKDAY =
   /^(?:mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\.?$/i;
 const CARRIED = /^\(?(?:fortsetzung|continued|übertrag|summe|gesamt|insgesamt|total)\b/iu;
+/** What stands over the whole width and is no name of the rows below it. */
+export const isSumOrUnit = text =>
+  CARRIED.test(text) ||
+  UNIT.test(text) ||
+  /^in (?:Mrd|Mio|Tsd|T€|TEUR|€|EUR|Euro|%|Prozent|1[. ]?000)/u.test(text);
 
 /**
  * The cells that name the rows below them, over the whole width: `Men` above the ages of men.
@@ -425,9 +430,7 @@ function groupLinesOf({ cells, rows, columns }, head) {
       /\p{L}{2}|^(?:19|20)\d\d$/u.test(text) &&
       text.length < 160 &&
       !isSentence &&
-      !CARRIED.test(text) &&
-      !UNIT.test(text) &&
-      !/^in (?:Mrd|Mio|Tsd|T€|TEUR|€|EUR|Euro|%|Prozent|1[. ]?000)/u.test(text) &&
+      !isSumOrUnit(text) &&
       !/^(?:[*†]+|\d{1,2}|\p{L})\)/u.test(text)
     );
   };

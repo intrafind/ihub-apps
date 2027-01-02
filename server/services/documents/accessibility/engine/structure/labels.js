@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/engine/structure/labels
  */
 import { middleOf, shareInside, widthOf } from '../boxes.js';
+import { joinedLines } from '../letters.js';
 import { fromLeft, inGroups, levelsOf } from '../runs.js';
 import { last, leastOf, linesIn, median, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
@@ -128,13 +129,7 @@ function wholeName(found, letters, fields, side) {
     else all.push(next);
   }
   if (all.length === 1) return found;
-  const text = all.reduce(
-    (said, part) =>
-      /\p{Ll}-$/u.test(said) && /^\p{Ll}/u.test(part.text)
-        ? said.slice(0, -1) + part.text
-        : `${said} ${part.text}`.trim(),
-    ''
-  );
+  const text = joinedLines(all.map(part => part.text)).trim();
   return { ...found, text, glyphs: all.flatMap(({ glyphs }) => glyphs) };
 }
 
