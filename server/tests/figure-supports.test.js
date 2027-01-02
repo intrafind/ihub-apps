@@ -35,6 +35,7 @@ test('one date, amount or rate has one form, however it is written', () => {
     'n:1460.50',
     'n:1460.50'
   ]);
+  assert.deepEqual(keys('3.100.200 1.2,3.4'), ['n:3100200', 'v:1.2,3.4']);
   assert.deepEqual(keys('1460 1.460 3.51.6 3.5.16'), ['n:1460', 'n:1460', 'v:3.51.6', 'v:3.5.16']);
   assert.deepEqual(keys('19 %, 19%, 19 Prozent, 2,75 %'), ['p:19', 'p:19', 'p:19', 'p:2.75']);
 });

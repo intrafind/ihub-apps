@@ -947,7 +947,7 @@ export class AgentLoop {
               },
               logger: this.logger
             });
-            recordLookupDecision(model.id, decision);
+            if (decision) recordLookupDecision(model.id, decision);
             if (response?.usage) {
               usage = addUsage(usage, response.usage);
               runBudget.input += response.usage.promptTokens || 0;

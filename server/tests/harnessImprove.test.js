@@ -281,4 +281,41 @@ describe('the improvement loop', () => {
     for (const task of tasksOf('practice-2')) expect(held).not.toContain(task.prompt);
     expect(() => tasksOf('practice-0')).toThrow(/Unknown split/);
   });
+
+  const passes = (task, name, output) =>
+    checkOutput(task, { answer: '', files: [], ...output }).results.find(
+      result => result.name === name
+    ).passed;
+
+  it('finds a rate that is written into a formula', () => {
+    const task = tasksOf('practice-1').find(({ kind }) => kind === 'cost-plan');
+    const rates = [...task.prompt.matchAll(/(\d+) %/g)].map(match => Number(match[1]));
+    const tax = rates.at(-1);
+    const withFormula = formula => ({
+      files: [{ name: 'plan.xlsx', text: '', values: rates, formulas: [formula] }]
+    });
+    const name = 'the rates are cells of their own';
+    expect(passes(task, name, withFormula(`D9*B${tax}+'Tax ${tax}%'!B2`))).toBe(true);
+    for (const part of [tax / 100, `${tax}%`, `${tax}/100`, 1 + tax / 100]) {
+      expect(passes(task, name, withFormula(`D9*${part}`))).toBe(false);
+    }
+  });
+
+  it('takes the start of the common hour, not the end of the one before', () => {
+    const name = 'the earliest hour';
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    const clock = hour => `${hour > 12 ? hour - 12 : hour} ${hour > 11 ? 'pm' : 'am'}`;
+    for (const set of [1, 3, 5, 7, 9]) {
+      const task = tasksOf(`practice-${set}`).find(({ kind }) => kind === 'common-hour');
+      const fits = text => passes(task, name, { answer: text });
+      const [day, hour] = days
+        .flatMap(d => [9, 10, 11, 13, 14, 15, 16].map(h => [d, h]))
+        .find(([d, h]) => fits(`${d} at ${h}:00.`));
+      expect(fits(`${day}, ${hour}–${hour + 1}.`)).toBe(true);
+      expect(fits(`${day}, ${hour - 1}–${hour}.`)).toBe(false);
+      expect(fits(`${day} from ${hour - 1}:00 to ${hour}:00.`)).toBe(false);
+      expect(fits(`${day} at ${hour}:30.`)).toBe(false);
+      if (hour > 12) expect(fits(`${day} at ${clock(hour)}.`)).toBe(true);
+    }
+  });
 });

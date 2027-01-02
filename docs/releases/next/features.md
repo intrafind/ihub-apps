@@ -1018,6 +1018,7 @@ switches sub-agents on for an app.
 
 - A sub-agent has the tools of the chat: web search, your projects and the connected systems. It asks
   you before it changes something there, unless your administrator lets that tool run without asking.
+- A sub-agent gets up to 80,000 characters of a file with its task and can read on by itself.
 - A line above the answer says what the sub-agents came to: **3 sub-agents · 2 done · 1 running**.
 - Select it to see a row per sub-agent, with its steps. **Report** opens its report beside the chat.
 - A sub-agent can ask you a question, on a card under the answer.
@@ -1901,6 +1902,7 @@ Gemini can now search the web and use the app's other tools in the same answer. 
 Upload a CSV or Excel file and ask for totals, averages, rankings or comparisons. iHub now calculates the result from the rows of your file. It tells the model when only the beginning of a file is stored. Before, the model added up the rows itself, which was slow and could be wrong.
 
 - German and English number formats both work.
+- If rows are in the file twice, iHub tells the model, so that it does not count them twice by mistake.
 - Your file is only read, never changed.
 - The model must support tools.
 

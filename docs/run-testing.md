@@ -679,7 +679,7 @@ The results are in `harness-report/improve/`:
 | `runs.jsonl` | Every run that was fully right: the messages and tools the model got, and its answer. You can train an adapter for a small model on it. Needs a model with an OpenAI-compatible API. |
 
 - **Tool descriptions.** The loop changes those of iHub's own tools, in a copy that only the test server reads. Descriptions of integrations such as Brave Search are not part of it.
-- **More tasks.** `practice-1`, `practice-2` and so on are five of the tasks with other data. Use them so that a change does not fit one file only.
+- **More tasks.** `practice-1`, `practice-2` and so on have 14 tasks each: five of the `dev` tasks with other data, and nine kinds that exist only here. Even sets are in German, odd ones in English. Use them so that a change does not fit one file only.
 - **Own model only.** Train a model on its own runs, or on those of a model whose licence allows it. The terms of commercial providers often forbid it.
 - **Final check.** The loop does not accept the `held` tasks. Run them once at the end, with and without the changes.
 - **Chance.** Three runs of a task are few. Repeat a kept change with a higher `--repeat` before you ship it.

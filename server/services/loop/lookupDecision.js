@@ -100,7 +100,7 @@ export function decidedStream(result) {
  * @param {number} [params.timeoutMs] - time limit of a model call of the turn
  * @param {Object} [params.telemetry]
  * @param {Object} params.logger
- * @returns {Promise<{decision: 'search'|'direct'|'failed', response: Object|null}>}
+ * @returns {Promise<{decision: 'search'|'direct'|'failed'|null, response: Object|null}>}
  *   `response.toolCalls` holds only searches
  * @throws the abort error when the turn was stopped
  */
@@ -117,7 +117,8 @@ export async function decideLookup({
   logger
 }) {
   const conversation = decisionMessages(messages);
-  if (!conversation) return { decision: 'failed', response: null };
+  // Nothing to ask about, for example only a picture: no call, and no failure.
+  if (!conversation) return { decision: null, response: null };
   let response;
   try {
     response = await llmClient.complete({

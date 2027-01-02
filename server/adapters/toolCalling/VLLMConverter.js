@@ -98,7 +98,12 @@ export function losesParameters(schema) {
     const beforeLast = Object.keys(properties).slice(0, -1);
     if (beforeLast.some(key => !needed.has(key))) return true;
   }
-  return Object.values(schema).some(losesParameters);
+  // Only where a schema can stand: the map of the properties is none, and neither is a default.
+  const named = ['properties', 'patternProperties', '$defs', 'definitions'].flatMap(key =>
+    schema[key] && typeof schema[key] === 'object' ? Object.values(schema[key]) : []
+  );
+  const nested = ['items', 'prefixItems', 'additionalProperties', 'anyOf', 'oneOf', 'allOf'];
+  return [...named, ...nested.flatMap(key => schema[key] ?? [])].some(losesParameters);
 }
 
 /**

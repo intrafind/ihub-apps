@@ -99,7 +99,9 @@ function valueOf(number) {
   // Two signs: the last one is the decimal point, and the other one may only group.
   const at = number.lastIndexOf(signs.at(-1));
   const whole = number.slice(0, at);
-  return grouped(whole, first) ? `n:${whole.replaceAll(first, '')}.${number.slice(at + 1)}` : null;
+  if (grouped(whole, first)) return `n:${whole.replaceAll(first, '')}.${number.slice(at + 1)}`;
+  // Neither: it has to stand on the page exactly as it is.
+  return `v:${number}`;
 }
 
 /**

@@ -167,6 +167,7 @@ describe('Excel workbook engine (xlsx)', () => {
     assert.equal(quote("'Cost plan'!B2"), "'Cost plan'!B2");
     assert.equal(quote('IF(A1="Cost plan!",1,0)'), 'IF(A1="Cost plan!",1,0)');
     assert.equal(quote('MyPlan!B2'), 'MyPlan!B2');
+    assert.equal(sheetNameQuoter(['\u00b5g Werte'])('\u03bcg Werte!B2'), "'\u03bcg Werte'!B2");
     // A subtraction stays one, even beside a sheet with the name of the whole.
     const both = sheetNameQuoter(['Costs', 'A2-Costs', 'Tax rates']);
     assert.equal(both('A2-Costs!B2'), 'A2-Costs!B2');

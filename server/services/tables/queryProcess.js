@@ -109,19 +109,26 @@ function repeatedRows(rows) {
   return rows.length - new Set(rows.map(row => JSON.stringify(row))).size;
 }
 
+/** `SELECT DISTINCT …` with no sum, count or the like among its columns. */
+const DISTINCT_ROWS_RE =
+  /\bselect\s+distinct\b(?:(?!\bfrom\b|\b(?:sum|count|avg|total|min|max|group_concat)\s*\()[\s\S])*\bfrom\b/i;
+
+/** Whether a query names this table: `orders_2` does not name `orders`. */
+const names = (sql, name) =>
+  new RegExp(
+    String.raw`(?<![\p{L}\p{N}_])${name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}(?![\p{L}\p{N}_])`,
+    'iu'
+  ).test(sql);
+
 /**
  * A model that was asked to count double lines once can forget it, and then says it
  * did. So a result that may contain them says that they are there.
  */
 function repeatNotes(tables, sql) {
-  // `count(DISTINCT id)` and `SELECT DISTINCT sum(amount)` still add up every row.
-  if (/\bselect\s+distinct\b(?!\s+(?:sum|count|avg|total|min|max|group_concat)\s*\()/i.test(sql))
-    return [];
-  const text = sql.toLowerCase();
+  // Only a list of rows: what is added up or counted beside a DISTINCT still has every row in it.
+  if (DISTINCT_ROWS_RE.test(sql)) return [];
   return tables
-    .filter(
-      ({ name, file }) => text.includes(name.toLowerCase()) || text.includes(file.toLowerCase())
-    )
+    .filter(({ name, file }) => names(sql, name) || names(sql, file))
     .map(({ name, rows }) => ({ name, count: repeatedRows(rows) }))
     .filter(({ count }) => count > 0)
     .map(

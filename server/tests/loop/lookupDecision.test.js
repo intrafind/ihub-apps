@@ -150,6 +150,15 @@ test('the decision does not have to fit the form of the answer', async () => {
   assert.equal(requests[1].body.responseFormat, 'json');
 });
 
+test('a message with only a picture: nothing is asked', async () => {
+  const picture = { type: 'image_url', image_url: { url: 'data:image/png;base64,AA==' } };
+  const { result, requests } = await run([says('A cat')], {
+    messages: [{ role: 'user', content: [picture] }]
+  });
+  assert.equal(result.content, 'A cat');
+  assert.equal(requests.length, 1);
+});
+
 test('no usable decision: the turn goes on without', async () => {
   for (const first of [
     says('It was 12.82 in 2025'),

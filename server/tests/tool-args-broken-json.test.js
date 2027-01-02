@@ -87,10 +87,14 @@ describe('vLLM strict tools and optional parameters', () => {
     assert.equal(losesParameters(object({ a: text, b: text }, ['a', 'b'])), false);
     assert.equal(losesParameters(object({})), false);
     // A parameter that is called `properties` or `required`.
+    const described = { type: 'string', description: 'What it is' };
     assert.equal(
-      losesParameters(object({ required: text, properties: text }, ['required'])),
+      losesParameters(object({ required: text, properties: described }, ['required'])),
       false
     );
+    // Further down it still counts.
+    const list = { type: 'array', items: object({ a: text, b: text }) };
+    assert.equal(losesParameters(object({ list }, ['list'])), true);
   });
 });
 

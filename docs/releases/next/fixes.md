@@ -471,35 +471,12 @@ write placeholders or source numbers without a source.
 
 **Learn more:** [Web tools → Multi-step research](../../web-tools.md#multi-step-research)
 
-## Sub-agents: more of a long file
-
-**For:** users · admins
-
-A sub-agent got only the first 20,000 characters of a file, about seven pages. Now it gets up to
-80,000. With a small model or several long files it can be less, so that the sub-agent keeps room to
-work. It can also read on in the file by itself when it needs more, and calculate with a table it was
-given. Admins can change the limit in **Admin → Platform → Limits & retention**, or lower it for a group.
-
-**Learn more:** [Sub-agents → Limits](../../sub-agents.md#files-for-a-sub-agent)
-
 ## Local models: no more empty answers after long reasoning
 
 **For:** users · admins
 
 A local model could use its whole output limit for reasoning, and the answer stayed empty. iHub now
 asks the model once more without reasoning, if the limits of the answer still allow it.
-
-## Uploaded tables: the model can correct a failed calculation
-
-**For:** users
-
-When the model sent several calculations at once and all of them failed, iHub switched the tool off
-before the model could read the first error. The model then added up long tables by itself, slowly,
-or gave no answer. Now it sees the errors and can try again. A file that holds one table is also
-found by its name, such as `orders.csv`, as many models write it. If rows are in a table twice, iHub tells the
-model, so that it does not count them twice by mistake.
-
-**Learn more:** [Chat files → Calculate with uploaded tables](../../chat-files.md#calculate-with-uploaded-tables)
 
 ## Local models on vLLM: tools get all the values the model chose
 

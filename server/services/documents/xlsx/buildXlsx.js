@@ -272,7 +272,8 @@ export function sheetNameQuoter(names) {
       return calculation[1] + quote(`${calculation[2]}!`, calculation[2]);
     }
     if (PLAIN_SHEET_NAME_RE.test(written) && !CELL_LIKE_NAME_RE.test(written)) return match;
-    return `'${known.get(written.toLowerCase()).replaceAll("'", "''")}'!`;
+    // The pattern knows more pairs of letters than `toLowerCase`, such as the two forms of µ.
+    return `'${(known.get(written.toLowerCase()) ?? written).replaceAll("'", "''")}'!`;
   };
   return formula => mapOutsideQuotes(formula, part => part.replace(reference, quote));
 }

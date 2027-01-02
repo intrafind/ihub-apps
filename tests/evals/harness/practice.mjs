@@ -18,6 +18,25 @@ const NAMES = ['Amira Solak', 'Bernd Haller', 'Clara Voss', 'Deniz Kurt', 'Eva L
   .concat(['Felix Brand', 'Greta Mohn', 'Henrik Falk', 'Ines Roth', 'Jonas Wirth'])
   .concat(['Karla Seidel', 'Leon Pohl', 'Mira Jansen', 'Nils Ebert', 'Olga Frey']);
 
+const CELL_TIMES_CELL = (cell =>
+  new RegExp(`${cell}\\s*\\*\\s*${cell}|PRODUCT\\(\\s*${cell}\\s*[,:]\\s*${cell}`, 'i'))(
+  '\\$?[A-Z]{1,3}\\$?\\d+'
+);
+
+/** A quantity like a rate would pass for the cell of that rate. */
+const notARate = quantity => ([3, 5, 7, 10, 19].includes(quantity) ? quantity + 1 : quantity);
+
+/** Whether a formula has the rate written into it: `0.19`, `19%`, `19/100`, `1.19` or `0.81`. */
+function writes(formula, rate) {
+  const numbers = formula
+    .replaceAll(/'[^']*'!|"[^"]*"/g, ' ')
+    .matchAll(/(?<![\w$.])(\d*\.?\d+)(\s*%|\s*\/\s*100(?!\d))?/g);
+  return [...numbers].some(([, number, hundredth]) => {
+    const value = Number(number) / (hundredth ? 100 : 1);
+    return [rate / 100, 1 + rate / 100, 1 - rate / 100].some(x => Math.abs(x - value) < 1e-9);
+  });
+}
+
 /** A cost list as a workbook that recalculates, some with a discount. */
 function budget(seed, german) {
   const random = rng(700_000 + seed);
@@ -27,7 +46,7 @@ function budget(seed, german) {
   const items = random
     .shuffle(pool)
     .slice(0, random.int(4, 7))
-    .map(name => [name, random.int(1, 60), random.int(200, 48000) / 100]);
+    .map(name => [name, notARate(random.int(1, 60)), random.int(200, 48000) / 100]);
   const tax = random.pick([19, 7]);
   const discount = random.next() < 0.5 ? random.pick([3, 5, 10]) : 0;
   const net = items.reduce((sum, [, n, p]) => sum + round2(n * p), 0) * (1 - discount / 100);
@@ -58,13 +77,16 @@ function budget(seed, german) {
         weight: 2,
         test: ({ files }) =>
           // Cell times cell: with a number written in, a change of the cell changes nothing.
-          files
-            .flatMap(f => f.formulas || [])
-            .filter(x =>
-              /\$?[A-Z]{1,3}\$?\d+\s*\*\s*\$?[A-Z]{1,3}\$?\d|PRODUCT\(\s*\$?[A-Z]{1,3}\$?\d/i.test(
-                x
-              )
-            ).length >= items.length
+          files.flatMap(f => f.formulas || []).filter(x => CELL_TIMES_CELL.test(x)).length >=
+          items.length
+      },
+      {
+        name: 'subtotal and final amount are formulas',
+        weight: 1,
+        // One per item and two more, all of them from cells.
+        test: ({ files }) =>
+          files.flatMap(f => f.formulas || []).filter(x => /[A-Z]{1,3}\$?\d/i.test(x)).length >=
+          items.length + 2
       },
       {
         name: 'the rates are cells of their own',
@@ -72,10 +94,7 @@ function budget(seed, german) {
         test: ({ files }) =>
           rates.every(rate =>
             files.some(f => f.values?.some(v => v === rate || v === rate / 100))
-          ) &&
-          !files.some(f =>
-            f.formulas?.some(x => rates.some(r => x.includes(`0${r < 10 ? '.0' : '.'}${r}`)))
-          )
+          ) && !files.some(f => f.formulas?.some(x => rates.some(rate => writes(x, rate))))
       },
       says('final amount in the answer', amountPattern(net * (1 + tax / 100)), 2)
     ]
@@ -334,8 +353,11 @@ function meeting(seed, german) {
     if (i !== free) for (const name of people) if (random.next() < 0.3) busy[name].add(i);
   });
   const found = slots[free];
-  // 11, 11:00 or 11.00, but not 11:30.
+  // 11, 11:00 or 11.00, but not 11:30, and not the end of 10–11. In English also 2 pm for 14.
+  const start = '(?<!\\d|\\d(?:[:.]00)?\\s*(?:Uhr|[ap]\\.?m\\.?)?\\s*(?:[-–]|bis|to|until)\\s*)';
   const full = '(?!\\d|[:.]\\d*[1-9])';
+  const pm = `${found.hour - 12}(?:[:.]00)?\\s*(?:[-–]\\s*\\d+(?:[:.]00)?\\s*)?p\\.?m`;
+  const time = `${start}(?:0?${found.hour}${full}${found.hour > 12 ? `|${pm}` : ''})`;
   return {
     kind: 'common-hour',
     files: [
@@ -361,7 +383,7 @@ function meeting(seed, german) {
     checks: [
       says(
         'the earliest hour',
-        `${found.day}[^.\\n]{0,40}?(?<!\\d)0?${found.hour}${full}|(?<!\\d)0?${found.hour}${full}[^.\\n]{0,40}?${found.day}`,
+        `${found.day}[^.\\n]{0,40}?${time}|${time}[^.\\n]{0,40}?${found.day}`,
         2
       ),
       {

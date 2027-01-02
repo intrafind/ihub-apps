@@ -182,11 +182,19 @@ describe('running a query', () => {
     );
     const once = await ask('SELECT sum(amount) FROM (SELECT DISTINCT * FROM orders)');
     assert.deepEqual(once, { columns: ['sum(amount)'], rows: [[18]], more: false });
-    // These two count a repeated row as often as it is there.
-    for (const sql of ['SELECT count(DISTINCT id), sum(amount)', 'SELECT DISTINCT sum(amount)']) {
-      assert.equal((await ask(`${sql} FROM orders`)).notes.length, 1, sql);
+    // These count a repeated row as often as it is there.
+    for (const sql of [
+      'SELECT count(DISTINCT id), sum(amount)',
+      'SELECT DISTINCT sum(amount)',
+      'SELECT DISTINCT id, sum(amount)'
+    ]) {
+      assert.equal((await ask(`${sql} FROM orders GROUP BY id`)).notes.length, 1, sql);
     }
     assert.equal((await ask('')).tables[0].repeatedRows, 1);
+    // `orders_2024` is another table than `orders`.
+    const two = [...twice, csv('orders_2024.csv', 'id;amount\nA1;10\n')];
+    const other = await run('SELECT sum(amount) FROM orders_2024', { loadFiles: async () => two });
+    assert.equal(other.notes, undefined, other.error);
   });
 
   it('finds a file with one table by its file name, also in the words of other databases', async () => {
