@@ -17,7 +17,7 @@ import {
   shareInside,
   widthOf
 } from '../boxes.js';
-import { inRuns, levelsOf, piecesOf } from '../runs.js';
+import { clustersOf, inRuns, joiner, levelsOf, piecesOf } from '../runs.js';
 import { cellsOf } from './grid.js';
 import { boxAlong, boxOnPage, last, median, addTo, leastOf, mostOf } from './glyphs.js';
 
@@ -164,46 +164,6 @@ function finderOf(glyphs) {
 
 const TOUCH = 3.2;
 
-/** Groups of boxes that touch or nearly touch each other. */
-export function clustersOf(items, room, { limit = 6000, joins = () => true } = {}) {
-  const parent = items.map((_, index) => index);
-  const find = index => {
-    while (parent[index] !== index) {
-      parent[index] = parent[parent[index]];
-      index = parent[index];
-    }
-    return index;
-  };
-  const order = items.map((_, index) => index).sort((a, b) => items[a].box[0] - items[b].box[0]);
-  // What is still open to the right; a page full of tiny strokes is cut short, not looked at for minutes.
-  const open = [];
-  let work = 0;
-  for (const index of order) {
-    const { box } = items[index];
-    let kept = 0;
-    for (const other of open) {
-      if (items[other].box[2] + room >= box[0]) open[kept++] = other;
-    }
-    open.length = kept;
-    work += open.length;
-    for (const other of open) {
-      const low = items[other].box;
-      if (low[3] + room >= box[1] && low[1] - room <= box[3] && joins(box, low)) {
-        parent[find(index)] = find(other);
-      }
-    }
-    open.push(index);
-    if (work > limit * 1000) break;
-  }
-  const groups = new Map();
-  items.forEach((item, index) => {
-    const root = find(index);
-    if (!groups.has(root)) groups.set(root, []);
-    groups.get(root).push(item);
-  });
-  return [...groups.values()];
-}
-
 /**
  * The parts a page is made of besides its text.
  *
@@ -332,14 +292,7 @@ export function gridsOf({ level, upright }) {
   ];
   if (items.length > 20000) return [];
   // Only rules that cross or meet belong together, not two that run side by side.
-  const parent = items.map((_, index) => index);
-  const find = index => {
-    while (parent[index] !== index) {
-      parent[index] = parent[parent[index]];
-      index = parent[index];
-    }
-    return index;
-  };
+  const { join, groups } = joiner(items.length);
   const across = items
     .map((item, index) => ({ ...item, index }))
     .filter(({ isLevel }) => isLevel)
@@ -356,19 +309,18 @@ export function gridsOf({ level, upright }) {
     for (let at = low; at < across.length && across[at].rule.at <= rule.to + TOUCH; at += 1) {
       const other = across[at].rule;
       if (rule.at >= other.from - TOUCH && rule.at <= other.to + TOUCH) {
-        parent[find(across[at].index)] = find(index);
+        join(across[at].index, index);
       }
     }
   });
-  const groups = new Map();
-  items.forEach((item, index) => {
-    const root = find(index);
-    if (!groups.has(root)) groups.set(root, { level: [], upright: [], boxes: [] });
-    const group = groups.get(root);
-    group[item.isLevel ? 'level' : 'upright'].push(item.rule);
-    group.boxes.push(item.box);
+  return groups(items).map(own => {
+    const rulesOf = side => own.filter(({ isLevel }) => isLevel === side).map(({ rule }) => rule);
+    return {
+      level: rulesOf(true),
+      upright: rulesOf(false),
+      box: around(own.map(({ box }) => box))
+    };
   });
-  return [...groups.values()].map(({ boxes, ...group }) => ({ ...group, box: around(boxes) }));
 }
 
 const SMALLEST = 14;

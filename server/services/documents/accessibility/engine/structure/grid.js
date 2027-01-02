@@ -8,7 +8,7 @@
  * @module services/documents/accessibility/engine/structure/grid
  */
 import { isInside } from '../boxes.js';
-import { inRuns } from '../runs.js';
+import { inRuns, joiner } from '../runs.js';
 
 const NEAR = 3.2;
 
@@ -51,15 +51,7 @@ export function cellsOf({ level, upright, box }) {
   const rows = ys.length - 1;
   if (columns < 1 || rows < 1 || columns * rows > 20000) return null;
   const index = (row, column) => row * columns + column;
-  const parent = Array.from({ length: rows * columns }, (_, at) => at);
-  const find = at => {
-    while (parent[at] !== at) at = parent[at];
-    return at;
-  };
-  const join = (a, b) => {
-    const [low, high] = [find(a), find(b)].sort((x, y) => x - y);
-    parent[high] = low;
-  };
+  const { find, join } = joiner(rows * columns);
   for (let row = 0; row < rows; row += 1) {
     for (let column = 0; column < columns; column += 1) {
       if (column + 1 < columns && !isCovered(upright, xs[column + 1], ys[row + 1], ys[row])) {

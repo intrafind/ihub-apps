@@ -12,11 +12,12 @@
  * @module services/documents/accessibility/engine/lostPictures
  */
 import { cellsIn, contentOf, keysIn, lastIdOf, nodesIn, pageOf } from '../planNodes.js';
-import { areaOf, common, gapsOf, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
+import { areaOf, around, common, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
 import { provenCharts } from './chartEvidence.js';
 import { drawn, drawPages, objectsOf, pixelsOf } from './drawnPages.js';
 import { linesOf } from './legends.js';
 import { usePdfium } from './readDocument.js';
+import { clustersOf } from './runs.js';
 
 /** Of the page, and points along the shorter side. */
 const SMALLEST = 0.03;
@@ -71,33 +72,11 @@ function visible({ box, clip }, pageBox) {
 }
 
 /** Shapes in groups, each close to another one of its group. */
-function groupsOf(shapes, room) {
-  const sorted = [...shapes].sort((a, b) => a.seen[0] - b.seen[0]);
-  const groups = [];
-  let open = [];
-  for (const shape of sorted) {
-    const near = own =>
-      own.shapes.some(other => gapsOf(other.seen, shape.seen).every(g => g <= room));
-    open = open.filter(({ box }) => box[2] >= shape.seen[0] - room);
-    const hosts = open.filter(
-      group => gapsOf(group.box, shape.seen).every(gap => gap <= room) && near(group)
-    );
-    const host = hosts[0] || { shapes: [], box: shape.seen };
-    if (!hosts.length) {
-      groups.push(host);
-      open.push(host);
-    }
-    for (const other of hosts.slice(1)) {
-      host.shapes.push(...other.shapes);
-      host.box = join(host.box, other.box);
-      groups.splice(groups.indexOf(other), 1);
-      open.splice(open.indexOf(other), 1);
-    }
-    host.shapes.push(shape);
-    host.box = join(host.box, shape.seen);
-  }
-  return groups;
-}
+const groupsOf = (shapes, room) =>
+  clustersOf(
+    shapes.map(shape => ({ shape, box: shape.seen })),
+    room
+  ).map(own => ({ shapes: own.map(({ shape }) => shape), box: around(own.map(({ box }) => box)) }));
 
 /** The text of an old recognition lies under its scan: the page is read, not described. */
 const isScan = ({ characters }) =>

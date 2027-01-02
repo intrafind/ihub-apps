@@ -8,9 +8,8 @@
  * @module services/documents/accessibility/engine/structure/outlines
  */
 import { areaOf, around, heightOf, isInside, shareInside, widthOf } from '../boxes.js';
-import { inGroups } from '../runs.js';
+import { clustersOf, inGroups } from '../runs.js';
 import { addTo, last, leastOf, median, mostOf } from './glyphs.js';
-import { clustersOf } from './shapes.js';
 
 /** Letters of a text that somebody can read, in points. */
 const [SMALLEST, LARGEST] = [2.5, 90];

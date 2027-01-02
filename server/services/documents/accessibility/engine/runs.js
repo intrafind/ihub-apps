@@ -64,3 +64,44 @@ export function joinedSpans(spans, room = 0) {
   }
   return joined;
 }
+
+/** Joins things by their number; `groups` are the items of each, in their order. */
+export function joiner(count) {
+  const parent = Array.from({ length: count }, (_, at) => at);
+  const find = at => {
+    while (parent[at] !== at) at = parent[at] = parent[parent[at]];
+    return at;
+  };
+  return {
+    find,
+    join: (one, other) => (parent[find(one)] = find(other)),
+    groups: items => [...Map.groupBy(items, (_, at) => find(at)).values()]
+  };
+}
+
+/** Groups of boxes that touch or nearly touch each other. */
+export function clustersOf(items, room, { limit = 6000, joins = () => true } = {}) {
+  const { join, groups } = joiner(items.length);
+  const order = items.map((_, index) => index).sort((a, b) => items[a].box[0] - items[b].box[0]);
+  // What is still open to the right; a page full of tiny strokes is cut short, not looked at for minutes.
+  const open = [];
+  let work = 0;
+  for (const index of order) {
+    const { box } = items[index];
+    let kept = 0;
+    for (const other of open) {
+      if (items[other].box[2] + room >= box[0]) open[kept++] = other;
+    }
+    open.length = kept;
+    work += open.length;
+    for (const other of open) {
+      const low = items[other].box;
+      if (low[3] + room >= box[1] && low[1] - room <= box[3] && joins(box, low)) {
+        join(index, other);
+      }
+    }
+    open.push(index);
+    if (work > limit * 1000) break;
+  }
+  return groups(items);
+}

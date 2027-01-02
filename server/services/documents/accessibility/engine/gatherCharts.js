@@ -37,6 +37,7 @@ import { linesOf } from './legends.js';
 import { HEADING, middleValue, signOf, sizeOf } from './letters.js';
 import { ringsIn } from './rings.js';
 import { gathererOf } from './readingView.js';
+import { clustersOf } from './runs.js';
 import { nearIn } from './touching.js';
 
 /** What names a drawing or says where it comes from. */
@@ -1198,30 +1199,11 @@ function mergeAll([first, ...others]) {
 const isWholeOn = ({ role, box, children, content = [] }, { index }) =>
   role === 'Figure' && box && !children?.length && content.every(({ page }) => page === index);
 
-/** The nodes in groups, each close to another one of its group. */
-function groupsOf(nodes, gap) {
-  const left = new Set(nodes);
-  const groups = [];
-  for (const first of nodes) {
-    if (!left.delete(first)) continue;
-    const own = [first];
-    for (const piece of own) {
-      for (const other of left) {
-        if (gapOf(piece.box, other.box) > gap) continue;
-        left.delete(other);
-        own.push(other);
-      }
-    }
-    groups.push(own);
-  }
-  return groups;
-}
-
 /** Pieces of one drawing that all got its one description from the old structure. */
 function joinTwins(nodes, page) {
   const named = nodes.filter(node => isWholeOn(node, page) && node.alt?.length > SHORT_ALT);
   return [...Map.groupBy(named, ({ alt }) => alt).values()]
-    .flatMap(pieces => groupsOf(pieces, TWIN_GAP))
+    .flatMap(pieces => clustersOf(pieces, TWIN_GAP))
     .flatMap(mergeAll);
 }
 
@@ -1234,7 +1216,7 @@ function joinStrips(nodes, page) {
   const isFull = group =>
     group.reduce((sum, { box }) => sum + areaOf(box), 0) >
     0.9 * areaOf(group.map(({ box }) => box).reduce(join));
-  return groupsOf(pieces, STRIP_GAP)
+  return clustersOf(pieces, STRIP_GAP)
     .filter(
       group =>
         group.length > 2 &&

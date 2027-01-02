@@ -7,7 +7,7 @@
  * @module services/documents/accessibility/engine/structure/page
  */
 import { areaOf, around, centerOf, heightOf, isInside, shareInside, widthOf } from '../boxes.js';
-import { inRuns, joinedSpans, levelsOf, piecesOf } from '../runs.js';
+import { clustersOf, inRuns, joinedSpans, levelsOf, piecesOf } from '../runs.js';
 import { byPlace } from '../touching.js';
 import { isInStrips } from '../scanInStrips.js';
 import { betterTables, withHeads } from './amounts.js';
@@ -55,7 +55,6 @@ import { isOpenName } from './wrappedNames.js';
 import { isNumeric, rowsWithin, spreadNames, TABLE_NAME, textTableOf } from './textTable.js';
 import {
   besideText,
-  clustersOf,
   figuresOf,
   gridRules,
   gridsOf,

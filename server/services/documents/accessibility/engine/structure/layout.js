@@ -16,7 +16,7 @@
  */
 import { around } from '../boxes.js';
 import { textIn, TOWN } from '../letters.js';
-import { inRuns, joinedSpans } from '../runs.js';
+import { clustersOf, inRuns, joinedSpans } from '../runs.js';
 import { areCards } from './cards.js';
 import {
   addTo,
@@ -33,7 +33,6 @@ import {
 } from './glyphs.js';
 import { levelTableOf, wrappedTableOf } from './alignedRows.js';
 import { entryNumber, MONTH } from './headings.js';
-import { clustersOf } from './shapes.js';
 import { isNumeric, textTableOf } from './textTable.js';
 
 const DEEPEST = 12;
