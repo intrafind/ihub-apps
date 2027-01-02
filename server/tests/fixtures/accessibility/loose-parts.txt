@@ -1,0 +1,237 @@
+#### above-a-table-become-its-head
+! names that stand loose: above a table become its head, also over a row that counts the columns
+"This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P This page was made for a test and says nothing about any real place or person.
+  Table
+    | * No. | * Kind of income and expense | * Result 2021 | * Budget 2022 | * Changed budget 2022 | * Result 2022
+    | *  | * 1 | * 2 | * 3 | * 4 | * 5
+    | *row 1 | *row Taxes | 9,120 | 9,300 | 9,350 | 9,410
+    | *row 2 | *row Grants | 4,210 | 4,150 | 4,150 | 4,260
+    | *row 3 | *row Fees | 1,780 | 1,810 | 1,840 | 1,795
+    | *row 4 | *row Interest | 120 | 115 | 110 | 118
+    | *row 5 | *row Other income | 640 | 655 | 650 | 702
+written: 54 tags 4f015f7683
+
+#### are-a-table-when-many-of-them-are-numbers-with-large
+! texts beside each other: are a table when many of them are numbers, with large letters in between, too
+"This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P This page was made for a test and says nothing about any real place or person.
+  Table
+    | *row Large hall | 3,700 | 25,000
+    | *row Ice rink | 4,500 | 61,000
+    | *row Stadium | None | 12,000
+    | *row Pool | 900 | 8,100
+    | *row Library | 310 | 9,400
+written: 24 tags c70ca4d2af
+
+#### are-parted-where-a-name-stands-on-the-line-of-each-value
+! two rows in one cell: are parted where a name stands on the line of each value
+"This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P This page was made for a test and says nothing about any real place or person.
+  Table
+    | * District | * Year | * Entitled | * Voters | * Invalid
+    | *row 2h Old School | 1994 | 983 | 642 | 2
+    | % |  | 65.3 | 0.3
+    | *row 2h Town Hall | 1994 | 1100 | 650 | 3
+    | % |  | 59.1 | 0.5
+    | *row 2h Museum | 1994 | 1209 | 731 | 7
+    | % |  | 60.5 | 1.0
+written: 44 tags 8d04393dc6
+
+#### are-read-one-after-the-other-when-their-lines-look-like-rows
+! addresses side by side whose lines look like rows: came out as a table, so the page goes to a person
+"This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P This page was made for a test and says nothing about any real place or person.
+  Table
+    | *row Postal address: | Visitors: | Opening hours:
+    | *row Office of the District | Office of the District | Mon, Fri 9:00 to 12:00
+    | *row Waste Department | Waste Department | Tue 9:00 to 12:00
+    | *row P.O. Box 10 03 | Station Road 9 | Wed closed
+    | *row 12345 Sampletown | 12345 Sampletown | Thu 9:00 to 15:00
+written: 24 tags c760dbbc29
+
+#### are-read-one-person-after-the-other
+! texts beside each other: are read one person after the other
+"This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P This page was made for a test and says nothing about any real place or person.
+  P Anna Example
+  P Head of the office
+  P Phone 01234 5678-10 E-mail anna@example.org
+  P Ben Sample
+  P Clerk
+  P Phone 01234 5678-20 E-mail ben@example.org
+  P Cora Model
+  P Clerk
+  P Phone 01234 5678-30 E-mail cora@example.org
+written: 11 tags afca52bc73
+
+#### are-read-with-the-title-that-stands-in-the-middle-of-one-of
+! texts beside each other: are read with the title that stands in the middle of one of them
+"Hostel", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P This page was made for a test and says nothing about any real place or person.
+  P Large hall 3,700 seats Ice rink
+  P 4,500 places Stadium 20,400 places
+  P Guests 25,000 a year
+  H1 Hostel
+  P Nights 61,000 a year Beds
+  P Visitors 12,000 a year Tours
+  P 310 a year Rooms
+  P 18 rooms
+written: 10 tags d15ffeabee
+
+#### are-still-a-table-when-the-addresses-are-rows-with-a-number
+! texts beside each other: are still a table when the addresses are rows with a number
+"This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P This page was made for a test and says nothing about any real place or person.
+  Table
+    | * No. | * Name | * Street | * Town
+    | *row 1 | Primary School | Mill Lane 4 | 12345 Sampletown
+    | *row 2 | Town Library | Market 11 | 12345 Sampletown
+    | *row 3 | Museum | Station Road 9 | 12346 Upper Town
+    | *row 4 | Music School | Park Road 2 | 12346 Upper Town
+written: 30 tags b4760a1505
+
+#### become-the-names-of-its-rows-when-each-row-has-one
+! names left beside a table of numbers: go to a person, whether each row has one or not
+"This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P This page was made for a test and says nothing about any real place or person.
+  P Abbey Road Baker Street Cherry Lane Dover Street Elm Grove Field Way
+  Table
+    | *row 6 | 2 | 6 | 4
+    | *row 1 | 6 | 4 | 2
+    | *row 3 | 8 | 2 | 3
+    | *row 7 | 3 | 4 | 1
+    | *row 1 | 6 | 4 | 2
+    | *row 2 | 6 | 5 | 2
+written: 35 tags eae4b4fb0d
+
+#### go-to-a-person-whether-each-row-has-one-or-not-2
+! names left beside a table of numbers: go to a person, whether each row has one or not
+"This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P This page was made for a test and says nothing about any real place or person.
+  P Abbey Road Baker Street
+  P Dover Street Elm Grove Field Way
+  Table
+    | *row 6 | 2 | 6 | 4
+    | *row 1 | 6 | 4 | 2
+    | *row 3 | 8 | 2 | 3
+    | *row 7 | 3 | 4 | 1
+    | *row 1 | 6 | 4 | 2
+    | *row 2 | 6 | 5 | 2
+written: 36 tags 419f405fa7
+
+#### goes-to-a-person-when
+! a later part of a table without the names of its rows: goes to a person, with a title of its own, with fewer rows or without a title
+"This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P This page was made for a test and says nothing about any real place or person.
+  Table
+    | * Ticket | * Child | * Adult | * Family | * Group
+    | *row Market | 8.02 | 8.12 | 8.22 | 8.32
+    | *row Town Hall | 8.06 | 8.16 | 8.26 | 8.36
+    | *row Station | 8.10 | 8.20 | 8.30 | 8.40
+    | *row Old Mill | 8.14 | 8.24 | 8.34 | 8.44
+    | *row North Park | 8.18 | 8.28 | 8.38 | 8.48
+    | *row On Sundays |  |  |  |
+    |  | 9.05 | 9.15 | 9.25 | 9.35
+    |  | 9.09 | 9.19 | 9.29 | 9.39
+    |  | 9.13 | 9.23 | 9.33 | 9.43
+    |  | 9.17 | 9.27 | 9.37 | 9.47
+    |  | 9.21 | 9.31 | 9.41 | 9.51
+written: 77 tags f34901233f
+
+#### goes-to-a-person-when-2
+! a later part of a table without the names of its rows: goes to a person, with a title of its own, with fewer rows or without a title
+"This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P This page was made for a test and says nothing about any real place or person.
+  Table
+    | * Ticket | * Child | * Adult | * Family | * Group
+    | *row Market | 8.02 | 8.12 | 8.22 | 8.32
+    | *row Town Hall | 8.06 | 8.16 | 8.26 | 8.36
+    | *row Station | 8.10 | 8.20 | 8.30 | 8.40
+    | *row Old Mill | 8.14 | 8.24 | 8.34 | 8.44
+    | *row North Park | 8.18 | 8.28 | 8.38 | 8.48
+    | *row On Sundays |  |  |  |
+    |  | 9.05 | 9.15 | 9.25 | 9.35
+    |  | 9.09 | 9.19 | 9.29 | 9.39
+    |  | 9.13 | 9.23 | 9.33 | 9.43
+    |  | 9.17 | 9.27 | 9.37 | 9.47
+written: 71 tags 70d228cc35
+
+#### has-the-names-of-the-first-part-a-timetable-with-a-head-for
+! a timetable whose later part has no names of rows: goes to a person
+"This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P This page was made for a test and says nothing about any real place or person.
+  Table
+    | * Bus | * 101 | * 103 | * 105 | * 107
+    | *row Market | 8.02 | 8.12 | 8.22 | 8.32
+    | *row Town Hall | 8.06 | 8.16 | 8.26 | 8.36
+    | *row Station | 8.10 | 8.20 | 8.30 | 8.40
+    | *row Old Mill | 8.14 | 8.24 | 8.34 | 8.44
+    | *row North Park | 8.18 | 8.28 | 8.38 | 8.48
+    |  | 109 | 111 | 113 | 115
+    |  | 9.05 | 9.15 | 9.25 | 9.35
+    |  | 9.09 | 9.19 | 9.29 | 9.39
+    |  | 9.13 | 9.23 | 9.33 | 9.43
+    |  | 9.17 | 9.27 | 9.37 | 9.47
+    |  | 9.21 | 9.31 | 9.41 | 9.51
+written: 77 tags b9488fecb0
+
+#### has-the-names-of-the-first-part-when-each-of-three-parts-is
+! a table in three parts of which only the first has names of rows: goes to a person
+"This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P This page was made for a test and says nothing about any real place or person.
+  Table
+    | * Ticket | * Child | * Adult | * Family | * Group
+    | *row Market | 8.02 | 8.12 | 8.22 | 8.32
+    | *row Town Hall | 8.06 | 8.16 | 8.26 | 8.36
+    | *row Station | 8.10 | 8.20 | 8.30 | 8.40
+    | *row Old Mill | 8.14 | 8.24 | 8.34 | 8.44
+    | *row North Park | 8.18 | 8.28 | 8.38 | 8.48
+    | *row 5w On Sundays
+    |  | 9.05 | 9.15 | 9.25 | 9.35
+    |  | 9.09 | 9.19 | 9.29 | 9.39
+    |  | 9.13 | 9.23 | 9.33 | 9.43
+    |  | 9.17 | 9.27 | 9.37 | 9.47
+    |  | 9.21 | 9.31 | 9.41 | 9.51
+    | *row 5w With sauna
+    |  | 10.01 | 10.11 | 10.21 | 10.31
+    |  | 10.05 | 10.15 | 10.25 | 10.35
+    |  | 10.09 | 10.19 | 10.29 | 10.39
+    |  | 10.13 | 10.23 | 10.33 | 10.43
+    |  | 10.17 | 10.27 | 10.37 | 10.47
+written: 107 tags 3836afa166
+
+#### keep-the-number-of-a-note-with-the-note
+! texts beside each other: keep the number of a note with the note
+"Most of them like their town.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P This page was made for a test and says nothing about any real place or person.
+  LI+1 4. The survey asked about the place where people live.
+  LI+1 5. See the page of the office and its table of places.
+  H1 Most of them like their town.
+written: 10 tags 760620c520
+
+#### stay-as-they-are-when-a-name-only-goes-on-below-its-values
+! two rows in one cell: stay as they are when a name only goes on below its values
+"This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P This page was made for a test and says nothing about any real place or person.
+  Table
+    | * District | * Year | * Entitled | * Voters | * Invalid
+    | *row School in the old town | 1994 | 983 | 642 | 2
+    | *row Hall of the town | 1994 | 1100 | 650 | 3
+    | *row House of the museum | 1994 | 1209 | 731 | 7
+written: 29 tags ee36c3e407

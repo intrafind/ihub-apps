@@ -1,0 +1,69 @@
+#### are-read-as-a-whole-row-also-the-one-that-is-the-title-of-a
+! the names of the chapters at the top of each page: are read as a whole row, also the one that is the title of a page
+"Einleitung", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-order
+  P Einleitung Ziele Personal Finanzen Ausblick
+  H1 Einleitung
+  P Im Teil 0 steht, was die Stadt im Ort weiter pflegt 0.
+  P Im Teil 0 steht, was die Stadt im Ort weiter pflegt 1.
+  P Im Teil 0 steht, was die Stadt im Ort weiter pflegt 2.
+  P Im Teil 0 steht, was die Stadt im Ort weiter pflegt 3. Im Teil 0 steht, was die Stadt im Ort weiter pflegt 4. Im Teil 0 steht, was die Stadt im Ort weiter pflegt 5. Im Teil 0 steht, was die Stadt im Ort weiter pflegt 6. Im Teil 0 steht, was die Stadt im Ort weiter pflegt 7. Im Teil 0 steht, was die Stadt im Ort weiter pflegt 8. Im Teil 0 steht, was die Stadt im Ort weiter pflegt 9. Im Teil 0 steht, was die Stadt im Ort weiter pflegt 10. Im Teil 0 steht, was die Stadt im Ort weiter pflegt 11.
+page 2: no flag
+  H1 Ziele
+  P Im Teil 1 steht, was die Stadt im Ort weiter pflegt 0. Im Teil 1 steht, was die Stadt im Ort weiter pflegt 1. Im Teil 1 steht, was die Stadt im Ort weiter pflegt 2. Im Teil 1 steht, was die Stadt im Ort weiter pflegt 3. Im Teil 1 steht, was die Stadt im Ort weiter pflegt 4. Im Teil 1 steht, was die Stadt im Ort weiter pflegt 5. Im Teil 1 steht, was die Stadt im Ort weiter pflegt 6. Im Teil 1 steht, was die Stadt im Ort weiter pflegt 7. Im Teil 1 steht, was die Stadt im Ort weiter pflegt 8. Im Teil 1 steht, was die Stadt im Ort weiter pflegt 9. Im Teil 1 steht, was die Stadt im Ort weiter pflegt 10. Im Teil 1 steht, was die Stadt im Ort weiter pflegt 11.
+page 3: no flag
+  H1 Personal
+  P Im Teil 2 steht, was die Stadt im Ort weiter pflegt 0. Im Teil 2 steht, was die Stadt im Ort weiter pflegt 1. Im Teil 2 steht, was die Stadt im Ort weiter pflegt 2. Im Teil 2 steht, was die Stadt im Ort weiter pflegt 3. Im Teil 2 steht, was die Stadt im Ort weiter pflegt 4. Im Teil 2 steht, was die Stadt im Ort weiter pflegt 5. Im Teil 2 steht, was die Stadt im Ort weiter pflegt 6. Im Teil 2 steht, was die Stadt im Ort weiter pflegt 7. Im Teil 2 steht, was die Stadt im Ort weiter pflegt 8. Im Teil 2 steht, was die Stadt im Ort weiter pflegt 9. Im Teil 2 steht, was die Stadt im Ort weiter pflegt 10. Im Teil 2 steht, was die Stadt im Ort weiter pflegt 11.
+page 4: no flag
+  H1 Finanzen
+  P Im Teil 3 steht, was die Stadt im Ort weiter pflegt 0. Im Teil 3 steht, was die Stadt im Ort weiter pflegt 1. Im Teil 3 steht, was die Stadt im Ort weiter pflegt 2. Im Teil 3 steht, was die Stadt im Ort weiter pflegt 3. Im Teil 3 steht, was die Stadt im Ort weiter pflegt 4. Im Teil 3 steht, was die Stadt im Ort weiter pflegt 5. Im Teil 3 steht, was die Stadt im Ort weiter pflegt 6. Im Teil 3 steht, was die Stadt im Ort weiter pflegt 7. Im Teil 3 steht, was die Stadt im Ort weiter pflegt 8. Im Teil 3 steht, was die Stadt im Ort weiter pflegt 9. Im Teil 3 steht, was die Stadt im Ort weiter pflegt 10. Im Teil 3 steht, was die Stadt im Ort weiter pflegt 11.
+page 5: no flag
+  H1 Ausblick
+  P Im Teil 4 steht, was die Stadt im Ort weiter pflegt 0. Im Teil 4 steht, was die Stadt im Ort weiter pflegt 1. Im Teil 4 steht, was die Stadt im Ort weiter pflegt 2. Im Teil 4 steht, was die Stadt im Ort weiter pflegt 3. Im Teil 4 steht, was die Stadt im Ort weiter pflegt 4. Im Teil 4 steht, was die Stadt im Ort weiter pflegt 5. Im Teil 4 steht, was die Stadt im Ort weiter pflegt 6. Im Teil 4 steht, was die Stadt im Ort weiter pflegt 7. Im Teil 4 steht, was die Stadt im Ort weiter pflegt 8. Im Teil 4 steht, was die Stadt im Ort weiter pflegt 9. Im Teil 4 steht, was die Stadt im Ort weiter pflegt 10. Im Teil 4 steht, was die Stadt im Ort weiter pflegt 11.
+written: 15 tags 42370a00ae
+
+#### are-read-once
+! pieces of a line that are drawn again: are read once
+"Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und hat dazu alle Vereine im Ort zu einem Treffen eingeladen. Der Bericht liegt im Rathaus aus und steht bis zum Herbst auch auf der Seite der Stadt.
+written: 2 tags ee13d3de49
+
+#### are-read-once-12
+! pieces of a line that are drawn again: are read once
+"Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und hat dazu alle Vereine im Ort zu einem Treffen eingeladen. Der Bericht liegt im Rathaus aus und steht bis zum Herbst auch auf der Seite der Stadt.
+written: 2 tags 6bad3b7209
+
+#### are-read-once-in-bold-made-letter-by-letter
+! pieces of a line that are drawn again: are read once in bold made letter by letter
+"Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und hat dazu alle Vereine im Ort zu einem Treffen eingeladen. Der Bericht liegt im Rathaus aus und steht bis zum Herbst auch auf der Seite der Stadt.
+written: 2 tags 229c6b4e18
+
+#### are-read-once-with-a-shadow
+! pieces of a line that are drawn again: are read once with a shadow
+"Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und hat dazu alle Vereine im Ort zu einem Treffen eingeladen.
+  P Der Bericht liegt im Rathaus aus und steht bis zum Herbst auch auf der Seite der Stadt.
+written: 3 tags ba4f50b3ac
+
+#### is-unsure-where-other-letters-stand-over-the-line
+! what stands at another place: is unsure where other letters stand over the line
+"Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-order
+  P Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und hat dazu alle Vereine im Ort zu einem Treffen eingeladen.
+  P Ganz andere Worte stehen hier
+  P Der Bericht liegt im Rathaus aus und steht bis zum Herbst auch auf der Seite der Stadt.
+written: 4 tags 9b33400b1b
+
+#### stays-also-when-it-says-the-same
+! what stands at another place: stays, also when it says the same
+"Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für sehr sehr gut 100 100 11 111 un", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für sehr sehr gut 100 100 11 111 und gut und gut
+  P Der Bericht liegt im Rathaus aus und steht bis zum Herbst auch auf der Seite der Stadt.
+written: 3 tags e7d590735e

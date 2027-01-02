@@ -197,7 +197,44 @@ describe('paths inside an archive', () => {
   });
 });
 
+describe('an archive of files that are read on the way', () => {
+  it('asks for a file when the one before is out', async () => {
+    const output = new PassThrough({ highWaterMark: 1024 });
+    const asked = [];
+    async function* files() {
+      for (const name of ['a', 'b', 'c']) {
+        asked.push(name);
+        // Larger than what the archive itself holds back (1 MB).
+        yield { path: name, data: randomBytes(4 * 1024 * 1024) };
+      }
+    }
+    const writing = writeZip(files(), output);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.deepEqual(asked, ['a']);
+    output.resume();
+    await writing;
+    assert.deepEqual(asked, ['a', 'b', 'c']);
+  });
+});
+
 describe('a download closed midway', () => {
+  it('lets go of the files it did not ask for', async () => {
+    const output = new PassThrough({ highWaterMark: 1024 });
+    let isLetGo = false;
+    async function* files() {
+      try {
+        for (;;) yield { path: 'big.bin', data: randomBytes(4 * 1024 * 1024) };
+      } finally {
+        isLetGo = true;
+      }
+    }
+    const writing = writeZip(files(), output);
+    setTimeout(() => output.destroy(), 20);
+    await assert.rejects(writing, { code: 'closed' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(isLetGo, true);
+  });
+
   it('aborts the archive instead of waiting for a reader that is gone', async () => {
     // Incompressible and larger than the stream buffers, so the archive
     // blocks on backpressure once nobody reads.

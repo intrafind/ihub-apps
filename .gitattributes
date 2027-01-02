@@ -1,1 +1,3 @@
 .github/workflows/*.lock.yml linguist-generated=true merge=ours
+# Some of these PDFs look like text to git, which then counts and could change their lines.
+server/tests/fixtures/accessibility/**/*.pdf binary

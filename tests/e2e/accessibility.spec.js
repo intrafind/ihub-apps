@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { APP as REPAIR_APP, withRepair } from '../walkthrough/repairApp.js';
 import AxeBuilder from './helpers/axe.js';
 import { SHARE_ID, mockSharedChatWithArtifacts } from './helpers/sharedChatWithArtifacts.js';
 import { startIFinderStub } from '../config/e2e-ifinder-stub.mjs';
@@ -519,6 +520,131 @@ test.describe('Accessibility — the Agents pages', () => {
         await page.request.put('/api/admin/features', { data: { agents: false } });
       }
     }
+  });
+});
+
+// The app "Repair PDFs for accessibility": it ships switched off and a fresh
+// contents/ has no repair, so the tests switch it on, repair a small report with
+// a picture, and put everything back.
+test.describe('Accessibility — the repair of PDF files', () => {
+  // Both tests switch the same app on and off.
+  test.describe.configure({ mode: 'serial' });
+
+  const START = `/apps/${REPAIR_APP}`;
+
+  const editPage = async page => {
+    await page.getByRole('button', { name: 'Correct this page' }).press('Enter');
+    await expect(page.getByTestId('repair-block').first()).toBeVisible();
+  };
+  const blockButton = (page, block, name) =>
+    page.getByTestId('repair-block').nth(block).getByRole('button', { name });
+
+  test.beforeEach(async ({ page }) => {
+    // The first-run disclaimer would cover the page and take every click.
+    await page.addInitScript(() => {
+      window.localStorage.setItem('ihub-disclaimer-acknowledged', 'true');
+    });
+    await signInAsAdmin(page);
+  });
+
+  test('has no critical or serious violations in any state', async ({ page }) => {
+    test.setTimeout(300_000);
+    const scan = async name => {
+      await expectNoBlockingViolations(page, `Repair PDFs, ${name}`);
+      // 320 px wide is a window at 400 % zoom: nothing may need scrolling sideways.
+      const size = page.viewportSize();
+      await page.setViewportSize({ width: 320, height: 640 });
+      const [content, room] = await page
+        .getByTestId('accessibility-repair-app')
+        .evaluate(({ scrollWidth, clientWidth }) => [scrollWidth, clientWidth]);
+      expect(content, name).toBeLessThanOrEqual(room);
+      await page.setViewportSize(size);
+    };
+    await withRepair(
+      page,
+      async ({ list, file }) => {
+        await gotoSettled(page, START);
+        await scan('start');
+        await gotoSettled(page, list);
+        await expect(page.getByTestId('repair-result')).toBeVisible();
+        await scan('a repair');
+        await page.getByRole('button', { name: 'Delete now' }).click();
+        await expect(page.getByRole('alertdialog')).toBeVisible();
+        await scan('the question before deleting');
+
+        await gotoSettled(page, file);
+        await expect(page.getByTestId('repair-spoken-list')).toBeVisible();
+        await scan('a page of a file');
+        await page.getByTestId('repair-picture').getByRole('button').click();
+        await scan('a picture without words');
+        await editPage(page);
+        await blockButton(page, 0, 'Do not read').click();
+        await scan('the editor');
+        await page.emulateMedia({ colorScheme: 'dark', forcedColors: 'active' });
+        await scan('the editor in forced colours');
+        await page.emulateMedia({ colorScheme: null, forcedColors: null });
+        await page.getByRole('button', { name: 'Cancel' }).click();
+        await expect(page.getByRole('alertdialog')).toBeVisible();
+        await scan('the question before leaving');
+
+        await gotoSettled(page, `${START}?repair=ar_none`);
+        await scan('a repair that is not there');
+      },
+      {
+        atStart: async () => {
+          await gotoSettled(page, START);
+          await scan('start without repairs');
+        }
+      }
+    );
+  });
+
+  test('is worked with the keyboard alone and never loses the focus', async ({ page }) => {
+    test.setTimeout(300_000);
+    const said = page.getByTestId('announcer');
+    await withRepair(page, async ({ file }) => {
+      await gotoSettled(page, file);
+      await editPage(page);
+      await expect(page.getByRole('heading', { name: 'Correct this page' })).toBeFocused();
+
+      await blockButton(page, 1, 'Move block 2 up').press('Enter');
+      await expect(blockButton(page, 0, 'Move block 1 up')).toBeFocused();
+      await expect(said).toContainText('Now block 1 of');
+      await blockButton(page, 0, 'Do not read').press('Enter');
+      await expect(blockButton(page, 0, 'Do not read')).toBeFocused();
+      await page.getByTestId('repair-silent-block').first().getByRole('button').press('Enter');
+      await expect(page.getByTestId('repair-block').locator(':focus')).toHaveCount(1);
+      // The bar at the end never covers what has the focus.
+      for (let step = 0; step < 12; step += 1) {
+        await page.keyboard.press('Tab');
+        const isInView = await page.evaluate(() => {
+          const { x, y, width, height } = document.activeElement.getBoundingClientRect();
+          const top = document.elementFromPoint(x + width / 2, y + height / 2);
+          return document.activeElement.contains(top) || top?.contains(document.activeElement);
+        });
+        expect(isInView).toBe(true);
+      }
+      await page.getByRole('button', { name: 'Undo' }).press('Enter');
+      await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
+
+      await page.getByRole('button', { name: 'Cancel' }).press('Enter');
+      await expect(page.getByRole('alertdialog').locator(':focus')).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
+
+      await page.getByRole('button', { name: 'Save the page' }).press('Enter');
+      await expect(page.getByRole('button', { name: 'Correct this page' })).toBeFocused({
+        timeout: 30_000
+      });
+      // Its messages wait for each other.
+      await expect(said).toContainText('Saved', { timeout: 20_000 });
+
+      const save = page.getByRole('button', { name: 'Save title and language' });
+      await page.getByRole('textbox', { name: 'Title' }).fill('Report of the library');
+      await save.press('Enter');
+      await expect(save).toHaveAttribute('aria-disabled', 'true');
+      await expect(save).toBeFocused();
+    });
   });
 });
 

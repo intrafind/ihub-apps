@@ -28,7 +28,7 @@ export const HISTORY_FILE_BUDGET_RATIO = 0.25;
 export const HISTORY_FILE_BUDGET_MIN_TOKENS = 8000;
 
 /** What one page image is counted as; image tokens are provider-specific. */
-const PAGE_IMAGE_TOKENS = 1000;
+export const PAGE_IMAGE_TOKENS = 1000;
 
 /** Files that render as the host item they came from, not as documents: never stubbed. */
 const HOST_ITEM_ORIGINS = new Set(['email', 'meeting', 'page']);

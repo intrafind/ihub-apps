@@ -1,0 +1,8 @@
+{
+  "looks": {
+    "0": [
+      {"harm":"misleads","verdict":"wrong","layTables":[{"rows":[],"headRows":1,"headColumns":1,"groupRows":[],"cells":[],"out":[],"blocks":["block: Kind"],"columns":["line: Rent","line: 700"]}]},
+      "right"
+    ]
+  }
+}

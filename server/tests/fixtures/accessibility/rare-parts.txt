@@ -1,0 +1,22 @@
+#### cleans-forms-that-draw-each-other-in-a-circle
+! forms that are drawn several times: cleans forms that draw each other in a circle
+"The city looks after many parks and playgrounds and it plants new trees along the streets.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The city looks after many parks and playgrounds and it plants new trees along the streets.
+written: 2 tags b9e93b61d7
+
+#### says-what-a-video-is-in-the-words-of-its-place-on-the-page
+! attached files and videos: says what a video is, in the words of its place on the page
+"The city looks after many parks and playgrounds and it plants new trees along the streets.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The city looks after many parks and playgrounds and it plants new trees along the streets.
+  Annot
+fields: A tour of the park
+written: 3 tags 629866f942
+
+#### takes-the-place-in-the-old-structure-from-a-form-without
+! forms that are drawn several times: takes the place in the old structure from a form without marks
+"The city looks after many parks and playgrounds and it plants new trees along the streets.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The city looks after many parks and playgrounds and it plants new trees along the streets.
+written: 2 tags b9e93b61d7

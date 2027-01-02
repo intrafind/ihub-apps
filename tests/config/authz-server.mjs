@@ -85,7 +85,8 @@ writeJson(featuresPath, {
   userWorkflows: true,
   agents: true,
   agentLearning: true,
-  redaction: true
+  redaction: true,
+  pdfAccessibility: true
 });
 
 // --- Platform: anonymous access as requested, local login on.
@@ -263,6 +264,11 @@ writeJson(contents('apps', 'chat.json'), {
   ...chatApp,
   preferredModel: 'e2e-stub',
   features: { ...chatApp.features, magicPrompt: { enabled: false } }
+});
+// The app that repairs PDFs ships unpublished. Carol's group does not grant it.
+writeJson(contents('apps', 'repair-pdfs.json'), {
+  ...readJson(path.join(root, 'server', 'defaults', 'apps', 'repair-pdfs.json')),
+  enabled: true
 });
 writeJson(contents('prompts', `${SECRET_PROMPT_ID}.json`), {
   id: SECRET_PROMPT_ID,

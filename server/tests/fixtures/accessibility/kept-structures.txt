@@ -1,0 +1,68 @@
+#### keeps-headings-and-paragraphs-in-a-with-a-language
+! a structure that is kept: keeps its headings, paragraphs and language, in a Document or in a Part
+"Chapter 1 about parks", en-GB, PDF/UA-1, tags of the author, font-embedded
+page 1: no flag
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  H1 Chapter 3 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  H1 Chapter 4 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  H1 Chapter 5 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+written: 17 tags 2afb559b30
+
+#### names-a-page-where-a-part-of-the-text-is-said-nowhere
+! a structure that is kept: names a page where a part of the text is said nowhere
+"Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Chapter 1 about parks
+  P The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  H1 Chapter 3 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  H1 Chapter 4 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  H1 Chapter 5 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+page 2: unsure-order
+  H1 Chapter 1 about parks
+  P Rule 1 nobody has tagged Rule 2 nobody has tagged who live here, and it plants new trees along the streets in autumn.
+  P Rule 3 nobody has tagged
+  P The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people
+  P Rule 4 nobody has tagged Rule 5 nobody has tagged who live here, and it plants new trees along the streets in autumn.
+  P Rule 6 nobody has tagged
+  P The offices are open from Monday to Friday in the morning.
+  P Rule 7 nobody has tagged
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people
+  P Rule 8 nobody has tagged Rule 9 nobody has tagged Rule 10 nobody has tagged
+  P Rule 11 nobody has tagged who live here, and it plants new trees along the streets in autumn.
+  P The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people
+  P Rule 12 nobody has tagged
+  P who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  H1 Chapter 3 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  H1 Chapter 4 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  H1 Chapter 5 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets in autumn. The offices are open from Monday to Friday in the morning.
+written: 42 tags 91d271d0f9

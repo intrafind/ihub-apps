@@ -1,0 +1,8 @@
+{
+  "looks": {
+    "1": [
+      {"harm":"misleads","verdict":"wrong","roles":[{"id":6,"role":"Artifact","level":0}]},
+      "right"
+    ]
+  }
+}

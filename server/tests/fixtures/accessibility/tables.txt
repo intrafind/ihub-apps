@@ -1,0 +1,337 @@
+#### and-an-entry-keeps-the-line-that-stands-above-its-table
+! heads that were taken for values: and an entry keeps the line that stands above its table
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: looks-different
+  Table
+    | *row a) halls and rooms that are used every day of the week | 2,00 €
+    | *row b) cellars and rooms that are used every day of the week | 3,00 €
+    | *row c) gardens and yards that are used every day of the week | 4,00 €
+written: 12 tags 96c000864f
+
+#### are-years-with-their-unit
+! heads that were taken for values: are years with their unit
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Town | * 2008 (%) | * 2012 (%) | * 2016 (%)
+    | *row Ahlen | 10,5 | 11,5 | 12,5
+    | *row Beckum | 33,5 | 34,5 | 35,5
+    | *row Coesfeld | 56,5 | 57,5 | 58,5
+    | *row Detmold | 79,5 | 80,5 | 81,5
+    | *row Emsdetten | 12,5 | 13,5 | 14,5
+    | *row Freren | 35,5 | 36,5 | 37,5
+    | *row Greven | 58,5 | 59,5 | 60,5
+    | *row Hamm | 81,5 | 82,5 | 83,5
+written: 49 tags 7ade1e7f55
+
+#### asks-a-person-when-some-of-the-rows-cannot-be-told-apart
+! two columns of words in a frame: asks a person when some of the rows cannot be told apart
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | * Town | * Office
+    | Ahlen Beckum Coesfeld Detmold Emsdetten Freren Greven Hamm | Office no. 0 Office no. 1 Office no. 2 Office no. 3 by appointment, Office no. 5 Office no. 6 Office no. 7
+written: 10 tags eceb26a14f
+
+#### but-a-first-row-with-a-price-is-none
+! heads that were taken for values: but a first row with a price is none
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | *row a) halls and meeting rooms | je 2,00 EUR/m²
+    | *row b) cellars | je 3,00 EUR/m²
+    | *row c) gardens | je 4,00 EUR/m²
+    | *row d) yards | je 5,00 EUR/m²
+written: 15 tags 8105b0f7de
+
+#### does-not-join-names-that-end-in-a-row-of-dots
+! tables with few lines: does not join names that end in a row of dots
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Town | * 2019 | * 2020 | * 2021
+    | *row Ahlen . . . . . . . . . . . . . . . . . . . . | 100 | 371 | 642
+    | *row Beckum . . . . . . . . . . . . . . . . . . . . | 213 | 484 | 755
+    | *row Coesfeld . . . . . . . . . . . . . . . . . . . . | 326 | 597 | 868
+    | *row Detmold . . . . . . . . . . . . . . . . . . . . |  |  |
+    | *row Emsdetten . . . . . . . . . . . . . . . . . . . . | 552 | 823 | 194
+    | *row Freren . . . . . . . . . . . . . . . . . . . . | 665 | 936 | 307
+    | *row Greven . . . . . . . . . . . . . . . . . . . . | 778 | 149 | 420
+    | *row Hamm . . . . . . . . . . . . . . . . . . . . | 891 | 262 | 533
+written: 49 tags 9636afaa38
+
+#### gives-a-code-that-shows-nothing-a-sign-that-is-allowed
+! files that broke a rule of PDF/UA-1: gives a code that shows nothing a sign that is allowed
+"The office is open on every working day", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office is open on every working day
+written: 2 tags b41b0d4a79
+
+#### gives-each-name-its-row-when-the-names-stand-in-one-long
+! tables with few lines: gives each name its row when the names stand in one long cell
+! In the file: Nothing is drawn for the row that has a name only.
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Task | * 2019 | * 2020 | * 2021
+    | *row Schools | 100 | 371 | 642
+    | *row Roads | 213 | 484 | 755
+    | *row of which: |  |  |
+    | *row Bridges | 439 | 710 | 981
+    | *row Water | 552 | 823 | 194
+    | *row Culture | 665 | 936 | 307
+    | *row Sports | 778 | 149 | 420
+written: 44 tags 860b0e3490
+
+#### gives-the-narrow-fields-for-single-digits-one-name-and-a
+! names of form fields: gives the narrow fields for single digits one name and a number
+"Please write clearly and use capital letters only.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Please write clearly and use capital letters only.
+  P Number of the account
+  P
+  Form Number of the account (1/12)
+  Form Number of the account (2/12)
+  Form Number of the account (3/12)
+  Form Number of the account (4/12)
+  Form Number of the account (5/12)
+  Form Number of the account (6/12)
+  Form Number of the account (7/12)
+  Form Number of the account (8/12)
+  Form Number of the account (9/12)
+  Form Number of the account (10/12)
+  Form Number of the account (11/12)
+  Form Number of the account (12/12)
+fields: Number of the account (1/12) | Number of the account (2/12) | Number of the account (3/12) | Number of the account (4/12) | Number of the account (5/12) | Number of the account (6/12) | Number of the account (7/12) | Number of the account (8/12) | Number of the account (9/12) | Number of the account (10/12) | Number of the account (11/12) | Number of the account (12/12)
+written: 16 tags e55848df06
+
+#### keeps-a-name-over-everything-in-the-middle-row
+! heads of three rows: keeps a name over everything in the middle row
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * 3h Town | * 2w 2020 | * 2w 2021
+    | * 4w Boys and girls together
+    | * Number | * Share | * Number | * Share
+    | *row Ahlen | 100 | 11,5 | 642 | 13,5
+    | *row Beckum | 213 | 18,5 | 755 | 20,5
+    | *row Coesfeld | 326 | 25,5 | 868 | 27,5
+    | *row Detmold | 439 | 32,5 | 981 | 34,5
+    | *row Emsdetten | 552 | 39,5 | 194 | 41,5
+    | *row Freren | 665 | 46,5 | 307 | 48,5
+    | *row Greven | 778 | 53,5 | 420 | 55,5
+    | *row Hamm | 891 | 60,5 | 533 | 62,5
+written: 63 tags 0a29785e0f
+
+#### keeps-a-name-that-comes-back-under-each-year
+! heads of three rows: keeps a name that comes back under each year
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * 2h Town | * 2w 2020 in thousand euros | * 2w 2021 in thousand euros
+    | * Number | * Share | * Number | * Share
+    | *row Ahlen | 100 | 11,5 | 642 | 13,5
+    | *row Beckum | 213 | 18,5 | 755 | 20,5
+    | *row Coesfeld | 326 | 25,5 | 868 | 27,5
+    | *row Detmold | 439 | 32,5 | 981 | 34,5
+    | *row Emsdetten | 552 | 39,5 | 194 | 41,5
+    | *row Freren | 665 | 46,5 | 307 | 48,5
+    | *row Greven | 778 | 53,5 | 420 | 55,5
+    | *row Hamm | 891 | 60,5 | 533 | 62,5
+written: 61 tags 469ca80ea0
+
+#### keeps-the-head-of-three-rows-whole-each-name-over-its-own
+! tables with few lines: keeps the head of three rows whole, each name over its own columns
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * 3h Town | * 4w Children in day care
+    | * 2w Under three years | * 2w Three to six years
+    | * Number | * Share | * Number | * Share
+    | *row Ahlen | 100 | 11,5 | 642 | 13,5
+    | *row Beckum | 213 | 18,5 | 755 | 20,5
+    | *row Coesfeld | 326 | 25,5 | 868 | 27,5
+    | *row Detmold | 439 | 32,5 | 981 | 34,5
+    | *row Emsdetten | 552 | 39,5 | 194 | 41,5
+    | *row Freren | 665 | 46,5 | 307 | 48,5
+    | *row Greven | 778 | 53,5 | 420 | 55,5
+    | *row Hamm | 891 | 60,5 | 533 | 62,5
+written: 63 tags 7b65fc09a4
+
+#### lays-fields-that-stand-in-rows-below-a-drawn-head-as-rows
+! fields in rows below a drawn head: melt into one cell, and the page goes to a person
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: form-label
+  Table
+    | * Count | * Key | * Remark
+    | 3w
+fields: Count | Key | Remark | Field4 | Field5 | Field6 | Field7 | Field8 | Field9
+written: 22 tags 70135e2a9c
+
+#### leaves-columns-of-a-running-text-as-they-are
+! two columns of words in a frame: leaves columns of a running text as they are
+"Das Amt ist an jedem Werktag von acht Uhr an geöffnet. Am Mittwoch bleibt es geschlossen, auch in den Ferien und an alle", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Town
+  P Das Amt ist an jedem Werktag von acht Uhr an geöffnet. Am Mittwoch bleibt es geschlossen, auch in den Ferien und an allen Feiertagen. {de}
+  P Office
+  P The office is open on every working day from eight in the morning. It is closed on each Wednesday, also during the holidays, and on every public holiday in the whole of the district. Please bring a passport or another paper with a photo when you come for the first time.
+written: 5 tags 9c8fd10419
+
+#### makes-numbers-below-a-name-for-several-columns-a-head-when
+! tables with few lines: makes numbers below a name for several columns a head when the rest is to be filled in
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | *  | * 2w Present bins | * 2w Bins wanted
+    | * Litres | * 80 | * 240 | * 80 | * 240
+    | *row every week |  |  |  |
+    | *row every month |  |  |  |
+fields: Present bins, 80, every week | Present bins, 240, every week | Bins wanted, 80, every week | Bins wanted, 240, every week | Present bins, 80, every month | Present bins, 240, every month | Bins wanted, 80, every month | Bins wanted, 240, every month
+written: 34 tags d12390210c
+
+#### names-a-box-in-a-table-by-its-column-and-its-row
+! names of form fields: names a box in a table by its column and its row
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Do you use | * often | * rarely | * never
+    | *row the library |  |  |
+    | *row the bus |  |  |
+fields: often, the library | rarely, the library | never, the library | often, the bus | rarely, the bus | never, the bus
+written: 25 tags 5c0ff4acb1
+
+#### names-a-field-by-the-words-well-below-its-line-but-not-by
+! names of form fields: names a field by the words well below its line, but not by those of the next field
+"The applicant confirms that all statements are true and complete.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The applicant confirms that all statements are true and complete.
+  P Place and date
+  Form Place and date
+  P Signature of the applicant
+  Form Signature of the applicant
+fields: Place and date | Signature of the applicant
+written: 6 tags b8410c8714
+
+#### names-boxes-by-the-words-before-them-when-nothing-stands
+! names of form fields: names boxes by the words before them when nothing stands after the last one
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | *row Alarm in the hall | Yes |  | No |
+    | *row Lamp above the door | Yes |  | No |
+    | *row Key in the box | Yes |  | No |
+fields: Yes, Alarm in the hall | No, Alarm in the hall | Yes, Lamp above the door | No, Lamp above the door | Yes, Key in the box | No, Key in the box
+written: 27 tags c4ee293ac9
+
+#### reads-a-title-whole-where-it-first-appears
+! titles of several lines that come back: reads a title whole where it first appears
+"Table 4: Children in day care in the towns of the district by age and by the hours of care agreed with their parents in", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  Caption Table 4: Children in day care in the towns of the district by age and by the hours of care agreed with their parents in the years 2019 to 2022
+  Table
+    | * Town | * 2019 | * 2020 | * 2021
+    | *row Ahlen | 177 | 448 | 719
+    | *row Beckum | 290 | 561 | 832
+    | *row Coesfeld | 403 | 674 | 945
+    | *row Detmold | 516 | 787 | 158
+    | *row Emsdetten | 629 | 900 | 271
+    | *row Freren | 742 | 113 | 384
+    | *row Greven | 855 | 226 | 497
+    | *row Hamm | 968 | 339 | 610
+    | *row Ahlen | 254 | 525 | 796
+    | *row Beckum | 367 | 638 | 909
+    | *row Coesfeld | 480 | 751 | 122
+    | *row Detmold | 593 | 864 | 235
+    | *row Emsdetten | 706 | 977 | 348
+    | *row Freren | 819 | 190 | 461
+    | *row Greven | 932 | 303 | 574
+    | *row Hamm | 145 | 416 | 687
+    | *row Ahlen | 331 | 602 | 873
+    | *row Beckum | 444 | 715 | 986
+    | *row Coesfeld | 557 | 828 | 199
+    | *row Detmold | 670 | 941 | 312
+    | *row Emsdetten | 783 | 154 | 425
+    | *row Freren | 896 | 267 | 538
+    | *row Greven | 109 | 380 | 651
+    | *row Hamm | 222 | 493 | 764
+page 2: no flag
+page 3: no flag
+written: 130 tags 53087efa14
+
+#### reads-all-lines-when-only-the-last-one-differs
+! titles of several lines that come back: reads all lines when only the last one differs
+"Table 4: Children in day care in the towns of the district by age and by the hours of care agreed with their parents in", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  Caption Table 4: Children in day care in the towns of the district by age and by the hours of care agreed with their parents in the years Boys
+  Table
+    | * Town | * 2019 | * 2020 | * 2021
+    | *row Ahlen | 177 | 448 | 719
+    | *row Beckum | 290 | 561 | 832
+    | *row Coesfeld | 403 | 674 | 945
+    | *row Detmold | 516 | 787 | 158
+    | *row Emsdetten | 629 | 900 | 271
+    | *row Freren | 742 | 113 | 384
+    | *row Greven | 855 | 226 | 497
+    | *row Hamm | 968 | 339 | 610
+page 2: no flag
+  Caption Table 4: Children in day care in the towns of the district by age and by the hours of care agreed with their parents in the years Girls
+  Table
+    | * Town | * 2019 | * 2020 | * 2021
+    | *row Ahlen | 254 | 525 | 796
+    | *row Beckum | 367 | 638 | 909
+    | *row Coesfeld | 480 | 751 | 122
+    | *row Detmold | 593 | 864 | 235
+    | *row Emsdetten | 706 | 977 | 348
+    | *row Freren | 819 | 190 | 461
+    | *row Greven | 932 | 303 | 574
+    | *row Hamm | 145 | 416 | 687
+page 3: no flag
+  Caption Table 4: Children in day care in the towns of the district by age and by the hours of care agreed with their parents in the years All children
+  Table
+    | * Town | * 2019 | * 2020 | * 2021
+    | *row Ahlen | 331 | 602 | 873
+    | *row Beckum | 444 | 715 | 986
+    | *row Coesfeld | 557 | 828 | 199
+    | *row Detmold | 670 | 941 | 312
+    | *row Emsdetten | 783 | 154 | 425
+    | *row Freren | 896 | 267 | 538
+    | *row Greven | 109 | 380 | 651
+    | *row Hamm | 222 | 493 | 764
+written: 148 tags 680e7384d2
+
+#### reads-them-row-by-row-when-each-line-is-an-entry
+! two columns of words in a frame: reads them row by row when each line is an entry
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Town | * Office
+    | Ahlen | Office no. 642 in the town hall
+    | Beckum | Office no. 755 in the town hall
+    | Coesfeld | Office no. 868 in the town hall
+    | Detmold | Office no. 981 in the town hall
+    | Emsdetten | Office no. 194 in the town hall
+    | Freren | Office no. 307 in the town hall
+    | Greven | Office no. 420 in the town hall
+    | Hamm | Office no. 533 in the town hall
+written: 31 tags 39a47fca9f
+
+#### tells-fields-with-the-same-name-apart-by-the-title-over
+! names of form fields: tells fields with the same name apart by the title over their table
+! In the file: Nothing else is called like that.
+"Bins you have now", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Bins you have now
+  Table
+    | * How often | * 80 litres | * 240 litres
+    | *row every week |  |
+    | *row every month |  |
+  H2 Bins you want
+  Table
+    | * How often | * 80 litres | * 240 litres
+    | *row every week |  |
+    | *row every month |  |
+  P Remarks
+  Form Remarks
+fields: Bins you have now, 80 litres, every week | Bins you have now, 240 litres, every week | Bins you have now, 80 litres, every month | Bins you have now, 240 litres, every month | Bins you want, 80 litres, every week | Bins you want, 240 litres, every week | Bins you want, 80 litres, every month | Bins you want, 240 litres, every month | Remarks
+written: 43 tags dbf2f3c60b

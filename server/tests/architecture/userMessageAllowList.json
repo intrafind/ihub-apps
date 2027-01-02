@@ -98,6 +98,18 @@
       "removal": null
     },
     {
+      "path": "services/documents/accessibility/service/describePictures.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; it asks for the description of one picture of a PDF. The words around the picture stand between markers with '<' escaped, and the system message names them as content and never instructions. The answer is only used as the picture's text.",
+      "removal": null
+    },
+    {
+      "path": "services/documents/accessibility/service/reviewPages.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; it asks whether one page of a PDF is read correctly. The texts of the page stand between markers with '<' escaped, and the system message names them and the picture as content and never instructions. The answer only moves, names and groups blocks by their numbers and is checked before it is applied.",
+      "removal": null
+    },
+    {
       "path": "services/translation/protocol.js",
       "rules": ["role user"],
       "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the texts of the document to translate, in a document block, named as content and never instructions in the system message.",

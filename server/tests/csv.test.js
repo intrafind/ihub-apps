@@ -21,6 +21,10 @@ describe('escapeCsvField', () => {
     expect(escapeCsvField('a\rb')).toBe('"a\rb"');
   });
 
+  test('quotes what Excel splits at in many countries', () => {
+    expect(escapeCsvField('x;=1+1;.pdf')).toBe('"x;=1+1;.pdf"');
+  });
+
   test('neutralizes formula-injection prefixes', () => {
     expect(escapeCsvField('=HYPERLINK("http://evil")')).toBe('"\'=HYPERLINK(""http://evil"")"');
     expect(escapeCsvField('+1')).toBe("'+1");

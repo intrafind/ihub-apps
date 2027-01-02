@@ -1,0 +1,8 @@
+{
+  "looks": {
+    "0": [
+      {"verdict":"wrong","problems":["tables"],"roles":[{"id":"block: Costs in 2024","role":"H1","level":0}],"harm":"misleads","layTables":[{"rows":[],"headRows":1,"headColumns":1,"groupRows":[],"cells":[],"out":[],"blocks":["block: Kind"],"columns":["line: Rent","line: 700","line: 690"]}]},
+      "right"
+    ]
+  }
+}

@@ -34,16 +34,11 @@ import configCache from '../configCache.js';
 import { requireFeature } from '../featureRegistry.js';
 import { aiAcknowledgementRequired } from '../middleware/aiAcknowledgementRequired.js';
 import { authenticatedOnly } from '../middleware/authRequired.js';
-import {
-  isUnresolvedUserAppId,
-  isStoreGrantedApp,
-  resolveAppForChat
-} from '../services/userApps/resolveApp.js';
+import { usableAppFor } from '../services/userApps/usableApp.js';
 import { getTranslationService } from '../services/translation/TranslationService.js';
 import { translationSettings } from '../services/translation/translationSettings.js';
 import { getTranslationRepository } from '../services/translation/TranslationRepository.js';
 import { recordUpload } from '../telemetry/metrics.js';
-import { canUserAccessResource } from '../utils/authorization.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { segment, sendCreated, sendWithLocation } from '../utils/created.js';
 import { limitFrom, pageOfList } from '../utils/pagination.js';
@@ -76,17 +71,6 @@ function parsed(schema, body) {
   throw new ServiceError('VALIDATION_FAILED', 'The request is not valid', {
     details: result.error.issues.map(({ path, message }) => ({ field: path.join('.'), message }))
   });
-}
-
-/** The app of a translation, when the caller may use it now. */
-async function appFor(user, appId) {
-  const found = appId ? await resolveAppForChat(appId, user) : null;
-  const isAllowed =
-    found?.app &&
-    !isUnresolvedUserAppId(appId, found) &&
-    (isStoreGrantedApp(found) || canUserAccessResource(user, 'apps', found.app.id));
-  if (!isAllowed) throw new ServiceError('NOT_FOUND', 'App not found');
-  return found.app;
 }
 
 /** What the owner sees of a translation. */
@@ -194,7 +178,7 @@ export default function registerDocumentTranslationRoutes(
    */
   app.post(path(''), guards, receiveFile, async (req, res) => {
     if (!req.file) throw new ServiceError('BAD_REQUEST', 'Send a file in the "file" field');
-    const translationApp = await appFor(req.user, req.body?.appId);
+    const translationApp = await usableAppFor(req.user, req.body?.appId);
     if (translationApp.type !== 'translation') {
       throw new ServiceError('BAD_REQUEST', 'This app does not translate documents');
     }
@@ -234,7 +218,7 @@ export default function registerDocumentTranslationRoutes(
   app.post(path('/:id/_start'), guards, aiAcknowledgementRequired, async (req, res) => {
     const body = parsed(startSchema, req.body);
     const { appId } = await service.get(req.user, req.params.id);
-    const translationApp = await appFor(req.user, appId);
+    const translationApp = await usableAppFor(req.user, appId);
     const record = await service.start(req.user, req.params.id, { app: translationApp, ...body });
     return sendWithLocation(
       res,
@@ -316,7 +300,7 @@ export default function registerDocumentTranslationRoutes(
    */
   app.post(path('/:id/_duplicate'), guards, async (req, res) => {
     const { appId } = await service.get(req.user, req.params.id);
-    const translationApp = await appFor(req.user, appId);
+    const translationApp = await usableAppFor(req.user, appId);
     const record = await service.duplicate(req.user, req.params.id, { app: translationApp });
     return sendCreated(
       res,

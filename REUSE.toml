@@ -95,3 +95,11 @@ path = "server/services/documents/pptx/heroicons-outline.json"
 precedence = "override"
 SPDX-FileCopyrightText = "Tailwind Labs, Inc. (https://heroicons.com)"
 SPDX-License-Identifier = "MIT"
+
+# Names of glyphs for the PDF accessibility repair: the encodings of the PDF, CFF and TrueType
+# specifications, and the Adobe Glyph List.
+[[annotations]]
+path = "server/services/documents/accessibility/engine/fonts/font-names.json"
+precedence = "override"
+SPDX-FileCopyrightText = ["IntraFind Software AG", "2002-2019 Adobe (http://www.adobe.com/), for the Adobe Glyph List"]
+SPDX-License-Identifier = "LicenseRef-iHub-Apps AND BSD-3-Clause"

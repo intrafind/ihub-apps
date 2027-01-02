@@ -130,6 +130,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.translation.format',
   'ihub.translation.outcome',
   'ihub.translation.finding',
+  // repaired PDFs (`services/documents/accessibility/service/`): closed sets
+  'ihub.pdf_accessibility.step',
+  'ihub.pdf_accessibility.outcome',
   // exports of chats (`services/chatExport/`): closed sets
   'ihub.chat_export.scope',
   'ihub.chat_export.outcome',
@@ -362,6 +365,11 @@ let chatExportDurationHistogram = null;
 let chatExportDownloadsCounter = null;
 let governanceAccessesCounter = null;
 let translationSegmentsCounter = null;
+let accessibilityRepairDurationHistogram = null;
+let repairedFileDurationHistogram = null;
+let repairedPagesCounter = null;
+let pagesToCheckCounter = null;
+let pageStepsCounter = null;
 let translationFindingsCounter = null;
 let notificationsCounter = null;
 let notificationSourceErrorsCounter = null;
@@ -1858,7 +1866,8 @@ export const RUN_JOB_KINDS = Object.freeze([
   'chat',
   'workflow',
   'translation',
-  'chatExport'
+  'chatExport',
+  'pdfAccessibility'
 ]);
 const RUN_JOB_KIND_SET = new Set(RUN_JOB_KINDS);
 const SWEEP_OUTCOME_SET = new Set(['ok', 'failed']);
@@ -1877,6 +1886,8 @@ export const DEPENDENCY_KINDS = Object.freeze([
   'ocr',
   // Office files to PDF (`services/pdfConversion/pdfConversion.js`)
   'pdf_conversion',
+  // veraPDF, for repaired PDFs (`services/documents/accessibility/service/veraPdfCheck.js`)
+  'pdf_check',
   'transcription',
   'storage',
   'watermark',
@@ -1997,6 +2008,28 @@ function initializeOperationsInstruments(meter) {
     description: 'How long one run of a document translation took, by file type and how it ended',
     unit: 's',
     advice: { explicitBucketBoundaries: [5, 15, 30, 60, 120, 300, 600, 1200, 2400, 4800, 7200] }
+  });
+  accessibilityRepairDurationHistogram = meter.createHistogram('ihub.pdf_accessibility.duration', {
+    description: 'How long one run of a PDF accessibility repair took, by how it ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: [5, 30, 60, 300, 900, 1800, 3600, 7200, 14400, 43200] }
+  });
+  repairedFileDurationHistogram = meter.createHistogram('ihub.pdf_accessibility.file.duration', {
+    description: 'How long the repair of one PDF took, by what became of it',
+    unit: 's',
+    advice: { explicitBucketBoundaries: [0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600] }
+  });
+  repairedPagesCounter = meter.createCounter('ihub.pdf_accessibility.pages', {
+    description: 'Pages of repaired PDFs',
+    unit: '{page}'
+  });
+  pagesToCheckCounter = meter.createCounter('ihub.pdf_accessibility.pages_to_check', {
+    description: 'Pages of repaired PDFs a person has to look at',
+    unit: '{page}'
+  });
+  pageStepsCounter = meter.createCounter('ihub.pdf_accessibility.page_steps', {
+    description: 'Pages of repaired PDFs by step (scan, review, correction) and outcome',
+    unit: '{page}'
   });
   chatExportDurationHistogram = meter.createHistogram('ihub.chat_export.duration', {
     description: 'How long an export of chats took, by what it holds and how it ended',
@@ -2741,6 +2774,68 @@ export function recordTranslation({ format, outcome, seconds, segments = 0, find
       translationFindingsCounter?.add(count, {
         ...type,
         'ihub.translation.finding': inSet(code, TRANSLATION_FINDING_SET)
+      });
+    }
+  });
+}
+
+const REPAIR_OUTCOME_SET = new Set(['done', 'failed', 'cancelled', 'handedOver']);
+const REPAIRED_FILE_OUTCOME_SET = new Set(['done', 'needsPerson', 'refused', 'failed']);
+
+/**
+ * Count one run of a PDF accessibility repair. `handedOver`: the rest waits, so that somebody
+ * else has a turn.
+ *
+ * @param {{ outcome: 'done'|'failed'|'cancelled'|'handedOver', seconds: number }} run
+ */
+export function recordAccessibilityRepair({ outcome, seconds }) {
+  safely('PDF accessibility repair', () => {
+    accessibilityRepairDurationHistogram?.record(seconds, {
+      'ihub.pdf_accessibility.outcome': inSet(outcome, REPAIR_OUTCOME_SET)
+    });
+  });
+}
+
+/**
+ * Count one PDF of a repair.
+ *
+ * @param {Object} file
+ * @param {'done'|'needsPerson'|'refused'|'failed'} file.outcome
+ * @param {number} file.seconds
+ * @param {number} [file.pages]
+ * @param {number} [file.pagesToCheck]
+ */
+export function recordRepairedFile({ outcome, seconds, pages = 0, pagesToCheck = 0 }) {
+  safely('repaired PDF', () => {
+    repairedFileDurationHistogram?.record(seconds, {
+      'ihub.pdf_accessibility.outcome': inSet(outcome, REPAIRED_FILE_OUTCOME_SET)
+    });
+    if (outcome !== 'done' && outcome !== 'needsPerson') return;
+    repairedPagesCounter?.add(pages);
+    pagesToCheckCounter?.add(pagesToCheck);
+  });
+}
+
+const PAGE_STEP_OUTCOMES = {
+  scan: ['read', 'empty', 'skipped', 'failed'],
+  review: ['confirmed', 'corrected', 'doubted', 'unfounded', 'small', 'skipped', 'failed'],
+  correction: ['saved', 'refused', 'outdated', 'failed']
+};
+
+/**
+ * Count pages of repaired PDFs by what became of them in one step.
+ *
+ * @param {'scan'|'review'|'correction'} step - Text recognition, the look of a model, or the
+ *   correction of a person.
+ * @param {Object<string, number>} [counts] - Pages by outcome; other keys are left out.
+ */
+export function recordPageSteps(step, counts = {}) {
+  safely('pages of a repaired PDF', () => {
+    for (const outcome of PAGE_STEP_OUTCOMES[step]) {
+      if (!counts[outcome]) continue;
+      pageStepsCounter?.add(counts[outcome], {
+        'ihub.pdf_accessibility.step': step,
+        'ihub.pdf_accessibility.outcome': outcome
       });
     }
   });

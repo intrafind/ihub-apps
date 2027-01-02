@@ -1,0 +1,87 @@
+#### asks-again-for-the-words-of-a-picture-that-only-repeat-the
+! the tags of a repaired PDF: asks again for the words of a picture that only repeat the text beside it
+"Wohngeld beantragen", de-DE, PDF/UA-1, tags of the author, font-embedded
+page 1: no flag
+  H1 Wohngeld beantragen
+  P Mit Wohngeld hilft Ihnen die Stadt, wenn die Miete zu hoch ist und das eigene Einkommen dafür nicht reicht. Den Antrag stellen Sie beim Amt.
+  P Mehr dazu steht auf der Seite der Stadt.
+  Figure {alt: Das Rathaus von vorn}
+written: 6 tags 1a7f697401
+
+#### gives-a-text-that-the-old-tags-forgot-to-the-paragraph-it
+! files that are written in an unusual way: gives a text that the old tags forgot to the paragraph it stands in
+"Line 0 is long enough to be read Line 1 is long enough to be read Line 2 is long enough to be read Line 3 is long enough", en-GB, PDF/UA-1, tags of the author, font-embedded
+page 1: no flag
+  P Line 0 is long enough to be read Line 1 is long enough to be read Line 2 is long enough to be read Line 3 is long enough to be read Line 4 is long enough to be read Line 5 is long enough to be read Line 6 is long enough to be read Line 7 is long enough to be read Line 8 is long enough to be read Line 9 is long enough to be read
+  P Line 10 is long enough to be read Line 11 is long enough to be read Line 12 is long enough to be read Line 13 is long enough to be read Line 14 is long enough to be read Line 15 is long enough to be read Line 16 is long enough to be read Line 17 is long enough to be read Line 18 is long enough to be read Line 19 is long enough to be read
+  P The amount you owe is 4711 euros Line 21 is long enough to be read Line 22 is long enough to be read Line 23 is long enough to be read Line 24 is long enough to be read Line 25 is long enough to be read Line 26 is long enough to be read Line 27 is long enough to be read Line 28 is long enough to be read Line 29 is long enough to be read
+  P Line 30 is long enough to be read Line 31 is long enough to be read Line 32 is long enough to be read Line 33 is long enough to be read Line 34 is long enough to be read Line 35 is long enough to be read Line 36 is long enough to be read Line 37 is long enough to be read Line 38 is long enough to be read Line 39 is long enough to be read
+written: 5 tags 2f949e77b5
+
+#### keeps-a-pdf-a-1-file-one-only-what-that-version-knows
+! the tags of a repaired PDF: takes a picture out of the reading when it is only decoration
+"Wohngeld beantragen", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  H1 Wohngeld beantragen
+  P Mit Wohngeld hilft Ihnen die Stadt, wenn die Miete zu hoch ist und das eigene Einkommen dafür nicht reicht. Den Antrag stellen Sie beim Amt.
+  P Mehr dazu steht auf der Seite der Stadt.
+  Figure
+written: 6 tags 5e494c1626
+
+#### keeps-the-metadata-it-does-not-write-itself
+! files that are written in an unusual way: keeps the metadata it does not write itself
+"Wohngeld beantragen", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  H1 Wohngeld beantragen
+  P Mit Wohngeld hilft Ihnen die Stadt, wenn die Miete zu hoch ist und das eigene Einkommen dafür nicht reicht. Den Antrag stellen Sie beim Amt.
+  P Mehr dazu steht auf der Seite der Stadt.
+  Figure
+written: 6 tags 5e494c1626
+
+#### numbers-the-objects-anew-when-few-are-left-of-a-large
+! the tags of a repaired PDF: numbers the objects anew when few are left of a large document
+"Wohngeld beantragen", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  H1 Wohngeld beantragen
+  P Mit Wohngeld hilft Ihnen die Stadt, wenn die Miete zu hoch ist und das eigene Einkommen dafür nicht reicht. Den Antrag stellen Sie beim Amt.
+  P Mehr dazu steht auf der Seite der Stadt.
+  Figure
+written: 6 tags 5e494c1626
+
+#### reads-a-page-whose-compressed-rows-were-filtered-first
+! files that are written in an unusual way: reads a page whose compressed rows were filtered first
+"Your notice", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Your notice
+  P
+written: 4 tags 06e41456db
+
+#### says-a-raised-number-as-one-and-leaves-other-small-numbers
+! files that are left alone: says a raised number as one, and leaves other small numbers alone
+"Wohngeld beantragen", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  H1 Wohngeld beantragen
+  P Mit Wohngeld hilft Ihnen die Stadt, wenn die Miete zu hoch ist und das eigene Einkommen dafür nicht reicht. Den Antrag stellen Sie beim Amt.
+  P Mehr dazu steht auf der Seite der Stadt.
+  Figure
+  P Die Wohnung hat 80 m² und vier Zimmer, wie es im Antrag steht. Der Stand ist 2024³⁹ und gilt für alle Wohnungen in der Stadt. Das sagt das Amt2 in seinem Schreiben an alle Mieter.
+written: 9 tags 075ca6370e
+
+#### sends-a-page-to-a-person-when-a-text-lies-too-deep-to-be
+! files that are written in an unusual way: sends a page to a person when a text lies too deep to be read
+"Wohngeld beantragen", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text, unreadable-text
+  H1 Wohngeld beantragen
+  P Mit Wohngeld hilft Ihnen die Stadt, wenn die Miete zu hoch ist und das eigene Einkommen dafür nicht reicht. Den Antrag stellen Sie beim Amt.
+  P Mehr dazu steht auf der Seite der Stadt.
+  Figure
+written: 6 tags 5e494c1626
+
+#### takes-a-picture-out-of-the-reading-when-it-is-only
+! the tags of a repaired PDF: takes a picture out of the reading when it is only decoration
+"Wohngeld beantragen", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Wohngeld beantragen
+  P Mit Wohngeld hilft Ihnen die Stadt, wenn die Miete zu hoch ist und das eigene Einkommen dafür nicht reicht. Den Antrag stellen Sie beim Amt.
+  P Mehr dazu steht auf der Seite der Stadt.
+written: 5 tags 95ec00a65f

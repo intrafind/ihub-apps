@@ -152,9 +152,16 @@ function getRegistry(navigator) {
   return registry;
 }
 
-/** The first mounted guard that is dirty right now (live ref, not render state). */
-function firstDirtyGuard(registry) {
-  return registry.guards.find(guard => guard.isDirtyRef.current) || null;
+/**
+ * The first mounted guard that is dirty right now (live ref, not render state)
+ * and holds this move: one that stays on the page is held by few.
+ */
+function firstDirtyGuard(registry, isSamePage) {
+  return (
+    registry.guards.find(
+      guard => guard.isDirtyRef.current && (!isSamePage || guard.holdsQueryRef.current)
+    ) || null
+  );
 }
 
 /**
@@ -204,21 +211,19 @@ function installGuardRegistry(registry) {
   /**
    * Wraps push/replace: navigation to another pathname is blocked while a guard
    * is dirty; a change of only the query string or hash on the same pathname
-   * (tabs, filters on one page) always passes.
+   * (tabs, filters on one page) passes, unless the guard holds it (`holdsQuery`).
    */
   const wrapPushOrReplace = name =>
     function guardedNavigation(...args) {
-      const guard = firstDirtyGuard(registry);
+      const target = targetPathname(args[0]);
+      const current = currentPathname();
+      const samePage =
+        current !== undefined &&
+        (target === undefined || target === '' || normalizePathname(target) === current);
+      const guard = firstDirtyGuard(registry, samePage);
       if (guard) {
-        const target = targetPathname(args[0]);
-        const current = currentPathname();
-        const samePage =
-          current !== undefined &&
-          (target === undefined || target === '' || normalizePathname(target) === current);
-        if (!samePage) {
-          guard.block({ kind: name, args });
-          return undefined;
-        }
+        guard.block({ kind: name, args });
+        return undefined;
       }
       const result = callOriginal(name, args);
       recordCurrentEntry(name === 'push');
@@ -244,8 +249,8 @@ function installGuardRegistry(registry) {
   navigator.replace = wrapPushOrReplace('replace');
   if (typeof originals.go === 'function') {
     navigator.go = function guardedGo(...args) {
-      const guard = firstDirtyGuard(registry);
-      if (guard && !isSamePageJump(Number(args[0]) || 0)) {
+      const guard = firstDirtyGuard(registry, isSamePageJump(Number(args[0]) || 0));
+      if (guard) {
         // A jump to an entry this page did not record, or to another page, is
         // treated as leaving the page.
         guard.block({ kind: 'go', args });
@@ -276,12 +281,12 @@ function installGuardRegistry(registry) {
         return;
       }
       try {
-        const guard = firstDirtyGuard(registry);
         const fromIdx = registry.currentIdx;
         const fromPathname = registry.currentPathname;
         const samePage =
           fromPathname !== undefined && readEntryPathname(navigator) === fromPathname;
-        if (!guard || fromIdx === null || nextIdx === null || nextIdx === fromIdx || samePage) {
+        const guard = firstDirtyGuard(registry, samePage);
+        if (!guard || fromIdx === null || nextIdx === null || nextIdx === fromIdx) {
           // Not dirty; or we cannot tell how far the browser jumped (an entry the
           // router did not create); or the jump stays on this page (only the
           // query or hash differs, like a pushed tab): let the router handle it.
@@ -401,6 +406,9 @@ function runPendingNavigation(navigator, pending) {
  *
  * @param {*} initialData - The loaded (saved) value, or null while not loaded.
  * @param {*} currentData - The value being edited.
+ * @param {Object} [options]
+ * @param {boolean} [options.holdsQuery=false] - Hold a change of only the query string or hash
+ *   too: for a page that shows another screen for another query.
  * @returns {{
  *   isDirty: boolean,
  *   blocker: { state: 'blocked'|'unblocked', proceed: () => void, reset: () => void },
@@ -429,7 +437,7 @@ export function useDiscardUnsavedChanges() {
   }, [navigator]);
 }
 
-export function useUnsavedChanges(initialData, currentData) {
+export function useUnsavedChanges(initialData, currentData, { holdsQuery = false } = {}) {
   // markSaved() records the value that was saved. The page counts as clean while
   // the edited value still equals it, and turns dirty on the very next edit: the
   // comparison happens during render, so no effect has to clear a flag first
@@ -454,6 +462,8 @@ export function useUnsavedChanges(initialData, currentData) {
   // blocking that programmatic navigation with a stale, closure-captured value.
   const isDirtyRef = useRef(isDirty);
   isDirtyRef.current = isDirty;
+  const holdsQueryRef = useRef(holdsQuery);
+  holdsQueryRef.current = holdsQuery;
 
   const markSaved = useCallback(() => {
     savedRef.current = { saved: true, value: currentDataRef.current };
@@ -467,6 +477,7 @@ export function useUnsavedChanges(initialData, currentData) {
     const registry = getRegistry(navigator);
     const guard = {
       isDirtyRef,
+      holdsQueryRef,
       block: pending => {
         pendingNavRef.current = pending;
         setBlockerState('blocked');

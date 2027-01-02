@@ -8,11 +8,8 @@ import { loadPdfjs } from '../../upload/utils/fileProcessing';
 /** Several edits in a row are one new set of pages. */
 const COLLECT_EDITS_MS = 1500;
 
-async function openPages(id, side, signal) {
-  const [data, pdfjs] = await Promise.all([
-    fetchTranslationPages(id, side, { signal }),
-    loadPdfjs()
-  ]);
+async function openPages({ id, side, fetchPages }, signal) {
+  const [data, pdfjs] = await Promise.all([fetchPages(id, side, { signal }), loadPdfjs()]);
   const document = await pdfjs.getDocument({ data: new Uint8Array(data) }).promise;
   const { width, height } = (await document.getPage(1)).getViewport({ scale: 1 });
   return { document, ratio: height / width };
@@ -28,10 +25,19 @@ async function openPages(id, side, signal) {
  * @param {number} params.revision - Another number means other texts.
  * @param {boolean} params.isEnabled - Whether pages can be made here.
  * @param {() => void} [params.onUpdated] - New pages took the place of old ones.
+ * @param {(id: string, side: string, options: { signal: AbortSignal }) => Promise<ArrayBuffer>}
+ *   [params.fetchPages] - Where the pages come from; a function that stays the same.
  * @returns {{ document: Object|null, ratio: number, isOld: boolean, hasFailed: boolean,
  *   retry: () => void }}
  */
-export function usePages({ id, side, revision, isEnabled, onUpdated }) {
+export function usePages({
+  id,
+  side,
+  revision,
+  isEnabled,
+  onUpdated,
+  fetchPages = fetchTranslationPages
+}) {
   const [pages, setPages] = useState({ document: null, ratio: 9 / 16, revision: null });
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(null);
@@ -47,7 +53,7 @@ export function usePages({ id, side, revision, isEnabled, onUpdated }) {
     const abort = new AbortController();
     const load = async () => {
       try {
-        const opened = await openPages(id, side, abort.signal);
+        const opened = await openPages({ id, side, fetchPages }, abort.signal);
         if (abort.signal.aborted) {
           opened.document.loadingTask.destroy();
           return;
@@ -64,7 +70,7 @@ export function usePages({ id, side, revision, isEnabled, onUpdated }) {
       clearTimeout(timer);
       abort.abort();
     };
-  }, [id, side, revision, wanted, isEnabled]);
+  }, [id, side, revision, wanted, isEnabled, fetchPages]);
 
   // Frees a PDF when a newer one took its place, and the last one at the end.
   const { document } = pages;

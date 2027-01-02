@@ -1,0 +1,76 @@
+#### go-into-the-plan-in-straight-rows-when-they-count-on-and
+! the numbers of a plan in straight rows: came out as a table, so the page goes to a person
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | *row 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48
+    | *row 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40
+    | *row 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32
+    | *row 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24
+    | *row 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16
+    | *row 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
+written: 57 tags d121e6ff1d
+
+#### go-into-the-plan-when-each-stands-in-a-turned-field-of-its
+! the numbers of a plan in turned fields: are loose texts, and the page goes to a person
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-order
+  P 41
+  P 33
+  P 25
+  P 17
+  P 9
+  P 42
+  P 34
+  P 26
+  P 18
+  P 43
+  P 35
+  P 27
+  P 19
+  P 48
+  P 47
+  P 46
+  P 45
+  P 44
+  P 40
+  P 39
+  P 38
+  P 37
+  P 36
+  P 32
+  P 31
+  P 30
+  P 29
+  P 28
+  P 24
+  P 23
+  P 22
+  P 21
+  P 20
+  P 16
+  P 15
+  P 14
+  P 13
+  P 12
+  P 10
+  P 2
+  P 11
+  P 3
+  P 4
+  P 5
+  P 6
+  P 7
+  P 8
+  P 1
+written: 49 tags bff0b9eb51
+
+#### takes-the-signs-of-its-trees-also-when-they-came-out-as-a
+! the signs of trees on a plan: are a table without a flag; a better result is welcome here
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * F | * F | * F | * F | * F | * F
+    | F | F | F | F | F | F
+    | F | F | F | F | F | F
+written: 25 tags feeb7e9d90

@@ -1,0 +1,5 @@
+{
+  "scans": [
+    {"page":0,"part":true,"read":{"turn":0,"confidence":95,"lines":[{"words":[{"text":"Information","box":[60,516,158.64,534],"confidence":95}]},{"words":[{"text":"for","box":[163.644,516,187.278,534],"confidence":95}]},{"words":[{"text":"residents","box":[192.282,516,272.31,534],"confidence":95}]}]}}
+  ]
+}

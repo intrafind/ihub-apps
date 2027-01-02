@@ -1,0 +1,8 @@
+{
+  "looks": {
+    "0": [
+      {"harm":"misleads","verdict":"wrong","layTables":[{"rows":["line: Plan","line: Staff and","line: Rent"],"headRows":1,"headColumns":1,"groupRows":[],"cells":[],"out":["line: Without heating."],"blocks":["block: Kind"],"columns":["line: Rent","line: 700","line: 690"]}]},
+      "right"
+    ]
+  }
+}

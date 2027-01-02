@@ -52,6 +52,7 @@ disk, "no limit" and "keep forever" are `0` for most keys and a missing key for 
 | Retention | Temporary chats | `chats.temporaryRetentionHours` | 24 hours, at most 720 |
 | Retention | Original files | `uploads.originalRetentionDays` | 14 days |
 | Retention | Translated documents, counted from the last change | `documentTranslation.retentionHours` | 168 hours (7 days) |
+| Retention | Repaired PDF files, counted from the last change | `pdfAccessibility.retentionHours` | 168 hours (7 days) |
 | Retention | Finished workflow runs | `workflowState.retentionDays` | 30 days |
 | Retention | Scheduled task runs | `scheduledTasks.runRetentionDays` | 90 days |
 | Retention | Projects, counted from the last change | `projects.retentionDays` | keep forever |
@@ -61,6 +62,7 @@ disk, "no limit" and "keep forever" are `0` for most keys and a missing key for 
 | Runs | Time limit of an answer, tool rounds per answer | `runs.interactive.*` | 60 minutes, 50 |
 | Runs | Scheduled runs at the same time, per person, longest run | `runs.unattended.*` | 4, 1, 30 minutes |
 | Runs | Document translations at the same time, model calls of one translation at the same time, longest translation | `documentTranslation.maxConcurrentJobs`, `callsPerJob`, `maxJobMinutes` | 4, 2, 120 minutes |
+| Runs | PDF accessibility repairs at the same time, files at the same time per repair, files per repair, pages per file, longest repair of one file | `pdfAccessibility.maxConcurrentJobs`, `filesAtOnce`, `maxFiles`, `maxPagesPerFile`, `maxMinutesPerFile` | 2, 2, 2,000, 2,000, 10 minutes |
 
 The audit log and the provenance records are listed under **Retention → More** with their period.
 Change the provenance period on **EU AI Act**. The audit log period has no admin page yet: set

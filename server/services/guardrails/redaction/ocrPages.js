@@ -8,80 +8,29 @@
  * Each recognised character gets a box on the page, so a scanned page is
  * reviewed and redacted like any other page.
  *
- * The language data ships with iHub (`@tesseract.js-data/*`, the small
- * "best_int" models) and is read from disk: nothing is downloaded, so this
- * works without internet access. Runs in the extraction pool
- * (`runRedactionPdf('ocr', …)`).
+ * The recognition itself is in `services/documents/ocr/textRecognition.js`.
+ * Runs in the extraction pool (`runRedactionPdf('ocr', …)`).
  *
  * @module services/guardrails/redaction/ocrPages
  */
 
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { createRequire } from 'node:module';
-import { threadId } from 'node:worker_threads';
-import { renderPreviewPage } from './pdfPages.js';
+import {
+  MAX_WIDTH,
+  OCR_DPI,
+  OCR_LANGUAGE_DIR,
+  OCR_LANGUAGES,
+  languageDirOf as folderOf,
+  startRecognition
+} from '../../documents/ocr/textRecognition.js';
 import { getContentsPath } from '../../../utils/contentsPath.js';
+import { renderPreviewPage } from './pdfPages.js';
 
-const require = createRequire(import.meta.url);
+export { OCR_DPI, OCR_LANGUAGE_DIR, OCR_LANGUAGES };
 
-/** The languages a page is read in. */
-export const OCR_LANGUAGES = Object.freeze(['eng', 'deu']);
-
-/** The resolution a page is drawn at for reading. */
-export const OCR_DPI = 300;
-
-/** The widest picture of a page that is read, in pixels (a poster stays readable in memory). */
-const MAX_WIDTH = 5000;
+export const languageDirOf = (base = getContentsPath(...OCR_LANGUAGE_DIR)) => folderOf(base);
 
 /** How much a word's box grows on each side, as a share of its height. */
 const WORD_PAD = 0.15;
-
-/** Where the folder with the language files is built, under iHub's own data. */
-export const OCR_LANGUAGE_DIR = ['data', 'tmp', 'ocr-languages'];
-
-let languageDir = null;
-
-/**
- * One folder with the language files, as tesseract.js wants them: links to
- * the files of the installed data packages, or copies where links fail. It
- * lives in iHub's data folder, which is writable wherever iHub runs (also
- * with a read-only root file system); the system's temp folder only when
- * that fails.
- *
- * @param {string} [base] - Tests
- */
-export function languageDirOf(base = getContentsPath(...OCR_LANGUAGE_DIR)) {
-  if (languageDir && fs.existsSync(languageDir)) return languageDir;
-  for (const dir of [base, path.join(os.tmpdir(), 'ihub-ocr-languages')]) {
-    try {
-      fs.mkdirSync(dir, { recursive: true });
-      for (const language of OCR_LANGUAGES) {
-        const file = `${language}.traineddata.gz`;
-        const source = require.resolve(`@tesseract.js-data/${language}/4.0.0_best_int/${file}`);
-        const target = path.join(dir, file);
-        if (fs.existsSync(target) && fs.statSync(target).size === fs.statSync(source).size)
-          continue;
-        // Made under a name of its own, then renamed into place: another
-        // thread doing the same at once never sees half a file.
-        const own = `${target}.${process.pid}-${threadId}`;
-        fs.rmSync(own, { force: true });
-        try {
-          fs.symlinkSync(source, own);
-        } catch {
-          fs.copyFileSync(source, own);
-        }
-        fs.renameSync(own, target);
-      }
-      languageDir = dir;
-      return dir;
-    } catch {
-      // Not writable: the next place.
-    }
-  }
-  throw new Error('No writable folder for the language data of text recognition');
-}
 
 /**
  * Where each character of a word starts and ends, in pixels. The letters'
@@ -179,25 +128,20 @@ export function textOfLines(lines, width, height) {
 export async function recognisePdfPage(bytes, { page, pageWidth }, deps = {}) {
   const width = Math.max(1, Math.min(MAX_WIDTH, Math.round((pageWidth / 72) * OCR_DPI)));
   const picture = await renderPreviewPage(bytes, { page, width });
-  const createWorker = deps.createWorker ?? (await import('tesseract.js')).default.createWorker;
-  const { OEM } = await import('tesseract.js').then(module => module.default);
-  const worker = await createWorker([...OCR_LANGUAGES], OEM.LSTM_ONLY, {
-    langPath: languageDirOf(),
-    gzip: true,
-    cacheMethod: 'none',
-    logger: () => {},
-    errorHandler: () => {}
+  const recognition = await startRecognition({
+    languageDir: getContentsPath(...OCR_LANGUAGE_DIR),
+    ...deps
   });
   try {
-    const { data } = await worker.recognize(picture.png, {}, { blocks: true });
-    const lines = (data.blocks || []).flatMap(block =>
-      (block.paragraphs || []).flatMap(paragraph => paragraph.lines || [])
-    );
+    const found = await recognition.read(picture.png);
+    // Not a page without text: nobody may take it for one that holds nothing to redact.
+    if (!found) throw new Error('The text recognition ended before the page was read');
+    const { lines, confidence } = found;
     return {
       ...textOfLines(lines, picture.width, picture.height),
-      confidence: Math.round(data.confidence ?? 0)
+      confidence: Math.round(confidence)
     };
   } finally {
-    await worker.terminate();
+    await recognition.close();
   }
 }

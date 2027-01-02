@@ -1,0 +1,199 @@
+#### does-not-read-a-line-across-two-columns-whose-gap-comes-back
+! the order in which a page is read: does not read a line across two columns whose gap comes back
+! In the file: The line above both columns ends where the first line of the second one ends.
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen. {de}
+  P We cook for everybody on all days of the week and
+  P The soup of the day 10 is
+  P The soup of the day 11 is served until the night.
+  P Guests can sit outside when the sun is out and it is warm.
+written: 6 tags 0906c3c4d9
+
+#### does-not-tear-a-sentence-at-the-blank-in-it
+! the order in which a page is read: does not tear a sentence at the blank in it
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  P Für die Verwertung steht eine Fläche von m² im Garten zur Verfügung.
+  P (zum Beispiel Beete)
+  P Datum Unterschrift
+written: 5 tags 6f6bc786b5
+
+#### goes-on-below-a-picture-before-it-reads-the-end-of-the
+! the order in which a page is read: goes on below a picture before it reads the end of the sentence in the next column
+"Der Garten am Fluss ist seit dem Frühjahr wieder offen. Viele Menschen kommen am Wochenende mit dem Rad oder zu Fuß und", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  P Der Garten am Fluss ist seit dem Frühjahr wieder offen. Viele Menschen kommen am Wochenende mit dem Rad oder zu Fuß und bleiben dort bis zum Abend auf der Wiese.
+  P Im Haus daneben gibt es Kaffee und Kuchen aus der Region, und im Sommer spielen dort jeden Freitag Gruppen aus der Stadt und dem ganzen Umland. Der Eintritt ist immer frei, eine Spende hilft dem Verein bei der Pflege der alten Bäume. Wer helfen möchte, meldet sich im Büro am Tor oder schreibt uns.
+  Figure
+  P Neu ist auch der Spielplatz am Ufer. Er ist aus Holz und hat eine Rutsche.
+written: 5 tags 378a1ca4c7
+
+#### keeps-the-last-line-of-a-paragraph-above-a-heading-with-its
+! the order in which a page is read: keeps the last line of a paragraph above a heading with its sentence
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  P In besonderen Fällen kann die Übernahme der ganzen Gebühr durch andere Personen beantragt werden.
+  P § 2
+  P Anmeldung und Aufnahme
+  P Anmeldungen nimmt das Büro der Schule während des ganzen Jahres entgegen und bestätigt sie danach mit einem Brief an die Familie.
+written: 6 tags dcc1741f5e
+
+#### keeps-the-sum-below-a-gap-in-the-table
+! amounts without lines around them: keeps the sum below a gap in the table
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", de-DE, PDF/UA-1, font-embedded
+page 1: looks-different
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  Table
+    | * Stadt | * 2023 | * 2024 | * 2025
+    | *row Ahlen | 2.100 € | 2.377 € | 2.654 €
+    | *row Beckum | 3.231 € | 3.508 € | 3.785 €
+    | *row Coesfeld | 4.362 € | 4.639 € | 4.160 €
+    | *row Detmold | 5.493 € | 5.770 € | 5.147 €
+    | *row Emsdetten | 6.624 € | 6.100 € | 6.278 €
+    | *row Freren | 7.755 € | 7.132 € | 7.409 €
+    | *row Summe | 27.500 € | 31.400 € | 36.900 €
+written: 45 tags 1b502c303e
+
+#### makes-a-head-of-years-that-stand-below-a-first-row
+! amounts without lines around them: makes a head of years that stand below a first row
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  Table
+    | *row Fläche in Hektar | 6.691 |  |
+  Table
+    | *  | * 2023 | * 2024 | * 2025
+    | *row Ahlen | 2.100 | 2.377 | 2.654
+    | *row Beckum | 3.231 | 3.508 | 3.785
+    | *row Coesfeld | 4.362 | 4.639 | 4.160
+    | *row Detmold | 5.493 | 5.770 | 5.147
+    | *row Emsdetten | 6.624 | 6.100 | 6.278
+    | *row Freren | 7.755 | 7.132 | 7.409
+written: 47 tags 951a4c617a
+
+#### puts-a-line-together-that-is-spread-to-the-full-width
+! the order in which a page is read: puts a line together that is spread to the full width
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  P Bei der Abholung oder dem Umtausch alter Behälter
+  P Vor der Abholung der alten Tonnen und vor dem Tausch zahlen Sie nur eine kleine Gebühr.
+written: 4 tags e2ea3adc5c
+
+#### reads-all-boxes-of-a-row-before-the-heading-on-the-bar
+! the order in which a page is read: reads all boxes of a row before the heading on the bar below them
+"Hinweise zur Zahlung", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  P Bis 360 Liter 40 Euro
+  P Bis 1100 Liter 67 Euro
+  P Mehr als das 96 Euro
+  H1 Hinweise zur Zahlung
+  P Einzug vom Konto Zahlung auf Rechnung
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+written: 8 tags 7257a4cdeb
+
+#### reads-an-address-to-its-end-before-the-persons-beside-it
+! the order in which a page is read: reads an address to its end before the persons beside it
+! In the file: Written line by line, as a table without lines does it.
+"Antrag auf Auskunft", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Antrag auf Auskunft
+  P Kreisamt Musterland Bauabteilung Seestraße 1
+  P 12345 Musterstadt
+  P Ansprechpartner:
+  P Frau Amsel
+  P Herr Buchfink Herr Dohle
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+written: 8 tags f279ff915d
+
+#### reads-each-field-with-the-name-above-it-not-all-names-first
+! the order in which a page is read: reads each field with the name above it, not all names first
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  P Vorname und Nachname
+  P
+  Form Vorname und Nachname
+  P Nummer des Amtes
+  P AB12345678
+  P Ihr Zeichen
+  P
+  Form Ihr Zeichen
+fields: Vorname und Nachname | Ihr Zeichen
+written: 10 tags e69e866502
+
+#### reads-each-of-two-headings-side-by-side-with-the-text-below
+! the order in which a page is read: reads each of two headings side by side with the text below it
+"Was im Frühjahr geschieht", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Was im Frühjahr geschieht
+  H2 Konzert mit Lesung
+  P Ein Abend mit Gedichten und Liedern aus dem alten Paris. Zwei Gäste lesen vor und spielen dazu auf der Geige und am Klavier.
+  H2 Tanz in der Halle
+  P Die Gruppe zeigt ihr neues Stück über das Meer. Danach sind alle eingeladen, mit den Tänzern zu reden und selbst zu tanzen.
+written: 6 tags cee994c49a
+
+#### reads-the-blanks-of-an-answer-beside-their-name
+! the order in which a page is read: reads the blanks of an answer beside their name
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  P Opening hours on Monday from __________ to __________
+  P Opening hours on Friday from __________ to __________
+  P Closed for holidays from __________ to __________
+written: 5 tags c9865b1d9b
+
+#### says-each-year-with-its-event-also-the-one-at-the-head-of-a
+! the order in which a page is read: says each year with its event, also the one at the head of a column
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | *row Die Stadt liegt am Fluss und hat 3 Brücken. | 1999 | Das neue Bad wird nach langer Bauzeit eröffnet.
+    | *row Die Stadt liegt am Fluss und hat 4 Brücken. |  | Darüber hat auch die Zeitung berichtet.
+    | *row Die Stadt liegt am Fluss und hat 5 Brücken. Die Stadt liegt am Fluss und hat 6 Brücken. Die Stadt liegt am Fluss und hat 7 Brücken. | 2004 | Der Verein feiert sein Fest mit vielen Gästen. Darüber hat auch die Zeitung berichtet.
+    | *row Die Stadt liegt am Fluss und hat 8 Brücken. | 2008 | Die Schule zieht in ein größeres Haus am Markt.
+    |  |  | *row Darüber hat auch die Zeitung berichtet.
+    | *row Die Stadt liegt am Fluss und hat 9 Brücken. |  |
+    | *row Die Stadt liegt am Fluss und hat 10 Brücken. Die Stadt liegt am Fluss und hat 11 Brücken. | 2013 | Der Park am See ist nun für alle offen. Darüber hat auch die Zeitung berichtet.
+    | *row Die Stadt liegt am Fluss und hat 12 Brücken. Die Stadt liegt am Fluss und hat 13 Brücken. Die Stadt liegt am Fluss und hat 14 Brücken. | 2019 | Die Stadt bekommt einen Preis für ihr Theater. Darüber hat auch die Zeitung berichtet.
+written: 35 tags 4625a535a6
+
+#### says-that-an-amount-no-longer-counts
+! text that is struck out: says that an amount no longer counts
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", de-DE, PDF/UA-1, font-embedded
+page 1: looks-different
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  P Die Kosten betragen
+  P gestrichen: 90.000,00 €
+  P 75.000,00 € im Jahr
+written: 6 tags 05ec566005
+
+#### strikes-out-a-name-with-a-hyphen-but-not-half-a-word
+! text that is struck out: strikes out a name with a hyphen, but not half a word
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  P gestrichen: Anna-Berg-Weg Der Weg heißt nun anders.
+written: 4 tags f007949e47
+
+#### strikes-out-a-name-with-a-hyphen-but-not-half-a-word-2
+! text that is struck out: strikes out a name with a hyphen, but not half a word
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  P Anna-Berg-Weg Der Weg heißt nun anders.
+written: 3 tags 5c3f2cde19
+
+#### takes-a-line-below-the-words-for-what-it-is
+! text that is struck out: takes a line below the words for what it is
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", de-DE, PDF/UA-1, font-embedded
+page 1: looks-different
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  P Die Kosten betragen
+  P 90.000,00 €
+  P 75.000,00 € im Jahr
+written: 5 tags 1c5f14c27d

@@ -1,0 +1,11 @@
+{
+  "looks": {
+    "0": [
+      {"verdict":"wrong","problems":["tables"],"harm":"small"},
+      "right"
+    ],
+    "1": [
+      "right"
+    ]
+  }
+}

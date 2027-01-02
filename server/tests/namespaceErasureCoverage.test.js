@@ -787,6 +787,13 @@ describe('the scan after a user deletion', () => {
         { original: Buffer.from('file'), segments: { segments: [] } }
       );
     });
+    defineSeed(['accessibility-repairs', 'accessibility-repair-files'], async owner => {
+      const { getAccessibilityRepairRepository } =
+        await import('../services/documents/accessibility/service/AccessibilityRepairRepository.js');
+      await getAccessibilityRepairRepository().create(owner, { name: 'a.pdf', status: 'done' }, [
+        { path: 'a.pdf', status: 'waiting', data: Buffer.from('file') }
+      ]);
+    });
     defineSeed('chat-exports', async owner => {
       const { getChatExportRepository } =
         await import('../services/chatExport/ChatExportRepository.js');

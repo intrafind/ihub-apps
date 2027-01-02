@@ -16,6 +16,9 @@ import NotFound from '../../../pages/error/NotFound';
 // Loaded only when a redaction app opens: most installs never show one.
 const RedactionApp = lazy(() => import('../../redaction/pages/RedactionApp'));
 const TranslationApp = lazy(() => import('../../translation/TranslationApp'));
+const AccessibilityRepairApp = lazy(
+  () => import('../../accessibility-repair/AccessibilityRepairApp')
+);
 const IFinderSearchPage = lazy(() => import('../../ifinder-search/IFinderSearchPage'));
 
 /**
@@ -119,6 +122,12 @@ function AppRouterWrapper() {
       return (
         <Suspense fallback={<LoadingSpinner />}>
           <TranslationApp app={app} />
+        </Suspense>
+      );
+    case 'accessibility-repair':
+      return (
+        <Suspense fallback={<LoadingSpinner />}>
+          <AccessibilityRepairApp app={app} />
         </Suspense>
       );
     case 'document-search':

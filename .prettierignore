@@ -45,3 +45,7 @@ server/systemSkills/web-artifacts/references/examples.md
 # JSON and compared byte for byte. Prettier folds short arrays onto one line, and
 # the reformatted file would no longer equal what the harness records.
 server/tests/golden/__goldens__/
+
+# Answers of a model for the repair of PDFs (docs/run-testing.md): one line for each
+# answer. Prettier would spread the 48 files over 2,700 lines.
+server/tests/fixtures/accessibility/

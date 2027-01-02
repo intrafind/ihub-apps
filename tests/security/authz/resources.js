@@ -28,7 +28,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { DENY, send, textFile, tinyPng, waitFor } from './harness.js';
+import { DENY, pdfFile, send, textFile, tinyPng, waitFor } from './harness.js';
 import {
   AUTHZ_USERS,
   SECRET_APP_ID,
@@ -358,6 +358,12 @@ export async function seedAlice(alice) {
     )
   ).id;
 
+  // A PDF repaired for accessibility: only its owner ever reaches it.
+  Object.assign(
+    ids,
+    await seedRepair(alice, ['Alice report', `${SECRET} first line`, 'A second line of hers'])
+  );
+
   // An export of her own chats, finished: only she ever reaches it.
   ids.chatExportId = (
     await json(await alice.post('/api/chat-exports', { data: {} }), 'chat export')
@@ -371,6 +377,42 @@ export async function seedAlice(alice) {
   );
 
   return ids;
+}
+
+export const REPAIRS = '/api/services/documents/accessibility-repairs';
+
+/**
+ * Repair a small PDF for accessibility, and wait until it is done.
+ *
+ * @param {import('@playwright/test').APIRequestContext} owner
+ * @param {string[]} lines - The text of its one page; the first line is large.
+ * @returns {Promise<{ repairId: string, repairFileId: string, repairOrder: number[] }>} The blocks
+ *   of page 1 in their order.
+ */
+export async function seedRepair(owner, lines) {
+  const { id: repairId } = await json(
+    await owner.post(REPAIRS, {
+      multipart: {
+        appId: 'repair-pdfs',
+        describePictures: 'false',
+        reviewPages: 'false',
+        files: await pdfFile('alice.pdf', lines)
+      }
+    }),
+    'PDF repair'
+  );
+  await waitFor(
+    async () => {
+      const record = await json(await owner.get(`${REPAIRS}/${repairId}`), 'repair');
+      if (record.status === 'failed') throw new Error('The PDF repair failed');
+      return record.status === 'done';
+    },
+    { what: 'the repair of a PDF', timeoutMs: 60_000 }
+  );
+  const { items } = await json(await owner.get(`${REPAIRS}/${repairId}/files`), 'repair files');
+  const page = `${REPAIRS}/${repairId}/files/${items[0].id}/pages/1`;
+  const { blocks } = await json(await owner.get(page), 'page of a repair');
+  return { repairId, repairFileId: items[0].id, repairOrder: blocks.map(({ id }) => id) };
 }
 
 /**
@@ -409,7 +451,13 @@ export async function aliceSnapshot(alice, ids) {
   const agentMemory = await read(`/api/agents/${ids.agentId}/memory`);
   const redaction = await read(`/api/redaction-jobs/${ids.redactionJobId}`);
   const chatExport = await read(`/api/chat-exports/${ids.chatExportId}`);
+  const repair = await read(`${REPAIRS}/${ids.repairId}`);
+  const repairFile = await read(`${REPAIRS}/${ids.repairId}/files/${ids.repairFileId}`);
+  const repairPage = await read(`${REPAIRS}/${ids.repairId}/files/${ids.repairFileId}/pages/1`);
   return {
+    repair: [repair.status, repair.body?.status, repair.body?.updatedAt],
+    repairFile: [repairFile.status, repairFile.body?.title, repairFile.body?.revision],
+    repairPage: [repairPage.status, repairPage.body?.blocks?.map(({ id }) => id)],
     chatExport: [chatExport.status, chatExport.body?.status, chatExport.body?.files],
     redaction: [redaction.status, redaction.body?.id],
     agent: [agent.status, agent.body?.name, agent.body?.goal, agent.body?.version],
@@ -1034,6 +1082,31 @@ export const RESOURCES = [
         params: { id: 'redactionJobId' },
         ownerSkip: 'exists only once the job is redacted, which the attack on _apply must not do'
       }
+    ]
+  },
+  {
+    name: 'PDF repaired for accessibility (owner only)',
+    params: { id: 'repairId', fileId: 'repairFileId', page: 'firstPage' },
+    routes: [
+      { route: `GET ${REPAIRS}/:id` },
+      { route: `DELETE ${REPAIRS}/:id` },
+      { route: `POST ${REPAIRS}/:id/_cancel`, data: {} },
+      { route: `POST ${REPAIRS}/:id/_resume`, data: {} },
+      { route: `GET ${REPAIRS}/:id/report` },
+      { route: `GET ${REPAIRS}/:id/archive` },
+      { route: `GET ${REPAIRS}/:id/files` },
+      { route: `GET ${REPAIRS}/:id/files/:fileId` },
+      { route: `PATCH ${REPAIRS}/:id/files/:fileId`, data: { title: 'pwned' } },
+      { route: `GET ${REPAIRS}/:id/files/:fileId/reading-list` },
+      { route: `GET ${REPAIRS}/:id/files/:fileId/pages/:page` },
+      {
+        // What alice herself could send: only the access check refuses it.
+        route: `POST ${REPAIRS}/:id/files/:fileId/pages/:page/_correct`,
+        headers: { 'if-match': '"0"' },
+        data: ids => ({ order: [...ids.repairOrder].reverse() })
+      },
+      { route: `GET ${REPAIRS}/:id/files/:fileId/result` },
+      { route: `GET ${REPAIRS}/:id/files/:fileId/original` }
     ]
   },
   {

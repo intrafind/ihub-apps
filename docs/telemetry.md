@@ -310,6 +310,8 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `execute_tool {tool}` | a tool call in the agent loop. A tool an MCP server or A2A agent reports at runtime is named `mcp` / `a2a`; a tool the app does not offer `unknown` | `gen_ai.tool.name`, `gen_ai.tool.call.id`, `tool.origin`, `tool.outcome`, `ihub.result.count`, `ihub.result.bytes` |
 | `workflow.run` | one segment of a workflow execution. A run that resumes (after a human decision, a checkpoint, a restart) starts a **new trace with a span link** to the segment before. For a step-based workflow the link also survives a restart and a change of server process | `ihub.workflow.id`, `ihub.workflow.execution_id`, `ihub.workflow.resumed`, `ihub.workflow.started_by`, `ihub.workflow.status` |
 | `workflow.node {node.type}` | one node or step attempt; inside a **For each**, one per item and step | `ihub.workflow.node.type`, `ihub.workflow.node.id` (not for a plan an agent wrote itself), `ihub.retry.attempt`, `ihub.workflow.item` and `ihub.workflow.round` in a **For each** |
+| `repair_pdf_accessibility` | one run of a PDF accessibility repair, always a new trace; its model calls are children | `ihub.pdf_accessibility.files` (how many files), `error.type` |
+| `check_pdf veraPDF` (CLIENT) | the automatic check of one repaired PDF by a veraPDF service | `server.address`, `error.type` |
 | `translate_document` | one run of a document translation, always a new trace; its model calls are children | `ihub.translation.format`, `ihub.translation.outcome` |
 | `scheduled_task.run` | a scheduled task run, always a new trace | `app.id`, `ihub.trigger.type` |
 | `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog), `facet_values` (the values of one terms facet of the iFinder browser), `facet_entries` (the children of one folder of a folder facet, read from iFinder's internal searchbar API `getfacetentries`); `access_probe` is reserved for a later browser call; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
@@ -624,6 +626,27 @@ Document translation (see [Document translation](document-translation.md)):
   format and `ihub.translation.finding` (`numbersDiffer`, `untranslated`, `textOffSlide`, …). A
   sudden rise of `untranslated` means the model no longer follows the instructions
 
+PDF accessibility repair (see [PDF accessibility](pdf-accessibility.md)):
+
+- `ihub.pdf_accessibility.duration` - histogram (seconds) of one run of a repair with all its
+  files, by `ihub.pdf_accessibility.outcome` (`done`, `failed`, `cancelled`, `handedOver`: the rest
+  waits, so that the repair of another person has a turn)
+- `ihub.pdf_accessibility.file.duration` - histogram (seconds) of the repair of one PDF, by
+  outcome (`done`, `needsPerson`, `refused`, `failed`). Many `failed` files mean that the limits
+  for time or memory are too low for these files
+- `ihub.pdf_accessibility.pages` - counter of the pages of repaired PDFs
+- `ihub.pdf_accessibility.pages_to_check` - counter of those a person has to look at
+- `ihub.pdf_accessibility.page_steps` - counter of pages by `ihub.pdf_accessibility.step` and outcome:
+  - `scan`: scanned pages, as `read`, `empty` (no text found), `skipped` (no time left for the file) or
+    `failed`. Any `failed` pages mean that text recognition does not work on this server
+  - `review`: what a model said about how a page is read: `confirmed`, `corrected`, `doubted` (goes to a
+    person), `unfounded` (called wrong, but without a mistake that could be checked), `small` (a mistake
+    that keeps nobody from understanding the page), `skipped` (nothing to look at), `failed` (no answer).
+    Many `failed` pages mean that the model is not reachable or a limit is used up
+  - `correction`: what people corrected: `saved`, `refused` (a step was not possible), `outdated` (the
+    file was corrected elsewhere meanwhile), `failed`. Many `refused` corrections mean that the app offers
+    steps that the server does not take
+
 Each scheduled run keeps its own trace (`scheduled_task.run`); a run settled as interrupted logs a
 warning with its run id.
 
@@ -637,7 +660,7 @@ Capacity and dependencies:
 - `ihub.outbound.request.duration` - histogram (seconds, until the response headers) of every
   outbound request through `httpFetch`, by `ihub.dependency.kind` (`llm`, `ifinder`, `iassistant`,
   `idp`, `search`, `web`, `integration`, `watermark` (text watermark detection at the model image
-  or a Model Gateway), `tool_hook` (an admin's tool hook), `guardrail` (a guardrail's check service), `ocr` (an OCR service), `pdf_conversion` (the
+  or a Model Gateway), `tool_hook` (an admin's tool hook), `guardrail` (a guardrail's check service), `ocr` (an OCR service), `pdf_check` (veraPDF, for [repaired PDFs](pdf-accessibility.md)), `pdf_conversion` (the
   [PDF preview](pdf-preview.md)), …, `other`) and `error.type` (`http_<status>`, `tls`,
   `connection_refused`, `dns`, `timeout`, `network`). Requests to the S3 blob storage are kind
   `storage`. For an object read the measurement ends at the response headers: a body that stalls

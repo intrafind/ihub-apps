@@ -910,6 +910,28 @@ export const TRANSLATION_ERROR_CODES = Object.freeze({
   TRANSLATION_TIMED_OUT: 504
 });
 
+/** Codes of the PDF accessibility repair (`server/routes/accessibilityRepairs.js`). */
+export const REPAIR_ERROR_CODES = Object.freeze({
+  REPAIR_NOT_FOUND: 404,
+  REPAIR_FILE_NOT_FOUND: 404,
+  /** The upload, or its archives unpacked, are over the limit of the installation. */
+  REPAIR_TOO_LARGE: 413,
+  REPAIR_TOO_MANY_FILES: 413,
+  REPAIR_NOTHING_TO_REPAIR: 400,
+  REPAIR_ARCHIVE_UNREADABLE: 400,
+  REPAIR_LIMIT_REACHED: 409,
+  REPAIR_ALREADY_STARTED: 409,
+  /** Its files took far longer than their pages explain. */
+  REPAIR_OUT_OF_TIME: 503,
+  /** The file is not repaired yet, or could not be. */
+  REPAIR_FILE_NOT_READY: 409,
+  REPAIR_PAGE_NOT_FOUND: 404,
+  /** The copy could not be written with the last changes, so its pages cannot be corrected now. */
+  REPAIR_PAGE_NOT_READY: 409,
+  /** A step would lose a text or does not fit the page. `details.reasons` has the codes. */
+  REPAIR_CORRECTION_REFUSED: 409
+});
+
 /** Codes of the export of chats (`server/services/chatExport`). */
 export const CHAT_EXPORT_ERROR_CODES = Object.freeze({
   CHAT_EXPORT_NOT_FOUND: 404,
@@ -970,6 +992,7 @@ export const API_ERROR_CODES = Object.freeze({
   ...USER_WORKFLOW_ERROR_CODES,
   ...AGENT_ERROR_CODES,
   ...TRANSLATION_ERROR_CODES,
+  ...REPAIR_ERROR_CODES,
   ...CHAT_EXPORT_ERROR_CODES,
   ...GOVERNANCE_ACCESS_ERROR_CODES
 });

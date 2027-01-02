@@ -679,7 +679,15 @@ const baseAppConfigSchema = z.object({
 
   // App type - defaults to 'chat' for backward compatibility
   type: z
-    .enum(['chat', 'redirect', 'iframe', 'redaction', 'translation', 'document-search'])
+    .enum([
+      'chat',
+      'redirect',
+      'iframe',
+      'redaction',
+      'translation',
+      'accessibility-repair',
+      'document-search'
+    ])
     .optional()
     .prefault('chat'),
 

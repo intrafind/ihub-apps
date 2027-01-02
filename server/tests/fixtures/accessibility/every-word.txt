@@ -1,0 +1,24 @@
+#### are-said-by-their-colour-and-need-nobody
+! small traffic lights beside the values of a table: are said by their colour, and need nobody
+"Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke gestellt, damit alle Menschen dort auch an", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Vorhaben | * Ausgaben
+    | *row Wege | 36,7%
+    | *row Bäume | 70,3%
+    | *row Brücken | 12,5%
+    | *row Spielplätze | 75,1%
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke gestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz steht.
+pictures in cells: Punkt, grün | Punkt, gelb | Punkt, grün | Punkt, gelb
+written: 28 tags f03ef4df10
+
+#### says-a-dot-with-what-it-stands-for
+! signs that are explained: says a dot with what it stands for
+"Zeichenerklärungen", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Zeichenerklärungen
+  P 0 weniger als die Hälfte von 1, jedoch mehr als nichts
+  P . Zahlenwert unbekannt oder geheim zu halten x Aussage nicht sinnvoll
+  P / keine Angabe, da nicht genau genug
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke gestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz steht.
+written: 6 tags 74f87526de

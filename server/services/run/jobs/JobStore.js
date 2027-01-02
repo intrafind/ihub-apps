@@ -126,6 +126,7 @@ export const RECIPE_FIELDS = Object.freeze([
   'integrationIds',
   'agentProfileId',
   'translationId',
+  'repairId',
   'exportId'
 ]);
 
@@ -243,6 +244,7 @@ export function recipeOf(recipe) {
     integrationIds: optional(recipe.integrationIds, idList, 'recipe.integrationIds'),
     agentProfileId: optional(recipe.agentProfileId, id, 'recipe.agentProfileId'),
     translationId: optional(recipe.translationId, id, 'recipe.translationId'),
+    repairId: optional(recipe.repairId, id, 'recipe.repairId'),
     exportId: optional(recipe.exportId, id, 'recipe.exportId')
   });
 }

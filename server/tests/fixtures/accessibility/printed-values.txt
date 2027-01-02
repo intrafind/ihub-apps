@@ -1,0 +1,23 @@
+#### are-seen-beside-a-white-shape-that-is-turned
+! the values that are written in a chart: are seen beside a white shape that is turned
+! In the file: A narrow white mark that is turned: its box reaches over the number, the mark does not.
+"The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way a", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way at the brook stays closed this year.
+  P 4711
+written: 3 tags 6763b41e06
+
+#### is-not-read-when-nobody-can-see-it-and-is-no-lost-text
+! the message of an office program in place of a picture: is not read when nobody can see it, and is no lost text
+"The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way a", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way at the brook stays closed this year.
+written: 2 tags 3350a5ad17
+
+#### is-read-when-it-is-as-large-as-other-text
+! the message of an office program in place of a picture: is read when it is as large as other text
+"The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way a", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way at the brook stays closed this year.
+  P Das Bild kann nicht angezeigt werden.
+written: 3 tags 6116bbd88a

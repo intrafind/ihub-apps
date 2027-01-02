@@ -183,7 +183,6 @@
           "preferredStyle?": "string",
           "projects?": "array",
           "prompt?": "object",
-          "redactionConfig?": "object",
           "rendererConfig?": "object",
           "requiredFeatures?": "array",
           "sendChatHistory": "boolean",
@@ -2699,7 +2698,7 @@
           "default": "boolean|null|number",
           "effective": "object",
           "id": "string",
-          "manageAt": "null|string",
+          "manageAt": "null",
           "max": "null|number",
           "min": "null|number",
           "none": "null|string",
@@ -4156,6 +4155,7 @@
           "ocr": "object",
           "oidcAuth": "object",
           "opensearch": "object",
+          "pdfAccessibility": "object",
           "projects": "object",
           "provenance": "object",
           "proxy": "object",
@@ -7891,6 +7891,44 @@
   },
   "GET /api/schedules/_apps/:appId/tools": {
     "skipped": "its parent path is not a readable list"
+  },
+  "GET /api/services/documents/accessibility-repairs": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/services/documents/accessibility-repairs/:id": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/accessibility-repairs/:id/archive": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/accessibility-repairs/:id/files": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/accessibility-repairs/:id/files/:fileId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/accessibility-repairs/:id/files/:fileId/original": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/accessibility-repairs/:id/files/:fileId/pages/:page": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/accessibility-repairs/:id/files/:fileId/reading-list": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/accessibility-repairs/:id/files/:fileId/result": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/services/documents/accessibility-repairs/:id/report": {
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/services/documents/translations": {
     "status": 403,

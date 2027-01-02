@@ -8,6 +8,7 @@
  * came back.
  */
 
+import { createRequire } from 'node:module';
 import { request as playwrightRequest } from '@playwright/test';
 import { AUTHZ_USERS } from './principals.js';
 
@@ -97,6 +98,22 @@ export async function send(context, { method, url, data, multipart, headers, tim
 /** A text file for a multipart upload. */
 export function textFile(name, content) {
   return { name, mimeType: 'text/plain', buffer: Buffer.from(content, 'utf8') };
+}
+
+/** A PDF of one page with these lines for a multipart upload, the first one large. */
+export async function pdfFile(name, lines) {
+  // A dependency of the server.
+  const { PDFDocument } = createRequire(new URL('../../../server/package.json', import.meta.url))(
+    'pdf-lib'
+  );
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([595, 842]);
+  const font = await doc.embedFont('Helvetica');
+  lines.forEach((text, at) => {
+    // A gap after each line: every one is a block of its own.
+    page.drawText(text, { x: 72, y: 760 - at * 60, size: at ? 11 : 24, font });
+  });
+  return { name, mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) };
 }
 
 /** A 1×1 PNG, for the OCR job. */

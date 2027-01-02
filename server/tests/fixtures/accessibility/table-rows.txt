@@ -1,0 +1,128 @@
+#### are-the-rows-of-a-table
+! coloured bands with several lines in each column: are read column by column, and the page goes to a person
+"Höfe im Landkreis", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-order
+  H1 Höfe im Landkreis
+  H2 Hof
+  H2 Wertstoffhof Ahlen
+  P Am Bahnhof 5 48305 Ahlen
+  H2 Wertstoffhof Beckum
+  P Am Bahnhof 6
+  P 48306 Beckum
+  H2 Wertstoffhof Coesfeld
+  P Am Bahnhof 8
+  P 48308 Coesfeld
+  H2 Wertstoffhof Detmold
+  P Am Bahnhof 7
+  P 48307 Detmold
+  H2 Was er annimmt
+  P Altpapier, Glas Grünschnitt Sperrmüll
+  P Altpapier, Glas Grünschnitt Sperrmüll
+  P Altpapier, Glas Grünschnitt Sperrmüll
+  P Altpapier, Glas Grünschnitt Sperrmüll
+  H2 Öffnungszeiten
+  P Montag 8 bis 12 Uhr Freitag 9 bis 17 Uhr Samstag 9 bis 12 Uhr
+  P Montag 8 bis 12 Uhr Freitag 9 bis 17 Uhr Samstag 9 bis 12 Uhr
+  P Montag 8 bis 12 Uhr Freitag 9 bis 17 Uhr Samstag 9 bis 12 Uhr
+  P Montag 8 bis 12 Uhr Freitag 9 bis 17 Uhr Samstag 9 bis 12 Uhr
+written: 24 tags 6e8c4d6d88
+
+#### has-its-columns-and-the-names-over-two-of-them
+! a table whose level lines are drawn cell by cell: has its columns, and the names over two of them
+"Abfälle in den Gemeinden", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Abfälle in den Gemeinden
+  Table
+    | * 2h Gemeinde | * 2w Hausmüll | * 2w davon
+    | * Tonnen | * Kilo je Kopf | * Glas | * Papier
+    | *row Ahlen | 512 | 903 | 394 | 785
+    | *row Beckum | 325 | 716 | 207 | 598
+    | *row Coesfeld | 138 | 529 | 920 | 411
+    | *row Detmold | 851 | 342 | 733 | 224
+    | *row Emsdetten | 664 | 155 | 546 | 937
+    | *row Freren | 477 | 868 | 359 | 750
+    | *row Greven | 290 | 681 | 172 | 563
+written: 56 tags 8c77b6bf56
+
+#### in-a-cell-over-all-columns-is-the-head-of-none-of-them
+! the title of a table: in a cell over all columns is the head of none of them
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Caption Gebührenordnung der Stadt Musterau
+  Table
+    | * Art | * 2029 | * 2030 | * 2031
+    | *row Ahlen | 512 | 903 | 394
+    | *row Beckum | 325 | 716 | 207
+    | *row Coesfeld | 138 | 529 | 920
+    | *row Detmold | 851 | 342 | 733
+    | *row Emsdetten | 664 | 155 | 546
+    | *row Freren | 477 | 868 | 359
+    | *row Greven | 290 | 681 | 172
+written: 45 tags a45b0e9764
+
+#### is-not-joined-with-the-name-of-a-group-above-it
+! the name of a row over two lines: is not joined with the name of a group above it
+"Haushalt der Stadt", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Haushalt der Stadt
+  Table
+    | * Art | * 2029 | * 2030 | * 2031
+    | *row Einnahmen |  |  |
+    | *row darunter Steuern | 325 | 716 | 207
+    | *row Gebühren | 138 | 529 | 920
+    | *row Mieten | 851 | 342 | 733
+    | *row Zinsen | 664 | 155 | 546
+    | *row Spenden | 477 | 868 | 359
+written: 40 tags c8d74b4ddb
+
+#### is-not-made-of-a-list-with-boxes-in-front-of-the-texts
+! a table of ticks without lines: is not made of a list with boxes in front of the texts
+"x Der Antrag Nummer 1 liegt vor x Der Antrag Nummer 2 liegt vor x Der Antrag Nummer 3 liegt vor x Der Antrag Nummer 4 li", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P x Der Antrag Nummer 1 liegt vor x Der Antrag Nummer 2 liegt vor x Der Antrag Nummer 3 liegt vor x Der Antrag Nummer 4 liegt vor x Der Antrag Nummer 5 liegt vor x Der Antrag Nummer 6 liegt vor x Der Antrag Nummer 7 liegt vor x Der Antrag Nummer 8 liegt vor
+written: 2 tags 65412e06d8
+
+#### is-one-with-the-values-beside-its-line
+! the name of a row over two lines: is one, with the values beside its first or its last line
+"Haushalt der Stadt", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Haushalt der Stadt
+  Table
+    | * Art | * 2029 | * 2030 | * 2031
+    | *row Zuweisungen vom Land für die laufende Verwaltung | 512 | 903 | 394
+    | *row Steuern | 325 | 716 | 207
+    | *row Entgelte für öffentliche Leistungen und Räume | 138 | 529 | 920
+    | *row Kostenerstattung | 851 | 342 | 733
+    | *row Abschreibungen auf Gebäude, Wege und Plätze | 664 | 155 | 546
+    | *row Personal | 477 | 868 | 359
+written: 40 tags 7d019bd1c3
+
+#### is-one-with-the-values-beside-its-line-2
+! the name of a row over two lines: is one, with the values beside its first or its last line
+"Haushalt der Stadt", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Haushalt der Stadt
+  Table
+    | * Art | * 2029 | * 2030 | * 2031
+    | *row Zuweisungen vom Land für die laufende Verwaltung | 512 | 903 | 394
+    | *row Steuern | 325 | 716 | 207
+    | *row Entgelte für öffentliche Leistungen und Räume | 138 | 529 | 920
+    | *row Kostenerstattung | 851 | 342 | 733
+    | *row Abschreibungen auf Gebäude, Wege und Plätze | 664 | 155 | 546
+    | *row Personal | 477 | 868 | 359
+written: 40 tags 6fdbc96d87
+
+#### tells-each-tick-with-its-column-and-the-name-over-several
+! a table of ticks without lines: goes to a person when the ticks of two columns come out in one cell
+"Angebot der Häuser", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P Angebot der Häuser
+  Table
+    | *  | * Zugang | *  | * Ausstattung | *
+    | *row Haus | Rampe Aufzug | WLAN | Küche | Garten
+    | *row Nordhaus | x x |  | x |
+    | *row Südhaus | x | x |  | x
+    | *row Westhaus | x | x | x |
+    | *row Osthaus | x |  | x | x
+    | *row Neubau | x | x |  | x
+written: 51 tags b0782b1eb6

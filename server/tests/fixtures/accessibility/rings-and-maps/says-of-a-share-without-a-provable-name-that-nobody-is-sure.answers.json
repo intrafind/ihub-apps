@@ -1,0 +1,5 @@
+{
+  "pictures": [
+    {"page":0,"box":[210,470,390,650],"answer":{"kind":"chart","description":"Anteile der Wege.","unit":"%","values":[{"series":"","category":"Auto","value":"50","from":"label"},{"series":"","category":"Bus","value":"25","from":"label"},{"series":"","category":"Rad","value":"25","from":"label"}],"sure":true}}
+  ]
+}

@@ -448,6 +448,20 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'pdfAccessibility',
+    name: {
+      en: 'PDF accessibility repair',
+      de: 'PDF-Dateien für Screenreader aufbereiten'
+    },
+    description: {
+      en: 'People can upload PDF files or a whole ZIP archive and get copies that look the same and that screen readers can follow: headings, tables, reading order, language, form fields and picture descriptions. Pages a person has to check are listed. Turns on apps of the type "Repair PDFs for accessibility". Files are kept for a limited time (Admin → Limits & retention)',
+      de: 'PDF-Dateien oder ein ganzes ZIP-Archiv hochladen und Kopien zurückbekommen, die gleich aussehen und denen Screenreader folgen können: Überschriften, Tabellen, Lesereihenfolge, Sprache, Formularfelder und Bildbeschreibungen. Seiten, die ein Mensch prüfen muss, werden aufgelistet. Schaltet Apps vom Typ „PDF-Dateien für Screenreader aufbereiten“ ein. Die Dateien werden begrenzte Zeit aufbewahrt (Admin → Limits & Aufbewahrung)'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'pptxScripts',
     name: {
       en: 'Presentations from scripts',
