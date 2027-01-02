@@ -926,6 +926,12 @@ class Correction {
     ];
   }
 
+  /** A text that is not read yet, without what only the list of the page needs: its lines. */
+  unread(number) {
+    const { role, text, box, content } = this.entry(number);
+    return { node: { role, text, box, content } };
+  }
+
   /**
    * What goes into a table that is laid again: the rows of the one table that also stands on other
    * pages, and the cells and texts of this page as `sources`.
@@ -937,8 +943,7 @@ class Correction {
     let base = null;
     let kept = { earlier: [], later: [] };
     for (const id of ids) {
-      const block = this.entry(id);
-      const { node } = this.shown.has(id) || id === 0 ? this.one(id) : { node: block };
+      const { node } = this.shown.has(id) || id === 0 ? this.one(id) : this.unread(id);
       if (node.role !== 'Table') {
         if (!TEXTS.has(node.role) && node.role !== 'Figure') refuse('wrong-kind');
         sources.push({ node, id });

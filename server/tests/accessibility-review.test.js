@@ -666,6 +666,34 @@ describe('tables that are laid again', () => {
     assert.equal(readingView(plan, pages).at(-1).text, 'Without heating.');
   });
 
+  it('can keep a plan in which a text beside the table was not read before', async () => {
+    const pages = await drawn(COSTS);
+    const leaf = leafOf(pages);
+    const texts = [...new Set(COSTS.slice(1, -1).map(([text]) => text))];
+    const plan = planOf(
+      pages,
+      texts.map(start => leaf(0, start))
+    );
+    const view = blocksOf(plan, pages)[0];
+    const at = start =>
+      [...view.blocks, ...view.hidden].find(({ text }) => text.startsWith(start)).number;
+    assert.ok(view.hidden.some(({ number }) => number === at('Without')));
+    const { isChanged, refused } = applyReview(plan, pages, view, {
+      ...NOTHING,
+      ...lay({
+        blocks: [...texts, 'Without'].map(at),
+        columns: ['Rent', '700', '690'].map(at),
+        rows: ['Plan', 'Staff', 'Rent'].map(at),
+        out: [at('Without')]
+      })
+    });
+    assert.deepEqual([isChanged, refused], [true, []]);
+    // A plan is stored as text: the lines of the list lead back to their block.
+    assert.doesNotMatch(JSON.stringify(plan), /"lines"/);
+    normalizePlan(plan, pages);
+    assert.equal(readingView(plan, pages).at(-1).text, 'Without heating.');
+  });
+
   it('takes no row of numbers out of a table, and says why', async () => {
     const pages = await drawn([...COSTS.slice(0, -1), ['Sum', 60, 600], ['790', 230, 600]]);
     const leaf = leafOf(pages);
