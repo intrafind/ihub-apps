@@ -318,7 +318,13 @@ describe('a model on two servers', () => {
     // Also when a call moves from one to the other.
     gpus[0].behaviour = 'reset';
     gpus[1].requests = [];
-    for (const chat of ['a', 'b', 'd', 'e']) await ask(own, chat);
+    // The ports differ in every run, and with them the server a chat belongs to.
+    const chats = Array.from({ length: 50 }, (_, at) => `chat-${at}`);
+    await ask(
+      own,
+      chats.find(chat => serversOf(chat)[0] === gpus[0])
+    );
+    assert.equal(gpus[1].requests.length, 1);
     assert.ok(gpus[1].requests.every(({ body }) => JSON.parse(body).model === 'qwen'));
     assert.ok(gpus[0].requests.length > 1);
   });
