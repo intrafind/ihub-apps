@@ -7,7 +7,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { rgb } from 'pdf-lib';
 import {
   blocksIn,
   joinedLines,
@@ -20,35 +20,23 @@ import {
   wordsOf
 } from '../services/documents/accessibility/service/describePictures.js';
 import { picturesOf } from '../services/documents/accessibility/service/pagePictures.js';
+import { allIn, figuresOf, pictureBelowProse, reasonsOf } from './helpers/repairedPdf.js';
 
-const PROSE = [
-  'The office is open on every working day from eight in the morning',
-  'and nobody has to wait for longer than a few minutes at the counter.'
-];
 const BLACK = rgb(0, 0, 0);
 
-/** A page with two lines of prose and what `draw` adds to it. */
-async function pageOf(draw) {
-  const doc = await PDFDocument.create();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const page = doc.addPage([595, 842]);
-  const write = (text, x, y, size = 9) => page.drawText(text, { x, y, size, font });
-  const line = (x, y, toX, toY) =>
-    page.drawLine({ start: { x, y }, end: { x: toX, y: toY }, thickness: 0.7, color: BLACK });
-  const box = (texts, x, y, width = 110, height = 40) => {
-    page.drawRectangle({ x, y, width, height, borderWidth: 0.7, borderColor: BLACK });
-    texts.forEach((text, at) => write(text, x + 8, y + height - 14 - 12 * at));
-  };
-  PROSE.forEach((text, at) => write(text, 60, 780 - 14 * at, 11));
-  draw({ doc, page, write, line, box });
-  return new Uint8Array(await doc.save({ useObjectStreams: false }));
-}
+/** A page with two lines of prose and what `draw` adds to it; `box` draws one with its words. */
+const pageOf = draw =>
+  pictureBelowProse(tools => {
+    const box = (texts, x, y, width = 110, height = 40) => {
+      tools.box(x, y, width, height);
+      texts.forEach((text, at) => tools.write(text, x + 8, y + height - 14 - 12 * at));
+    };
+    return draw({ ...tools, box });
+  });
 
-const allOf = nodes => nodes.flatMap(node => [node, ...allOf(node.children || [])]);
-const figuresOf = ({ plan }) => allOf(plan.children).filter(({ role }) => role === 'Figure');
-const reasonsOf = ({ report }) => report.needsPerson.flatMap(({ reasons }) => reasons);
 const textOutside = ({ plan }) =>
-  allOf(plan.children)
+  plan.children
+    .flatMap(allIn)
     .filter(({ role }) => role !== 'Figure')
     .map(({ text }) => text || '')
     .join(' ');

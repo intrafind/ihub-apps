@@ -7,63 +7,23 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, PDFName, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PDFName } from 'pdf-lib';
 import { readCharacterMap } from '../services/documents/accessibility/engine/fonts/characterMaps.js';
 import { keptMetadata } from '../services/documents/accessibility/engine/oldMetadata.js';
 import { headOf } from '../services/documents/accessibility/engine/structure/nodes.js';
 import { withRowsInGaps } from '../services/documents/accessibility/engine/structure/rowGaps.js';
 import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
+import { fileOf, heardOf } from './helpers/repairedPdf.js';
 
 const TOWNS = ['Ahlen', 'Beckum', 'Coesfeld', 'Detmold', 'Emsdetten', 'Freren', 'Greven', 'Hamm'];
 const valueOf = (row, column, page = 0) => ((page * 77 + row * 113 + column * 271) % 900) + 100;
 
-/** A file; `draw` gets a function that adds a page with helpers to draw on it. */
-async function drawn(draw) {
-  const doc = await PDFDocument.create();
-  const plain = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  let fields = 0;
-  const addPage = () => {
-    const page = doc.addPage([595, 842]);
-    const left = (text, x, y, { size = 10, isBold = false } = {}) =>
-      page.drawText(String(text), { x, y, size, font: isBold ? bold : plain });
-    const right = (text, x, y) => left(text, x - plain.widthOfTextAtSize(String(text), 10), y);
-    const line = (x0, y0, x1, y1) =>
-      page.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness: 0.7 });
-    const add = (kind, x, y, width, height) => {
-      const field = doc.getForm()[kind](`Field${(fields += 1)}`);
-      field.addToPage(page, { x, y, width, height, borderWidth: 0 });
-    };
-    const write = (x, y, width = 220, height = 16) => add('createTextField', x, y, width, height);
-    const tick = (x, y) => add('createCheckBox', x, y, 10, 10);
-    const ground = (x, y, width, height) =>
-      page.drawRectangle({ x, y, width, height, color: rgb(0.9, 0.9, 0.9) });
-    return { left, right, line, write, tick, ground };
-  };
-  draw(addPage);
-  return doc.save();
-}
-
-const allIn = node => [node, ...(node.children || []).flatMap(allIn)];
-const textIn = node => node.text ?? (node.children || []).map(textIn).join(' ').trim();
-
+/** What is heard of a file; `draw` gets a function that adds a page. */
 async function planOf(draw) {
-  const { plan, report } = await repairPdf(await drawn(draw), { fileName: 'test.pdf' });
-  const nodes = plan.children.flatMap(allIn);
-  const tables = nodes.filter(({ role }) => role === 'Table');
-  return {
-    plan,
-    reasons: report.needsPerson.flatMap(page => page.reasons),
-    text: plan.children.map(textIn).join('\n').replace(/\s+/g, ' '),
-    /** For each table its rows, for each row its texts; a head has a `*`. */
-    tables: tables.map(table =>
-      allIn(table)
-        .filter(({ role }) => role === 'TR')
-        .map(row => row.children.map(cell => `${cell.role === 'TH' ? '*' : ''}${textIn(cell)}`))
-    ),
-    names: nodes.filter(({ role }) => role === 'Form').map(({ label = '' }) => label)
-  };
+  const result = await heardOf(await fileOf(draw));
+  const fields = result.nodes.filter(({ role }) => role === 'Form');
+  return { ...result, names: fields.map(({ label = '' }) => label) };
 }
 
 describe('titles of several lines that come back', () => {
@@ -139,7 +99,7 @@ describe('tables with few lines', () => {
 
   it('gives each name its row when the names stand in one long cell', async () => {
     const { tables } = await planOf(addPage => {
-      const { left, right, line, ground } = addPage();
+      const { left, right, line, area } = addPage();
       const names = ['Schools', 'Roads', 'of which:', 'Bridges', 'Water', 'Culture', 'Sports'];
       left('Task', 64, 704, { isBold: true });
       ['2019', '2020', '2021'].forEach((year, at) =>
@@ -155,7 +115,7 @@ describe('tables with few lines', () => {
         // Nothing is drawn for the row that has a name only.
         if (row === 2) return;
         for (let at = 0; at < 3; at += 1) {
-          ground(220 + at * 80, y, 80, 16);
+          area(220 + at * 80, y, 80, 16);
           right(valueOf(row, at), 290 + at * 80, y + 4);
         }
       });
@@ -212,14 +172,14 @@ describe('tables with few lines', () => {
 
   it('makes numbers below a name for several columns a head when the rest is to be filled in', async () => {
     const { tables, names } = await planOf(addPage => {
-      const { left, line, write } = addPage();
+      const { left, line, field } = addPage();
       left('Present bins', 230, 706);
       left('Bins wanted', 390, 706);
       left('Litres', 64, 686);
       ['80', '240', '80', '240'].forEach((size, at) => left(size, 230 + at * 80, 686));
       ['every week', 'every month'].forEach((name, row) => {
         left(name, 64, 666 - row * 20);
-        for (let at = 0; at < 4; at += 1) write(222 + at * 80, 662 - row * 20, 76, 16);
+        for (let at = 0; at < 4; at += 1) field(222 + at * 80, 662 - row * 20, 76, 16);
       });
       for (let row = 0; row <= 4; row += 1) line(60, 720 - row * 20, 540, 720 - row * 20);
       for (const x of [60, 220, 380, 540]) line(x, 720, x, 640);
@@ -399,7 +359,7 @@ describe('heads of three rows', () => {
 describe('names of form fields', () => {
   it('tells fields with the same name apart by the title over their table', async () => {
     const { names } = await planOf(addPage => {
-      const { left, line, write } = addPage();
+      const { left, line, field } = addPage();
       ['Bins you have now', 'Bins you want'].forEach((title, no) => {
         const top = 700 - no * 160;
         left(title, 60, top + 24, { size: 14, isBold: true });
@@ -407,14 +367,14 @@ describe('names of form fields', () => {
         ['80 litres', '240 litres'].forEach((size, at) => left(size, 224 + at * 100, top));
         ['every week', 'every month'].forEach((name, row) => {
           left(name, 64, top - 20 - row * 20);
-          for (let at = 0; at < 2; at += 1) write(222 + at * 100, top - 24 - row * 20, 96, 16);
+          for (let at = 0; at < 2; at += 1) field(222 + at * 100, top - 24 - row * 20, 96, 16);
         });
         for (let row = 0; row <= 3; row += 1)
           line(60, top + 14 - row * 20, 420, top + 14 - row * 20);
         for (const x of [60, 220, 320, 420]) line(x, top + 14, x, top - 46);
       });
       left('Remarks', 60, 380);
-      write(120, 376);
+      field(120, 376);
     });
     assert.equal(names.length, 9);
     assert.equal(names[0], 'Bins you have now, 80 litres, every week');
@@ -467,12 +427,12 @@ describe('names of form fields', () => {
 
   it('names a field by the words well below its line, but not by those of the next field', async () => {
     const { names } = await planOf(addPage => {
-      const { left, line, write } = addPage();
+      const { left, line, field } = addPage();
       left('The applicant confirms that all statements are true and complete.', 60, 740);
-      write(60, 660);
+      field(60, 660);
       line(60, 659, 280, 659);
       left('Place and date', 60, 641);
-      write(320, 660);
+      field(320, 660);
       line(320, 659, 540, 659);
       left('Signature of the applicant', 320, 641);
     });
@@ -481,10 +441,10 @@ describe('names of form fields', () => {
 
   it('gives the narrow fields for single digits one name and a number', async () => {
     const { names } = await planOf(addPage => {
-      const { left, write } = addPage();
+      const { left, field } = addPage();
       left('Please write clearly and use capital letters only.', 60, 740);
       left('Number of the account', 60, 690);
-      for (let at = 0; at < 12; at += 1) write(60 + at * 22, 670, 13, 14);
+      for (let at = 0; at < 12; at += 1) field(60 + at * 22, 670, 13, 14);
     });
     assert.equal(names.length, 12);
     assert.equal(names[0], 'Number of the account (1/12)');
@@ -493,7 +453,7 @@ describe('names of form fields', () => {
 
   it('lays fields that stand in rows below a drawn head as rows of the table', async () => {
     const { names, tables } = await planOf(addPage => {
-      const { left, line, write } = addPage();
+      const { left, line, field } = addPage();
       const edges = [60, 160, 300, 500];
       ['Count', 'Key', 'Remark'].forEach((text, at) =>
         left(text, edges[at] + 4, 705, { isBold: true })
@@ -504,7 +464,7 @@ describe('names of form fields', () => {
       for (const x of [60, 500]) line(x, 698, x, 638);
       for (let row = 0; row < 3; row += 1) {
         for (let at = 0; at < 3; at += 1) {
-          write(edges[at] + 1, 679 - row * 20, edges[at + 1] - edges[at] - 2, 18);
+          field(edges[at] + 1, 679 - row * 20, edges[at + 1] - edges[at] - 2, 18);
         }
       }
     });

@@ -4,10 +4,8 @@
 /** Budgets and gazettes: counted columns, grouped amounts, zeros of old scans, contents, signatures. */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
+import { allIn, repaired, starred } from './helpers/repairedPdf.js';
 
-const allIn = node => [node, ...(node.children || []).flatMap(allIn)];
 /** The words of a node. Its own text does not know what is said for a part of it. */
 const said = node => {
   const isDivided = allIn(node).some(({ actualText }) => actualText);
@@ -17,38 +15,7 @@ const said = node => {
     .trim();
 };
 
-async function planOf(draw, pages = 1) {
-  const doc = await PDFDocument.create();
-  const normal = await doc.embedFont(StandardFonts.Helvetica);
-  const strong = await doc.embedFont(StandardFonts.HelveticaBold);
-  for (let no = 0; no < pages; no += 1) {
-    const page = doc.addPage([595, 842]);
-    const left = (text, x, y, font = normal) => page.drawText(text, { x, y, size: 10, font });
-    const right = (text, x, y) => left(text, x - normal.widthOfTextAtSize(text, 10), y);
-    const line = (x0, y0, x1, y1) =>
-      page.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness: 0.7 });
-    await draw({ left, right, line, strong, no });
-  }
-  const { plan, report, reading } = await repairPdf(await doc.save(), { fileName: 'test.pdf' });
-  const nodes = plan.children.flatMap(allIn);
-  return {
-    nodes,
-    words: reading
-      .map(({ text }) => text)
-      .join(' ')
-      .replace(/\s+/g, ' '),
-    reasons: report.needsPerson.flatMap(({ reasons }) => reasons),
-    tables: nodes
-      .filter(({ role }) => role === 'Table')
-      .map(table =>
-        allIn(table)
-          .filter(({ role }) => role === 'TR')
-          .map(({ children }) =>
-            children.map(cell => `${cell.role === 'TH' ? '*' : ''}${said(cell)}`)
-          )
-      )
-  };
-}
+const repairedAs = draws => repaired(draws, { cellOf: cell => starred(cell, said) });
 
 /** A drawn table with the lines of its names, a row that counts, and the values. */
 function budget({ left, right, line }, { zero = '0', last: sign = '§ 2' } = {}) {
@@ -84,14 +51,14 @@ function budget({ left, right, line }, { zero = '0', last: sign = '§ 2' } = {})
 
 describe('the table of a budget', () => {
   it('has all lines of names above the row that counts the columns as its head', async () => {
-    const { tables } = await planOf(tools => budget(tools));
+    const { tables } = await repairedAs(tools => budget(tools));
     const head = tables[0].filter(row => row.slice(1).every(cell => cell.startsWith('*')));
     assert.equal(head.length, 4);
     assert.deepEqual(head.at(-1), ['*1', '*2', '*3', '*4', '*5']);
   });
 
   it('does not end with the sign of the next paragraph', async () => {
-    const { tables, words } = await planOf(tools => budget(tools));
+    const { tables, words } = await repairedAs(tools => budget(tools));
     assert.match(tables[0].at(-1)[0], /Loans/);
     assert.match(words, /1\.926\.500 § 2 The loans/);
   });
@@ -99,7 +66,7 @@ describe('the table of a budget', () => {
 
 describe('zeros that were read as letters', () => {
   it('says a zero among amounts and before a currency', async () => {
-    const { tables, words, reasons } = await planOf(tools => {
+    const { tables, words, reasons } = await repairedAs(tools => {
       budget(tools, { zero: 'O' });
       tools.left('The sum of the loans is set to O Euro, and the office O is closed.', 60, 500);
     });
@@ -119,20 +86,20 @@ describe('zeros that were read as letters', () => {
   };
 
   it('asks a person about another round letter', async () => {
-    const { tables, reasons } = await planOf(fees);
+    const { tables, reasons } = await repairedAs(fees);
     assert.equal(tables[0].find(([name]) => /Parks/.test(name))[1], 'C');
     assert.ok(reasons.includes('unsure-numbers'));
   });
 
   it('asks nobody about a letter that stands for something on many pages', async () => {
-    const { reasons } = await planOf(fees, 5);
+    const { reasons } = await repairedAs(Array(5).fill(fees));
     assert.equal(reasons.includes('unsure-numbers'), false);
   });
 });
 
 describe('a few amounts with the name of their group', () => {
   it('is read row by row', async () => {
-    const { tables } = await planOf(({ left, right }) => {
+    const { tables } = await repairedAs(({ left, right }) => {
       left('The plan of the association for the year is', 60, 760);
       const rows = [
         ['in the budget:', 'for the income', '18.075.800 Euro'],
@@ -161,7 +128,7 @@ describe('a few amounts with the name of their group', () => {
 
 describe('a name over several lines of a row', () => {
   it('stays one row when values stand beside two of them', async () => {
-    const { tables } = await planOf(({ left, line }) => {
+    const { tables } = await repairedAs(({ left, line }) => {
       const rows = [
         [['Subject'], ['Measure'], ['Fee']],
         [['Check of a house'], ['each check'], ['75']],
@@ -190,7 +157,7 @@ describe('a name over several lines of a row', () => {
 
 describe('contents with the page beside the first line', () => {
   it('says the number behind the whole entry', async () => {
-    const { words } = await planOf(({ left, right }) => {
+    const { words } = await repairedAs(({ left, right }) => {
       const entries = [
         [['Notice on the election of the state', 'parliament in October'], '813'],
         [['Order of the town on the opening', 'of the shops in the centre'], '815'],
@@ -214,7 +181,7 @@ describe('contents with the page beside the first line', () => {
 
 describe('contents with the page beside the last line', () => {
   it('keeps each number with its own entry', async () => {
-    const { words } = await planOf(({ left, right }) => {
+    const { words } = await repairedAs(({ left, right }) => {
       const lines = [
         ['Arrivals', '16'],
         ['Results of the new forecast for the', ''],
@@ -236,7 +203,7 @@ describe('contents with the page beside the last line', () => {
 
 describe('two people who sign side by side', () => {
   it('are read one after the other', async () => {
-    const { words } = await planOf(({ left }) => {
+    const { words } = await repairedAs(({ left }) => {
       left('This statute comes into force on the day after it has been made known.', 60, 740);
       left('Martin Brookfield', 60, 680);
       left('Christel Waterman', 340, 680);
@@ -254,7 +221,7 @@ describe('two people who sign side by side', () => {
 
 describe('short forms beside what they mean', () => {
   it('are no people who sign', async () => {
-    const { words } = await planOf(({ left }) => {
+    const { words } = await repairedAs(({ left }) => {
       left('The short forms of this report have these meanings in all of its tables.', 60, 740);
       left('Mio. Euro', 60, 700);
       left('Millionen Euro', 260, 700);
@@ -267,14 +234,14 @@ describe('short forms beside what they mean', () => {
 
 describe('bold lines over tables', () => {
   it('count as headings of what stands below them', async () => {
-    const { nodes } = await planOf(({ left, right, line, strong }) => {
-      left('Visitors of the museum', 60, 790, strong);
+    const { nodes } = await repairedAs(({ left, right, line }) => {
+      left('Visitors of the museum', 60, 790, { isBold: true });
       left('The museum counts its visitors every day, and the numbers of the last years', 60, 772);
       left('are shown here by month and by the kind of ticket that they have bought.', 60, 760);
       left('Most of them come in summer, and only a few in the weeks of the winter.', 60, 748);
       ['old building', 'new building', 'garden', 'tower', 'barn', 'mill'].forEach((title, no) => {
         const top = 715 - 75 * no;
-        left(`In the ${title}`, 60, top, strong);
+        left(`In the ${title}`, 60, top, { isBold: true });
         ['Month', 'May', 'June'].forEach((name, at) => {
           const y = top - 18 - 13 * at;
           line(60, y + 9.5, 400, y + 9.5);

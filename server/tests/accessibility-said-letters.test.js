@@ -4,7 +4,7 @@
 /** Letters and words that a file says or measures in another way than it draws them. */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, PDFName, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PDFName } from 'pdf-lib';
 import { glyphsOf } from '../services/documents/accessibility/engine/structure/glyphs.js';
 import {
   hasOddNumbers,
@@ -12,47 +12,7 @@ import {
 } from '../services/documents/accessibility/engine/structure/levelWords.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
-
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64'
-);
-
-/** A page drawn with helpers, repaired. */
-async function planOf(draw) {
-  const doc = await PDFDocument.create();
-  const normal = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const picture = await doc.embedPng(PNG);
-  const page = doc.addPage([595, 842]);
-  const left = (text, x, y, { size = 10, isBold = false } = {}) =>
-    page.drawText(String(text), { x, y, size, font: isBold ? bold : normal });
-  const middle = (text, x, y, options = {}) =>
-    left(text, x - normal.widthOfTextAtSize(String(text), options.size || 10) / 2, y, options);
-  const line = (x0, y0, x1, y1, color = rgb(0, 0, 0)) =>
-    page.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness: 0.7, color });
-  await draw({ page, doc, plain: normal, picture, left, middle, line });
-  const { plan, report, reading } = await repairPdf(await doc.save(), { fileName: 'test.pdf' });
-  const nodes = plan.children.flatMap(allIn);
-  return {
-    plan,
-    nodes,
-    words: reading.map(({ text }) => text).join(' '),
-    reasons: report.needsPerson.flatMap(({ reasons }) => reasons),
-    tables: nodes
-      .filter(({ role }) => role === 'Table')
-      .map(table =>
-        allIn(table)
-          .filter(({ role }) => role === 'TR')
-          .map(({ children }) =>
-            children.map(cell => `${cell.role === 'TH' ? '*' : ''}${said(cell)}`)
-          )
-      )
-  };
-}
-const allIn = node => [node, ...(node.children || []).flatMap(allIn)];
-const said = node =>
-  node.alt || (node.text ?? (node.children || []).map(said).join(' ').trim()).replace(/\s+/g, ' ');
+import { repaired } from './helpers/repairedPdf.js';
 
 describe('the size of letters', () => {
   const glyphsWith = (width, high, fontSize) => {
@@ -140,7 +100,7 @@ describe('recognised words', () => {
   });
 
   it('make whole sentences and no headings inside of them', async () => {
-    const { nodes, words } = await planOf(({ page, plain, left, picture: image }) => {
+    const { nodes, words } = await repaired(({ left, picture, widthOf }) => {
       for (let row = 0; row < 24; row += 1) {
         let x = 60;
         'The budget (plan) of the year 2022 is set as follows by our town'
@@ -149,10 +109,10 @@ describe('recognised words', () => {
             const isDeep = /[gpy(]/.test(word);
             const size = (isDeep ? 10.4 : 7.5) * (1 + (at % 3) * 0.02);
             left(word, x, 760 - row * 15 - (isDeep ? 1.7 : 0), { size });
-            x += plain.widthOfTextAtSize(word, size) + 3;
+            x += widthOf(word, { size }) + 3;
           });
       }
-      page.drawImage(image, { x: 0, y: 0, width: 595, height: 842 });
+      picture(0, 0, 595, 842);
     });
     assert.match(words, /The budget \(plan\) of the year 2022 is set as follows by our town/);
     assert.equal(nodes.filter(({ role }) => /^H\d$/.test(role)).length, 0);
@@ -229,7 +189,7 @@ endbfchar endcmap end end`;
   });
 
   it('puts a word together that is drawn with its end first', async () => {
-    const { nodes } = await planOf(({ page, plain, left }) => {
+    const { nodes } = await repaired(({ page, plain, left }) => {
       for (let at = 0; at < 6; at += 1) left(`Line ${at} of a text to read`, 60, 700 - at * 14);
       const width = plain.widthOfTextAtSize('merPerfor', 10) * 1000;
       const [first, back] = [

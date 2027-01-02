@@ -8,62 +8,42 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDict, PDFDocument, PDFName, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFName } from 'pdf-lib';
 import { namelessRows } from '../services/documents/accessibility/engine/namelessRows.js';
 import { gathererOf } from '../services/documents/accessibility/engine/readingView.js';
-import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
+import { allIn, repaired, textIn } from './helpers/repairedPdf.js';
 
 const INTRO = 'This page was made for a test and says nothing about any real place or person.';
 
-/** A page drawn by `draw({ write, box })`, and repaired. */
-async function repaired(draw) {
-  const doc = await PDFDocument.create();
-  const [plain, bold] = [
-    await doc.embedFont(StandardFonts.Helvetica),
-    await doc.embedFont(StandardFonts.HelveticaBold)
-  ];
-  const page = doc.addPage([595, 842]);
-  const write = (text, x, y, { size = 10, isBold = false } = {}) =>
-    page.drawText(text, { x, y, size, font: isBold ? bold : plain });
-  const box = (x, y, width, height) =>
-    page.drawRectangle({
-      x,
-      y,
-      width,
-      height,
-      borderWidth: 0.6,
-      borderColor: rgb(0.3, 0.3, 0.3)
-    });
-  write(INTRO, 60, 770);
-  draw({ write, box });
-  return repairPdf(new Uint8Array(await doc.save({ useObjectStreams: false })));
-}
+/** A page with an introduction and what `draw` adds to it, repaired. */
+const planOf = draw =>
+  repaired(tools => {
+    tools.left(INTRO, 60, 770);
+    return draw(tools);
+  });
 
-const allOf = nodes => nodes.flatMap(node => [node, ...allOf(node.children || [])]);
-const textOf = node => node.text ?? (node.children || []).map(textOf).filter(Boolean).join(' ');
-const tablesOf = ({ plan }) => allOf(plan.children).filter(({ role }) => role === 'Table');
+const tablesOf = ({ nodes }) => nodes.filter(({ role }) => role === 'Table');
 const rowsOf = table =>
-  allOf([table])
+  allIn(table)
     .filter(({ role }) => role === 'TR')
-    .map(({ children }) => children.map(cell => `${cell.role} ${textOf(cell)}`.trim()));
-const reasonsOf = ({ report }) => report.needsPerson.flatMap(({ reasons }) => reasons);
-const textsOf = ({ plan }) =>
-  allOf(plan.children)
+    .map(({ children }) => children.map(cell => `${cell.role} ${textIn(cell)}`.trim()));
+const textsOf = ({ nodes }) =>
+  nodes
     .filter(({ role }) => /^(?:P|H\d|LBody)$/.test(role))
-    .map(textOf)
+    .map(textIn)
     .join('\n');
 
 describe('two rows in one cell', () => {
   const COLUMNS = [60, 180, 240, 300, 360, 420];
   /** A box for each column, and one level below the other in it. */
-  const grid = ({ write, box }, rows) => {
+  const grid = ({ left, box }, rows) => {
     let y = 720;
     for (const levels of rows) {
       const height = 8 + 12 * levels.length;
       COLUMNS.slice(0, -1).forEach((x, at) => {
         box(x, y - height, COLUMNS[at + 1] - x, height);
         levels.forEach((cells, level) => {
-          if (cells[at]) write(cells[at], x + 4, y - 13 - 12 * level);
+          if (cells[at]) left(cells[at], x + 4, y - 13 - 12 * level);
         });
       });
       y -= height;
@@ -72,7 +52,7 @@ describe('two rows in one cell', () => {
   const HEAD = [['District', 'Year', 'Entitled', 'Voters', 'Invalid']];
 
   it('are parted where a name stands on the line of each value', async () => {
-    const result = await repaired(page =>
+    const result = await planOf(page =>
       grid(page, [
         HEAD,
         [
@@ -93,11 +73,11 @@ describe('two rows in one cell', () => {
     assert.equal(rows.length, 7);
     assert.deepEqual(rows[1].slice(-4), ['1994', '983', '642', '2']);
     assert.deepEqual(rows[2].slice(-4), ['%', '', '65.3', '0.3']);
-    assert.ok(!reasonsOf(result).includes('unsure-table'));
+    assert.ok(!result.reasons.includes('unsure-table'));
   });
 
   it('stay as they are when a name only goes on below its values', async () => {
-    const result = await repaired(page =>
+    const result = await planOf(page =>
       grid(page, [
         HEAD,
         [
@@ -140,16 +120,16 @@ describe('names that stand loose', () => {
 
   for (const isCounted of [true, false]) {
     it(`above a table become its head${isCounted ? ', also over a row that counts' : ''}`, async () => {
-      const result = await repaired(({ write, box }) => {
+      const result = await planOf(({ left, box }) => {
         NAMES.forEach((lines, at) =>
-          lines.forEach((text, line) => write(text, COLUMNS[at], 720 - 12 * line))
+          lines.forEach((text, line) => left(text, COLUMNS[at], 720 - 12 * line))
         );
         const top = 680;
         const rows = [...(isCounted ? [['', '1', '2', '3', '4', '5']] : []), ...BODY];
         rows.forEach((cells, row) =>
           cells.forEach((text, at) => {
             box(COLUMNS[at] - 4, top - 18 * (row + 1), (COLUMNS[at + 1] ?? 530) - COLUMNS[at], 18);
-            if (text) write(text, COLUMNS[at], top - 18 * (row + 1) + 5);
+            if (text) left(text, COLUMNS[at], top - 18 * (row + 1) + 5);
           })
         );
       });
@@ -190,17 +170,17 @@ describe('names left beside a table of numbers', () => {
     ['2', '6', '5', '2']
   ];
   const draw = names => page => {
-    names.forEach((text, row) => text && page.write(text, 60, 700 - 13 * row));
+    names.forEach((text, row) => text && page.left(text, 60, 700 - 13 * row));
     DAYS.forEach((cells, row) =>
       cells.forEach((text, at) => {
         page.box(150 + 24 * at, 696 - 13 * row, 24, 13);
-        page.write(text, 159 + 24 * at, 700 - 13 * row);
+        page.left(text, 159 + 24 * at, 700 - 13 * row);
       })
     );
   };
 
   it('become the names of its rows when each row has one', async () => {
-    const result = await repaired(draw(STREETS));
+    const result = await planOf(draw(STREETS));
     const [table] = tablesOf(result);
     assert.deepEqual(
       rowsOf(table),
@@ -210,7 +190,7 @@ describe('names left beside a table of numbers', () => {
   });
 
   it('stay texts when a row has none', async () => {
-    const result = await repaired(draw(STREETS.map((name, row) => (row === 2 ? '' : name))));
+    const result = await planOf(draw(STREETS.map((name, row) => (row === 2 ? '' : name))));
     assert.match(textsOf(result), /Abbey Road/);
   });
 });
@@ -222,24 +202,24 @@ describe('a later part of a table without the names of its rows', () => {
     STOPS.map((_, stop) =>
       minutes.map(minute => `${hour}.${String(minute + 4 * stop).padStart(2, '0')}`)
     );
-  const rows = ({ write }, list, top, options) =>
+  const rows = ({ left }, list, top, options) =>
     list.forEach((cells, row) =>
       cells.forEach((text, at) => {
-        if (text) write(text, COLUMNS[at], top - 16 * row, options);
+        if (text) left(text, COLUMNS[at], top - 16 * row, options);
       })
     );
   const first = times(8, [2, 12, 22, 32]);
   const second = times(9, [5, 15, 25, 35]);
   const named = list => list.map((values, at) => [STOPS[at], ...values]);
   const nameless = list => list.map(values => ['', ...values]);
-  const byId = table => new Map(allOf([table]).map(node => [node.id, node]));
+  const byId = table => new Map(allIn(table).map(node => [node.id, node]));
   const namesOf = (table, text) => {
-    const cell = allOf([table]).find(node => node.role === 'TD' && textOf(node) === text);
-    return (cell.headers || []).map(id => textOf(byId(table).get(id)));
+    const cell = allIn(table).find(node => node.role === 'TD' && textIn(node) === text);
+    return (cell.headers || []).map(id => textIn(byId(table).get(id)));
   };
 
   it('has the names of the first part: a timetable with a head for each part', async () => {
-    const result = await repaired(page => {
+    const result = await planOf(page => {
       rows(page, [['Bus', '101', '103', '105', '107']], 720, { isBold: true });
       rows(page, named(first), 704);
       rows(page, [['', '109', '111', '113', '115']], 612, { isBold: true });
@@ -249,26 +229,26 @@ describe('a later part of a table without the names of its rows', () => {
     assert.equal(others.length, 0);
     assert.deepEqual(namesOf(table, '9.13'), ['Station', '109']);
     assert.deepEqual(namelessRows(result.plan, result.pages), []);
-    assert.ok(!reasonsOf(result).includes('unsure-table'));
+    assert.ok(!result.reasons.includes('unsure-table'));
   });
 
   it('has the names of the first part and its own title: prices', async () => {
-    const result = await repaired(page => {
+    const result = await planOf(page => {
       rows(page, [['Ticket', 'Child', 'Adult', 'Family', 'Group']], 720, {
         isBold: true
       });
       rows(page, named(first), 704);
-      page.write('On Sundays', 60, 612);
+      page.left('On Sundays', 60, 612);
       rows(page, nameless(second), 596);
     });
     const [table, ...others] = tablesOf(result);
     assert.equal(others.length, 0);
     assert.deepEqual(namesOf(table, '9.13'), ['On Sundays', 'Station', 'Child']);
-    assert.ok(!reasonsOf(result).includes('unsure-table'));
+    assert.ok(!result.reasons.includes('unsure-table'));
   });
 
   it('has the names of the first part when each of three parts is drawn as a table', async () => {
-    const result = await repaired(page => {
+    const result = await planOf(page => {
       const ruled = (list, top, from) =>
         list.forEach((cells, row) =>
           cells.forEach((text, at) => {
@@ -279,29 +259,29 @@ describe('a later part of a table without the names of its rows', () => {
               (COLUMNS[at + 1] ?? 480) - COLUMNS[at],
               16
             );
-            page.write(text, COLUMNS[at], top - 16 * row, { isBold: !row && top === 720 });
+            page.left(text, COLUMNS[at], top - 16 * row, { isBold: !row && top === 720 });
           })
         );
       ruled([['Ticket', 'Child', 'Adult', 'Family', 'Group'], ...named(first)], 720, 0);
-      page.write('On Sundays', 60, 606);
+      page.left('On Sundays', 60, 606);
       ruled(nameless(second), 580, 1);
-      page.write('With sauna', 60, 482);
+      page.left('With sauna', 60, 482);
       ruled(nameless(times(10, [1, 11, 21, 31])), 456, 1);
     });
     const [table, ...others] = tablesOf(result);
     assert.equal(others.length, 0);
     assert.deepEqual(namesOf(table, '9.13'), ['On Sundays', 'Station', 'Child']);
     assert.deepEqual(namesOf(table, '10.47'), ['With sauna', 'North Park', 'Group']);
-    assert.ok(!reasonsOf(result).includes('unsure-table'));
+    assert.ok(!result.reasons.includes('unsure-table'));
   });
 
   it('says these names in the file, by the cells they stand in', async () => {
-    const result = await repaired(page => {
+    const result = await planOf(page => {
       rows(page, [['Ticket', 'Child', 'Adult', 'Family', 'Group']], 720, {
         isBold: true
       });
       rows(page, named(first), 704);
-      page.write('On Sundays', 60, 612);
+      page.left('On Sundays', 60, 612);
       rows(page, nameless(second), 596);
     });
     const doc = await PDFDocument.load(result.bytes);
@@ -337,30 +317,30 @@ describe('a later part of a table without the names of its rows', () => {
     ['nothing tells it from the first part', second, '']
   ]) {
     it(`goes to a person when ${what}`, async () => {
-      const result = await repaired(page => {
+      const result = await planOf(page => {
         rows(page, [['Ticket', 'Child', 'Adult', 'Family', 'Group']], 720, {
           isBold: true
         });
         rows(page, named(first), 704);
-        if (title) page.write(title, 60, 612);
+        if (title) page.left(title, 60, 612);
         rows(page, nameless(list), title ? 596 : 624);
       });
-      assert.ok(!allOf(result.plan.children).some(({ headers }) => headers));
-      assert.ok(reasonsOf(result).includes('unsure-table'));
+      assert.ok(!result.nodes.some(({ headers }) => headers));
+      assert.ok(result.reasons.includes('unsure-table'));
     });
   }
 });
 
 describe('texts beside each other', () => {
-  const columns = ({ write }, texts, places, { top = 700, size = 10 } = {}) =>
+  const columns = ({ left }, texts, places, { top = 700, size = 10 } = {}) =>
     texts.forEach((lines, at) =>
       lines.forEach((text, line) => {
-        if (text) write(text, places[at], top - 13 * line, { size });
+        if (text) left(text, places[at], top - 13 * line, { size });
       })
     );
 
   it('are read one person after the other', async () => {
-    const result = await repaired(page =>
+    const result = await planOf(page =>
       columns(
         page,
         [
@@ -377,7 +357,7 @@ describe('texts beside each other', () => {
   });
 
   it('are read with the title that stands in the middle of one of them', async () => {
-    const result = await repaired(page => {
+    const result = await planOf(page => {
       columns(
         page,
         [
@@ -387,14 +367,14 @@ describe('texts beside each other', () => {
         ],
         [60, 220, 380]
       );
-      page.write('Hostel', 220, 674, { size: 17 });
+      page.left('Hostel', 220, 674, { size: 17 });
     });
     const text = textsOf(result).replace(/\s+/g, ' ');
     assert.match(text, /Large hall.*20,400 places.*Guests.*Hostel Nights 61,000 a year.*Visitors/);
   });
 
   it('are a table when many of them are numbers, with large letters in between, too', async () => {
-    const result = await repaired(page => {
+    const result = await planOf(page => {
       columns(
         page,
         [
@@ -404,7 +384,7 @@ describe('texts beside each other', () => {
         ],
         [60, 220, 380]
       );
-      page.write('None', 220, 674, { size: 17 });
+      page.left('None', 220, 674, { size: 17 });
     });
     assert.equal(tablesOf(result).length, 1);
   });
@@ -434,7 +414,7 @@ describe('texts beside each other', () => {
         'Thu 9:00 to 15:00'
       ]
     ];
-    const result = await repaired(page => {
+    const result = await planOf(page => {
       columns(page, texts, places, { top: 700 });
       for (let row = 0; row < 5; row += 1)
         for (const x of places) page.box(x - 4, 696 - 13 * row, 160, 13);
@@ -446,7 +426,7 @@ describe('texts beside each other', () => {
 
   it('are still a table when the addresses are rows with a number', async () => {
     const places = [60, 100, 250, 400];
-    const result = await repaired(({ write, box }) =>
+    const result = await planOf(({ left, box }) =>
       [
         ['No.', 'Name', 'Street', 'Town'],
         ['1', 'Primary School', 'Mill Lane 4', '12345 Sampletown'],
@@ -456,7 +436,7 @@ describe('texts beside each other', () => {
       ].forEach((cells, row) =>
         cells.forEach((text, at) => {
           box(places[at] - 4, 700 - 18 * row, (places[at + 1] ?? 530) - places[at], 18);
-          write(text, places[at], 705 - 18 * row, { isBold: !row });
+          left(text, places[at], 705 - 18 * row, { isBold: !row });
         })
       )
     );
@@ -465,16 +445,16 @@ describe('texts beside each other', () => {
   });
 
   it('keep the number of a note with the note', async () => {
-    const result = await repaired(({ write }) => {
-      write('4.', 60, 120, { size: 7 });
-      write('The survey asked about the place where people live.', 78, 120, {
+    const result = await planOf(({ left }) => {
+      left('4.', 60, 120, { size: 7 });
+      left('The survey asked about the place where people live.', 78, 120, {
         size: 7
       });
-      write('5.', 60, 110, { size: 7 });
-      write('See the page of the office and its table of places.', 78, 110, {
+      left('5.', 60, 110, { size: 7 });
+      left('See the page of the office and its table of places.', 78, 110, {
         size: 7
       });
-      write('Most of them like their town.', 78, 92, { size: 11 });
+      left('Most of them like their town.', 78, 92, { size: 11 });
     });
     const gather = gathererOf(result.pages);
     const text = result.plan.children.map(node => gather(node).text).join(' ');

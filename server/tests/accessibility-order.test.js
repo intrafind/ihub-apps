@@ -7,57 +7,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
-
-const allIn = node => [node, ...(node.children || []).flatMap(allIn)];
-const textIn = node => node.text ?? (node.children || []).map(textIn).join(' ').trim();
-
-/** The texts of a page in the order they are read; `draw` gets helpers to draw on it. */
-async function readIn(draw) {
-  const doc = await PDFDocument.create();
-  const plain = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const page = doc.addPage([595, 842]);
-  const picture = await doc.embedPng(PICTURE);
-  let fields = 0;
-  const left = (text, x, y, { size = 10, isBold = false } = {}) =>
-    page.drawText(text, { x, y, size, font: isBold ? bold : plain });
-  draw({
-    left,
-    lines: (texts, x, y, step = 12) => texts.forEach((text, at) => left(text, x, y - at * step)),
-    widthOf: (text, size = 10) => plain.widthOfTextAtSize(text, size),
-    line: (x0, y0, x1, y1) =>
-      page.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness: 0.7 }),
-    picture: (x, y, width, height) => page.drawImage(picture, { x, y, width, height }),
-    ground: (x, y, width, height) =>
-      page.drawRectangle({ x, y, width, height, color: rgb(0.8, 0.8, 0.8) }),
-    write: (x, y, width, height = 14) => {
-      const field = doc.getForm().createTextField(`Feld${(fields += 1)}`);
-      field.addToPage(page, { x, y, width, height, borderWidth: 0 });
-    }
-  });
-  const { plan, report } = await repairPdf(await doc.save(), { fileName: 'test.pdf' });
-  const nodes = plan.children.flatMap(allIn);
-  return {
-    nodes,
-    text: plan.children.map(textIn).join('\n').replace(/\s+/g, ' '),
-    reasons: report.needsPerson.flatMap(({ reasons }) => reasons)
-  };
-}
-
-/** Whether the parts come one after the other. */
-function assertOrder(text, parts) {
-  const places = parts.map(part => text.indexOf(part));
-  assert.ok(
-    places.every((place, at) => place >= 0 && (!at || place > places[at - 1])),
-    `${parts.map((part, at) => `${part}: ${places[at]}`).join(', ')}\n${text}`
-  );
-}
-
-/** One grey dot, to be drawn as large as a picture. */
-const PICTURE =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqAcAAIUAgUW0RjgAAAAASUVORK5CYII=';
+import { assertOrder, repaired, textIn } from './helpers/repairedPdf.js';
 
 const INTRO = [
   'Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier',
@@ -66,7 +16,7 @@ const INTRO = [
 
 describe('the order in which a page is read', () => {
   it('reads an address to its end before the persons beside it', async () => {
-    const { text } = await readIn(({ left, lines }) => {
+    const { text } = await repaired(({ left, lines }) => {
       left('Antrag auf Auskunft', 60, 780, { size: 18, isBold: true });
       // Written line by line, as a table without lines does it.
       const rows = [
@@ -102,7 +52,7 @@ describe('the order in which a page is read', () => {
       'der alten Bäume. Wer helfen möchte, meldet',
       'sich im Büro am Tor oder schreibt uns.'
     ];
-    const { text } = await readIn(({ lines, picture }) => {
+    const { text } = await repaired(({ lines, picture }) => {
       lines(first, 60, 700);
       lines(second, 310, 700);
       picture(60, 450, 480, 180);
@@ -117,7 +67,7 @@ describe('the order in which a page is read', () => {
   });
 
   it('keeps the last line of a paragraph above a heading with its sentence', async () => {
-    const { text } = await readIn(({ left, lines }) => {
+    const { text } = await repaired(({ left, lines }) => {
       lines(INTRO, 60, 800);
       lines(
         [
@@ -142,7 +92,7 @@ describe('the order in which a page is read', () => {
   });
 
   it('reads each of two headings side by side with the text below it', async () => {
-    const { text } = await readIn(({ left, lines }) => {
+    const { text } = await repaired(({ left, lines }) => {
       left('Was im Frühjahr geschieht', 60, 780, { size: 18, isBold: true });
       left('Konzert mit Lesung', 60, 720, { size: 13, isBold: true });
       left('Tanz in der Halle', 320, 720, { size: 13, isBold: true });
@@ -176,7 +126,7 @@ describe('the order in which a page is read', () => {
       ['2013', 'Der Park am See ist nun für alle offen.'],
       ['2019', 'Die Stadt bekommt einen Preis für ihr Theater.']
     ];
-    const { text } = await readIn(({ left, lines }) => {
+    const { text } = await repaired(({ left, lines }) => {
       lines(
         Array.from(
           { length: 12 },
@@ -196,7 +146,7 @@ describe('the order in which a page is read', () => {
   });
 
   it('does not tear a sentence at the blank in it', async () => {
-    const { text } = await readIn(({ left, lines, line }) => {
+    const { text } = await repaired(({ left, lines, line }) => {
       lines(INTRO, 60, 760);
       left('Für die Verwertung steht eine Fläche von', 60, 700);
       line(260, 698, 320, 698);
@@ -211,14 +161,14 @@ describe('the order in which a page is read', () => {
   });
 
   it('reads all boxes of a row before the heading on the bar below them', async () => {
-    const { text } = await readIn(({ left, lines, line, ground }) => {
+    const { text } = await repaired(({ left, lines, line, area }) => {
       lines(INTRO, 60, 780);
       ['Bis 360 Liter 40 Euro', 'Bis 1100 Liter 67 Euro', 'Mehr als das 96 Euro'].forEach(
         (fee, at) => left(fee, 70 + at * 170, 730)
       );
       for (const x of [62, 232, 402, 540]) line(x, 724, x, 742);
       for (const y of [724, 742]) line(62, y, 540, y);
-      ground(60, 700, 480, 18);
+      area(60, 700, 480, 18);
       left('Hinweise zur Zahlung', 66, 705, { size: 11, isBold: true });
       left('Einzug vom Konto', 70, 680);
       left('Zahlung auf Rechnung', 240, 680);
@@ -234,7 +184,7 @@ describe('the order in which a page is read', () => {
   });
 
   it('puts a line together that is spread to the full width', async () => {
-    const { text } = await readIn(({ left, lines, widthOf }) => {
+    const { text } = await repaired(({ left, lines, widthOf }) => {
       lines(INTRO, 60, 780);
       const full = 'Vor der Abholung der alten Tonnen und vor dem Tausch zahlen Sie nur';
       const words = ['Bei', 'der', 'Abholung', 'oder', 'dem', 'Umtausch', 'alter', 'Behälter'];
@@ -251,7 +201,7 @@ describe('the order in which a page is read', () => {
   });
 
   it('does not read a line across two columns whose gap comes back', async () => {
-    const { text } = await readIn(({ left, lines, widthOf }) => {
+    const { text } = await repaired(({ left, lines, widthOf }) => {
       lines(INTRO, 60, 780);
       const full = 'We cook for everybody on all days of the week and';
       const before = [
@@ -274,7 +224,7 @@ describe('the order in which a page is read', () => {
 
   it('reads the blanks of an answer beside their name', async () => {
     const names = ['Opening hours on Monday', 'Opening hours on Friday', 'Closed for holidays'];
-    const { text } = await readIn(({ left, lines }) => {
+    const { text } = await repaired(({ left, lines }) => {
       lines(INTRO, 60, 780);
       names.forEach((name, at) => {
         left(name, 60, 700 - at * 14);
@@ -286,16 +236,16 @@ describe('the order in which a page is read', () => {
   });
 
   it('reads each field with the name above it, not all names first', async () => {
-    const { text, nodes } = await readIn(({ left, lines, line, write }) => {
+    const { text, nodes } = await repaired(({ left, lines, line, field }) => {
       lines(INTRO, 60, 780);
       for (const x of [60, 230, 390, 540]) line(x, 690, x, 730);
       for (const y of [690, 730]) line(60, y, 540, y);
       left('Vorname und Nachname', 64, 718, { size: 8 });
       left('Nummer des Amtes', 234, 718, { size: 8 });
       left('Ihr Zeichen', 394, 718, { size: 8 });
-      write(64, 694, 150);
+      field(64, 694, 150, 14);
       left('AB12345678', 234, 698);
-      write(394, 694, 140);
+      field(394, 694, 140, 14);
     });
     assertOrder(text, ['Vorname', 'Nummer des Amtes', 'AB12345678', 'Ihr Zeichen']);
     const names = nodes.filter(({ role }) => role === 'Form').map(({ alt, label }) => alt || label);
@@ -313,7 +263,7 @@ describe('amounts without lines around them', () => {
   const right = (left, widthOf) => (text, x, y) => left(text, x - widthOf(text), y);
 
   it('keeps the sum below a gap in the table', async () => {
-    const { nodes } = await readIn(({ left, lines, widthOf }) => {
+    const { nodes } = await repaired(({ left, lines, widthOf }) => {
       lines(INTRO, 60, 790);
       const put = right(left, widthOf);
       left('Stadt', 60, 740);
@@ -339,7 +289,7 @@ describe('amounts without lines around them', () => {
   });
 
   it('makes a head of years that stand below a first row', async () => {
-    const { nodes } = await readIn(({ left, lines, line, widthOf }) => {
+    const { nodes } = await repaired(({ left, lines, line, widthOf }) => {
       lines(INTRO, 60, 800);
       const put = right(left, widthOf);
       for (const x of [56, 180, 270, 360, 450]) line(x, 606, x, 750);
@@ -373,7 +323,7 @@ describe('text that is struck out', () => {
     };
 
   it('says that an amount no longer counts', async () => {
-    const { nodes } = await readIn(draw(3));
+    const { nodes } = await repaired(draw(3));
     assert.deepEqual(
       said(nodes).map(text => text.trim()),
       ['gestrichen: 90.000,00 €']
@@ -389,17 +339,17 @@ describe('text that is struck out', () => {
         line(60 + widthOf('Anna-Berg-Weg'.slice(0, from)), 703, 60 + widthOf(to), 703);
         left('Der Weg heißt nun anders.', 200, 700);
       };
-    const whole = await readIn(drawOn(0, 'Anna-Berg-Weg'));
+    const whole = await repaired(drawOn(0, 'Anna-Berg-Weg'));
     assert.deepEqual(
       said(whole.nodes).map(text => text.trim()),
       ['gestrichen: Anna-Berg-Weg']
     );
-    const half = await readIn(drawOn(0, 'Anna-Be'));
+    const half = await repaired(drawOn(0, 'Anna-Be'));
     assert.deepEqual(said(half.nodes), []);
   });
 
   it('takes a line below the words for what it is', async () => {
-    const { nodes } = await readIn(draw(-1.5));
+    const { nodes } = await repaired(draw(-1.5));
     assert.deepEqual(said(nodes), []);
   });
 });

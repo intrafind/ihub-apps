@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { PDFDocument, PDFName, PDFString, StandardFonts } from 'pdf-lib';
 import { freeDataRows } from '../services/documents/accessibility/engine/dataRows.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
+import { allIn } from './helpers/repairedPdf.js';
 
 const name = text => PDFName.of(text);
 const line = (text, x, y, { size = 11, font = 'F1' } = {}) => ({ text, x, y, size, font });
@@ -69,7 +70,6 @@ async function tagged(pages, { lang, inOne = true } = {}) {
   return doc.save();
 }
 
-const allIn = node => [node, ...(node.children || []).flatMap(allIn)];
 const SENTENCES = [
   'The city looks after many parks and playgrounds for all people',
   'who live here, and it plants new trees along the streets in autumn.',

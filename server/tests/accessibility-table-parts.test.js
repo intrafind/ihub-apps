@@ -7,46 +7,16 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
-
-const allIn = node => [node, ...(node.children || []).flatMap(allIn)];
-const textIn = node =>
-  (node.text ?? (node.children || []).map(textIn).join(' ')).replace(/\s+/g, ' ').trim();
+import { repaired, textIn } from './helpers/repairedPdf.js';
 
 /** A page drawn with a few helpers, repaired: its tables (`*` is a head, `<4>` four columns). */
-async function repaired(draw) {
-  const doc = await PDFDocument.create();
-  const plain = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const page = doc.addPage([595, 842]);
-  const fontOf = isBold => (isBold ? bold : plain);
-  const left = (text, x, y, { size = 10, isBold = false } = {}) =>
-    page.drawText(String(text), { x, y, size, font: fontOf(isBold) });
-  const wide = (text, { size = 10, isBold = false } = {}) =>
-    fontOf(isBold).widthOfTextAtSize(String(text), size);
-  draw({
-    left,
-    right: (text, x, y, look) => left(text, x - wide(text, look), y, look),
-    middle: (text, x, y, look) => left(text, x - wide(text, look) / 2, y, look),
-    line: (x0, y0, x1, y1, thickness = 0.7) =>
-      page.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness })
+async function marked(draw) {
+  const result = await repaired(draw, {
+    cellOf: cell =>
+      `${cell.role === 'TH' && cell.scope !== 'Row' ? '*' : ''}${cell.colSpan > 1 ? `<${cell.colSpan}>` : ''}${textIn(cell)}`
   });
-  const { plan, report } = await repairPdf(await doc.save(), { fileName: 'test.pdf' });
-  const nodes = plan.children.flatMap(allIn);
-  const cellOf = cell =>
-    `${cell.role === 'TH' && cell.scope !== 'Row' ? '*' : ''}${cell.colSpan > 1 ? `<${cell.colSpan}>` : ''}${textIn(cell)}`;
-  return {
-    texts: nodes.filter(({ role }) => /^(?:P|H\d|LBody)$/.test(role)).map(textIn),
-    reasons: report.needsPerson.flatMap(({ reasons }) => reasons),
-    tables: nodes
-      .filter(({ role }) => role === 'Table')
-      .map(table =>
-        allIn(table)
-          .filter(({ role }) => role === 'TR')
-          .map(({ children }) => children.map(cellOf))
-      )
-  };
+  const texts = result.nodes.filter(({ role }) => /^(?:P|H\d|LBody)$/.test(role)).map(textIn);
+  return { ...result, texts };
 }
 
 const PROSE = [
@@ -93,7 +63,7 @@ describe('inner titles', () => {
     ['lines between the columns', { gap: 10, hasRules: true }]
   ]) {
     it(`keep one table with its heads, with ${name}`, async () => {
-      const { tables } = await repaired(elections(look));
+      const { tables } = await marked(elections(look));
       assert.equal(tables.length, 1);
       const [rows] = tables;
       assert.deepEqual(rows[0], ['*Gegenstand', '*Einheit', '*Nord', '*Süd', '*West', '*Ost']);
@@ -112,7 +82,7 @@ describe('a second part under its own title', () => {
   const MONTHS = ['2014 Februar', 'Mai', 'August', 'November'];
 
   it('keeps the heads and the names of its rows', async () => {
-    const { tables } = await repaired(({ left, right, middle, line }) => {
+    const { tables } = await marked(({ left, right, middle, line }) => {
       left('Werte der Gebäude', 60, 790, { size: 13, isBold: true });
       left('Jahr / Monat', 60, 752);
       right('Wert alt', 300, 752);
@@ -155,7 +125,7 @@ describe('the number of the page below a table', () => {
     };
 
   it('is no row of it', async () => {
-    const { tables, texts } = await repaired(towns({ step: 12, away: 14 }));
+    const { tables, texts } = await marked(towns({ step: 12, away: 14 }));
     assert.equal(tables.length, 1);
     assert.ok(tables[0].every(row => row.length === 4 && row.every(Boolean)));
     assert.ok(!tables[0].flat().includes('15'));
@@ -167,7 +137,7 @@ describe('a calendar', () => {
   const DAYS = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 
   it('has a column for each day, also where the names close up', async () => {
-    const { tables, reasons } = await repaired(({ left, middle }) => {
+    const { tables, reasons } = await marked(({ left, middle }) => {
       left('März 2030', 60, 780, { size: 14, isBold: true });
       DAYS.forEach((name, at) => middle(name, 60 + 50 * (at + 0.5), 750, { size: 9.5 }));
       for (let day = 1; day <= 31; day += 1) {
@@ -202,7 +172,7 @@ describe('texts side by side', () => {
   const prose = left => PROSE.forEach((text, at) => left(text, 60, 780 - at * 12));
 
   it('are no table when each is a sentence below a drawing', async () => {
-    const { tables, texts } = await repaired(({ left }) => {
+    const { tables, texts } = await marked(({ left }) => {
       prose(left);
       CAPTIONS.forEach((text, at) =>
         left(text, 60 + (at % 3) * 165, 600 - Math.floor(at / 3) * 120)
@@ -217,9 +187,9 @@ describe('texts side by side', () => {
       ['Alternativen prüfen:', 'Geeignete Leiter auswählen.', 'Nicht auf Stühle steigen.'],
       ['Zubehör nutzen:', 'Füße und Haken vorher prüfen.', 'Sie halten die Leiter fest.']
     ];
-    const { tables, texts } = await repaired(({ left, line }) => {
+    const { tables, texts } = await marked(({ left, line }) => {
       prose(left);
-      for (const y of [615, 560, 505]) line(60, y, 540, y, 3);
+      for (const y of [615, 560, 505]) line(60, y, 540, y, { thickness: 3 });
       columns.forEach((lines, at) =>
         lines.forEach((text, row) => left(text, 60 + at * 250, 600 - row * 12, { isBold: !row }))
       );
@@ -231,7 +201,7 @@ describe('texts side by side', () => {
   });
 
   it('stay a table in a drawn grid', async () => {
-    const { tables } = await repaired(({ left, line }) => {
+    const { tables } = await marked(({ left, line }) => {
       prose(left);
       for (const x of [60, 210, 360, 510]) line(x, 560, x, 620);
       for (const y of [560, 590, 620]) line(60, y, 510, y);
@@ -273,15 +243,13 @@ describe('heads and letters drawn again', () => {
     };
 
   it('are heads further down as well', async () => {
-    const { tables } = await repaired(sheet({ isAgain: true, names: ['Preis je Stück'] }));
+    const { tables } = await marked(sheet({ isAgain: true, names: ['Preis je Stück'] }));
     const again = tables.flat().find(row => /Werkstatt/.test(row[0]));
     assert.deepEqual(again.slice(1), ['*Preis je Stück']);
   });
 
   it('are said once when only a part is drawn twice', async () => {
-    const { tables } = await repaired(
-      sheet({ isDouble: true, names: ['31.12.2030', '31.12.2029'] })
-    );
+    const { tables } = await marked(sheet({ isDouble: true, names: ['31.12.2030', '31.12.2029'] }));
     assert.deepEqual(tables[0][0], ['*Lager', '*31.12.2030', '*31.12.2029']);
   });
 });

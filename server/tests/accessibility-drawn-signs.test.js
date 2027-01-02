@@ -4,55 +4,33 @@
 /** Signs that are drawn and not written: crosses in boxes, bars over names, fields nobody tagged. */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { rgb } from 'pdf-lib';
 import { placeInCells } from '../services/documents/accessibility/engine/fieldsInCells.js';
 import { putSignsIn } from '../services/documents/accessibility/engine/signsInOld.js';
-import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
+import { allIn, repaired } from './helpers/repairedPdf.js';
 
-const allIn = node => [node, ...(node.children || []).flatMap(allIn)];
-
-async function planOf(draw) {
-  const doc = await PDFDocument.create();
-  const normal = await doc.embedFont(StandardFonts.Helvetica);
-  const page = doc.addPage([595, 842]);
-  const left = (text, x, y, size = 10) => page.drawText(text, { x, y, size, font: normal });
-  const line = (x0, y0, x1, y1) =>
-    page.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness: 0.7 });
-  const box = (x, y, isTicked) => {
-    page.drawRectangle({
-      x,
-      y,
-      width: 9,
-      height: 9,
-      borderWidth: 0.7,
-      borderColor: rgb(0, 0, 0)
-    });
-    if (!isTicked) return;
-    line(x + 1, y + 1, x + 8, y + 8);
-    line(x + 1, y + 8, x + 8, y + 1);
-  };
-  const bar = (x, y, width) => page.drawRectangle({ x, y, width, height: 12, color: rgb(0, 0, 0) });
-  await draw({ left, line, box, bar });
-  const { plan, reading } = await repairPdf(await doc.save(), {
-    fileName: 'test.pdf',
-    language: 'de-DE'
-  });
-  const nodes = plan.children.flatMap(allIn);
-  return {
-    nodes,
-    words: reading
-      .map(({ text }) => text)
-      .join(' ')
-      .replace(/\s+/g, ' ')
-  };
-}
+/** `tickBox` draws a box with or without a cross, `bar` a black bar as high as a line. */
+const planOf = draw =>
+  repaired(
+    tools => {
+      const { line, box, area } = tools;
+      const tickBox = (x, y, isTicked) => {
+        box(x, y, 9, 9);
+        if (!isTicked) return;
+        line(x + 1, y + 1, x + 8, y + 8);
+        line(x + 1, y + 8, x + 8, y + 1);
+      };
+      return draw({ ...tools, tickBox, bar: (x, y, width) => area(x, y, width, 12, rgb(0, 0, 0)) });
+    },
+    { language: 'de-DE' }
+  );
 
 describe('boxes to tick that are drawn', () => {
-  const ask = ({ left, box }, more = () => {}) => {
+  const ask = ({ left, tickBox }, more = () => {}) => {
     left('Die Anlage ist neu:', 60, 700);
-    box(200, 699, true);
+    tickBox(200, 699, true);
     left('ja', 214, 700);
-    box(260, 699, false);
+    tickBox(260, 699, false);
     left('nein', 274, 700);
     more();
     left('Die Angaben sind nach bestem Wissen gemacht und werden geprüft.', 60, 660);
@@ -66,16 +44,16 @@ describe('boxes to tick that are drawn', () => {
   });
 
   it('reads questions with their boxes in two columns from the top to the end', async () => {
-    const { words } = await planOf(({ left, box }) => {
+    const { words } = await planOf(({ left, tickBox }) => {
       for (const [column, x] of [60, 320].entries()) {
         for (let no = 1; no < 5; no += 1) {
           const y = 760 - 70 * no;
           const name = `${'AB'[column]}${no}`;
           left(`${name} Die Daten werden an andere Stellen`, x, y);
           left('weitergegeben und dort verarbeitet', x, y - 12);
-          box(x, y - 36, no % 2 === 0);
+          tickBox(x, y - 36, no % 2 === 0);
           left('Ja', x + 14, y - 35);
-          box(x + 60, y - 36, no % 2 === 1);
+          tickBox(x + 60, y - 36, no % 2 === 1);
           left('Nein', x + 74, y - 35);
         }
       }
@@ -85,9 +63,9 @@ describe('boxes to tick that are drawn', () => {
   });
 
   it('leaves squares without a word beside them alone', async () => {
-    const { nodes } = await planOf(({ left, box }) => {
+    const { nodes } = await planOf(({ left, tickBox }) => {
       left('Ein Muster aus Feldern steht unter diesem Text.', 60, 700);
-      for (let at = 0; at < 6; at += 1) box(200 + 40 * at, 600, at % 2 === 0);
+      for (let at = 0; at < 6; at += 1) tickBox(200 + 40 * at, 600, at % 2 === 0);
     });
     assert.equal(nodes.filter(({ isSign }) => isSign).length, 0);
   });

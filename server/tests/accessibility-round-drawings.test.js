@@ -8,7 +8,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
+import { degrees, rgb } from 'pdf-lib';
 import {
   curvedTextsIn,
   ringsOf,
@@ -21,42 +21,34 @@ import {
   wordsOf
 } from '../services/documents/accessibility/service/describePictures.js';
 import { picturesOf } from '../services/documents/accessibility/service/pagePictures.js';
+import { allIn, figuresOf, pictureBelowProse } from './helpers/repairedPdf.js';
 
-const PROSE = [
-  'The office is open on every working day from eight in the morning',
-  'and nobody has to wait for longer than a few minutes at the counter.'
-];
 const BLUE = rgb(0.1, 0.3, 0.7);
 const RED = rgb(0.8, 0.1, 0.1);
 const LIGHT = rgb(0.75, 0.8, 0.95);
 
-async function pageOf(draw) {
-  const doc = await PDFDocument.create();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const page = doc.addPage([595, 842]);
-  const write = (text, x, y, size = 9) => page.drawText(text, { x, y, size, font });
-  /** Letter by letter along a circle; `isBelow`: in its lower half, with the feet outside. */
-  const curve = (text, [x, y], radius, { size = 9, at = 90, isBelow = false } = {}) => {
-    const way = isBelow ? 1 : -1;
-    const turnOf = width => ((width / radius) * 180) / Math.PI;
-    let angle = at - (way * turnOf(font.widthOfTextAtSize(text, size))) / 2;
-    for (const letter of text) {
-      const own = (angle * Math.PI) / 180;
-      const place = { x: x + radius * Math.cos(own), y: y + radius * Math.sin(own) };
-      const rotate = degrees(angle + way * 90);
-      if (letter !== ' ') page.drawText(letter, { ...place, size, font, rotate });
-      angle += way * turnOf(font.widthOfTextAtSize(letter, size));
-    }
-  };
-  PROSE.forEach((line, at) => write(line, 60, 780 - 14 * at, 11));
-  draw({ page, write, curve });
-  return new Uint8Array(await doc.save({ useObjectStreams: false }));
-}
+const pageOf = draw =>
+  pictureBelowProse(tools => {
+    const { page, plain, widthOf } = tools;
+    /** Letter by letter along a circle; `isBelow`: in its lower half, with the feet outside. */
+    const curve = (text, [x, y], radius, { size = 9, at = 90, isBelow = false } = {}) => {
+      const way = isBelow ? 1 : -1;
+      const turnOf = width => ((width / radius) * 180) / Math.PI;
+      let angle = at - (way * turnOf(widthOf(text, { size }))) / 2;
+      for (const letter of text) {
+        const own = (angle * Math.PI) / 180;
+        const place = { x: x + radius * Math.cos(own), y: y + radius * Math.sin(own) };
+        const rotate = degrees(angle + way * 90);
+        if (letter !== ' ') page.drawText(letter, { ...place, size, font: plain, rotate });
+        angle += way * turnOf(widthOf(letter, { size }));
+      }
+    };
+    return draw({ ...tools, curve });
+  });
 
-const allOf = nodes => nodes.flatMap(node => [node, ...allOf(node.children || [])]);
-const figuresOf = ({ plan }) => allOf(plan.children).filter(({ role }) => role === 'Figure');
 const textOutside = ({ plan }) =>
-  allOf(plan.children)
+  plan.children
+    .flatMap(allIn)
     .filter(({ role }) => role !== 'Figure')
     .map(({ text }) => text || '')
     .join(' ');
@@ -390,7 +382,8 @@ describe('a heading below a picture', () => {
   const text = (id, role, box, words) => ({ id, role, box, text: words, content: figure.content });
   const titleWith = (...below) => factsOf([figure], { children: [figure, ...below] }).get(1).title;
   const heading = text(2, 'H2', [60, 370, 300, 385], 'Our plans for the bridge');
-  const story = PROSE.join(' ');
+  const story =
+    'The office is open on every working day from eight in the morning, and nobody has to wait for longer than a few minutes at the counter.';
 
   it('is no title of it when a paragraph follows', () => {
     assert.equal(titleWith(heading, text(3, 'P', [60, 320, 500, 365], story)), undefined);

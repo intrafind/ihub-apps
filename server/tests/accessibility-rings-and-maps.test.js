@@ -7,7 +7,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { rgb } from 'pdf-lib';
 import { factsOf } from '../services/documents/accessibility/engine/chartFacts.js';
 import { gatherCharts } from '../services/documents/accessibility/engine/gatherCharts.js';
 import { placesIn, textsOfMap } from '../services/documents/accessibility/engine/mapTexts.js';
@@ -17,34 +17,10 @@ import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import { valuesOn } from '../services/documents/accessibility/service/mapValues.js';
 import { wordsOf } from '../services/documents/accessibility/service/describePictures.js';
 import { picturesOf } from '../services/documents/accessibility/service/pagePictures.js';
+import { figuresOf, pictureBelowProse, reasonsOf } from './helpers/repairedPdf.js';
 
 const COLORS = [rgb(0.1, 0.3, 0.7), rgb(0.9, 0.5, 0.1), rgb(0.2, 0.6, 0.3), rgb(0.7, 0.1, 0.2)];
-const PROSE = [
-  'The office is open on every working day from eight in the morning',
-  'and nobody has to wait for longer than a few minutes at the counter.'
-];
 
-/** A page with two lines of prose and what `draw` adds to it. */
-async function pageOf(draw) {
-  const doc = await PDFDocument.create();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const page = doc.addPage([595, 842]);
-  const write = (text, x, y, size = 9) => page.drawText(text, { x, y, size, font });
-  PROSE.forEach((line, at) => write(line, 60, 780 - 14 * at, 11));
-  draw({ page, write });
-  return new Uint8Array(await doc.save({ useObjectStreams: false }));
-}
-
-const figuresOf = ({ plan }) => {
-  const found = [];
-  const visit = node => {
-    if (node.role === 'Figure') found.push(node);
-    node.children?.forEach(visit);
-  };
-  plan.children.forEach(visit);
-  return found;
-};
-const reasonsOf = ({ report }) => report.needsPerson.flatMap(({ reasons }) => reasons);
 const isSure = ({ confidence }) => confidence >= 0.7;
 /** Repairs the page with one description for each of its pictures. */
 const repairWith = (bytes, alt) =>
@@ -98,7 +74,9 @@ describe('a ring of shares', () => {
       { percent: 31, lines: ['Fahrrad', '31 %'] },
       { percent: 21, lines: ['Bus und Bahn', '21 %'] }
     ];
-    const { named, facts } = await factsIn(await pageOf(ringOf(shares, { radius: 125 })));
+    const { named, facts } = await factsIn(
+      await pictureBelowProse(ringOf(shares, { radius: 125 }))
+    );
     assert.deepEqual(named, { '48 %': 'Auto', '31 %': 'Fahrrad', '21 %': 'Bus und Bahn' });
     assert.equal(facts.openShares, undefined);
   });
@@ -106,7 +84,7 @@ describe('a ring of shares', () => {
   it('takes the names of the legend by the color of the slice with this size', async () => {
     const names = ['Auto', 'Fahrrad', 'Bus'];
     const ring = ringOf([{ percent: 48 }, { percent: 31 }, { percent: 21 }]);
-    const bytes = await pageOf(tools => {
+    const bytes = await pictureBelowProse(tools => {
       ring(tools);
       names.forEach((name, own) => {
         const y = 590 - 20 * own;
@@ -133,7 +111,7 @@ describe('a ring of shares', () => {
 
   it('says of a share without a provable name that nobody is sure of it', async () => {
     const { facts, named } = await factsIn(
-      await pageOf(ringOf([{ percent: 50 }, { percent: 25 }, { percent: 25 }]))
+      await pictureBelowProse(ringOf([{ percent: 50 }, { percent: 25 }, { percent: 25 }]))
     );
     assert.deepEqual(named, {});
     assert.deepEqual([...facts.openShares].sort(), ['25 %', '25 %', '50 %']);
@@ -215,7 +193,7 @@ describe('the numbers at the places of a map', () => {
   });
 
   it('are said with the name of the place, as the file has them', async () => {
-    const picture = await pictureOf(await pageOf(mapOf()));
+    const picture = await pictureOf(await pictureBelowProse(mapOf()));
     assert.deepEqual(
       picture.facts.values.map(({ name, numbers }) => [name, ...numbers]).sort(),
       PLACES.map(own => [...own]).sort()
@@ -234,7 +212,7 @@ describe('the numbers at the places of a map', () => {
       write('Unterau', x + 70, y + 50);
       write('18,7', x + 48, y + 40, 8);
     };
-    const { facts } = await pictureOf(await pageOf(mapOf(PLACES, both)));
+    const { facts } = await pictureOf(await pictureBelowProse(mapOf(PLACES, both)));
     assert.deepEqual(facts.openValues, [{ text: '18,7', near: ['Oberau', 'Unterau'] }]);
     const say = places => wordsOf(answer(places), { facts, near: '', language: 'de' });
     const open = say([]);
@@ -271,7 +249,7 @@ describe('the numbers at the places of a map', () => {
     assert.match(alt, /\. 20 Prozent und mehr: Oberneudorf 1: 1,5; /);
     assert.equal(alt.split('20 Prozent und mehr').length, 3);
     const halves = [...PLACES.slice(0, 7), ['feldbruck', '27,5']];
-    const { facts } = await pictureOf(await pageOf(mapOf(halves)));
+    const { facts } = await pictureOf(await pictureBelowProse(mapOf(halves)));
     assert.deepEqual(facts.openValues, [{ text: '27,5', near: [] }]);
   });
 
@@ -474,14 +452,14 @@ describe('numbers in a picture that nobody hears', () => {
   const all = PLACES.map(own => own.join(': ')).join('; ');
 
   it('send the page to a person, and not when the description says them', async () => {
-    const bytes = await pageOf(mapOf());
+    const bytes = await pictureBelowProse(mapOf());
     const few = await repairWith(bytes, 'Karte der Gemeinden. Der höchste Anteil ist 91,2.');
     assert.ok(reasonsOf(few).includes('silent-text'));
     assert.ok(!reasonsOf(await repairWith(bytes, `Karte: ${all}.`)).includes('silent-text'));
   });
 
   it('count for the words of an author only when a good part of them is lost', async () => {
-    const { plan, pages } = await repairWith(await pageOf(mapOf()), 'Karte.');
+    const { plan, pages } = await repairWith(await pictureBelowProse(mapOf()), 'Karte.');
     const figures = figuresOf({ plan });
     const lostWith = (count, ofAuthor) => {
       figures[0].alt = PLACES.slice(0, count)
@@ -498,7 +476,10 @@ describe('numbers in a picture that nobody hears', () => {
   });
 
   it('count one by one on a photo: a name says who is shown', async () => {
-    const { plan, pages } = await repairWith(await pageOf(mapOf([['Ada Moss', '']])), 'Foto.');
+    const { plan, pages } = await repairWith(
+      await pictureBelowProse(mapOf([['Ada Moss', '']])),
+      'Foto.'
+    );
     const [figure] = figuresOf({ plan });
     const [letter] = pages[0].characters.filter(({ text }) =>
       figure.content.some(({ keys }) => keys.includes(text.key))
@@ -523,7 +504,7 @@ describe('numbers in a picture that nobody hears', () => {
           11
         )
       );
-    const bytes = await pageOf(mapOf(PLACES, list));
+    const bytes = await pictureBelowProse(mapOf(PLACES, list));
     assert.ok(!reasonsOf(await repairWith(bytes, 'Karte der Gemeinden.')).includes('silent-text'));
   });
 
@@ -531,7 +512,7 @@ describe('numbers in a picture that nobody hears', () => {
     const sheets = PLACES.map((_, own) => ['Blatt', `${own + 1}`]);
     const scale = ({ write }) =>
       ['0', '5', '10', 'km'].forEach((text, own) => write(text, 360 + 24 * own, 446, 7));
-    const bytes = await pageOf(mapOf(sheets, scale));
+    const bytes = await pictureBelowProse(mapOf(sheets, scale));
     assert.ok(!reasonsOf(await repairWith(bytes, 'Karte der Blätter.')).includes('silent-text'));
   });
 });
@@ -544,7 +525,7 @@ describe('numbers of a map in the size of a heading', () => {
         write(`1${number}`, x + 6, y + 18, 20);
         write(`3${number}`, x + 60, y + 64, 20);
       });
-    const { plan, pages } = await repairPdf(await pageOf(mapOf(PLACES, large)));
+    const { plan, pages } = await repairPdf(await pictureBelowProse(mapOf(PLACES, large)));
     const [figure] = figuresOf({ plan });
     const own = [...Map.groupBy(pages[0].characters, ({ text }) => text.key)];
     /** The plan with some texts of the map as a heading beside it. */
@@ -583,7 +564,7 @@ describe('the legend of a map in columns', () => {
       ['2,5', 'bis unter', '7,5'],
       ['7,5', 'oder mehr', '']
     ];
-    const bytes = await pageOf(tools => {
+    const bytes = await pictureBelowProse(tools => {
       mapOf()(tools);
       classes.forEach((texts, own) => {
         const y = 400 - 13 * own;
@@ -621,7 +602,7 @@ describe('the legend of a map that stays outside of its picture', () => {
 
   it('sends the page to a person when its signs have colors', async () => {
     const reasonsWith = async isColored =>
-      (await repairPdf(await pageOf(loose(isColored)))).plan.pages[0].reasons || [];
+      (await repairPdf(await pictureBelowProse(loose(isColored)))).plan.pages[0].reasons || [];
     assert.ok((await reasonsWith(true)).includes('picture-text'));
     assert.ok(!(await reasonsWith(false)).includes('picture-text'));
   });

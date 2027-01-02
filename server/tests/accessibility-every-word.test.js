@@ -15,9 +15,7 @@ import { joinTables } from '../services/documents/accessibility/engine/structure
 import { hasTornTables } from '../services/documents/accessibility/engine/tornTables.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import { pdf } from './helpers/pdfFixture.js';
-
-const allIn = node => [node, ...(node.children || []).flatMap(allIn)];
-const textIn = node => node.text ?? (node.children || []).map(textIn).join(' ').trim();
+import { allIn, textIn } from './helpers/repairedPdf.js';
 
 async function readPages(pages) {
   const { plan, report } = await repairPdf(await pdf(pages), {

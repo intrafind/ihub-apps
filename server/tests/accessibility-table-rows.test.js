@@ -7,51 +7,17 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
-
-const allIn = node => [node, ...(node.children || []).flatMap(allIn)];
-const textIn = node =>
-  (node.text ?? (node.children || []).map(textIn).join(' ')).replace(/\s+/g, ' ').trim();
+import { rgb } from 'pdf-lib';
+import { repaired, textIn } from './helpers/repairedPdf.js';
 
 /** The tables of a page: `*` is the head of a column, `~` of a row, `<4>` stands over four columns. */
-async function repaired(draw) {
-  const doc = await PDFDocument.create();
-  const plain = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const page = doc.addPage([595, 842]);
-  const fontOf = isBold => (isBold ? bold : plain);
-  const left = (text, x, y, { size = 10, isBold = false } = {}) =>
-    page.drawText(String(text), { x, y, size, font: fontOf(isBold) });
-  const wide = (text, { size = 10, isBold = false } = {}) =>
-    fontOf(isBold).widthOfTextAtSize(String(text), size);
-  draw({
-    left,
-    right: (text, x, y, look) => left(text, x - wide(text, look), y, look),
-    middle: (text, x, y, look) => left(text, x - wide(text, look) / 2, y, look),
-    line: (x0, y0, x1, y1, thickness = 0.7) =>
-      page.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness }),
-    area: (x, y, width, height, color = [0.9, 0.95, 0.85]) =>
-      page.drawRectangle({ x, y, width, height, color: rgb(...color) })
+const marked = draw =>
+  repaired(draw, {
+    cellOf: cell => {
+      const sign = cell.role !== 'TH' ? '' : cell.scope === 'Row' ? '~' : '*';
+      return `${sign}${cell.colSpan > 1 ? `<${cell.colSpan}>` : ''}${textIn(cell)}`;
+    }
   });
-  const { plan, report } = await repairPdf(await doc.save(), { fileName: 'test.pdf' });
-  const signOf = ({ role, scope }) => (role !== 'TH' ? '' : scope === 'Row' ? '~' : '*');
-  return {
-    reasons: report.needsPerson.flatMap(({ reasons }) => reasons),
-    tables: plan.children
-      .flatMap(allIn)
-      .filter(({ role }) => role === 'Table')
-      .map(table =>
-        allIn(table)
-          .filter(({ role }) => role === 'TR')
-          .map(({ children }) =>
-            children.map(
-              cell => `${signOf(cell)}${cell.colSpan > 1 ? `<${cell.colSpan}>` : ''}${textIn(cell)}`
-            )
-          )
-      )
-  };
-}
 
 const TOWNS = ['Ahlen', 'Beckum', 'Coesfeld', 'Detmold', 'Emsdetten', 'Freren', 'Greven'];
 const valueOf = (row, column) => String(((row * 713 + column * 1291 + 412) % 900) + 100);
@@ -59,16 +25,16 @@ const valueOf = (row, column) => String(((row * 713 + column * 1291 + 412) % 900
 describe('a table whose level lines are drawn cell by cell', () => {
   const EDGES = [56, 170, 250, 330, 420, 520];
   const level = (line, y, from = 0) =>
-    EDGES.slice(from + 1).forEach((x, at) => line(EDGES[from + at], y, x, y, 0.5));
+    EDGES.slice(from + 1).forEach((x, at) => line(EDGES[from + at], y, x, y, { thickness: 0.5 }));
   const draw = ({ left, middle, right, line }) => {
     left('Abfälle in den Gemeinden', 60, 800, { size: 14, isBold: true });
     level(line, 780);
     left('Gemeinde', 60, 742);
     middle('Hausmüll', 250, 766);
     middle('davon', 425, 766);
-    line(170, 758, 330, 758, 0.5);
-    line(330, 758, 420, 758, 0.5);
-    line(420, 758, 520, 758, 0.5);
+    line(170, 758, 330, 758, { thickness: 0.5 });
+    line(330, 758, 420, 758, { thickness: 0.5 });
+    line(420, 758, 520, 758, { thickness: 0.5 });
     ['Tonnen', 'Kilo je Kopf', 'Glas', 'Papier'].forEach((name, at) =>
       middle(name, (EDGES[at + 1] + EDGES[at + 2]) / 2, 742)
     );
@@ -82,7 +48,7 @@ describe('a table whose level lines are drawn cell by cell', () => {
   };
 
   it('has its columns, and the names over two of them', async () => {
-    const { tables, reasons } = await repaired(draw);
+    const { tables, reasons } = await marked(draw);
     assert.equal(tables.length, 1);
     const [[over, names, ...rows]] = tables;
     assert.ok(over.includes('*<2>Hausmüll') && over.includes('*<2>davon'), over.join(' | '));
@@ -121,7 +87,7 @@ describe('the name of a row over two lines', () => {
     };
   for (const isLast of [false, true]) {
     it(`is one, with the values beside its ${isLast ? 'last' : 'first'} line`, async () => {
-      const { tables } = await repaired(draw({ isLast }));
+      const { tables } = await marked(draw({ isLast }));
       assert.equal(tables.length, 1);
       assert.deepEqual(
         tables[0].slice(1).map(([name]) => name),
@@ -133,7 +99,7 @@ describe('the name of a row over two lines', () => {
   it('is not joined with the name of a group above it', async () => {
     const group = Object.assign(['Einnahmen'], { isGroup: true });
     const names = [group, ['darunter Steuern'], ['Gebühren'], ['Mieten'], ['Zinsen'], ['Spenden']];
-    const { tables } = await repaired(draw({ names }));
+    const { tables } = await marked(draw({ names }));
     const own = tables[0].map(([name]) => name.replace(/^[~*](?:<\d>)?/, ''));
     assert.ok(own.includes('Einnahmen'), own.join(' | '));
     assert.ok(own.includes('darunter Steuern'), own.join(' | '));
@@ -145,7 +111,7 @@ describe('a table of ticks without lines', () => {
   const HOUSES = ['Nordhaus', 'Südhaus', 'Westhaus', 'Osthaus', 'Neubau'];
   const isTicked = (row, at) => (row * 3 + at * 2) % 5 < 3;
   it('tells each tick with its column and the name over several of them', async () => {
-    const { tables } = await repaired(({ left, middle }) => {
+    const { tables } = await marked(({ left, middle }) => {
       left('Angebot der Häuser', 60, 790, { size: 14, isBold: true });
       middle('Zugang', 280, 758, { isBold: true });
       middle('Ausstattung', 430, 758, { isBold: true });
@@ -172,7 +138,7 @@ describe('a table of ticks without lines', () => {
   });
 
   it('is not made of a list with boxes in front of the texts', async () => {
-    const { tables } = await repaired(({ left }) => {
+    const { tables } = await marked(({ left }) => {
       for (let row = 0; row < 8; row += 1) {
         left('x', 60, 700 - row * 18);
         left(`Der Antrag Nummer ${row + 1} liegt vor`, 80, 700 - row * 18);
@@ -183,6 +149,7 @@ describe('a table of ticks without lines', () => {
 });
 
 describe('coloured bands with several lines in each column', () => {
+  const GREEN = rgb(0.9, 0.95, 0.85);
   const STARTS = [60, 250, 400];
   const placeOf = town => [
     `Wertstoffhof ${town}`,
@@ -200,10 +167,10 @@ describe('coloured bands with several lines in each column', () => {
       TOWNS.slice(0, 4).forEach((town, row) => {
         const y = 748 - row * 62;
         if (isInCells) {
-          area(54, y - 38, 190, 52);
-          area(244, y - 38, 150, 52);
-          area(394, y - 38, 146, 52);
-        } else area(54, y - 38, 486, 52);
+          area(54, y - 38, 190, 52, GREEN);
+          area(244, y - 38, 150, 52, GREEN);
+          area(394, y - 38, 146, 52, GREEN);
+        } else area(54, y - 38, 486, 52, GREEN);
         placeOf(town).forEach((text, at) => left(text, 60, y - at * 13, { isBold: !at }));
         ['Altpapier, Glas', 'Grünschnitt', 'Sperrmüll'].forEach((text, at) =>
           left(text, 250, y - at * 13)
@@ -213,7 +180,7 @@ describe('coloured bands with several lines in each column', () => {
     };
   for (const isInCells of [false, true]) {
     it(`are the rows of a table${isInCells ? ', drawn cell by cell' : ''}`, async () => {
-      const { tables } = await repaired(draw({ isInCells }));
+      const { tables } = await marked(draw({ isInCells }));
       assert.equal(tables.length, 1);
       const [[names, ...rows]] = tables;
       assert.deepEqual(names, ['*Hof', '*Was er annimmt', '*Öffnungszeiten']);
@@ -229,7 +196,7 @@ describe('coloured bands with several lines in each column', () => {
 describe('the title of a table', () => {
   it('in a cell over all columns is the head of none of them', async () => {
     const ENDS = [330, 420, 510];
-    const { tables } = await repaired(({ left, right, middle, line }) => {
+    const { tables } = await marked(({ left, right, middle, line }) => {
       middle('Gebührenordnung der Stadt Musterau', 288, 770, { isBold: true });
       left('Art', 60, 747, { isBold: true });
       ['2029', '2030', '2031'].forEach((year, at) => right(year, ENDS[at], 747, { isBold: true }));
@@ -237,7 +204,7 @@ describe('the title of a table', () => {
       TOWNS.forEach((name, row) => {
         left(name, 60, 728 - row * 18);
         ENDS.forEach((x, at) => right(valueOf(row, at), x, 728 - row * 18));
-        line(56, 723 - row * 18, 520, 723 - row * 18, 0.4);
+        line(56, 723 - row * 18, 520, 723 - row * 18, { thickness: 0.4 });
       });
       [56, 250, 350, 440, 520].forEach((x, at) => line(x, 723 - 6 * 18, x, at % 4 ? 762 : 786));
     });

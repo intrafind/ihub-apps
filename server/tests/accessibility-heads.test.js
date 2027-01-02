@@ -4,55 +4,14 @@
 /** Heads that name the wrong thing, rows that fall out of their table, and columns of dots. */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { rgb } from 'pdf-lib';
 import { wordsOfMark } from '../services/documents/accessibility/engine/structure/cellMarks.js';
 import { rowsBeyond } from '../services/documents/accessibility/engine/structure/chartRows.js';
 import { cutFramed } from '../services/documents/accessibility/engine/structure/framedRows.js';
 import { lineOf, plain } from '../services/documents/accessibility/engine/structure/glyphs.js';
 import { headOf } from '../services/documents/accessibility/engine/structure/nodes.js';
 import { joinNames } from '../services/documents/accessibility/engine/structure/wrappedNames.js';
-import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
-
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64'
-);
-
-/** A page drawn with helpers, repaired. */
-async function planOf(draw) {
-  const doc = await PDFDocument.create();
-  const normal = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const picture = await doc.embedPng(PNG);
-  const page = doc.addPage([595, 842]);
-  const left = (text, x, y, { size = 10, isBold = false } = {}) =>
-    page.drawText(String(text), { x, y, size, font: isBold ? bold : normal });
-  const middle = (text, x, y, options = {}) =>
-    left(text, x - normal.widthOfTextAtSize(String(text), options.size || 10) / 2, y, options);
-  const line = (x0, y0, x1, y1, color = rgb(0, 0, 0)) =>
-    page.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness: 0.7, color });
-  await draw({ page, doc, plain: normal, picture, left, middle, line });
-  const { plan, report, reading } = await repairPdf(await doc.save(), { fileName: 'test.pdf' });
-  const nodes = plan.children.flatMap(allIn);
-  return {
-    plan,
-    nodes,
-    words: reading.map(({ text }) => text).join(' '),
-    reasons: report.needsPerson.flatMap(({ reasons }) => reasons),
-    tables: nodes
-      .filter(({ role }) => role === 'Table')
-      .map(table =>
-        allIn(table)
-          .filter(({ role }) => role === 'TR')
-          .map(({ children }) =>
-            children.map(cell => `${cell.role === 'TH' ? '*' : ''}${said(cell)}`)
-          )
-      )
-  };
-}
-const allIn = node => [node, ...(node.children || []).flatMap(allIn)];
-const said = node =>
-  node.alt || (node.text ?? (node.children || []).map(said).join(' ').trim()).replace(/\s+/g, ' ');
+import { repaired, textIn } from './helpers/repairedPdf.js';
 
 const STREETS = ['Mill Lane', 'Station Road', 'Market Street', 'Castle Hill', 'Park Avenue'];
 const TOWNS = ['Ahlen', 'Beckum', 'Coesfeld', 'Detmold', 'Emsdetten'];
@@ -67,7 +26,7 @@ const TASKS = [
 
 describe('bold words', () => {
   it('takes what a number of a scale stands for as no heading', async () => {
-    const { nodes } = await planOf(({ left }) => {
+    const { nodes } = await repaired(({ left }) => {
       left('How do you like the town?', 60, 740, { size: 16, isBold: true });
       left('We asked four hundred people in the streets of the town, and most of them', 60, 712);
       left('have answered every one of our questions about the town they live in.', 60, 699);
@@ -76,17 +35,15 @@ describe('bold words', () => {
       left('The marks are those of a school, and the best one of them is the first one.', 60, 602);
       left('Nobody gave the last one, and only a few people gave the one before it.', 60, 589);
     });
-    const headings = nodes.filter(({ role }) => /^H\d/.test(role)).map(said);
+    const headings = nodes.filter(({ role }) => /^H\d/.test(role)).map(textIn);
     assert.deepEqual(headings, ['How do you like the town?']);
   });
 
   it('keeps a bold sentence that begins at the end of a line in its text', async () => {
-    const { nodes } = await planOf(({ left, plain }) => {
+    const { nodes } = await repaired(({ left, widthOf }) => {
       left('What the state of the stocks is can be read in the chapter above, and the', 60, 700);
       left('numbers of the last years are in the annex of this report. ', 60, 687);
-      const from =
-        60 +
-        plain.widthOfTextAtSize('numbers of the last years are in the annex of this report. ', 10);
+      const from = 60 + widthOf('numbers of the last years are in the annex of this report. ');
       left('Even after the', from, 687, { isBold: true });
       left('Reform of 2013 the pressure on the stocks is high and keeps them', 60, 674, {
         isBold: true
@@ -100,13 +57,13 @@ describe('bold words', () => {
         );
     });
     assert.ok(!nodes.some(({ role }) => /^H\d$/.test(role)));
-    assert.ok(nodes.some(node => /Even after the Reform of 2013/.test(said(node))));
+    assert.ok(nodes.some(node => /Even after the Reform of 2013/.test(textIn(node))));
   });
 });
 
 describe('heads of tables', () => {
   it('gives three names in one wide cell to their three columns', async () => {
-    const { tables } = await planOf(({ middle, line }) => {
+    const { tables } = await repaired(({ middle, line }) => {
       const edges = [60, 130, 200, 270, 340, 410, 480];
       for (let row = 0; row < 9; row += 1) line(60, 700 - row * 18, 480, 700 - row * 18);
       for (const x of edges) line(x, 556, x, [60, 130, 480].includes(x) ? 700 : 682);
@@ -193,8 +150,8 @@ const plan =
       const y = top - row * 30;
       const color = row % 2 ? rgb(0.9, 0.94, 0.97) : rgb(0.7, 0.82, 0.91);
       page.drawRectangle({ x: 114, y, width: 403, height: 30, color });
-      line(114, y, 517, y, white);
-      line(114, y + 30, 517, y + 30, white);
+      line(114, y, 517, y, { color: white });
+      line(114, y + 30, 517, y + 30, { color: white });
     }
     if (hasCover)
       page.drawRectangle({
@@ -204,7 +161,7 @@ const plan =
         height: 22,
         color: rgb(0.9, 0.94, 0.97)
       });
-    for (const x of [140, 434]) line(x, top - TASKS.length * 30, x, top + 30, white);
+    for (const x of [140, 434]) line(x, top - TASKS.length * 30, x, top + 30, { color: white });
     heads.forEach((text, at) => left(text, [118, 146, 440][at], top + 11, { isBold: true }));
     TASKS.forEach((task, at) => {
       left(at + 1, 118, top - 19 - at * 30);
@@ -220,14 +177,14 @@ const plan =
 
 describe('a column of coloured dots', () => {
   it('keeps the head, the first row and the last one in the table', async () => {
-    const { tables } = await planOf(plan({ hasLegend: true }));
+    const { tables } = await repaired(plan({ hasLegend: true }));
     assert.equal(tables.length, 1);
     assert.equal(tables[0].length, 7);
     assert.deepEqual(tables[0][0], ['*No', '*Task', '*State']);
   });
 
   it('is not torn by a ground that covers a part of one row', async () => {
-    const { tables } = await planOf(plan({ hasLegend: true, hasCover: true }));
+    const { tables } = await repaired(plan({ hasLegend: true, hasCover: true }));
     assert.deepEqual(
       tables[0].map(row => row.length),
       Array(7).fill(3)
@@ -235,7 +192,7 @@ describe('a column of coloured dots', () => {
   });
 
   it('says what the legend calls each colour, and needs nobody for it', async () => {
-    const { tables, reasons } = await planOf(plan({ hasLegend: true }));
+    const { tables, reasons } = await repaired(plan({ hasLegend: true }));
     assert.deepEqual(
       tables[0].slice(1).map(row => row[2]),
       ['done', 'going on', 'planned', 'done', 'going on', 'planned']
@@ -244,7 +201,7 @@ describe('a column of coloured dots', () => {
   });
 
   it('says the colour and asks a person when no legend names it', async () => {
-    const { tables, reasons } = await planOf(plan({ hasLegend: false }));
+    const { tables, reasons } = await repaired(plan({ hasLegend: false }));
     assert.deepEqual(
       tables[0].slice(1, 4).map(row => row[2]),
       ['dot, blue', 'dot, orange', 'dot, teal']
@@ -330,7 +287,7 @@ describe('rows of tables', () => {
   });
 
   it('keep a short name beside a long text below two names of columns', async () => {
-    const { tables } = await planOf(({ left, line }) => {
+    const { tables } = await repaired(({ left, line }) => {
       const names = ['Priority on foot', 'Priority by bus', 'Each on its own', 'Main roads'];
       for (let row = 0; row < 6; row += 1)
         line(60, row ? 720 - (row - 1) * 70 : 740, 520, row ? 720 - (row - 1) * 70 : 740);

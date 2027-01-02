@@ -15,9 +15,9 @@ import {
 } from 'pdf-lib';
 import { withTracedText } from '../services/documents/accessibility/engine/tracedText.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
+import { allIn } from './helpers/repairedPdf.js';
 
 const textOf = node => node.text || (node.children || []).map(textOf).join(' ');
-const allOf = nodes => nodes.flatMap(node => [node, ...allOf(node.children || [])]);
 
 /** A page whose letters are drawn as shapes, with the text over them that nobody sees. */
 async function sheet(draw) {
@@ -74,7 +74,7 @@ describe('a sheet whose letters are drawn', () => {
       PARAGRAPH.forEach((line, at) => write(line, 60, 700 - 13 * at));
       sketch(60, 480, 300, 120);
     });
-    const figures = allOf(plan.children).filter(({ role }) => role === 'Figure');
+    const figures = plan.children.flatMap(allIn).filter(({ role }) => role === 'Figure');
     assert.equal(figures.length, 1);
     assert.ok(!textOf(figures[0]).includes('trunks'));
     const read = plan.children
@@ -96,9 +96,10 @@ describe('a sheet whose letters are drawn', () => {
       write('Plan of the trunks', 710, 300);
       sketch(905, 265, 180, 70);
     });
-    const figures = allOf(plan.children).filter(({ role }) => role === 'Figure');
+    const figures = plan.children.flatMap(allIn).filter(({ role }) => role === 'Figure');
     for (const figure of figures) assert.doesNotMatch(textOf(figure), /\p{L}{3}/u);
-    const read = allOf(plan.children)
+    const read = plan.children
+      .flatMap(allIn)
       .map(({ text = '' }) => text)
       .join(' ');
     for (const words of ['Checked by', 'Scale of the plan', 'Plan of the trunks'])

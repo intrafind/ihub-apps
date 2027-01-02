@@ -9,7 +9,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { dropDrawnAgain } from '../services/documents/accessibility/engine/structure/drawnAgain.js';
-import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
+import { repaired, textIn } from './helpers/repairedPdf.js';
 
 const LINES = [
   'Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für',
@@ -18,42 +18,18 @@ const LINES = [
 ];
 const [, LINE] = LINES;
 const GREY = rgb(0.6, 0.6, 0.6);
-const textIn = node =>
-  (node.text ?? (node.children || []).map(textIn).join(' ')).replace(/\s+/g, ' ').trim();
-
-async function repaired(pages) {
-  const doc = await PDFDocument.create();
-  const plain = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  for (const draw of pages) {
-    const page = doc.addPage([595, 842]);
-    draw((text, x, y, { size = 10, isBold = false, color = rgb(0, 0, 0) } = {}) =>
-      page.drawText(text, { x, y, size, color, font: isBold ? bold : plain })
-    );
-  }
-  const widthOf = (text, size = 10) => plain.widthOfTextAtSize(text, size);
-  const { plan, report } = await repairPdf(await doc.save(), { fileName: 'test.pdf' });
-  return {
-    widthOf,
-    nodes: plan.children,
-    text: plan.children.map(textIn).join(' '),
-    reasons: report.needsPerson.flatMap(({ reasons }) => reasons)
-  };
-}
-
-const { widthOf } = await repaired([write => write('a', 60, 700)]);
+const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
+const widthOf = (text, size = 10) => font.widthOfTextAtSize(text, size);
 /** Where the letter number `at` of the line in the middle stands. */
 const placeOf = at => 60 + widthOf(LINE.slice(0, at));
 
 /** Three lines of a text; `draw` draws the one in the middle. */
 const between = draw =>
-  repaired([
-    write => {
-      write(LINES[0], 60, 700);
-      draw(write);
-      write(LINES[2], 60, 672);
-    }
-  ]);
+  repaired(({ left }) => {
+    left(LINES[0], 60, 700);
+    draw(left);
+    left(LINES[2], 60, 672);
+  });
 
 describe('pieces of a line that are drawn again', () => {
   const pieces = {
@@ -149,14 +125,14 @@ describe('the names of the chapters at the top of each page', () => {
   it('are read as a whole row, also the one that is the title of a page', async () => {
     const names = ['Einleitung', 'Ziele', 'Personal', 'Finanzen', 'Ausblick'];
     const { nodes } = await repaired(
-      names.map((title, page) => write => {
+      names.map((title, page) => ({ left }) => {
         names.forEach((name, at) => {
           const look = at === page ? { isBold: true } : { color: GREY };
-          write(name, 60 + at * 95, 805, { size: 8, ...look });
+          left(name, 60 + at * 95, 805, { size: 8, ...look });
         });
-        write(title, 60, 740, { size: 18, isBold: true });
+        left(title, 60, 740, { size: 18, isBold: true });
         for (let line = 0; line < 12; line += 1)
-          write(
+          left(
             `Im Teil ${page} steht, was die Stadt im Ort weiter pflegt ${line}.`,
             60,
             700 - line * 14

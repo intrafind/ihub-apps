@@ -7,54 +7,18 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
-
-const allIn = node => [node, ...(node.children || []).flatMap(allIn)];
-const textIn = node => node.text ?? (node.children || []).map(textIn).join(' ').trim();
+import { rgb } from 'pdf-lib';
+import { figuresOf, assertOrder, repaired, textIn } from './helpers/repairedPdf.js';
 
 /** What is read on pages drawn by `draws`, and what stands in pictures. */
 async function readPages(...draws) {
-  const doc = await PDFDocument.create();
-  const plain = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  for (const draw of draws) {
-    const page = doc.addPage([595, 842]);
-    const left = (text, x, y, { size = 10, isBold = false } = {}) =>
-      page.drawText(text, { x, y, size, font: isBold ? bold : plain });
-    draw({
-      left,
-      right: (text, x, y) => left(text, x - plain.widthOfTextAtSize(text, 10), y),
-      lines: (texts, x, y, step = 12) => texts.forEach((text, at) => left(text, x, y - at * step)),
-      line: (x0, y0, x1, y1, thickness = 0.7) =>
-        page.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness }),
-      curve: (path, x, y, color = rgb(0.1, 0.3, 0.6)) => page.drawSvgPath(path, { x, y, color }),
-      ground: (x, y, width, height, color = rgb(0.8, 0.8, 0.9)) =>
-        page.drawRectangle({ x, y, width, height, color })
-    });
-  }
-  const { plan, report } = await repairPdf(await doc.save(), { fileName: 'test.pdf' });
-  const nodes = plan.children.flatMap(allIn);
-  const figures = nodes.filter(({ role }) => role === 'Figure');
+  const result = await repaired(draws);
+  const outside = result.plan.children.filter(({ role }) => role !== 'Figure');
   return {
-    nodes,
-    figures: figures.map(textIn).join('\n'),
-    read: plan.children
-      .filter(({ role }) => role !== 'Figure')
-      .map(textIn)
-      .join('\n')
-      .replace(/[^\S\n]+/g, ' '),
-    reasons: report.needsPerson.flatMap(({ reasons }) => reasons)
+    ...result,
+    figures: figuresOf(result).map(textIn).join('\n'),
+    read: outside.map(textIn).join('\n')
   };
-}
-
-/** Whether the parts come one after the other. */
-function assertOrder(text, parts) {
-  const places = parts.map(part => text.indexOf(part));
-  assert.ok(
-    places.every((place, at) => place >= 0 && (!at || place > places[at - 1])),
-    `${parts.map((part, at) => `${part}: ${places[at]}`).join(', ')}\n${text}`
-  );
 }
 
 const PROSE = [
@@ -85,11 +49,12 @@ describe('text beside a drawing', () => {
   });
 
   it('leaves the bars of a chart between their help lines together', async () => {
-    const { nodes } = await readPages(({ lines, line, ground, left, right }) => {
+    const { nodes } = await readPages(({ lines, line, area, left, right }) => {
       lines(PROSE, 60, 760);
-      for (let at = 0; at < 6; at += 1) line(100 + at * 40, 480, 100 + at * 40, 640, 0.4);
+      for (let at = 0; at < 6; at += 1)
+        line(100 + at * 40, 480, 100 + at * 40, 640, { thickness: 0.4 });
       ['2019', '2021', '2023', '2025'].forEach((year, at) => {
-        ground(100, 600 - at * 36, 190 - at * 30, 22, rgb(0.2, 0.4, 0.7));
+        area(100, 600 - at * 36, 190 - at * 30, 22, rgb(0.2, 0.4, 0.7));
         left(year, 70, 606 - at * 36, { size: 8 });
         right(NUMBERS[at], 350, 606 - at * 36);
       });

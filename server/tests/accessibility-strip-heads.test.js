@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { namelessRows } from '../services/documents/accessibility/engine/namelessRows.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
+import { allIn, reasonsOf, textIn, tablesOf } from './helpers/repairedPdf.js';
 
 const HEADS = ['Level 1', 'Level 2', 'Level 3', 'Level 4', 'Level 5'];
 const ROWS = [
@@ -65,24 +66,14 @@ async function prices({ shape = 'steps', look = 'plain', heads = HEADS, more = (
   return repairPdf(new Uint8Array(await doc.save({ useObjectStreams: false })));
 }
 
-const allOf = nodes => nodes.flatMap(node => [node, ...allOf(node.children || [])]);
-const textOf = node => [node.text, ...(node.children || []).map(textOf)].filter(Boolean).join(' ');
-const tablesOf = ({ plan }) =>
-  allOf(plan.children)
-    .filter(({ role }) => role === 'Table')
-    .map(table =>
-      allOf([table])
-        .filter(({ role }) => role === 'TR')
-        .map(({ children }) => children.map(cell => `${cell.role} ${textOf(cell)}`.trim()))
-    );
-const reasonsOf = ({ report }) => report.needsPerson.flatMap(({ reasons }) => reasons);
+const cellOf = cell => `${cell.role} ${textIn(cell)}`.trim();
 
 describe('names of columns in a strip of shapes', () => {
   for (const shape of ['steps', 'arrows']) {
     for (const look of ['plain', 'ruled']) {
       it(`are the head of the table below ${shape}, with ${look} rows`, async () => {
         const result = await prices({ shape, look });
-        const [rows, ...others] = tablesOf(result);
+        const [rows, ...others] = tablesOf(result, cellOf);
         assert.equal(others.length, 0);
         assert.deepEqual(
           rows[0].slice(1),
@@ -92,7 +83,7 @@ describe('names of columns in a strip of shapes', () => {
           rows.slice(1),
           ROWS.map(([name, ...values]) => [`TH ${name}`, ...values.map(text => `TD ${text}`)])
         );
-        assert.ok(!allOf(result.plan.children).some(({ role }) => role === 'Figure'));
+        assert.ok(!result.plan.children.flatMap(allIn).some(({ role }) => role === 'Figure'));
         assert.ok(!reasonsOf(result).includes('unsure-table'));
       });
     }
@@ -100,7 +91,7 @@ describe('names of columns in a strip of shapes', () => {
 
   it('are none when they are numbers in the bars of a chart', async () => {
     const result = await prices({ heads: ['12', '18', '24', '30', '36'] });
-    const heads = tablesOf(result).flatMap(([row]) => row);
+    const heads = tablesOf(result, cellOf).flatMap(([row]) => row);
     assert.ok(!heads.includes('TH 24'));
   });
 });

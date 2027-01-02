@@ -8,14 +8,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateSync } from 'node:zlib';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument } from 'pdf-lib';
 import { readDrawing } from '../services/documents/accessibility/engine/markContent.js';
 import { markSpaces } from '../services/documents/accessibility/engine/spaceCodes.js';
-import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
-
-const allIn = node => [node, ...(node.children || []).flatMap(allIn)];
-const textIn = node =>
-  (node.text ?? (node.children || []).map(textIn).join(' ')).replace(/\s+/g, ' ').trim();
+import { fileOf, heardOf, textIn } from './helpers/repairedPdf.js';
 
 /** A small grey picture. */
 function png() {
@@ -50,40 +46,31 @@ function png() {
   ]);
 }
 
-async function repaired(size, draw) {
-  const doc = await PDFDocument.create();
-  const plain = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const picture = await doc.embedPng(png());
-  const page = doc.addPage(size);
-  const left = (text, x, y, { size: own = 10, isBold = false } = {}) =>
-    page.drawText(text, { x, y, size: own, font: isBold ? bold : plain });
-  /** A text set into lines; `roomAt` says from where to where a line can go. */
-  const flow = (text, y, roomAt) => {
-    const words = text.split(' ');
-    let at = y;
-    while (words.length) {
-      const [from, to] = roomAt(at);
-      let line = words.shift();
-      while (words.length && plain.widthOfTextAtSize(`${line} ${words[0]}`, 10) < to - from)
-        line += ` ${words.shift()}`;
-      left(line, from, at);
-      at -= 12;
-    }
-    return at;
-  };
-  draw({
-    left,
-    flow,
-    picture: (x, y, width, height) => page.drawImage(picture, { x, y, width, height })
-  });
-  const { plan } = await repairPdf(await doc.save(), { fileName: 'test.pdf' });
-  const nodes = plan.children.flatMap(allIn);
-  return {
-    nodes,
-    text: plan.children.map(textIn).join(' '),
-    headings: nodes.filter(({ role }) => /^H\d$/.test(role)).map(textIn)
-  };
+async function readOn(size, draw) {
+  const file = await fileOf(
+    addPage => {
+      const tools = addPage(size);
+      /** A text set into lines; `roomAt` says from where to where a line can go. */
+      const flow = (text, y, roomAt) => {
+        const words = text.split(' ');
+        let at = y;
+        while (words.length) {
+          const [from, to] = roomAt(at);
+          let line = words.shift();
+          while (words.length && tools.widthOf(`${line} ${words[0]}`) < to - from)
+            line += ` ${words.shift()}`;
+          tools.left(line, from, at);
+          at -= 12;
+        }
+        return at;
+      };
+      draw({ ...tools, flow });
+    },
+    { picture: png() }
+  );
+  const result = await heardOf(file);
+  const headings = result.nodes.filter(({ role }) => /^H\d$/.test(role));
+  return { ...result, headings: headings.map(textIn) };
 }
 
 const NOUNS = ['Weg', 'Platz', 'Markt', 'Hafen', 'Garten', 'Turm', 'Brunnen', 'Steg', 'Wald'];
@@ -98,7 +85,7 @@ const yearsIn = text => (text.match(/\b(?:19|20)\d\d\b/g) || []).map(Number);
 
 describe('columns', () => {
   it('go on beside a picture that reaches into both of them', async () => {
-    const { text } = await repaired([595, 842], ({ left, flow, picture }) => {
+    const { text } = await readOn([595, 842], ({ left, flow, picture }) => {
       left('Der Ort am Fluss', 40, 790, { size: 20, isBold: true });
       picture(128, 484, 120, 126);
       left('Die alte Mühle', 130, 472);
@@ -116,7 +103,7 @@ describe('columns', () => {
   });
 
   it('of the left page come before those of the right page on one sheet', async () => {
-    const { text } = await repaired([1190, 842], ({ left, flow }) => {
+    const { text } = await readOn([1190, 842], ({ left, flow }) => {
       left('12', 30, 24);
       left('13', 1148, 24);
       const below = Math.min(
@@ -145,7 +132,7 @@ describe('lists and headings', () => {
   const body = (flow, y) => flow(story(0, 8), y, () => [60, 530]);
 
   it('entries in larger letters are no headings, and `i.` is a number', async () => {
-    const { nodes, headings } = await repaired([595, 842], ({ left, flow }) => {
+    const { nodes, headings } = await readOn([595, 842], ({ left, flow }) => {
       left('Was wir berichten', 60, 790, { size: 20, isBold: true });
       const size = 12;
       left('a. Die Kosten des letzten Jahres, geordnet nach:', 60, 760, { size });
@@ -161,7 +148,7 @@ describe('lists and headings', () => {
   });
 
   it('a heading that breaks behind a small word is one', async () => {
-    const { headings } = await repaired([595, 842], ({ left, flow }) => {
+    const { headings } = await readOn([595, 842], ({ left, flow }) => {
       left('Anregungen und Freude beim', 60, 760, { size: 13, isBold: true });
       left('Besuch unserer Märkte', 60, 738, { size: 13, isBold: true });
       body(flow, 715);
@@ -173,7 +160,7 @@ describe('lists and headings', () => {
 describe('words drawn twice for bold', () => {
   it('are read once wherever they stand', async () => {
     const places = Array.from({ length: 24 }, (_, at) => [60 + at * 1.37, 760 - at * 22.3]);
-    const { text } = await repaired([595, 842], ({ left }) => {
+    const { text } = await readOn([595, 842], ({ left }) => {
       for (const [x, y] of places) {
         left('Hinweis zum Antrag', x, y);
         left('Hinweis zum Antrag', x + 0.4, y + 0.3);
