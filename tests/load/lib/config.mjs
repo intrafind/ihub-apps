@@ -122,6 +122,8 @@ export const DEFAULTS = {
       shortPromptsFirst: false,
       // Registers the model with `oneLongPromptAtATime` (LT_ONE_LONG=on).
       oneLongPromptAtATime: false,
+      // Registers the model with `maxFileTokens` (LT_MAX_FILE_TOKENS); null sends every file whole.
+      maxFileTokens: null,
       // iHub's own queue in front of the model (1–100). The platform default of 5
       // would make iHub, not the GPU, the limit.
       concurrency: 100
@@ -286,6 +288,7 @@ export function loadConfig(argv = process.argv.slice(2), env = process.env) {
   if (['on', 'true'].includes(env.LT_ONE_LONG)) cfg.setup.gpu.oneLongPromptAtATime = true;
   if (['off', 'false'].includes(env.LT_ONE_LONG)) cfg.setup.gpu.oneLongPromptAtATime = false;
   set(['setup', 'gpu', 'contextWindow'], num(env.LT_LLM_CONTEXT_WINDOW));
+  set(['setup', 'gpu', 'maxFileTokens'], num(env.LT_MAX_FILE_TOKENS));
   set(['scenarios', 'projectChat', 'preferShared'], num(env.LT_PREFER_SHARED));
   set(['scenarios', 'projectChat', 'hotShare'], num(env.LT_HOT_SHARE));
   set(['setup', 'docsPerProject'], num(env.LT_DOCS_PER_PROJECT));

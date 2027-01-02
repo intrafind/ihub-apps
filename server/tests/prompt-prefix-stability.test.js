@@ -26,6 +26,7 @@ import {
   prepareTurnFiles
 } from '../services/chatFiles/ChatFileService.js';
 import RequestBuilder from '../services/chat/RequestBuilder.js';
+import { read as readChatFile } from '../tools/chatFiles.js';
 import { processMessageTemplates } from '../serverHelpers.js';
 import { ProjectRepository } from '../services/projects/ProjectRepository.js';
 import { setTextReader } from '../services/knowledge/ItemTextService.js';
@@ -282,6 +283,62 @@ describe('a chat with a file', () => {
       steps.slice(1).map(step => step.appendOnly),
       [true, true]
     );
+  });
+});
+
+describe('a chat with a long file (maxFileTokens of the model)', () => {
+  const content = handbook(
+    Array.from({ length: 400 }, (_, i) => `clause${i} of the lease`)
+  ).replace('The rule for clause231 of the lease:', 'The deposit for the garage is 450 euros.');
+  const file = {
+    fileName: 'lease.txt',
+    name: 'lease.txt',
+    fileType: 'text/plain',
+    type: 'document',
+    content
+  };
+  const turns = [
+    {
+      message: { content: 'How much is the deposit for the garage in euros?', fileData: file },
+      answer: '450 euros.'
+    },
+    ask('How much is the garage deposit in euros?'),
+    ask('Summarize the lease.')
+  ];
+  const model = { contextWindow: 400000, maxFileTokens: 20000 };
+
+  it('sends the whole file without a limit', async () => {
+    const [first] = await runTurns(turns.slice(0, 1), { model: { contextWindow: 400000 } });
+    assert.ok(usersOf(first)[0].includes('clause399 of the lease is settled'));
+    assert.ok(!usersOf(first)[0].includes('partial="true"'));
+  });
+
+  it('sends a part over the limit that the model can read on from, and only appends', async t => {
+    setPlatform({}, { chats: { contextTools: { fromFirstTurn: true } } });
+    const bodies = await runTurns(turns, { model });
+    const [asked] = usersOf(bodies[0]);
+    assert.ok(asked.includes('partial="true"'));
+    assert.ok(asked.includes('The deposit for the garage is 450 euros.'));
+    assert.ok(asked.length < 50000, `${asked.length} of ${content.length}`);
+    const [, fileId] = asked.match(/<content [^>]*\bid="([^"]+)"/);
+    const read = await readChatFile({ fileId, user: ADA, chatId: `prefix-chat-${counter}` });
+    assert.ok(read.text.includes('clause0 of the lease is settled'), JSON.stringify(read));
+    const steps = compareAll(bodies);
+    report(t, 'long file', steps);
+    assert.ok(steps.every(step => step.appendOnly));
+    for (const body of bodies) assert.ok(JSON.stringify(body).length < 200000);
+  });
+
+  it('brings the tool that reads the rest on the first turn', async () => {
+    setPlatform({}, {});
+    const [first] = await runTurns(turns.slice(0, 1), { model });
+    assert.ok(first.tools.some(tool => tool.function.name === 'chat_files_read'));
+  });
+
+  it('sends the whole file when the model could not read the rest', async () => {
+    const [body] = await runTurns(turns.slice(0, 1), { model: { ...model, supportsTools: false } });
+    assert.ok(!usersOf(body)[0].includes('partial="true"'));
+    assert.ok(usersOf(body)[0].includes('clause399 of the lease is settled'));
   });
 });
 

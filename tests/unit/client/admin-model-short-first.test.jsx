@@ -155,4 +155,25 @@ describe('short questions first', () => {
     expect(screen.queryByLabelText(LABEL)).not.toBeInTheDocument();
     expect(screen.getByLabelText(en.admin.models.fields.oneLongPromptAtATime)).toBeInTheDocument();
   });
+
+  test('the longest file sent whole is a number, and empty means no limit', async () => {
+    await loadModel(MODEL);
+    const field = screen.getByLabelText(en.admin.models.fields.maxFileTokens);
+    expect(field).toHaveValue(null);
+    expect(document.getElementById(field.getAttribute('aria-describedby'))).toHaveTextContent(
+      en.admin.models.hints.maxFileTokens
+    );
+    fireEvent.change(field, { target: { value: '100000' } });
+    fireEvent.click(saveButton());
+    expect((await savedBody()).maxFileTokens).toBe(100000);
+  });
+
+  test('clearing the longest file takes the limit away', async () => {
+    await loadModel({ ...MODEL, maxFileTokens: 100000 });
+    const field = screen.getByLabelText(en.admin.models.fields.maxFileTokens);
+    expect(field).toHaveValue(100000);
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.click(saveButton());
+    expect(await savedBody()).not.toHaveProperty('maxFileTokens');
+  });
 });

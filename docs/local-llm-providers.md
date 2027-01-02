@@ -531,6 +531,39 @@ counts toward the time limit of the request (`REQUEST_TIMEOUT`, 5 minutes by def
 Use it together with **Short questions first**. While a long prompt is read, vLLM can also read
 short ones beside it when it runs with a low `--long-prefill-token-threshold`.
 
+### Limit the Length of Files
+
+One file of 130,000 tokens, about 260 pages, can take half of the memory a 48 GB card has for all
+chats. You decide how long a file may be before iHub stops sending it as a whole.
+
+Enter a number in **Admin → Models → Longest file (tokens)** (`maxFileTokens` in the
+model). 500 tokens are about one page. The lowest number is 20,000. Empty means no limit, which is
+the default.
+
+Of a longer file, iHub sends three things, about 10,000 tokens at most:
+
+- its beginning
+- its outline, or the start of its parts when it has no headings
+- the paragraphs that match the question
+
+Each later question adds the paragraphs that match it. The model reads more with its file tool when it
+needs it. Users see a note under the message field when a file is over the limit.
+
+> [!WARNING]
+> An answer about a file over the limit can miss something, above all when the question is about the
+> whole file, such as a summary or a comparison. Choose the limit so that the usual files of your
+> users stay below it.
+
+**iHub still sends the whole file** when the model cannot read on from a part:
+
+- the model has no tools
+- the chat is temporary or chats are not stored
+- the app has a prompt template or an answer format, for example a translation app
+
+The limit applies to files uploaded to a chat. Projects have a limit of their own, see
+[Projects](projects.md). The metric `ihub.chat.long_files` shows how many files were over the limit
+(see [Telemetry](telemetry.md)).
+
 ### Limiting Reasoning on Your Own vLLM Server
 
 Reasoning models such as Qwen3 can think for thousands of tokens before they answer, which can

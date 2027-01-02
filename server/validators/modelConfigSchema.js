@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
   CONTEXT_WINDOW_MIN,
   CONTEXT_WINDOW_MAX,
+  MAX_FILE_TOKENS_MIN,
   MAX_OUTPUT_TOKENS_MIN,
   MAX_OUTPUT_TOKENS_MAX,
   MODEL_ID_PATTERN
@@ -475,6 +476,15 @@ const baseModelConfigSchema = z
     // Your own model server: a prompt of 40,000 tokens or more waits in iHub until
     // the one before it is answered (services/loop/longPrompts.js).
     oneLongPromptAtATime: z.boolean().optional(),
+    // The longest uploaded file the model gets as a whole, in tokens. A longer one is
+    // sent in part, and the model reads the rest with a tool
+    // (services/chatFiles/longFileLimit.js). Empty: every file is sent whole.
+    maxFileTokens: z
+      .number()
+      .int()
+      .min(MAX_FILE_TOKENS_MIN, `Longest file must be at least ${MAX_FILE_TOKENS_MIN} tokens`)
+      .nullable()
+      .optional(),
     // Per-user token budget of this model per reset window — the ceiling
     // groups and users can only lower (services/quota/limitResolver.js).
     usageLimits: usageLimitBucketSchema.optional(),

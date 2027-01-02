@@ -52,7 +52,9 @@ export function historyFileBudgetTokens(contextWindow) {
  * @returns {number}
  */
 export function estimateFileTokens(file) {
-  const chars = typeof file?.content === 'string' ? file.content.length : 0;
+  // A long file sent in part counts what is sent (`longFileLimit.js` on the server).
+  const text = typeof file?.partText === 'string' ? file.partText : file?.content;
+  const chars = typeof text === 'string' ? text.length : 0;
   const images = Array.isArray(file?.pageImages) ? file.pageImages.length : 0;
   return Math.ceil(chars / 4) + images * PAGE_IMAGE_TOKENS;
 }

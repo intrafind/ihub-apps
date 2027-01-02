@@ -997,6 +997,11 @@ iHub product counters & gauges:
 - `ihub.knowledge.excerpt.cache.lookups` - counter of the lookups of what an earlier question found,
   by `excerpt.outcome` `hit` or `miss` (a miss is one search)
 - `ihub.knowledge.excerpt.cache.entries` / `.chars` - gauges of what this per-process cache holds now
+- `ihub.chat.long_files` - counter of the uploaded files that are longer than the
+  [limit of their model](local-llm-providers.md#limit-the-length-of-files) (`maxFileTokens`), by
+  `long_file.outcome`: `part` (sent in part), `whole_app` (whole, because the app has a prompt template
+  or an answer format) or `whole_unreadable` (whole, because the model could not read the rest: no
+  tools, or a chat that is not stored)
 - `ihub.workflow.step_activity.cache.hits` / `.misses` / `.evictions` - counters of the
   per-process cache behind the steps of a running plan, without labels. A miss reads the ledgers
   of the run. Many misses with few hits mean that open plan pages load the disk

@@ -1885,13 +1885,15 @@ the server reads only what is new.
 
 **For:** admins · operators · **Available:** off by default
 
-On your own model server, one very long file can hold up the short questions of everyone else. Two new
-options in **Admin → Models** change the order. Open a model to find them.
+On your own model server, one very long file can hold up the short questions of everyone else. Three new
+options in **Admin → Models** help. Open a model to find them.
 
 - **Short questions first** lets short questions overtake very long files while the server is busy.
   vLLM must run with `--scheduling-policy priority`.
 - **One very long file at a time** lets very long files wait for each other. Such a file can then wait
   a minute or more.
+- **Longest file (tokens)** sets how long an uploaded file may be before iHub sends only its matching
+  parts. Answers about a longer file can miss something. Users see a note when they attach one.
 
 ![The two options for very long files in the model form](../../assets/screenshots/releases/model-long-files.png)
 

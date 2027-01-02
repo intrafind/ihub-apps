@@ -76,6 +76,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   'crawl.continued',
   // project excerpts next to the questions: EXCERPT_OUTCOMES
   'excerpt.outcome',
+  // files over the limit of a model: LONG_FILE_OUTCOMES
+  'long_file.outcome',
   'source.type',
   'config.file',
   'feedback.rating',
@@ -338,6 +340,7 @@ let indexBuildDurationHistogram = null;
 let extractionDurationHistogram = null;
 let extractionQueueHistogram = null;
 let excerptTurnsCounter = null;
+let longFilesCounter = null;
 let excerptCacheLookupsCounter = null;
 let excerptCacheEntriesGauge = null;
 let excerptCacheCharsGauge = null;
@@ -695,6 +698,11 @@ export function initializeMetrics(meterSource) {
 
   // ---- Project excerpts next to the questions ----
 
+  longFilesCounter = meter.createCounter('ihub.chat.long_files', {
+    description:
+      'Uploaded files over the limit of their model (maxFileTokens), sent in part or whole',
+    unit: '{file}'
+  });
   excerptTurnsCounter = meter.createCounter('ihub.knowledge.excerpt.turns', {
     description:
       'Chat turns whose project excerpts stand next to the questions, by outcome: new, repeated (the earlier excerpts cover the question), reset (older excerpts were dropped to make room, so the prompt cache is lost once) or none',
@@ -934,6 +942,23 @@ export const EXCERPT_OUTCOMES = Object.freeze(['new', 'repeated', 'reset', 'none
 export function recordExcerptTurn(outcome) {
   if (!EXCERPT_OUTCOMES.includes(outcome)) return;
   excerptTurnsCounter?.add(1, filterMetricLabels({ 'excerpt.outcome': outcome }));
+}
+
+/**
+ * How a file over the limit of its model was sent (`longFileLimit.js`): in part, or whole because
+ * of the app's own task (`whole_app`) or because the model could not read the rest
+ * (`whole_unreadable`).
+ */
+export const LONG_FILE_OUTCOMES = Object.freeze(['part', 'whole_app', 'whole_unreadable']);
+
+/**
+ * Count the files of a turn that are longer than the model's `maxFileTokens`.
+ * @param {string} outcome - One of {@link LONG_FILE_OUTCOMES}
+ * @param {number} files
+ */
+export function recordLongFiles(outcome, files) {
+  if (!files || !LONG_FILE_OUTCOMES.includes(outcome)) return;
+  longFilesCounter?.add(files, filterMetricLabels({ 'long_file.outcome': outcome }));
 }
 
 /**

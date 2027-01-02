@@ -1323,6 +1323,7 @@
     "documentTooLarge": "„{{fileName}}“ ist groß (~{{estimatedTokens}} geschätzte Token) und überschreitet möglicherweise das Kontextfenster des Modells von {{tokenLimit}} Token. Die Anfrage könnte fehlschlagen. Erwägen Sie ein kürzeres Dokument oder wählen Sie ein Modell mit größerem Kontextfenster.",
     "documentTooLargeCombined": "Die {{fileCount}} angehängten Dokumente sind zusammen groß (~{{estimatedTokens}} geschätzte Token insgesamt) und überschreiten möglicherweise das Kontextfenster des Modells von {{tokenLimit}} Token. Die Anfrage könnte fehlschlagen. Entfernen Sie einige Dokumente oder wählen Sie ein Modell mit größerem Kontextfenster.",
     "documentTooLargeFileItem": "{{fileName}}: ~{{estimatedTokens}} Token",
+    "fileSentInPart": "„{{fileName}}“ ist sehr lang. Der Assistent liest die Teile, die zu Ihrer Frage passen, und kann weitere nachlesen. Fragen Sie am besten nach bestimmten Punkten.",
     "rendererError": "Renderer-Fehler",
     "noComponentFound": "Kein Renderer gefunden",
     "fileUploadDisabled": "Datei-Upload ist für diese App deaktiviert.",
@@ -2685,6 +2686,7 @@
         "thinkingBudgetTokens": "Reasoning-Budget",
         "thinkingBudgetTokensPlaceholder": "Aus dem Reasoning-Aufwand",
         "shortPromptsFirst": "Kurze Fragen zuerst",
+        "maxFileTokens": "Längste Datei (Token)",
         "oneLongPromptAtATime": "Sehr lange Dateien nacheinander",
         "thinkingPreserve": "Frühere Antworten aus dem Prompt-Cache wiederverwenden",
         "thinkingTokenBudget": "Reasoning in Tokens begrenzen",
@@ -2730,6 +2732,7 @@
         "thinkingLevel": "Wird als reasoning_effort (OpenAI, vLLM) bzw. thinkingLevel (Gemini) gesendet. Server ohne Unterstützung ignorieren den Wert. Auf vLLM mit „Reasoning in Tokens begrenzen“ legt er auch das Reasoning-Budget fest.",
         "thinkingThoughts": "Das Reasoning Benutzern hinter dem Umschalter „Denkprozess anzeigen“ zugänglich machen. Zum Verbergen deaktivieren.",
         "shortPromptsFirst": "Ist der Server ausgelastet, überholen kurze Fragen solche mit sehr langen Dateien. Nur für vLLM mit --scheduling-policy priority; sonst schlägt jede Anfrage fehl.",
+        "maxFileTokens": "Eine längere Datei wird in Teilen gesendet: Anfang, Gliederung und die Absätze, die zur Frage passen. Das Modell kann mehr nachlesen. Das schafft Platz für mehr Benutzer, aber Antworten zu so einer Datei können etwas übersehen. Eine Seite hat etwa 500 Token.",
         "oneLongPromptAtATime": "Je Server wird immer nur eine Datei oder Anfrage ab etwa 40.000 Token beantwortet; die nächste wartet. Kurze Fragen bleiben schnell, eine sehr lange Datei kann aber eine Minute oder länger warten, wenn andere vor ihr dran sind.",
         "thinkingPreserve": "Für Qwen3.6 auf vLLM. Ist das Nachdenken aus, wird preserve_thinking gesendet: Die letzte Antwort steht im nächsten Prompt so, wie sie erzeugt wurde, und vLLM verarbeitet sie nicht noch einmal. Aus lassen bei Modellen, deren Chat-Vorlage dieses Argument nicht kennt.",
         "thinkingTokenBudget": "Sendet thinking_token_budget: Ist das Budget aufgebraucht, hört das Modell auf zu denken und antwortet. Der vLLM-Server braucht einen Reasoning-Parser mit Start- und Endmarke (zum Beispiel qwen3) oder --reasoning-config, sonst schlägt jede Anfrage fehl.",
@@ -2755,6 +2758,7 @@
         "presidioUrl": "Adresse des Presidio-Analyzers, den Sie betreiben (sein Endpunkt /analyze; /analyze wird ergänzt, wenn es fehlt). Er wird in den ersten drei unten genannten Sprachen gefragt, auf Englisch, wenn keine genannt ist. Texte werden dorthin zum Lesen gesendet."
       },
       "placeholders": {
+        "maxFileTokens": "Kein Limit",
         "maxOutputTokens": "Standard: {{value}}",
         "samplingDefault": "Standard des Anbieters",
         "selectProvider": "Anbieter auswählen",

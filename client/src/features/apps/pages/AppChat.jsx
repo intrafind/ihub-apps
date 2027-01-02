@@ -95,6 +95,7 @@ import useChats, {
   useChatPersistence,
   useChatPersistenceResolving
 } from '../../../shared/hooks/useChats';
+import { modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
 import { ensureTokenizer, estimateTokensSync } from '../../../shared/utils/tokenEstimatorClient.js';
 import { holdStartFocus } from '../../../shared/utils/focusPolicy';
 import ChatInput from '../../chat/components/ChatInput';
@@ -846,7 +847,17 @@ function AppChat({
     }
 
     const currentModel = models?.find(m => m.id === selectedModel);
-    if (!currentModel?.contextWindow) {
+    // A file over the model's limit is sent in part, when the model can read the
+    // rest (RequestBuilder on the server). Otherwise the whole file goes out.
+    const fileLimit =
+      currentModel?.maxFileTokens &&
+      modelSupportsTools(currentModel) &&
+      !ephemeral &&
+      !app?.prompt &&
+      !app?.outputSchema
+        ? currentModel.maxFileTokens
+        : null;
+    if (!currentModel?.contextWindow && !fileLimit) {
       setFileTokenWarning(null);
       return;
     }
@@ -869,23 +880,28 @@ function AppChat({
     let cancelled = false;
     ensureTokenizer().then(() => {
       if (cancelled) return;
-      const perFile = documentFiles.map((f, index) => ({
+      const all = documentFiles.map((f, index) => ({
         fileName:
           f.fileName ||
           f.name ||
           t('common.untitledFile', 'Document {{index}}', { index: index + 1 }),
         estimatedTokens: estimateTokensSync(f.content || '')
       }));
+      const sentInPart = fileLimit ? all.filter(f => f.estimatedTokens > fileLimit) : [];
+      const perFile = all.filter(f => !sentInPart.includes(f));
       const totalEstimatedTokens = perFile.reduce((sum, f) => sum + f.estimatedTokens, 0);
 
       // Warn when document content alone would exceed 80% of the model's context
       // window. The estimate is the combined total across ALL attached documents.
-      if (totalEstimatedTokens > currentModel.contextWindow * 0.8) {
+      if (currentModel.contextWindow && totalEstimatedTokens > currentModel.contextWindow * 0.8) {
         setFileTokenWarning({
           estimatedTokens: totalEstimatedTokens,
           contextWindow: currentModel.contextWindow,
-          files: perFile
+          files: perFile,
+          sentInPart
         });
+      } else if (sentInPart.length > 0) {
+        setFileTokenWarning({ sentInPart });
       } else {
         setFileTokenWarning(null);
       }
@@ -894,7 +910,7 @@ function AppChat({
     return () => {
       cancelled = true;
     };
-  }, [fileUploadHandler.selectedFile, selectedModel, models, t]);
+  }, [fileUploadHandler.selectedFile, selectedModel, models, app, ephemeral, t]);
 
   const inputRef = useRef(null);
   const ackSubmitRef = useRef(false);

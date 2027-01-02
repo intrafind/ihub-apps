@@ -31,7 +31,7 @@ import {
   supportsPromptCaching
 } from '../../../../../shared/promptCaching.js';
 import { DEFAULT_MAX_OUTPUT_TOKENS } from '../../../../../shared/outputTokens.js';
-import { MODEL_ID_PATTERN } from '../../../../../shared/validationPatterns.js';
+import { MAX_FILE_TOKENS_MIN, MODEL_ID_PATTERN } from '../../../../../shared/validationPatterns.js';
 import {
   findModelProvider,
   isCustomLlmProvider,
@@ -789,6 +789,7 @@ function ModelFormEditor({
     url: t('admin.models.fields.url', 'URL'),
     contextWindow: t('admin.models.fields.contextWindow', 'Context Window'),
     maxOutputTokens: t('admin.models.fields.maxOutputTokens', 'Max Output Tokens'),
+    maxFileTokens: t('admin.models.fields.maxFileTokens', 'Longest file (tokens)'),
     'sampling.temperature': t('admin.models.fields.samplingTemperature', 'Temperature'),
     'sampling.topP': t('admin.models.fields.samplingTopP', 'Top P'),
     'sampling.topK': t('admin.models.fields.samplingTopK', 'Top K'),
@@ -1441,6 +1442,50 @@ function ModelFormEditor({
                           className="mt-2 text-sm text-red-600 dark:text-red-400"
                         >
                           {errors.maxOutputTokens}
+                        </p>
+                      )}
+                    </div>
+                    <div className="col-span-6 sm:col-span-2">
+                      <label
+                        htmlFor="maxFileTokens"
+                        className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      >
+                        {t('admin.models.fields.maxFileTokens', 'Longest file (tokens)')}
+                      </label>
+                      <input
+                        type="number"
+                        name="maxFileTokens"
+                        id="maxFileTokens"
+                        {...fieldErrorAttributes(
+                          'maxFileTokens',
+                          errors.maxFileTokens,
+                          'maxFileTokens-help'
+                        )}
+                        value={data.maxFileTokens ?? ''}
+                        onChange={handleInputChange}
+                        min={MAX_FILE_TOKENS_MIN}
+                        className={`${INPUT_CLASS} mt-1 block ${
+                          errors.maxFileTokens
+                            ? 'border-red-500 dark:border-red-400 text-red-900'
+                            : ''
+                        }`}
+                        placeholder={t('admin.models.placeholders.maxFileTokens', 'No limit')}
+                      />
+                      <p
+                        id="maxFileTokens-help"
+                        className="mt-1 text-xs text-gray-500 dark:text-gray-400"
+                      >
+                        {t(
+                          'admin.models.hints.maxFileTokens',
+                          'A longer file is sent in part: its beginning, its outline and the paragraphs that match the question. The model can read more. Leaves room for more users, but answers about such a file can miss something. One page is about 500 tokens.'
+                        )}
+                      </p>
+                      {errors.maxFileTokens && (
+                        <p
+                          id={fieldErrorId('maxFileTokens')}
+                          className="mt-2 text-sm text-red-600 dark:text-red-400"
+                        >
+                          {errors.maxFileTokens}
                         </p>
                       )}
                     </div>

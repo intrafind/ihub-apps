@@ -1237,7 +1237,24 @@ function ChatInput({
         />
       )}
 
-      {fileTokenWarning && (
+      {fileTokenWarning?.sentInPart?.map(f => (
+        <p
+          key={f.fileName}
+          className="mx-2 mb-2 flex items-start gap-2 text-sm text-fg-muted"
+          data-testid="file-sent-in-part"
+        >
+          <Icon name="information-circle" size="sm" className="mt-0.5 shrink-0" />
+          <span>
+            {t(
+              'errors.fileSentInPart',
+              '“{{fileName}}” is very long. The assistant reads the parts that match your question and can look up more. Ask about specific points for the best answer.',
+              { fileName: f.fileName }
+            )}
+          </span>
+        </p>
+      ))}
+
+      {fileTokenWarning?.contextWindow && (
         <div className="mx-2 mb-2 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200">
           <span className="mt-0.5 shrink-0">⚠️</span>
           <div className="flex flex-col gap-1">

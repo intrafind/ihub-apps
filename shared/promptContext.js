@@ -79,6 +79,13 @@ export const OMITTED_FILES_RULE_TEXT =
   'A <content> block with omitted="true" is a file from an earlier turn whose text is not repeated here to save space; when you need its content, read it with the chat_files_read tool and the block\'s id.';
 
 /**
+ * Added to the rules when a message carries a long file in part
+ * (`services/chatFiles/longFileLimit.js` on the server).
+ */
+export const PARTIAL_FILES_RULE_TEXT =
+  'A <content> block with partial="true" is a very long file sent in part: <beginning> is its start, each <passage> holds paragraphs that match the question, and the <outline> lists what else is in the file, with "@" and the character where it starts. It is not the whole file. When these parts do not fully answer the request, read more with the chat_files_read tool (the block\'s id as fileId, and an offset) before you answer. For a request about the whole file, read the places of the outline that matter, and say in your answer that you read a very long file in parts. Never say that the file does not contain something only because these parts do not.';
+
+/**
  * Every tag name the blocks — and the shipped app templates — use. Source text
  * is scanned for these (open or close, with attributes, any case) and their
  * angle brackets are HTML-escaped, so an email or a document that quotes or
@@ -418,6 +425,18 @@ function renderDocuments(fileData) {
       blocks.push(`<${CONTEXT_TAGS.content} ${all.join(' ')} omitted="true"${chars}/>`);
       continue;
     }
+    if (typeof file.partText === 'string') {
+      const origin = file.origin === 'attachment' ? 'attachment' : 'upload';
+      blocks.push(
+        contentBlock(
+          'document',
+          origin,
+          [file.partText],
+          [...fileAttributes(file), 'partial="true"', `chars="${file.content.length}"`]
+        )
+      );
+      continue;
+    }
     const block = documentBlock(file);
     const pageCount = Array.isArray(file.pageImages) ? file.pageImages.length : 0;
     if (block) {
@@ -553,13 +572,13 @@ export function renderUserMessage({ content, hostContext, files } = {}) {
     .map(segment => neutraliseSteerMarker(segment));
   if (segments.length === 0) return typed;
 
-  const hasOmitted = normalizeFiles(files).some(file => file.omitted === true);
-  segments.push(
-    wrapTag(
-      CONTEXT_TAGS.contextRules,
-      hasOmitted ? `${CONTEXT_RULES_TEXT} ${OMITTED_FILES_RULE_TEXT}` : CONTEXT_RULES_TEXT
-    )
-  );
+  const list = normalizeFiles(files);
+  const rules = [CONTEXT_RULES_TEXT];
+  if (list.some(file => file.omitted === true)) rules.push(OMITTED_FILES_RULE_TEXT);
+  if (list.some(file => file.omitted !== true && typeof file.partText === 'string')) {
+    rules.push(PARTIAL_FILES_RULE_TEXT);
+  }
+  segments.push(wrapTag(CONTEXT_TAGS.contextRules, rules.join(' ')));
   const instruction = typed.trim();
   if (instruction) segments.push(wrapTag(CONTEXT_TAGS.userInstruction, instruction));
   return segments.join('\n\n');

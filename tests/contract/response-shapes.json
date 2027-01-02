@@ -4047,6 +4047,7 @@
           "hint": "object",
           "id": "object",
           "imageGeneration": "object",
+          "maxFileTokens": "object",
           "maxOutputTokens": "object",
           "modelId": "object",
           "modelType": "object",

@@ -19,8 +19,15 @@ import { appDefaultEnabledTools, appHasToolBindings } from '../integrations/appI
 import { resolveMaxOutputTokens } from '../../../shared/outputTokens.js';
 import { matchesModelFilter, modelSupportsTools } from '../../../shared/modelCapabilities.js';
 import { applyHistoryFileBudget } from '../../../shared/historyFileBudget.js';
+import {
+  hasTooLongFile,
+  limitLongFiles,
+  longFileLimit,
+  tooLongFiles
+} from '../chatFiles/longFileLimit.js';
+import { recordLongFiles } from '../../telemetry/metrics.js';
 import { copyKnownTokenParts } from '../../../shared/tokenEstimator.js';
-import { chatContextInventory } from './chatContextTools.js';
+import { chatContextInventory, readableChat } from './chatContextTools.js';
 import { isChatStorageAvailable, offersContextToolsFromFirstTurn } from './chatPersistence.js';
 import { isPersistableChatId } from './ChatRepository.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
@@ -813,14 +820,13 @@ class RequestBuilder {
       }
       // The same tools on every turn, whether or not there is something to look
       // up yet: the start of the prompt never changes (`chats.contextTools`).
-      if (
+      const canReadChatFiles =
         app.sendChatHistory !== false &&
         user &&
         modelSupportsTools(model) &&
         isPersistableChatId(chatId) &&
-        isChatStorageAvailable() &&
-        offersContextToolsFromFirstTurn(configCache.getPlatform())
-      ) {
+        isChatStorageAvailable();
+      if (canReadChatFiles && offersContextToolsFromFirstTurn(configCache.getPlatform())) {
         chatContext = { ...chatContext, sources: true, files: true, artifacts: true };
       }
       // The files of earlier turns stay inline within a share of the context
@@ -830,8 +836,29 @@ class RequestBuilder {
       // How many files of earlier turns the budget left out: the history is then
       // not the one the last answer's stored context counted.
       let historyFilesOmitted = 0;
+      // A file over the model's limit is sent in part. That needs the tool that
+      // reads its rest, on the first turn too, and a stored chat the tool may
+      // read. An app with a template or an answer format has a task of its own
+      // for all of the material. In both cases the whole file is sent.
+      const fileLimit = longFileLimit(model);
+      if (fileLimit && hasTooLongFile(messages, fileLimit)) {
+        const tooLong = tooLongFiles(messages, fileLimit).length;
+        let outcome = 'part';
+        if (bypassAppPrompts || promptApp.prompt || promptApp.outputSchema) outcome = 'whole_app';
+        else if (!canReadChatFiles || !(await readableChat({ chatId, user })))
+          outcome = 'whole_unreadable';
+        else {
+          promptMessages = limitLongFiles(messages, fileLimit);
+          if (promptMessages.some((message, at) => message !== messages[at])) {
+            chatContext = { ...chatContext, files: true };
+          }
+        }
+        recordLongFiles(outcome, tooLong);
+      }
       if (chatContext?.files) {
-        const budgeted = applyHistoryFileBudget(messages, { contextWindow: model.contextWindow });
+        const budgeted = applyHistoryFileBudget(promptMessages, {
+          contextWindow: model.contextWindow
+        });
         promptMessages = budgeted.messages;
         historyFilesOmitted = budgeted.omitted || 0;
         if (budgeted.omitted > 0) {
@@ -861,7 +888,9 @@ class RequestBuilder {
       // The raw file/image data of the last user message, next to its rendered
       // content: workflow tools receive the structured file object for their
       // inputFiles mechanism.
-      const lastUserMsg = [...llmMessages].reverse().find(m => m.role === 'user');
+      // From the request: a message of the prompt can hold a file in part, or one
+      // that came with an earlier message (`longFileLimit.js`).
+      const lastUserMsg = [...messages].reverse().find(m => m.role === 'user');
       const userFileData = lastUserMsg?.fileData || lastUserMsg?.imageData || null;
 
       logger.debug('File data extraction from messages', {

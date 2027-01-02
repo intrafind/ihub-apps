@@ -1887,6 +1887,7 @@
         "thinkingBudgetTokens": "Reasoning budget",
         "thinkingBudgetTokensPlaceholder": "From reasoning effort",
         "shortPromptsFirst": "Short questions first",
+        "maxFileTokens": "Longest file (tokens)",
         "oneLongPromptAtATime": "One very long file at a time",
         "thinkingPreserve": "Reuse earlier answers from the prompt cache",
         "thinkingTokenBudget": "Limit reasoning in tokens",
@@ -1932,6 +1933,7 @@
         "thinkingLevel": "Sent as reasoning_effort (OpenAI, vLLM) or thinkingLevel (Gemini). Servers that do not support it ignore the value. On vLLM with \"Limit reasoning in tokens\" it also sets the reasoning budget.",
         "thinkingThoughts": "Surface the reasoning to users behind the \"Show thinking\" toggle. Turn off to keep it hidden.",
         "shortPromptsFirst": "While the server is busy, short questions overtake those with very long files. Only for vLLM started with --scheduling-policy priority; otherwise every request fails.",
+        "maxFileTokens": "A longer file is sent in part: its beginning, its outline and the paragraphs that match the question. The model can read more. Leaves room for more users, but answers about such a file can miss something. One page is about 500 tokens.",
         "oneLongPromptAtATime": "Only one file or prompt of about 40,000 tokens or more is answered at a time on each server; the next one waits. Short questions stay fast, but a very long file can wait a minute or more when others are ahead of it.",
         "thinkingPreserve": "For Qwen3.6 on vLLM. When thinking is off, sends preserve_thinking, so the last answer reads in the next turn as it was generated and vLLM does not process it again. Leave it off for models whose chat template does not know this argument.",
         "thinkingTokenBudget": "Sends thinking_token_budget, so the model stops thinking and answers once the budget is spent. The vLLM server needs a reasoning parser with start and end markers (for example qwen3) or --reasoning-config; otherwise every request fails.",
@@ -1957,6 +1959,7 @@
         "presidioUrl": "Address of the Presidio analyzer you run (its /analyze endpoint; /analyze is added when missing). It is asked in the first three languages listed below, English when none is. Texts go there to be read."
       },
       "placeholders": {
+        "maxFileTokens": "No limit",
         "maxOutputTokens": "Default: {{value}}",
         "samplingDefault": "Provider default",
         "selectProvider": "Select a provider",
@@ -12968,6 +12971,7 @@
     "documentTooLarge": "\"{{fileName}}\" is large (~{{estimatedTokens}} estimated tokens) and may exceed the model's context window of {{tokenLimit}} tokens. The request may fail. Consider using a shorter document or selecting a model with a larger context window.",
     "documentTooLargeCombined": "The {{fileCount}} attached documents together are large (~{{estimatedTokens}} estimated tokens combined) and may exceed the model's context window of {{tokenLimit}} tokens. The request may fail. Consider removing some documents or selecting a model with a larger context window.",
     "documentTooLargeFileItem": "{{fileName}}: ~{{estimatedTokens}} tokens",
+    "fileSentInPart": "“{{fileName}}” is very long. The assistant reads the parts that match your question and can look up more. Ask about specific points for the best answer.",
     "rendererError": "Renderer Error",
     "noComponentFound": "No renderer found",
     "fields": {

@@ -184,6 +184,7 @@ for (const g of flags['skip-models'] ? [] : cfg.setup.gpus) {
     thinking: { enabled: true, preserveThinking: g.preserveThinking === true },
     ...(g.shortPromptsFirst === true ? { shortPromptsFirst: true } : {}),
     ...(g.oneLongPromptAtATime === true ? { oneLongPromptAtATime: true } : {}),
+    ...(g.maxFileTokens ? { maxFileTokens: g.maxFileTokens } : {}),
     enabled: true,
     ...(g.apiKey ? { apiKey: g.apiKey } : {})
   });

@@ -217,6 +217,7 @@ function AdminModelEditPage() {
       ...data,
       contextWindow: data.contextWindow ? Number.parseInt(data.contextWindow) : undefined,
       maxOutputTokens: data.maxOutputTokens ? Number.parseInt(data.maxOutputTokens) : undefined,
+      maxFileTokens: toOptionalInt(data.maxFileTokens),
       concurrency: data.concurrency ? Number.parseInt(data.concurrency) : undefined,
       requestDelayMs: data.requestDelayMs ? Number.parseInt(data.requestDelayMs) : undefined,
       // `0` is a meaningful value on both ceilings — it disables them — so
