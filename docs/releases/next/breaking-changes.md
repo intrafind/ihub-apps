@@ -1214,3 +1214,22 @@ Users can choose **On its own run page** instead, and iHub keeps their last choi
 preselected.
 
 **Learn more:** [Start a workflow in a chat](../../workflows.md#start-a-workflow-in-a-chat)
+
+## Web Search Reads Three Pages per Search
+
+**For:** admins · **Action:** check, only if you raised the number of results
+
+**Affects you if:** an app searches the web with Brave, Staan or SearXNG. Until now a search read the
+page of every result. Now it returns up to ten results with their short excerpts and reads three
+pages. If a page cannot be read, the next result takes its place. The model gets less text with more
+results in it, which helps small local models most.
+
+**What to do:** if an app needs more pages, open **Admin → Apps**, edit the app and raise
+**Web Search → Pages Read per Search**.
+
+**If you do nothing:** apps with the former standard of five results get ten results and three pages.
+Apps with other values keep their number of results and read three pages.
+
+![The web search settings of an app, with ten results and three pages read per search](../../assets/screenshots/releases/web-search-pages-per-search.png)
+
+**Learn more:** [Web tools](../../web-tools.md#result-shape-and-filters)

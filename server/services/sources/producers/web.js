@@ -10,8 +10,9 @@
  * result, so the sources are taken from the full result here. Result shapes:
  *
  *   - an array of `{ url, title? }`
- *   - `{ results: [...] }`, optionally with `extractedContent: [{ url, contentExtracted }]`
- *     (`tools/lib/searchWithExtraction.js`)
+ *   - `{ results: [...] }`, where a hit whose page the search read says so with
+ *     `contentExtracted` (`tools/lib/searchWithExtraction.js`), optionally with
+ *     `extractedContent: [{ url, contentExtracted }]` (a third-party engine)
  *   - `{ items: [...] }` / `{ sources: [...] }`
  *   - a single fetched page `{ url, title?, content, wordCount?, truncated?, incomplete? }`
  *     (`read_url`)
@@ -233,7 +234,10 @@ export const webSourceProducer = {
     if (Array.isArray(result)) {
       addAll(result);
     } else {
-      addAll(result.results);
+      // A hit that carries its page's text, or says that the page could not be read.
+      addAll(result.results, item =>
+        typeof item.contentExtracted === 'boolean' ? { read: { ok: item.contentExtracted } } : {}
+      );
       addAll(result.items);
       addAll(result.sources);
       // Pages the search went on to fetch: whether each one could be read.

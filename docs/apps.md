@@ -1774,7 +1774,8 @@ Web search is configured per-app using the `websearch` object. This replaces the
     "enabled": true,
     "provider": "auto",
     "useNativeSearch": true,
-    "maxResults": 5,
+    "maxResults": 10,
+    "maxPages": 3,
     "extractContent": true,
     "contentMaxLength": 3000,
     "enabledByDefault": false
@@ -1788,7 +1789,8 @@ Web search is configured per-app using the `websearch` object. This replaces the
 | `provider`         | String            | `"auto"` | Search engine for models without native search: `"auto"` (the first engine the user may use: Brave, Staan, SearXNG, then any other) or an engine installation id (`"brave"`, `"staan"`, `"searxng"`, a third-party engine's id). A named engine that is not available means no search on those models |
 | `required`         | Boolean           | `false`  | Hide the app while its engine is not available (`auto`: no engine installed and enabled; a named engine: that one missing or disabled). Off, the app stays available and searches natively where the model can                                     |
 | `useNativeSearch`  | Boolean           | `true`   | Prefer native search (Google Search for Gemini, OpenAI Web Search for GPT, Anthropic Web Search for Claude) when the model supports it                                                                                                               |
-| `maxResults`       | Number            | `5`      | Maximum number of search results (1-20)                                                                                                                                                                                                              |
+| `maxResults`       | Number            | `10`      | Maximum number of search results (1-20). With an engine that has no `maxPages` of its own (a third-party one), `5` |
+| `maxPages` | Number | `3` | How many result pages a search reads with `extractContent` (1-20). A page that cannot be read is replaced by the next result; the other results come with their excerpt only |
 | `extractContent`   | Boolean           | `true`   | Extract full page content from search results                                                                                                                                                                                                        |
 | `contentMaxLength` | Number            | `3000`   | Maximum extracted content length per page in characters (500-50,000)                                                                                                                                                                                 |
 | `enabledByDefault` | Boolean           | `false`  | Whether web search is active by default; users can toggle it in the chat input                                                                                                                                                                       |
