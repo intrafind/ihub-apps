@@ -40,7 +40,7 @@ const ADDRESS = /(?:\/\/|www\.|@)\S*$/;
 export function beforeLine(text, line) {
   if (!HYPHEN.test(text) || !/^\p{Ll}/u.test(line)) return text && `${text} `;
   if (ADDRESS.test(text)) return text;
-  return GOES_WITH.test(line) || !/\p{L}.$/u.test(text) ? `${text} ` : text.slice(0, -1);
+  return GOES_WITH.test(line) || /(?<!\p{L})-$/u.test(text) ? `${text} ` : text.slice(0, -1);
 }
 export const joinedLines = lines => lines.reduce((text, line) => beforeLine(text, line) + line, '');
 
