@@ -11,20 +11,12 @@
  *
  * @module services/documents/accessibility/engine/wrongLetters
  */
-import { PDFArray, PDFDict, PDFDocument } from 'pdf-lib';
+import { PDFDict, PDFDocument } from 'pdf-lib';
 import { readPages } from '../../../translation/engine/pdfPages.js';
 import { repairFonts } from './fontRepair.js';
 import { readFontUsage, refOf } from './fontUsage.js';
-import { readCharacterMap, writeTexts } from './fonts/characterMaps.js';
-import {
-  arrayIn,
-  bytesOfStream,
-  codeMapOf,
-  name,
-  nameIn,
-  putStream,
-  streamIn
-} from './fonts/pdfObjects.js';
+import { writeTexts } from './fonts/characterMaps.js';
+import { codeMapOf, name, nameIn, putStream } from './fonts/pdfObjects.js';
 import { isPrivate, isSpaceText, isUseful, plainName, UNKNOWN } from './fonts/repairContext.js';
 import { symbolTableOf } from './fonts/symbolFonts.js';
 import { oddWordsOf, pairsOf } from './fonts/wordTest.js';
@@ -86,75 +78,12 @@ export function isSenseless(text) {
   return isMixed && oddWordsOf(text).share >= 0.5;
 }
 
-/** Of a font, for a look at its words. */
-const SAMPLE = 4000;
-/** pdfium says it for a hyphen at the end of a line. */
-const LINE_HYPHEN = 2;
-/** Letters of other scripts are rare here, and mostly numbers that mean something else. */
-const OTHER_SCRIPT = /(?![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])\p{L}/u;
-/** A sign that stands behind no letter: `R‰tsel`, `f¸r`. */
-const ODD_SIGN = new RegExp(
-  `\\p{L}(?:[‰¸]|(?!${PLAIN_SIGN.source}|[\\p{M}\\s\\u00ad_@#|<>~©®™‑‐‚‘”«»›‹½¼¾¹×−´\\u0060]).)`,
-  'u'
-);
-
-/**
- * Whether the letters, as they were read, can be wrong. The real check compares the drawings of all
- * letters, which is slow, and it finds something in one file of twenty.
- */
-function looksWrong(pages) {
-  const samples = new Map();
-  for (const { characters } of pages) {
-    let last = null;
-    for (const { code, hasNoText, isAfterGap, text } of characters) {
-      if (text.isInvisible) continue;
-      const { font } = text;
-      if (!samples.has(font)) {
-        samples.set(font, { text: '', isSymbol: Boolean(symbolTableOf(plainName(font?.name))) });
-      }
-      const own = samples.get(font);
-      if (own.isSymbol) continue;
-      if (hasNoText || !code) return true;
-      const sign = code === LINE_HYPHEN ? '-' : String.fromCodePoint(code);
-      if (code > 126 || code < 32) {
-        if (OTHER_SCRIPT.test(sign) || !isPlain(sign)) return true;
-      }
-      if (own.text.length < SAMPLE) {
-        own.text += (last && (last !== text || isAfterGap) ? ' ' : '') + sign;
-      }
-      last = text;
-    }
-  }
-  return [...samples.values()].some(({ text }) => ODD_SIGN.test(text) || isSenseless(text));
-}
-
-/** The numbers of a font with two bytes for each that have no letter: pdfium leaves them out. */
-function unsaidIn(font) {
-  const map = streamIn(font, 'ToUnicode');
-  const texts = map && readCharacterMap(bytesOfStream(map));
-  return number => number > 0 && !isPlain(texts?.textOf(number) ?? '');
-}
-
-/** Whether a list of widths, `[first [w w] first last w]`, has such a number, or there is no list. */
-function hasUnsaidWidth(font) {
-  const widths = arrayIn(arrayIn(font, 'DescendantFonts')?.lookup(0), 'W');
-  const isUnsaid = unsaidIn(font);
-  for (let at = 0; at < (widths?.size() ?? 0);) {
-    const [start, next] = [widths.lookup(at), widths.lookup(at + 1)];
-    const first = Number(start);
-    const isList = next instanceof PDFArray;
-    const last = isList ? first + next.size() - 1 : Number(next);
-    for (let number = first; number <= last; number += 1) if (isUnsaid(number)) return true;
-    at += isList ? 2 : 3;
-  }
-  return !widths;
-}
-
 /**
  * Fonts in doubt, after the font repair did what it can: tag → what is known about it. `proven`: the
  * fonts whose own outlines show another letter than the file says, such as an `ä` that it calls `‰`.
  */
-async function suspectsIn(doc, usage, fontProgram) {
+async function suspectsIn(doc, fontProgram) {
+  const usage = readFontUsage(doc);
   let [texts, doubted, corrected] = [new Map(), new Set(), new Map()];
   const onLetters = found => ({ texts, doubted, corrected } = found);
   await repairFonts(doc, { usage, fontProgram, onLetters });
@@ -469,7 +398,7 @@ function judge({ use, said, isOdd }, words, votes, codeOf) {
  * Reads the letters of fonts that do not say them. Where nobody can read a picture, it only finds the
  * pages with such letters.
  *
- * @param {{ bytes: Uint8Array, doc: PDFDocument }} file - `doc` is not changed.
+ * @param {Uint8Array} bytes - The file.
  * @param {Object[]} pages - From `readDocument`.
  * @param {(page: Object, at: number, total: number, part?: Object) => Promise<Object|null>} [read]
  * @param {{ atOnce?: number, fontProgram: Function }} options
@@ -479,19 +408,9 @@ function judge({ use, said, isOdd }, words, votes, codeOf) {
  *   itself. `right`: names of fonts whose letters agree with the picture. `doubtful`: pages with
  *   letters nobody is sure of. Null when all fonts say what they show.
  */
-export async function readWrongLetters({ bytes, doc }, pages, read, { atOnce = 1, fontProgram }) {
-  const isOdd = looksWrong(pages);
-  const isUnsaid = ([, font]) =>
-    font instanceof PDFDict && nameIn(font, 'Subtype') === 'Type0' && hasUnsaidWidth(font);
-  if (!isOdd && !doc.context.enumerateIndirectObjects().some(isUnsaid)) return null;
+export async function readWrongLetters(bytes, pages, read, { atOnce = 1, fontProgram }) {
   const copy = await PDFDocument.load(bytes, { updateMetadata: false });
-  const usage = readFontUsage(copy);
-  const drawsUnsaid = ([tag, { visible }]) => {
-    const font = copy.context.lookup(refOf(tag));
-    return nameIn(font, 'Subtype') === 'Type0' && [...visible].some(unsaidIn(font));
-  };
-  if (!isOdd && ![...usage].some(drawsUnsaid)) return null;
-  const { suspects, proven } = await suspectsIn(copy, usage, fontProgram);
+  const { suspects, proven } = await suspectsIn(copy, fontProgram);
   if (!suspects.size) return proven.length ? { fonts: [], proven, right: [], doubtful: [] } : null;
   const glyphs = await glyphsIn(copy, suspects);
   const chosen = read ? choosePages(glyphs) : [];

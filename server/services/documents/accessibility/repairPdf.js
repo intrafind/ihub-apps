@@ -255,7 +255,7 @@ export async function repairPdf(bytes, options = {}) {
       readScan && limitedReads(pageReader(known, opened.bytes, { readScan, onProgress }));
     if (!plan) {
       const looks = { atOnce: scansAtOnce, fontProgram };
-      letters = await readWrongLetters(opened, pages, extra?.read, looks);
+      letters = await readWrongLetters(opened.bytes, pages, extra?.read, looks);
     }
     const withoutProven = writeLetters(doc, letters);
     if (withoutProven) {
