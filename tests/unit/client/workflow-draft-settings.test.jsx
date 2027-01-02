@@ -236,6 +236,115 @@ describe('changing steps that exist in a conversation', () => {
     expect(after.with).toEqual({ ...send.with, to: 'info@example.com' });
   });
 
+  it('empties a field whose new source is not above, and says so', () => {
+    const workflow = built();
+    const branch = byTitle(workflow, 'Approved?');
+    const send = byTitle(workflow, 'Send it');
+    const ask = byTitle(workflow, 'Approve the letter');
+    const draft = keepAll(workflow).map(item => {
+      if (item.id === ask.id) return { ...item, of: 'Missing' };
+      if (item.id !== branch.id) return item;
+      const inputs = { to: { from: 'Missing' } };
+      return { ...item, if: { from: 'Missing' }, yes: [{ id: send.id, with: inputs }] };
+    });
+    const { workflow: after, missed } = apply(workflow, draft);
+    expect(byTitle(after, 'Send it').with).toEqual({ body: send.with.body });
+    expect(byTitle(after, 'Approved?').when).toEqual({ exists: { ref: '' } });
+    expect(byTitle(after, 'Approve the letter')).toMatchObject({ draft: '' });
+    expect(byTitle(after, 'Approve the letter').variables).toBeUndefined();
+    expect(unfinishedSteps(after, [], null, missed).map(step => step.id)).toEqual(
+      expect.arrayContaining([ask.id, branch.id, send.id])
+    );
+  });
+
+  it('keeps a step conditional when the answer puts it where it cannot go', () => {
+    const { workflow } = apply(starter(), [
+      { kind: 'find', title: 'Find', lookFor: 'x' },
+      { kind: 'forEach', title: 'Each', inside: [{ kind: 'assistant', title: 'In', task: 'x' }] },
+      {
+        kind: 'branch',
+        title: 'Way',
+        if: { from: 'Each' },
+        yes: [
+          { kind: 'action', title: 'A', action: 'x:y' },
+          { kind: 'assistant', title: 'B', task: 'x' }
+        ]
+      }
+    ]);
+    const id = title => byTitle(workflow, title).id;
+    const { workflow: after } = apply(workflow, [
+      { id: id('Find') },
+      { id: id('Each'), inside: [{ id: id('In') }, { id: id('A') }] },
+      { id: id('Way'), yes: [{ id: id('B') }] }
+    ]);
+    expect([...byTitle(after, 'Way').ifTrue].sort()).toEqual([id('A'), id('B')].sort());
+  });
+
+  it('keeps the connections made by hand when only the inputs change', () => {
+    const workflow = starter([
+      {
+        id: 'sum',
+        kind: 'agent-step',
+        instructions: 'Sum {{topic}}',
+        variables: { topic: { ref: 'input.topic' } }
+      }
+    ]);
+    workflow.steps[0].inputs = { topic: { type: 'text' }, tone: { type: 'text' } };
+    const { workflow: after } = applyWorkflowDraft(
+      workflow,
+      { steps: null, inputs: [{ name: 'more', type: 'text' }] },
+      'en',
+      null,
+      { keepHandWiring: true }
+    );
+    expect(after.steps[1]).toEqual(workflow.steps[1]);
+    expect(Object.keys(after.steps[0].inputs)).toEqual(['topic', 'tone', 'more']);
+  });
+
+  it('keeps what else the schema of an answer says', () => {
+    const outputSchema = {
+      type: 'object',
+      properties: { a: { type: 'string' }, b: { type: 'string' } },
+      required: ['a'],
+      additionalProperties: false
+    };
+    const workflow = starter([{ id: 'sum', kind: 'agent-step', instructions: 'x', outputSchema }]);
+    const fields = ['a', 'b', 'c'].map(name => ({ name, type: 'text' }));
+    const { workflow: after } = apply(workflow, [{ id: 'sum', fields }]);
+    expect(after.steps[1].outputSchema).toEqual({
+      ...outputSchema,
+      properties: { ...outputSchema.properties, c: { type: 'string' } },
+      required: ['a', 'c']
+    });
+  });
+
+  it('compares a yes or no of an entry with yes', () => {
+    const { workflow } = apply(starter(), [
+      { kind: 'find', title: 'Find', lookFor: 'x' },
+      {
+        kind: 'extract',
+        title: 'Read',
+        task: 'Read it.',
+        fields: [{ name: 'urgent', type: 'yesno' }]
+      },
+      {
+        kind: 'forEach',
+        title: 'Each',
+        inside: [
+          {
+            kind: 'branch',
+            title: 'Urgent?',
+            if: { from: 'entry', field: 'data.urgent' },
+            yes: [{ kind: 'assistant', title: 'Hurry', task: 'x' }]
+          }
+        ]
+      }
+    ]);
+    expect(byTitle(workflow, 'Urgent?').when).toEqual({
+      equals: [{ ref: 'item.data.urgent' }, true]
+    });
+  });
+
   it('changes only the Start inputs when the answer has no steps', () => {
     const workflow = built();
     const result = apply(workflow, null, {

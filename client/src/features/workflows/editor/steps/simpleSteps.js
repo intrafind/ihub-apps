@@ -570,10 +570,10 @@ const WAYS = Object.freeze([
 /**
  * The Branch steps with the steps of each way. A way the draft lists holds what
  * it lists; one it does not list keeps its steps, but for those the draft put
- * into another Branch. A step that had to stay although the draft left it out
- * stays in its way, so it never runs unasked.
+ * into another Branch. A step that had to stay although the draft left it out,
+ * or put it where it cannot go (`stayed`), stays in its way, so it never runs unasked.
  */
-function withDraftWays(steps, ways, mentioned) {
+function withDraftWays(steps, ways, mentioned, stayed) {
   const present = new Set(steps.map(step => step.id));
   const chosen = new Set([...ways.values()].flatMap(way => Object.values(way).flat()));
   return steps.map(step => {
@@ -582,7 +582,9 @@ function withDraftWays(steps, ways, mentioned) {
     for (const [, arm] of WAYS) {
       const listed = ways.get(step.id)?.[arm];
       const before = (step[arm] || []).filter(id => present.has(id) && !chosen.has(id));
-      const ids = listed ? [...listed, ...before.filter(id => !mentioned.has(id))] : before;
+      const ids = listed
+        ? [...listed, ...before.filter(id => stayed.has(id) || !mentioned.has(id))]
+        : before;
       if (ids.length || arm === 'ifTrue') next[arm] = ids;
       else delete next[arm];
     }
@@ -680,7 +682,9 @@ function localizedWith(value, language, text, alone) {
  *   would wire in another way: for a workflow of the full editor, where a person chose them.
  * @param {boolean} [options.keepLanguages=false] - Keep the name and the description in the
  *   other languages: for a saved workflow, not for the placeholder name of a new one.
- * @returns {{workflow: Object, added: string[], changed: string[], removed: number}}
+ * @returns {{workflow: Object, added: string[], changed: string[], removed: number,
+ *   missed: string[]}} `missed`: the steps with a field left empty, because the draft names
+ *   something for it that is not above the step.
  */
 export function applyWorkflowDraft(
   workflow,
@@ -695,6 +699,7 @@ export function applyWorkflowDraft(
     const text = localizedWith(next[field], language, draft[field], !keepLanguages);
     next = { ...next, [field]: text };
   }
+  const handWired = keepHandWiring ? handWiredSteps(next) : new Map();
   if (!Array.isArray(draft?.steps)) {
     const ids = [];
     const steps = (next.steps || []).map(step => {
@@ -703,11 +708,10 @@ export function applyWorkflowDraft(
       if (start !== step) ids.push(step.id);
       return start;
     });
-    if (ids.length) next = wireSimpleSteps({ ...next, steps });
-    return { workflow: next, added: [], changed: ids, removed: 0 };
+    if (ids.length) next = withHandWiring(wireSimpleSteps({ ...next, steps }), handWired);
+    return { workflow: next, added: [], changed: ids, removed: 0, missed: [] };
   }
 
-  const handWired = keepHandWiring ? handWiredSteps(next) : new Map();
   const base = withHandWiring(unwireSimpleSteps(next), handWired);
   const all = base.steps || [];
   const byId = new Map(all.map(step => [step.id, step]));
@@ -799,12 +803,23 @@ export function applyWorkflowDraft(
     if (!placed.has(id)) push(byId.get(id));
   }
   const removed = all.filter(step => !placed.has(step.id)).length;
-  let steps = withDraftWays(out, ways, mentioned);
+  let steps = withDraftWays(out, ways, mentioned, mustKeep);
   const mayRead = armCheck(steps);
   const isNew = new Set(added);
+  // What a For each goes through is wired last, but says what its entries hold.
+  const lists = new Map(
+    wireSimpleSteps({ ...base, steps })
+      .steps.filter(step => step.kind === 'for-each')
+      .map(step => [step.id, step.items])
+  );
+  const missed = new Set();
   for (const [id, item] of items) {
+    if (lists.has(id)) continue;
     // One after the other: a step below may read a field that one above has only now.
-    const step = withDraftSources(steps, id, item, mayRead, isNew.has(id));
+    const known = steps.map(entry =>
+      lists.has(entry.id) ? { ...entry, items: lists.get(entry.id) } : entry
+    );
+    const step = withDraftSources(known, id, item, mayRead, isNew.has(id), () => missed.add(id));
     steps = steps.map(entry => (entry.id === id ? step : entry));
   }
   steps = steps.map(step => (step.kind === 'branch' ? turnedBranch(step) : step));
@@ -823,5 +838,5 @@ export function applyWorkflowDraft(
     chain: true
   });
   const wired = withHandWiring(wireSimpleSteps(normalized), handWired);
-  return { workflow: wired, added, changed, removed };
+  return { workflow: wired, added, changed, removed, missed: [...missed] };
 }

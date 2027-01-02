@@ -49,10 +49,15 @@ const without = (step, ...fields) => {
 const withList = (step, field, list) =>
   list.length ? { ...step, [field]: list } : without(step, field);
 
-/** The JSON schema of a list of fields. A field that keeps its type keeps what else it says. */
+/**
+ * The JSON schema of a list of fields. A field that keeps its type keeps what
+ * else it says, and one that was optional stays so; the rest of the schema stays.
+ */
 function schemaOfFields(fields, old) {
   const before = old?.properties || {};
+  const required = new Set(old?.required || []);
   return {
+    ...old,
     type: 'object',
     properties: Object.fromEntries(
       fields.map(field => {
@@ -70,7 +75,9 @@ function schemaOfFields(fields, old) {
         ];
       })
     ),
-    required: fields.map(field => field.name)
+    required: fields
+      .map(field => field.name)
+      .filter(name => !Object.hasOwn(before, name) || required.has(name))
   };
 }
 
@@ -335,21 +342,37 @@ function conditionOf(steps, place, condition) {
   return { [is !== undefined ? 'equals' : 'notEquals']: [{ ref }, value] };
 }
 
-/** The values of an action's inputs; a name that fits nothing above leaves its input empty. */
-function valuesOf(place, values) {
+/**
+ * The inputs of an action with the values a draft gives. A name that fits
+ * nothing above leaves its input empty: the value before it was to be replaced.
+ */
+function valuesOf(place, old, values, miss) {
   const one = value => {
     if (!value || typeof value !== 'object') return value;
     const ref = resolve(place, value);
+    if (!ref) miss();
     return ref ? { ref } : undefined;
   };
-  return Object.fromEntries(
-    Object.entries(values)
-      .map(([name, value]) => [
-        name,
-        Array.isArray(value) ? value.map(one).filter(entry => entry !== undefined) : one(value)
-      ])
-      .filter(([, value]) => value !== undefined)
-  );
+  const next = { ...old };
+  for (const [name, value] of Object.entries(values)) {
+    const taken = Array.isArray(value)
+      ? value.map(one).filter(entry => entry !== undefined)
+      : one(value);
+    if (taken === undefined || (Array.isArray(taken) && !taken.length)) delete next[name];
+    else next[name] = taken;
+  }
+  return next;
+}
+
+/** A question that no longer shows a text: the one it was to show is not above it. */
+function withoutText(step) {
+  const { [TEXT]: _, ...variables } = step.variables || {};
+  const plain = text => text.replaceAll(TEXT_PLACE, '').trim();
+  return {
+    ...(Object.keys(variables).length ? { ...step, variables } : without(step, 'variables')),
+    question: plain(step.question),
+    ...(step.answer === 'review' ? { draft: plain(step.draft || '') } : {})
+  };
 }
 
 /**
@@ -360,9 +383,11 @@ function valuesOf(place, values) {
  * @param {Object} item - The entry of the draft.
  * @param {(reader: Object, entry: {from: string}) => boolean} mayRead
  * @param {boolean} isNew
+ * @param {() => void} [miss] - Called when the entry names something that is not above the step.
+ *   The field is then empty, also when it had a value: the draft was to replace it.
  * @returns {Object} The same step when nothing changes.
  */
-export function withDraftSources(steps, id, item, mayRead, isNew) {
+export function withDraftSources(steps, id, item, mayRead, isNew, miss = () => {}) {
   const place = readerOf(steps, id, mayRead);
   const step = place.reader;
   switch (step.kind) {
@@ -371,13 +396,18 @@ export function withDraftSources(steps, id, item, mayRead, isNew) {
     case 'check': {
       if (!isNew && !item.of) return step;
       const target = textAbout(place, item.of);
-      return target ? { ...step, target } : step;
+      if (item.of && !target) miss();
+      return target || item.of ? { ...step, target: target || '' } : step;
     }
     case 'ask-person': {
       const approves = step.answer === 'review' && !step.draft;
       if (!item.of && !approves) return step;
       const ref = textAbout(place, item.of);
-      if (!ref) return step;
+      if (!ref && !item.of) return step;
+      if (!ref) {
+        miss();
+        return withoutText(step);
+      }
       const next = { ...step, variables: { ...step.variables, [TEXT]: { ref } } };
       if (step.answer === 'review') return { ...next, draft: step.draft || TEXT_PLACE };
       return step.question.includes(TEXT_PLACE)
@@ -385,12 +415,15 @@ export function withDraftSources(steps, id, item, mayRead, isNew) {
         : { ...next, question: `${step.question}\n\n${TEXT_PLACE}` };
     }
     case 'branch': {
-      const when = item.if && conditionOf(steps, place, item.if);
-      return when ? { ...step, when } : step;
+      if (!item.if) return step;
+      const when = conditionOf(steps, place, item.if);
+      if (!when) miss();
+      return { ...step, when: when || { exists: { ref: '' } } };
     }
     case 'action': {
-      const values = valuesOf(place, item.with || {});
-      return Object.keys(values).length ? { ...step, with: { ...step.with, ...values } } : step;
+      if (!item.with) return step;
+      const values = valuesOf(place, step.with, item.with, miss);
+      return Object.keys(values).length ? { ...step, with: values } : without(step, 'with');
     }
     default:
       return step;
@@ -423,13 +456,16 @@ export function turnedBranch(step) {
  * @param {Object} workflow
  * @param {string[]} ids
  * @param {Object[]|null} [tools=null] - The catalog's tools, for the inputs of an action.
+ * @param {string[]} [missed=[]] - The steps an answer left a field of empty, also one they can
+ *   run without (`applyWorkflowDraft`).
  * @returns {Object[]}
  */
-export function unfinishedSteps(workflow, ids, tools = null) {
+export function unfinishedSteps(workflow, ids, tools = null, missed = []) {
   const asked = new Set(ids);
   return (workflow?.steps || []).filter(
     step =>
-      asked.has(step.id) &&
-      (missingFieldsOf(step).length > 0 || missingActionInputs(step, tools).length > 0)
+      missed.includes(step.id) ||
+      (asked.has(step.id) &&
+        (missingFieldsOf(step).length > 0 || missingActionInputs(step, tools).length > 0))
   );
 }

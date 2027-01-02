@@ -72,15 +72,26 @@ describe('the conversation of a workflow', () => {
     expect(screen.getByRole('textbox')).toHaveValue('Half a sen');
   });
 
-  it('puts a request into the box while an answer is on its way', async () => {
+  it('keeps a request until a message can be sent, and what the person has written', async () => {
     let answer;
     const onSend = jest.fn(() => new Promise(resolve => (answer = resolve)));
+    const onRequestTaken = jest.fn();
+    const props = { onSend, onRequestTaken, request: { key: 1, text: 'The test stopped.' } };
     const { rerender } = render(conversation({ onSend }));
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'First' } });
+    const box = screen.getByRole('textbox');
+    fireEvent.change(box, { target: { value: 'First' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    rerender(conversation({ onSend, request: { key: 1, text: 'The test stopped.' } }));
-    await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('The test stopped.'));
-    expect(onSend).toHaveBeenCalledTimes(1);
+    fireEvent.change(box, { target: { value: 'Half a sen' } });
+    rerender(conversation(props));
+    rerender(conversation({ ...props, disabled: true }));
     await act(async () => answer(ANSWER));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onRequestTaken).not.toHaveBeenCalled();
+    rerender(conversation(props));
+    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
+    expect(onSend.mock.calls[1][0].at(-1).text).toBe('The test stopped.');
+    expect(onRequestTaken).toHaveBeenCalledTimes(1);
+    await act(async () => answer(ANSWER));
+    expect(box).toHaveValue('Half a sen');
   });
 });

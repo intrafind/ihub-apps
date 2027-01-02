@@ -87,7 +87,7 @@ defineWalkthrough({
     await d.step(4, 'Let the assistant fix it');
     await d.click(fix);
     await expect(conversation.getByText('I made the task of that step shorter.')).toBeVisible();
-    if (look.name === 'phone') await expect(panel).toHaveCount(0);
+    if (look.id === 'phone') await expect(panel).toHaveCount(0);
     await conversation.evaluate(element => element.scrollIntoView({ block: 'center' }));
     await d.pause();
     await d.shot({
@@ -95,5 +95,14 @@ defineWalkthrough({
       title: 'The assistant changed the step',
       description: 'The changed step is marked. Nothing is saved until you select Save Changes.'
     });
+
+    // The step holds the new task, not only the assistant's word for it.
+    await list
+      .getByRole('button', { name: /Write the letter/ })
+      .first()
+      .click();
+    await expect
+      .poll(() => list.locator('textarea').evaluateAll(boxes => boxes.map(box => box.value)))
+      .toContainEqual(expect.stringContaining('Use at most five sentences.'));
   }
 });

@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import configCache from '../configCache.js';
+import installedIntegrationService from '../services/integrations/InstalledIntegrationService.js';
 import { draftCapabilitiesFor } from '../services/userWorkflows/draftCapabilities.js';
 
 const action = (instanceId, name, extra = {}) => ({
@@ -33,9 +34,9 @@ describe('draftCapabilitiesFor', () => {
       data: [{ name: 'house-style', description: { en: 'How we write' } }]
     }));
     mock.method(configCache, 'getModels', () => ({ data: [] }));
-    mock.method(configCache, 'getIntegrations', () => ({
-      data: { installed: [{ id: 'jira', definition: 'com.intrafind/jira', enabled: true }] }
-    }));
+    const installed = [{ id: 'jira', definition: 'com.intrafind/jira', enabled: true }];
+    mock.method(configCache, 'getIntegrations', () => ({ data: { installed } }));
+    mock.method(installedIntegrationService, 'get', id => installed.find(one => one.id === id));
   });
   afterEach(() => mock.restoreAll());
 
@@ -57,6 +58,12 @@ describe('draftCapabilitiesFor', () => {
     });
     assert.equal(webSearch, null);
     assert.deepEqual(skills, [{ name: 'house-style', description: 'How we write' }]);
+  });
+
+  it('offers no action of an installation the person is not granted', async () => {
+    const other = { ...user, permissions: { integrations: new Set(['other']) } };
+    const { actions } = await draftCapabilitiesFor({ user: other, language: 'en', load });
+    assert.deepEqual(actions, []);
   });
 
   it('offers a personal workflow only what the installation allows there', async () => {

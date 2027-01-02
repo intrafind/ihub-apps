@@ -328,7 +328,7 @@ export function wholeWorkflowDraftFor(body) {
     return JSON.stringify(approvalDraft(textOf(system.content)));
   }
   const failed = /^(?:The test stopped|Der Test ist) .*?[“„]([^”“]+)[”“]/.exec(said)?.[1];
-  if (failed) return JSON.stringify(repairDraft(failed, user, top));
+  if (failed) return JSON.stringify(repairDraft(failed, user));
   return JSON.stringify(top.length ? followUpDraft(said, top, inner) : firstDraft(said));
 }
 
@@ -380,16 +380,39 @@ function approvalDraft(system) {
   };
 }
 
-/** The answer to a failed test: the step it stopped at gets a longer task. */
-function repairDraft(title, user, top) {
-  const named = [...user.matchAll(/^- id "([^"]+)", \w+: ([^([]+?)(?: [([]|$)/gm)];
-  const id = named.find(match => match[2] === title)?.[1];
-  const steps = top.map(step =>
-    step.id === id
-      ? { id, task: 'Write a letter to the customer. Use at most five sentences.' }
-      : { id: step.id }
-  );
-  return { steps, reply: 'I made the task of that step shorter. Please test it again.' };
+/** The answer to a failed test: the step it stopped at, at any level, gets a longer task. */
+function repairDraft(title, user) {
+  const steps = [];
+  // The lists the next line may belong to, the innermost last.
+  const open = [{ depth: -1, list: steps }];
+  let found = false;
+  for (const line of user.split('\n')) {
+    const [, indent, way, id, rest] =
+      /^( *)(?:(yes|no):|- id "([^"]+)", [\w-]+(?:: (.*))?)/.exec(line) || [];
+    if (indent === undefined) continue;
+    while (open.at(-1).depth >= indent.length) open.pop();
+    const { list, step: owner } = open.at(-1);
+    if (way) {
+      owner[way] = [];
+      open.push({ depth: indent.length, list: owner[way] });
+      continue;
+    }
+    const step = { id };
+    const named = [`${title} (`, `${title} [`].some(start => rest?.startsWith(start));
+    if (!found && (rest === title || named)) {
+      found = true;
+      step.task = 'Write a letter to the customer. Use at most five sentences.';
+    }
+    if (list) list.push(step);
+    else (owner.inside ??= []).push(step);
+    open.push({ depth: indent.length, step });
+  }
+  return {
+    steps,
+    reply: found
+      ? 'I made the task of that step shorter. Please test it again.'
+      : 'I do not find that step.'
+  };
 }
 
 /** The first draft of an empty workflow, or a question back for a few words. */

@@ -748,6 +748,160 @@ describe('sanitizeWorkflowDraft: steps of every kind', () => {
     const draft = clean({ steps: [{ id: 'c', criteria: [cut, 'It is short.'] }] }, workflow);
     assert.deepEqual(draft.steps[0].criteria, [long, 'It is short.']);
   });
+
+  /** The steps as the model is shown them: each setting of a step by its name. */
+  const shownOf = (workflow, id) => {
+    const line = outlineWorkflow(workflow, 'en', CAPABILITIES)
+      .split('\n')
+      .find(entry => entry.includes(`"${id}"`));
+    const settings = {};
+    for (const field of ['criteria', 'with', 'fields', 'if']) {
+      const at = line.indexOf(`${field}: `, line.indexOf(' ['));
+      const found = at < 0 ? null : line.slice(at + field.length + 2, -1);
+      if (found && !found.startsWith('(')) settings[field] = JSON.parse(found);
+    }
+    return settings;
+  };
+  const one = (step, item) =>
+    clean({ steps: [{ id: step.id, ...item }] }, { steps: [{ id: 'start', kind: 'start' }, step] });
+  const only = step => ({ steps: [{ id: 'start', kind: 'start' }, step] });
+
+  it('changes nothing when the answer repeats what it was shown', () => {
+    const long = 'word '.repeat(100).trim();
+    const steps = [
+      {
+        id: 'act',
+        kind: 'action',
+        action: 'jira:create',
+        with: {
+          summary: 'First line\nSecond line',
+          list: [long, null, { ref: 'input.a' }],
+          deep: { a: 1 }
+        }
+      },
+      {
+        id: 'agent',
+        kind: 'agent-step',
+        instructions: 'x',
+        outputSchema: { type: 'object', properties: { 'risk-level': { type: 'integer' } } }
+      },
+      {
+        id: 'way',
+        kind: 'branch',
+        when: { exists: { ref: 'input.a' } },
+        ifTrue: []
+      }
+    ];
+    for (const step of steps) {
+      const shown = shownOf(only(step), step.id);
+      assert.ok(Object.keys(shown).length, step.id);
+      assert.deepEqual(one(step, shown).steps, [{ id: step.id }]);
+    }
+    const question = 'Long? '.repeat(500).trim();
+    const ask = { id: 'ask', kind: 'ask-person', question, answer: 'text' };
+    assert.deepEqual(one(ask, { question }).steps, [{ id: 'ask' }]);
+    assert.equal(one(ask, { question: `${question} Yes?` }).steps[0].question.length, 3004);
+  });
+
+  it('keeps the entries of a list that the model saw only in part, or the whole list', () => {
+    const long = 'word '.repeat(100).trim();
+    const step = list => ({ id: 'act', kind: 'action', action: 'jira:create', with: { list } });
+    const capabilities = {
+      ...CAPABILITIES,
+      actions: [{ id: 'jira:create', name: '', description: '', inputs: null }]
+    };
+    const change = (list, edit) => {
+      const shown = shownOf(only(step(list)), 'act').with.list;
+      const item = { id: 'act', with: { list: edit(shown) } };
+      return clean({ steps: [item] }, only(step(list)), capabilities);
+    };
+    assert.deepEqual(change([long, null], shown => [...shown, 'new']).steps[0].with, {
+      list: [long, null, 'new']
+    });
+    for (const [list, edit] of [
+      [[{ deep: 1 }, 'a'], shown => [...shown, 'new']],
+      [[`${long} one`, `${long} two`], shown => [shown[0]]]
+    ]) {
+      const draft = change(list, edit);
+      assert.equal(draft.steps[0].with, undefined);
+      assert.deepEqual(draft.leftOut, [{ name: 'list', reason: 'byHand' }]);
+    }
+  });
+
+  it('tells two criteria that begin alike apart, or keeps them all', () => {
+    const long = 'The text names every source. '.repeat(20);
+    const criteria = [`${long}One.`, `${long}Two.`];
+    const step = { id: 'c', kind: 'check', target: 'input.x', criteria };
+    const shown = shownOf(only(step), 'c').criteria;
+    assert.equal(shown[0], shown[1]);
+    assert.deepEqual(one(step, { criteria: [...shown, 'Short.'] }).steps[0].criteria, [
+      ...criteria,
+      'Short.'
+    ]);
+    const draft = one(step, { criteria: [shown[0], 'Short.'] });
+    assert.deepEqual(draft.steps, [{ id: 'c' }]);
+    assert.deepEqual(draft.leftOut, [{ name: 'c', reason: 'byHand' }]);
+  });
+
+  it('keeps the names of fields, and schemas and conditions the format cannot say', () => {
+    const agent = outputSchema => ({
+      id: 'a',
+      kind: 'agent-step',
+      instructions: 'x',
+      outputSchema
+    });
+    const fields = [
+      { name: 'risk-level', type: 'text' },
+      { name: 'due date', type: 'text' }
+    ];
+    const named = agent({ type: 'object', properties: { 'risk-level': { type: 'string' } } });
+    assert.deepEqual(
+      one(named, { fields }).steps[0].fields.map(({ name }) => name),
+      ['risk-level', 'due_date']
+    );
+    for (const schema of [
+      { oneOf: [{ type: 'object' }] },
+      { type: 'object', properties: { n: { type: 'number', enum: [1, 2] } } }
+    ]) {
+      const draft = one(agent(schema), { fields });
+      assert.deepEqual(draft.steps, [{ id: 'a' }]);
+      assert.equal(draft.leftOut[0].reason, 'byHand');
+    }
+    const way = { id: 'w', kind: 'branch', when: { equals: [{ ref: 'input.a' }, null] } };
+    assert.deepEqual(one(way, { if: { from: 'a', is: null } }).steps, [{ id: 'w' }]);
+  });
+
+  it('lets steps read a new input or field by the name the answer gave it', () => {
+    const draft = clean({
+      inputs: [{ name: 'Customer name', type: 'text' }],
+      steps: [
+        {
+          kind: 'assistant',
+          title: 'Rate',
+          task: 'Rate it.',
+          fields: [{ name: 'risk-level', type: 'text' }]
+        },
+        {
+          kind: 'branch',
+          title: 'Way',
+          if: { from: 'Rate', field: 'risk-level', is: 'high' },
+          yes: [
+            {
+              kind: 'action',
+              title: 'T',
+              action: 'jira:create',
+              with: { summary: { from: 'customer name' } }
+            }
+          ]
+        },
+        { kind: 'check', title: 'C', criteria: ['x'], of: 'Customer name' }
+      ]
+    });
+    const [, way, check] = draft.steps;
+    assert.equal(way.if.field, 'risk_level');
+    assert.deepEqual(way.yes[0].with, { summary: { from: 'Customer_name' } });
+    assert.equal(check.of, 'Customer_name');
+  });
 });
 
 describe('draftWorkflow: what is set up here', () => {

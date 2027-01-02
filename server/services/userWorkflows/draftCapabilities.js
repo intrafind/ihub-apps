@@ -12,7 +12,7 @@
 import configCache from '../../configCache.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { isInteractiveTool } from '../../utils/toolSelection.js';
-import { loadTools } from '../tools/catalog.js';
+import { filterIntegrationToolsForUser, loadTools } from '../tools/catalog.js';
 import { resolveWebSearchEngine } from '../tools/webSearchResolver.js';
 import { AUTO_ENGINE, isWebSearchEngine } from '../search/webSearchEngines.js';
 import {
@@ -110,10 +110,12 @@ export async function draftCapabilitiesFor({ user, language, settings = null, lo
   const engines = new Set(
     catalog.installations.filter(instance => isWebSearchEngine(instance)).map(({ id }) => id)
   );
+  // A step runs as the person: an installation their groups do not grant would be refused.
+  const granted = await filterIntegrationToolsForUser(usable, user);
   return {
     webSearch: resolveWebSearchEngine(AUTO_ENGINE, { user, tools }) ? WEB_SEARCH : null,
     webSearchIds: [WEB_SEARCH],
-    actions: usable
+    actions: granted
       .filter(tool => !engines.has(tool._integration.instanceId))
       .map(tool => actionOf(tool, language)),
     skills

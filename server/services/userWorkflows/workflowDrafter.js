@@ -44,7 +44,8 @@ import {
   cleanSettings,
   modelKind,
   moreKindLines,
-  shownSettings
+  shownSettings,
+  withStoredNames
 } from './workflowDraftFields.js';
 
 /** The longest description a person may send. */
@@ -600,10 +601,11 @@ export function sanitizeWorkflowDraft(
 
   const steps = Array.isArray(answer?.steps) ? listIn(answer.steps, null, 0) : null;
   const start = all.find(step => step.kind === 'start');
+  const inputs = cleanInputs(answer?.inputs, start?.inputs || {}, places, leave);
   return {
     // No step at all would leave only Start: the answer keeps the steps instead.
-    steps: steps?.length ? steps : null,
-    inputs: cleanInputs(answer?.inputs, start?.inputs || {}, places, leave),
+    steps: steps?.length ? withStoredNames(steps, inputs, all) : null,
+    inputs,
     name: clean(answer?.name, NAME_MAX),
     description: clean(answer?.description, DESCRIPTION_MAX),
     reply: clean(answer?.reply, REPLY_MAX),

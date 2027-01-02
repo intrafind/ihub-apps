@@ -64,7 +64,11 @@ export default function useWorkflowConversation({
   const [drafting, setDrafting] = useState(false);
   // A text another part of the page has the conversation send, until it took it.
   const [request, setRequest] = useState(null);
-  const ask = useCallback(text => setRequest(last => ({ key: (last?.key ?? 0) + 1, text })), []);
+  const requestCountRef = useRef(0);
+  const ask = useCallback(text => {
+    requestCountRef.current += 1;
+    setRequest({ key: requestCountRef.current, text });
+  }, []);
   const requestTaken = useCallback(() => setRequest(null), []);
   // The workflow as it is now, for an answer that comes after the person changed it.
   const workflowRef = useRef(workflow);
@@ -106,7 +110,7 @@ export default function useWorkflowConversation({
         keepHandWiring,
         keepLanguages
       });
-      const { added, changed, removed } = result;
+      const { added, changed, removed, missed } = result;
       if (result.workflow !== before) {
         setBeforeAnswer(before);
         usedChatBeforeRef.current = usedChatRef.current;
@@ -120,7 +124,7 @@ export default function useWorkflowConversation({
         changed: changed.length,
         removed,
         leftOut: answer.leftOut || [],
-        unfinished: unfinishedSteps(result.workflow, [...added, ...changed], tools)
+        unfinished: unfinishedSteps(result.workflow, [...added, ...changed], tools, missed)
       };
     },
     [draft, language, onChange, keepHandWiring, keepLanguages, noteUsedChat, tools]

@@ -188,17 +188,17 @@ function WorkflowConversation({
     void submit(said);
   };
 
-  // A text another part of the page wants sent: once, and never over an answer on its way.
+  // A text another part of the page wants sent: once, and only when a message can be sent, so
+  // it waits for an answer on its way and for a save.
   const takenRef = useRef(null);
   const takeRequest = useEffectEvent(() => {
     takenRef.current = request.key;
     onRequestTaken?.();
-    if (busy || disabled) setText(current => current || request.text);
-    else void submit(request.text);
+    void submit(request.text);
   });
   useEffect(() => {
-    if (request && takenRef.current !== request.key) takeRequest();
-  }, [request]);
+    if (request && !busy && !disabled && takenRef.current !== request.key) takeRequest();
+  }, [request, busy, disabled]);
 
   const undo = () => {
     onUndo();

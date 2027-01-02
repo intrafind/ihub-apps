@@ -48,6 +48,6 @@ export function shortened(text, max) {
 export function uncut(text, originals) {
   const mark = CUT_MARK.trim();
   if (!text.endsWith(mark)) return text;
-  const start = text.slice(0, -mark.length).trim();
+  const start = clean(text.slice(0, -mark.length), Infinity);
   return originals.find(original => clean(original, Infinity).startsWith(start)) ?? null;
 }

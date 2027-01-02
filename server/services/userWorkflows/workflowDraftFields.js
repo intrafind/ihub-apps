@@ -13,6 +13,7 @@
  *
  * @module services/userWorkflows/workflowDraftFields
  */
+import { isDeepStrictEqual } from 'node:util';
 import { clean, cleanLines, localText, shortened, uncut } from './draftText.js';
 import { WEB_SEARCH } from './draftCapabilities.js';
 
@@ -30,6 +31,8 @@ const OPTIONS_MAX = 20;
 const SKILLS_MAX = 10;
 const TOOLS_MAX = 20;
 const INPUTS_MAX = 20;
+/** The most entries of one list in the inputs of an action. */
+const ENTRIES_MAX = 100;
 /** The most actions the model is told of; the others are left out by their words. */
 export const ACTIONS_SHOWN_MAX = 40;
 const SKILLS_SHOWN_MAX = 40;
@@ -78,6 +81,9 @@ const OPERATORS = Object.freeze({
 });
 
 const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const isScalar = value =>
+  ['string', 'number', 'boolean'].includes(typeof value) &&
+  (typeof value !== 'number' || Number.isFinite(value));
 
 /** A name a step or a template can read: letters, digits and `_`. */
 function cleanName(value) {
@@ -213,13 +219,27 @@ export function moreKindLines() {
 // What the model is shown of a step
 // ---------------------------------------------------------------------------
 
+/** What an object schema may say besides its fields: the editor keeps it when the fields change. */
+const SCHEMA_KEYS = new Set([
+  '$schema',
+  'type',
+  'title',
+  'description',
+  'properties',
+  'required',
+  'additionalProperties'
+]);
+
 /** A JSON schema as the model's fields, or null when they cannot say all of it. */
 function fieldsOfSchema(schema) {
   if (!isObject(schema) || (schema.type !== undefined && schema.type !== 'object')) return null;
+  if (Object.keys(schema).some(key => !SCHEMA_KEYS.has(key))) return null;
+  if (isObject(schema.additionalProperties)) return null;
   const fields = [];
   for (const [name, field] of Object.entries(schema.properties || {})) {
     if (!isObject(field)) return null;
     if (Array.isArray(field.enum)) {
+      if (!field.enum.every(option => typeof option === 'string')) return null;
       fields.push({ name, type: 'choice', options: field.enum });
     } else if (field.type === 'array' && field.items?.type === 'string') {
       fields.push({ name, type: 'list' });
@@ -256,7 +276,7 @@ function conditionOf(when) {
   }
   const word = OPERATORS[operator];
   const [left, right] = Array.isArray(when[operator]) ? when[operator] : [];
-  if (!word || !left?.ref || isObject(right)) return null;
+  if (!word || !left?.ref || !isScalar(right)) return null;
   const source = sourceOfReference(left.ref);
   return source && { ...source, [word]: right };
 }
@@ -264,12 +284,14 @@ function conditionOf(when) {
 /** A value of an action as the model writes one: short, and a reference by its name. */
 function shownValue(value) {
   if (isObject(value) && typeof value.ref === 'string') return sourceOfReference(value.ref);
-  if (typeof value === 'string') return shortened(clean(value, Infinity), SHOWN_VALUE_MAX);
+  if (typeof value === 'string') return shortened(cleanLines(value, Infinity), SHOWN_VALUE_MAX);
   if (Array.isArray(value)) return value.map(shownValue);
   return value;
 }
 
 const criterionText = entry => (typeof entry === 'string' ? entry : entry?.text || '');
+const shownCriterion = entry => shortened(clean(criterionText(entry), Infinity), SHOWN_VALUE_MAX);
+const schemaOf = step => (step?.kind === 'extract' ? step.schema : step?.outputSchema);
 const optionText = (option, language) =>
   localText(option?.label, language) || String(option?.value ?? '');
 
@@ -280,7 +302,7 @@ const optionText = (option, language) =>
 function byHand(step, field) {
   if (field === 'if') return conditionOf(step.when) === null;
   if (field !== 'fields') return false;
-  const schema = step.kind === 'extract' ? step.schema : step.outputSchema;
+  const schema = schemaOf(step);
   return schema !== undefined && fieldsOfSchema(schema) === null;
 }
 
@@ -316,12 +338,7 @@ export function shownSettings(step, capabilities, language) {
       add('fields', fieldsOfSchema(step.schema));
       break;
     case 'check':
-      add(
-        'criteria',
-        (step.criteria || []).map(entry =>
-          shortened(clean(criterionText(entry), Infinity), SHOWN_VALUE_MAX)
-        )
-      );
+      add('criteria', (step.criteria || []).map(shownCriterion));
       break;
     case 'ask-person':
       add(
@@ -363,23 +380,48 @@ function textList(value, max, count) {
   return [...new Set(texts)].slice(0, count);
 }
 
-/** The fields of a result, each name once; a choice without options is a text. */
-function cleanFieldList(value) {
+/** The options of a list, cleaned; one that the step has already stays as it is, however long. */
+function optionList(value, existing, count) {
+  const has = Array.isArray(existing) ? existing : [];
+  const options = (Array.isArray(value) ? value : [])
+    .map(entry => (has.includes(entry) ? entry : clean(entry, OPTION_MAX)))
+    .filter(Boolean);
+  return [...new Set(options)].slice(0, has.length + count);
+}
+
+/**
+ * The fields of a result, each name once; a choice without options is a text.
+ * A field the step has keeps its name, since other steps read it by that.
+ */
+function cleanFieldList(value, schema) {
+  const existing = isObject(schema?.properties) ? schema.properties : {};
   const fields = new Map();
+  let added = 0;
   for (const entry of Array.isArray(value) ? value : []) {
-    const name = cleanName(entry?.name);
+    const given = clean(entry?.name, 200);
+    const old = Object.hasOwn(existing, given) ? existing[given] : null;
+    const name = old ? given : cleanName(given);
     if (!name || fields.has(name) || !FIELD_TYPES.has(entry.type)) continue;
-    const options = entry.type === 'choice' ? textList(entry.options, OPTION_MAX, OPTIONS_MAX) : [];
+    if (!old && added === FIELDS_MAX) continue;
+    if (!old) added += 1;
+    let options = [];
+    if (entry.type === 'choice') {
+      options = optionList(entry.options, old?.enum, OPTIONS_MAX);
+      if (!options.length) options = old?.enum || [];
+    }
     const type = entry.type === 'choice' && !options.length ? 'text' : entry.type;
     fields.set(name, { name, type, ...(options.length ? { options } : {}) });
-    if (fields.size === FIELDS_MAX) break;
   }
   return [...fields.values()];
 }
 
 /** The path of a field in a result: names with dots between them, or ''. */
 function cleanPath(value) {
-  const path = clean(value, 200);
+  // A field named with a space is stored with `_` (see `cleanName`).
+  const path = clean(value, 200)
+    .split('.')
+    .map(part => (/^[A-Za-z0-9_-]+$/.test(part) ? part : cleanName(part)))
+    .join('.');
   return /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/.test(path) ? path : '';
 }
 
@@ -390,10 +432,6 @@ function sourceOf(value) {
   const field = cleanPath(value.field);
   return { from, ...(field ? { field } : {}) };
 }
-
-const isScalar = value =>
-  ['string', 'number', 'boolean'].includes(typeof value) &&
-  (typeof value !== 'number' || Number.isFinite(value));
 
 /** A condition of an answer, with one comparison at most, or null. */
 function cleanCondition(value) {
@@ -424,7 +462,56 @@ function typedValue(value, type) {
   return value;
 }
 
-/** The value of one input of an action: fixed, or read from a step; undefined for anything else. */
+/**
+ * For each entry of an answer's list, the place of the entry of the step it
+ * repeats, as the model was shown it, or -1. Entries that look the same are
+ * taken in order. Null when it cannot be told which of them the answer keeps.
+ */
+function repeatedEntries(entries, originals, shownOf) {
+  const shown = originals.map(shownOf);
+  const taken = new Set();
+  const places = entries.map(entry => {
+    const at = shown.findIndex(
+      (text, index) => !taken.has(index) && isDeepStrictEqual(text, entry)
+    );
+    if (at >= 0) taken.add(at);
+    return at;
+  });
+  const unclear = originals.some(
+    (original, index) =>
+      !taken.has(index) &&
+      [...taken].some(
+        at =>
+          isDeepStrictEqual(shown[at], shown[index]) && !isDeepStrictEqual(originals[at], original)
+      )
+  );
+  return unclear ? null : places;
+}
+
+/** The entries of an action's list, or null when one the step has cannot be kept as it is. */
+function cleanEntries(value, old) {
+  const originals = Array.isArray(old) ? old : [];
+  const places = repeatedEntries(value, originals, shownValue);
+  if (!places || (originals.length && value.length > ENTRIES_MAX)) return null;
+  const entries = [];
+  for (const [index, entry] of value.slice(0, ENTRIES_MAX).entries()) {
+    const original = originals[places[index]];
+    if (original === null || isScalar(original)) {
+      entries.push(original);
+      continue;
+    }
+    const taken = typeof entry === 'string' ? uncut(entry, []) : entry;
+    const cleaned = isScalar(taken) ? taken : sourceOf(taken);
+    if (cleaned !== null) entries.push(cleaned);
+    else if (originals.length) return null;
+  }
+  return entries;
+}
+
+/**
+ * The value of one input of an action: fixed, or read from a step; undefined
+ * for anything else, and null for a list that stays as it is.
+ */
 function cleanValue(value, type, old) {
   if (typeof value === 'string') {
     const text = uncut(cleanLines(value, VALUE_MAX), typeof old === 'string' ? [old] : []);
@@ -432,28 +519,31 @@ function cleanValue(value, type, old) {
   }
   if (isScalar(value)) return typedValue(value, type);
   if (Array.isArray(value)) {
-    const entries = value
-      .slice(0, 100)
-      .map(entry => (isScalar(entry) ? entry : sourceOf(entry)))
-      .filter(entry => entry !== null);
-    return entries.length ? entries : undefined;
+    const entries = cleanEntries(value, old);
+    return entries === null || entries.length ? entries : undefined;
   }
   return sourceOf(value) ?? undefined;
 }
 
-/** The inputs of an action, without those it does not have. */
+/**
+ * The inputs of an action, without those it does not have and those that the
+ * answer only repeats. `existing`: the values the step has for this action.
+ */
 function cleanWith(value, action, existing, leave) {
   const inputs = action?.inputs ? new Map(action.inputs.map(input => [input.name, input])) : null;
   const cleaned = {};
   for (const [name, entry] of Object.entries(isObject(value) ? value : {}).slice(0, 50)) {
     if (!/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.test(name)) continue;
-    const known = !inputs || inputs.has(name) || Object.hasOwn(existing?.with || {}, name);
+    const has = Object.hasOwn(existing, name);
+    if (has && isDeepStrictEqual(entry, shownValue(existing[name]))) continue;
+    const known = !inputs || inputs.has(name) || has;
     if (!known) {
       leave(name, 'input');
       continue;
     }
-    const taken = cleanValue(entry, inputs?.get(name)?.type, existing?.with?.[name]);
-    if (taken !== undefined) cleaned[name] = taken;
+    const taken = cleanValue(entry, inputs?.get(name)?.type, existing[name]);
+    if (taken === null) leave(name, 'byHand');
+    else if (taken !== undefined) cleaned[name] = taken;
   }
   return cleaned;
 }
@@ -496,9 +586,25 @@ function cleanSkills(value, existing, capabilities, leave) {
   });
 }
 
+/** The criteria of a Check, those it has as they are, or null when one of them cannot be told. */
+function cleanCriteria(value, existing) {
+  const texts = (Array.isArray(value) ? value : [])
+    .map(entry => clean(entry, CRITERION_MAX))
+    .filter(Boolean);
+  const originals = existing.map(criterionText);
+  const places = repeatedEntries(texts, originals, shownCriterion);
+  if (!places) return null;
+  const criteria = texts.map((text, index) => originals[places[index]] ?? uncut(text, originals));
+  if (originals.length && criteria.includes(null)) return null;
+  return [...new Set(criteria.filter(Boolean))].slice(0, originals.length + CRITERIA_MAX);
+}
+
 /** A question without placeholders but those of values the step has. */
 function cleanQuestion(value, existing) {
-  return cleanLines(value, QUESTION_MAX)
+  const before = cleanLines(existing?.question, Infinity);
+  if (before && cleanLines(value, Infinity) === before) return '';
+  // A question that is longer already may stay so.
+  return cleanLines(value, before.length > QUESTION_MAX ? TASK_MAX : QUESTION_MAX)
     .replace(/\{\{([^{}]*)\}\}/g, (match, inner) => {
       const name = /[A-Za-z_][A-Za-z0-9_-]*/.exec(inner)?.[0];
       return name && Object.hasOwn(existing?.variables || {}, name) ? match : '';
@@ -531,9 +637,20 @@ function listField(item, field, cleaner) {
  */
 export function cleanSettings(item, kind, { existing = null, capabilities, leave }) {
   const settings = {};
+  const leaveStep = () =>
+    leave(
+      clean(item.title, TITLE_MAX) || clean(localText(existing.title), TITLE_MAX) || existing.id,
+      'byHand'
+    );
+  // What the answer only repeats is no change: the model's words may say less than the step does.
+  const repeats = (field, shown) => Boolean(existing) && isDeepStrictEqual(item[field], shown);
+  const fieldsOf = () =>
+    repeats('fields', fieldsOfSchema(schemaOf(existing)))
+      ? undefined
+      : listField(item, 'fields', list => cleanFieldList(list, schemaOf(existing)));
   const set = (field, value) => {
     if (value === undefined || value === null || value === '') return;
-    if (existing && byHand(existing, field)) leave(clean(item.title, TITLE_MAX), 'byHand');
+    if (existing && byHand(existing, field)) leaveStep();
     else settings[field] = value;
   };
   switch (kind) {
@@ -547,25 +664,27 @@ export function cleanSettings(item, kind, { existing = null, capabilities, leave
         'skills',
         listField(item, 'skills', list => cleanSkills(list, existing, capabilities, leave))
       );
-      if (kind === 'assistant') set('fields', listField(item, 'fields', cleanFieldList));
+      if (kind === 'assistant') set('fields', fieldsOf());
       break;
     case 'extract': {
-      const fields = listField(item, 'fields', cleanFieldList);
+      const fields = fieldsOf();
       if (fields?.length) set('fields', fields);
       break;
     }
     case 'check': {
-      const originals = (existing?.criteria || []).map(criterionText);
-      const criteria = textList(item.criteria, CRITERION_MAX, CRITERIA_MAX)
-        .map(text => uncut(text, originals))
-        .filter(Boolean);
-      if (criteria.length) set('criteria', criteria);
+      const criteria = cleanCriteria(item.criteria, existing?.criteria || []);
+      if (criteria === null) leaveStep();
+      else if (criteria.length) set('criteria', criteria);
       set('of', clean(item.of, TITLE_MAX));
       break;
     }
     case 'ask': {
       set('question', cleanQuestion(item.question, existing));
-      const options = textList(item.options, OPTION_MAX, OPTIONS_MAX);
+      const has = (existing?.options || []).flatMap(option => [
+        option.value,
+        ...Object.values(isObject(option.label) ? option.label : {})
+      ]);
+      const options = optionList(item.options, has, OPTIONS_MAX);
       let answer = ANSWERS[item.answer];
       // A choice without choices cannot be answered: the person types instead.
       if (answer === 'choice' && !options.length && existing?.answer !== 'choice') answer = 'text';
@@ -575,7 +694,7 @@ export function cleanSettings(item, kind, { existing = null, capabilities, leave
       break;
     }
     case 'branch':
-      set('if', cleanCondition(item.if));
+      if (!repeats('if', conditionOf(existing?.when))) set('if', cleanCondition(item.if));
       break;
     case 'action': {
       const action = item.action === undefined ? null : actionNamed(item.action, capabilities);
@@ -585,7 +704,9 @@ export function cleanSettings(item, kind, { existing = null, capabilities, leave
       }
       const used = action ?? actionNamed(existing?.action, capabilities);
       if (isObject(item.with)) {
-        const values = cleanWith(item.with, used, existing, leave);
+        // Another action has inputs of its own.
+        const has = (!settings.action && existing?.with) || {};
+        const values = cleanWith(item.with, used, has, leave);
         if (Object.keys(values).length) set('with', values);
       }
       break;
@@ -617,7 +738,7 @@ export function cleanInputs(value, existing, places, leave) {
     const label = clean(entry.label, TITLE_MAX);
     const input = { name, ...(label ? { label } : {}) };
     if (typeof entry.required === 'boolean') input.required = entry.required;
-    const options = textList(entry.options, OPTION_MAX, 100);
+    const options = optionList(entry.options, old?.options, 100);
     if (old) {
       if (entry.type !== undefined && entry.type !== old.type) {
         leave(label || name, 'inputType');
@@ -635,4 +756,66 @@ export function cleanInputs(value, existing, places, leave) {
     inputs.set(name, input);
   }
   return [...inputs.values()];
+}
+
+/** Every step of an answer's list, with those inside. */
+const stepsBelow = steps =>
+  (steps || []).flatMap(step => [
+    step,
+    ...['inside', 'yes', 'no'].flatMap(list => stepsBelow(step[list]))
+  ]);
+
+/**
+ * The steps of an answer, with the names they read as they are stored: a new
+ * Start input or field whose name was cleaned ("Customer name" is
+ * `Customer_name`) is still found by the steps that the same answer lets read
+ * it. A name that a step has is never changed.
+ *
+ * @param {Object[]|null} steps - The cleaned steps of the answer.
+ * @param {Object[]} inputs - Its cleaned Start inputs.
+ * @param {Object[]} existing - The steps of the workflow as it stands.
+ * @returns {Object[]|null}
+ */
+export function withStoredNames(steps, inputs, existing) {
+  const all = stepsBelow(steps);
+  const textsOf = value => (isObject(value) ? Object.values(value) : [value]);
+  const stepNames = new Set(
+    [...all, ...existing]
+      .flatMap(step => [step.id, ...textsOf(step.title)])
+      .filter(name => typeof name === 'string')
+      .map(name => name.trim().toLowerCase())
+  );
+  const inputNames = new Map(inputs.map(({ name }) => [name.toLowerCase(), name]));
+  const fieldNames = new Set([
+    ...all.flatMap(step => (step.fields || []).map(({ name }) => name)),
+    ...existing.flatMap(step => Object.keys(schemaOf(step)?.properties || {}))
+  ]);
+  const nameOf = from =>
+    stepNames.has(from.toLowerCase())
+      ? from
+      : (inputNames.get(cleanName(from).toLowerCase()) ?? from);
+  const partOf = part =>
+    !fieldNames.has(part) && fieldNames.has(cleanName(part)) ? cleanName(part) : part;
+  const source = value => {
+    if (Array.isArray(value)) return value.map(source);
+    if (!isObject(value)) return value;
+    return {
+      ...value,
+      from: nameOf(value.from),
+      ...(value.field ? { field: value.field.split('.').map(partOf).join('.') } : {})
+    };
+  };
+  const one = step => {
+    const next = { ...step };
+    if (next.of) next.of = nameOf(next.of);
+    if (next.if) next.if = source(next.if);
+    if (next.with) {
+      next.with = Object.fromEntries(
+        Object.entries(next.with).map(([name, value]) => [name, source(value)])
+      );
+    }
+    for (const list of ['inside', 'yes', 'no']) if (next[list]) next[list] = next[list].map(one);
+    return next;
+  };
+  return steps && steps.map(one);
 }
