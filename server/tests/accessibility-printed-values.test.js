@@ -11,6 +11,10 @@ import {
   sayPrintedValues,
   valueRows
 } from '../services/documents/accessibility/engine/printedValues.js';
+import {
+  dropRepeats,
+  takeSaidLabels
+} from '../services/documents/accessibility/engine/repeatedWords.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 import { createPictureDescriber } from '../services/documents/accessibility/service/describePictures.js';
 
@@ -386,5 +390,72 @@ describe('the message of an office program in place of a picture', () => {
 
   it('is read when it is as large as other text', async () => {
     assert.match((await readWith(10)).text, /nicht angezeigt/);
+  });
+});
+
+describe('words that stand in a picture and beside it', () => {
+  const LONG =
+    'Weimar ist nicht nur die bekannte Stadt der Dichter, sie ist auch eine Stadt der Studenten';
+  const figure = (alt, more = {}) => ({
+    id: 1,
+    role: 'Figure',
+    alt,
+    box: [0, 0, 300, 300],
+    content: [{ page: 0, keys: ['a'] }],
+    ...more
+  });
+  const label = (id, text, box = [20, 20 * id, 120, 20 * id + 10], role = 'P') => ({
+    id,
+    role,
+    text,
+    box,
+    content: [{ page: 0, keys: [`k${id}`] }]
+  });
+
+  it('are quoted only with the first of them', () => {
+    const words = new Map([[1, { alt: `Ein Mann im Flur, daneben: „${LONG}.“ Er lächelt.` }]]);
+    dropRepeats([figure('')], words, new Map([[0, `Willkommen. ${LONG}.`]]));
+    assert.equal(
+      words.get(1).alt,
+      'Ein Mann im Flur, daneben: „Weimar ist nicht nur …“ Er lächelt.'
+    );
+  });
+
+  it('are quoted whole when the page does not read them, or a person wrote this', () => {
+    const alt = `Ein Mann im Flur, daneben: „${LONG}.“ Er lächelt.`;
+    for (const [entry, beside] of [
+      [{ alt }, 'Ein anderer Text, der hier steht.'],
+      [{ alt, by: 'person' }, LONG]
+    ]) {
+      const words = new Map([[1, entry]]);
+      dropRepeats([figure('')], words, new Map([[0, beside]]));
+      assert.equal(words.get(1).alt, alt);
+    }
+  });
+
+  const left = (alt, labels) => {
+    const own = figure(alt);
+    const plan = { children: [own, ...labels] };
+    takeSaidLabels([own], plan, ({ text }) => text);
+    return plan.children.slice(1).map(({ text }) => text);
+  };
+
+  it('go into the picture when its words say all labels on it', () => {
+    const alt = 'Säulen: realisiert 1.689 Wohnungen, realisierbar 3.457 Wohnungen.';
+    const beside = label(9, 'realisiert', [400, 20, 450, 30]);
+    assert.deepEqual(left(alt, [label(2, 'realisiert'), label(3, '1.689'), beside]), [
+      'realisiert'
+    ]);
+    // `1.68` is a part of `1.689`, and another number.
+    assert.equal(left(alt, [label(2, 'realisiert'), label(3, '1.68')]).length, 2);
+    assert.equal(left(alt, [label(2, 'realisiert'), label(3, '1.689', undefined, 'H2')]).length, 2);
+  });
+
+  it('go into the picture alone when they name its photographer', () => {
+    const labels = [label(2, 'Foto: Erika Muster'), label(3, 'Ein Satz, der nur hier steht.')];
+    assert.deepEqual(left('Ein Haus. Foto: Erika Muster', labels), [
+      'Ein Satz, der nur hier steht.'
+    ]);
+    assert.equal(left('Ein Haus.', labels).length, 2);
   });
 });
