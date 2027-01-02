@@ -1439,7 +1439,7 @@ function ModelFormEditor({
                       {errors.maxOutputTokens && (
                         <p
                           id={fieldErrorId('maxOutputTokens')}
-                          className="mt-2 text-sm text-red-600 dark:text-red-400"
+                          className="mt-2 text-sm text-danger"
                         >
                           {errors.maxOutputTokens}
                         </p>
@@ -1448,7 +1448,7 @@ function ModelFormEditor({
                     <div className="col-span-6 sm:col-span-2">
                       <label
                         htmlFor="maxFileTokens"
-                        className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                        className="block text-sm font-medium text-admin-fg-body dark:text-admin-fg-body-dark"
                       >
                         {t('admin.models.fields.maxFileTokens', 'Longest file (tokens)')}
                       </label>
@@ -1465,15 +1465,13 @@ function ModelFormEditor({
                         onChange={handleInputChange}
                         min={MAX_FILE_TOKENS_MIN}
                         className={`${INPUT_CLASS} mt-1 block ${
-                          errors.maxFileTokens
-                            ? 'border-red-500 dark:border-red-400 text-red-900'
-                            : ''
+                          errors.maxFileTokens ? 'border-danger' : ''
                         }`}
                         placeholder={t('admin.models.placeholders.maxFileTokens', 'No limit')}
                       />
                       <p
                         id="maxFileTokens-help"
-                        className="mt-1 text-xs text-gray-500 dark:text-gray-400"
+                        className="mt-1 text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
                       >
                         {t(
                           'admin.models.hints.maxFileTokens',
@@ -1481,10 +1479,7 @@ function ModelFormEditor({
                         )}
                       </p>
                       {errors.maxFileTokens && (
-                        <p
-                          id={fieldErrorId('maxFileTokens')}
-                          className="mt-2 text-sm text-red-600 dark:text-red-400"
-                        >
+                        <p id={fieldErrorId('maxFileTokens')} className="mt-2 text-sm text-danger">
                           {errors.maxFileTokens}
                         </p>
                       )}
