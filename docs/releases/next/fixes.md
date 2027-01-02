@@ -470,3 +470,13 @@ that match the search. The model is also told to search again when a fact is mis
 write placeholders or source numbers without a source.
 
 **Learn more:** [Web tools → Multi-step research](../../web-tools.md#multi-step-research)
+
+## Sub-agents: more of a long file
+
+**For:** users · admins
+
+A sub-agent got only the first 20,000 characters of a file, about seven pages. Now it gets up to
+80,000. With a small model or several long files it can be less, so that the sub-agent keeps room to
+work. Admins can change the limit in **Admin → Platform → Limits & retention**, or lower it for a group.
+
+**Learn more:** [Sub-agents → Limits](../../sub-agents.md#files-for-a-sub-agent)

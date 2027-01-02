@@ -1,0 +1,104 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * How much of the chat's files a sub-agent gets with its task.
+ *
+ * One file gives at most `subAgents.maxFileChars` characters. All files of one
+ * sub-agent together stay within {@link WINDOW_SHARE} of the model's context
+ * window and {@link TOKEN_SHARE} of the tokens the sub-agent may use: it reads
+ * its files again in every round, so files that fill either leave it nothing
+ * to work with. A short file leaves its unused part to the longer ones.
+ *
+ * @module services/delegation/fileExcerpts
+ */
+
+/** Characters of one file when no `maxFileChars` is set. */
+export const DEFAULT_MAX_FILE_CHARS = 80000;
+
+const WINDOW_SHARE = 0.4;
+const TOKEN_SHARE = 1 / 3;
+
+/** Characters per token, on the careful side: German text and tables have fewer than English. */
+const CHARS_PER_TOKEN = 3;
+
+/**
+ * Characters all files of one sub-agent may have together.
+ *
+ * @param {{contextWindow?: number, tokenBudget?: number}} params - what is unknown or
+ *   unlimited does not count
+ * @returns {number} Infinity when neither is known
+ */
+export function fileCharsInAll({ contextWindow, tokenBudget }) {
+  const tokens = [
+    [contextWindow, WINDOW_SHARE],
+    [tokenBudget, TOKEN_SHARE]
+  ]
+    .filter(([value]) => Number.isFinite(value) && value > 0)
+    .map(([value, share]) => value * share);
+  return tokens.length ? Math.floor(Math.min(...tokens) * CHARS_PER_TOKEN) : Infinity;
+}
+
+/**
+ * The characters each file gives: at most `perFile`, and at most `inAll`
+ * together, shared so that the shortest files are whole first.
+ *
+ * @param {number[]} lengths - characters of the files
+ * @param {{perFile: number, inAll: number}} limits
+ * @returns {number[]} in the order of `lengths`
+ */
+export function shareOfFiles(lengths, { perFile, inAll }) {
+  const shares = new Array(lengths.length).fill(0);
+  let left = inAll;
+  const shortestFirst = lengths.map((_, index) => index).sort((a, b) => lengths[a] - lengths[b]);
+  shortestFirst.forEach((index, position) => {
+    const fair = Math.floor(left / (lengths.length - position));
+    shares[index] = Math.min(lengths[index], perFile, fair);
+    left -= shares[index];
+  });
+  return shares;
+}
+
+/**
+ * What a sub-agent gets of a file: its first part, and a note when it goes on or when only
+ * its beginning was read at the upload. One that does not know its file is cut reports half
+ * of it as the whole.
+ *
+ * @param {{text: string, totalChars?: number, note?: string}} file
+ * @param {number} [maxChars]
+ * @returns {string}
+ */
+export function fileExcerpt(
+  { text, totalChars = text.length, note },
+  maxChars = DEFAULT_MAX_FILE_CHARS
+) {
+  const part = text.slice(0, maxChars);
+  const goesOn =
+    part.length < totalChars
+      ? `The file goes on: you have the first ${part.length} of ${totalChars} characters of its text.`
+      : '';
+  const missing = [goesOn, note].filter(Boolean).join(' ');
+  return missing ? `${part}\n\n[${missing} Say so in your report.]` : part;
+}
+
+/**
+ * The first `maxChars` characters of a file of the chat, read page by page.
+ *
+ * @param {(offset: number) => Promise<Object>} readPage - one page of `chat_files_read`
+ * @param {number} maxChars
+ * @returns {Promise<{name?: string, text: string, totalChars?: number, note?: string}|null>}
+ *   null when the file cannot be read
+ */
+export async function readUpTo(readPage, maxChars) {
+  let text = '';
+  let first = null;
+  let offset = 0;
+  while (offset !== undefined) {
+    const page = await readPage(offset);
+    if (!page || page.error || typeof page.text !== 'string') return null;
+    first ??= page;
+    text += page.text;
+    offset = text.length < maxChars && page.nextOffset > offset ? page.nextOffset : undefined;
+  }
+  return { name: first.name, text, totalChars: first.totalChars, note: first.note };
+}

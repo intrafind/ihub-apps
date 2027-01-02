@@ -17,7 +17,7 @@ import { defineWalkthrough } from './kit.js';
  * filter Sub-agents under Admin → Apps; 8 the field Sub-agents in the agent
  * form.
  *
- * The cleanup switches the feature off, removes the group's limit, sets the
+ * The cleanup switches agents off and sub-agents on, as a fresh install has them, removes the group's limit, sets the
  * shipped Chat app back to Normal and removes the model's setting, so every
  * look starts from a fresh install's state.
  */
@@ -35,11 +35,11 @@ defineWalkthrough({
   looks: ['phone', 'de'],
   cleanup: async ({ request }) => {
     const off = await request.put('/api/admin/features', {
-      data: { subAgents: false, agents: false }
+      data: { subAgents: true, agents: false }
     });
     // Not signed in: the play stopped before the sign-in, so it changed nothing.
     if (off.status() === 401) return;
-    if (!off.ok()) throw new Error(`Switching the feature off failed: HTTP ${off.status()}`);
+    if (!off.ok()) throw new Error(`Resetting the features failed: HTTP ${off.status()}`);
     const group = await request.put(`/api/admin/groups/${GROUP}`, { data: { runLimits: null } });
     if (!group.ok()) throw new Error(`Restoring the group failed: HTTP ${group.status()}`);
     const read = await request.get(`/api/admin/apps/${APP_ID}`);
@@ -64,13 +64,14 @@ defineWalkthrough({
     await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
     const saveBar = page.getByRole('region', { name: t('admin.ui.saveBar.label') });
 
-    // 1 · Admin → Features: Sub-agents is a preview feature, off.
+    // 1 · Admin → Features: Sub-agents is a preview feature, on in a new installation.
     await page.goto('/admin/features');
     // The switch is named by the feature's name, which comes from the server in the UI language.
     const toggle = page.locator('[aria-labelledby="feature-name-subAgents"]');
     const name = page.locator('#feature-name-subAgents');
     await expect(name).toBeVisible();
-    await d.step(1, 'Switch on the preview feature Sub-agents');
+    await expect(toggle).toBeChecked();
+    await d.step(1, 'Find the preview feature Sub-agents');
     await centre(name);
     await d.point(name);
     await d.pause();
@@ -78,11 +79,8 @@ defineWalkthrough({
       slug: '01-feature',
       title: 'The preview feature Sub-agents',
       description:
-        'Admin → Features lists Sub-agents under Preview, off by default. Its text says what a sub-agent is and that its hidden chat goes with the chat it worked for.'
+        'Admin → Features lists Sub-agents under Preview, on in a new installation. Its text says what a sub-agent is and that its hidden chat goes with the chat it worked for.'
     });
-    await d.click(toggle);
-    await d.click(saveBar.getByRole('button', { name: t('admin.ui.save'), exact: true }));
-    await expect(saveBar).toBeHidden();
 
     // 2 · The app editor: the setting in the Tools card. The shipped Chat app is Normal.
     await page.goto(`/admin/apps/${APP_ID}`);
@@ -186,6 +184,17 @@ defineWalkthrough({
       title: 'Sub-agent limits of a group',
       description:
         'Admin → Groups → a group: the section Sub-agents. An empty field names the value of the installation; a number lowers the limit for the members.'
+    });
+
+    const fileChars = section.getByTestId('group-sub-agents-maxFileChars').getByRole('spinbutton');
+    await centre(fileChars);
+    await d.point(fileChars);
+    await d.pause();
+    await d.shot({
+      slug: '06-group-file-limit',
+      title: 'How much of a file a sub-agent gets',
+      description:
+        'The last limit of the group: the characters of a file of the chat that a sub-agent gets with its task, 80,000 unless changed.'
     });
 
     // Saving returns to the list of groups.

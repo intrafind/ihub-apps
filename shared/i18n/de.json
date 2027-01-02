@@ -12199,6 +12199,8 @@
         "subAgentsMaxTokensPerAnswerHint": "Ein Sub-Agent bekommt, was davon übrig ist. Ist zu wenig übrig, startet kein weiterer Sub-Agent, und die Antwort geht ohne ihn weiter.",
         "subAgentsMaxOutputChars": "Zeichen eines Berichts, die die Antwort liest",
         "subAgentsMaxOutputCharsHint": "Die Antwort liest eine Zusammenfassung dieser Länge. Der ganze Bericht bleibt beim Chat.",
+        "subAgentsMaxFileChars": "Zeichen einer Datei, die ein Sub-Agent erhält",
+        "subAgentsMaxFileCharsHint": "Eine längere Datei wird nach ihrem Anfang abgeschnitten, und der Sub-Agent erfährt es. Bei einem kleinen Modell oder mehreren langen Dateien kann es weniger sein.",
         "subAgentsBackground": "Sub-Agenten dürfen nach der Antwort weiterarbeiten",
         "subAgentsBackgroundHint": "Die Antwort endet, der Sub-Agent arbeitet weiter, und sein Bericht setzt den Chat fort. Nur in gespeicherten Chats. Gilt ab der nächsten Antwort.",
         "groupMax": "Längste Aufbewahrung durch eine Gruppe",

@@ -324,6 +324,19 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       editable: true
     },
     {
+      // Of one file of the chat handed to a sub-agent. The files together also
+      // stay within the model's window and the sub-agent's tokens
+      // (`services/delegation/fileExcerpts.js`).
+      key: 'subAgents.maxFileChars',
+      type: 'number',
+      default: 80000,
+      range: [1000, 1000000],
+      scope: 'run',
+      group: true,
+      enforced: true,
+      editable: true
+    },
+    {
       key: 'subAgents.background',
       type: 'boolean',
       default: false,

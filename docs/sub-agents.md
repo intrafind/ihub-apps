@@ -116,6 +116,15 @@ its last step, and a group can set other limits for its members.
 | `maxTokens`             | `200000` | Tokens one sub-agent may use                                           |
 | `maxTokensPerAnswer`    | `2000000` | Tokens all sub-agents of one answer may use together                  |
 | `maxOutputChars`        | `4000`   | Characters of the summary the answer reads; the full report is kept    |
+| `maxFileChars`          | `80000`  | Characters of one file of the chat a sub-agent gets with its task      |
+
+<a id="files-for-a-sub-agent"></a>
+
+**Files for a sub-agent.** A sub-agent gets up to five files of the chat, each up to `maxFileChars`. All
+its files together use at most 40 % of the model's context window and a third of the tokens the sub-agent
+may use. This keeps room for its work, above all with a small local model. Short files are kept whole,
+and the longer ones share the rest. When a file is cut, the sub-agent gets its beginning, is told how
+much is missing, and is asked to say so in its report.
 
 `maxTokensPerAnswer` holds for the sub-agents of one answer together. Each sub-agent gets its own
 limit or what is left for the answer, whichever is less, and what it does not use goes back to the

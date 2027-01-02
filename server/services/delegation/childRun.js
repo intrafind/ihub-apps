@@ -93,6 +93,13 @@ import {
 } from './childInteractions.js';
 import { tallyRun } from '../chat/chatTokenUsage.js';
 import { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask } from './childRunIds.js';
+import {
+  DEFAULT_MAX_FILE_CHARS,
+  fileCharsInAll,
+  fileExcerpt,
+  readUpTo,
+  shareOfFiles
+} from './fileExcerpts.js';
 import { CHILD_REFUSAL_REASONS } from '../../../shared/runEvents.js';
 
 export { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask };
@@ -108,9 +115,8 @@ export const MIN_TASK_CHARS = 40;
 export const MAX_TASK_CHARS = 8000;
 export const MAX_CONTEXT_CHARS = 20000;
 
-/** Files one call may hand over, and the characters of each. */
+/** Files one call may hand over. */
 export const MAX_FILES = 5;
-export const MAX_FILE_CHARS = 20000;
 
 /** Runs whose sub-agents are counted at once; the oldest is forgotten first. */
 const MAX_TRACKED_RUNS = 5000;
@@ -274,40 +280,32 @@ export class ChildHost extends HeadlessHost {
 }
 
 /**
- * What a sub-agent gets of a file: its first part, and a note when it goes on or when only
- * its beginning was read at the upload. One that does not know its file is cut reports half
- * of it as the whole.
- *
- * @param {{text: string, totalChars?: number, note?: string}} page - the first page of `chat_files_read`
- * @returns {string}
- */
-export function fileExcerpt({ text, totalChars = text.length, note }) {
-  const part = text.slice(0, MAX_FILE_CHARS);
-  const goesOn =
-    part.length < totalChars
-      ? `The file goes on: you have the first ${part.length} of ${totalChars} characters of its text.`
-      : '';
-  const missing = [goesOn, note].filter(Boolean).join(' ');
-  return missing ? `${part}\n\n[${missing} Say so in your report.]` : part;
-}
-
-/**
  * The text of the parent chat's files a call names, or the id of one the
  * user cannot read there.
  *
  * @returns {Promise<{files: Array<{name: string, text: string}>}|{denied: string}>}
  */
-async function readFiles(fileIds, { user, chatId }) {
+async function readFiles(fileIds, { user, chatId, perFile, inAll }) {
   const ids = [...new Set(fileIds.map(id => String(id).trim()).filter(Boolean))];
   if (ids.length === 0) return { files: [] };
   const { read } = await import('../../tools/chatFiles.js');
-  const files = [];
+  const most = Math.min(perFile, inAll);
+  const found = [];
   for (const fileId of ids.slice(0, MAX_FILES)) {
-    const result = await read({ fileId, user, chatId });
-    if (!result || result.error || typeof result.text !== 'string') return { denied: fileId };
-    files.push({ name: String(result.name || fileId), text: fileExcerpt(result) });
+    const file = await readUpTo(offset => read({ fileId, offset, user, chatId }), most);
+    if (!file) return { denied: fileId };
+    found.push({ ...file, name: String(file.name || fileId) });
   }
-  return { files };
+  const shares = shareOfFiles(
+    found.map(file => file.text.length),
+    { perFile, inAll }
+  );
+  return {
+    files: found.map((file, index) => ({
+      name: file.name,
+      text: fileExcerpt(file, shares[index])
+    }))
+  };
 }
 
 /**
@@ -652,7 +650,15 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
   }
   let read;
   try {
-    read = await readFiles(fileIds, { user: principal, chatId: params.chatId });
+    read = await readFiles(fileIds, {
+      user: principal,
+      chatId: params.chatId,
+      perFile: Number.isFinite(limits.maxFileChars) ? limits.maxFileChars : DEFAULT_MAX_FILE_CHARS,
+      inAll: fileCharsInAll({
+        contextWindow: Number(modelOfRun(app)?.contextWindow),
+        tokenBudget
+      })
+    });
   } catch {
     read = { denied: String(fileIds[0] ?? '') };
   }
