@@ -51,9 +51,9 @@ import { getLocalizedContent } from '../../../utils/localizeContent';
 import {
   isStartFormEnabled,
   localizeVariables,
-  renderStartFormPrompt,
   resolveVariableValues
 } from '../../chat/utils/startForm';
+import { renderStartFormPrompt } from '../../../../../shared/startFormPrompt.js';
 import { officeLocale } from '../utilities/officeLocale';
 import { fetchApps } from '../../../api';
 import { useOfficeConfig } from '../contexts/OfficeConfigContext';

@@ -50,6 +50,7 @@ const RESOURCE_ROUTES = {
   marketplaceRegistryCatalog: list('/admin/marketplace/registries'),
   marketplaceItem: list('/admin/marketplace'),
   scheduledTask: list('/admin/scheduled-tasks'),
+  switchOver: detail('/admin/switch-over'),
   credential: list('/admin/credentials'),
   uiConfig: list('/admin/ui'),
   uiAsset: list('/admin/ui'),

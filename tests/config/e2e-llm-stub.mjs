@@ -47,6 +47,9 @@
  *   names (see {@link workflowQuestionFor}).
  * - The AI search of the redaction app (recognised by its instructions) names the
  *   values of {@link REDACTION_VALUES} that the document holds.
+ * - The questions of the switch-over walkthrough, asked in its imported app, get the
+ *   answers of {@link SWITCH_OVER_ANSWERS}, and the comparison of the two answers gets
+ *   a verdict (see {@link switchOverReplyFor}).
  * - `GET /v1/models` lists the stub's models.
  * - `GET /__last-request` returns the body of the last chat request the stub got
  *   (`{ body, aborted }`, or `{ body: null, aborted: false }`), so a spec can assert
@@ -689,6 +692,57 @@ export function modelCheckVerdictFor(body) {
       ? { verdict: 'flag', categories: [category], confidence: 0.93, nonce }
       : { verdict: 'allow', categories: [], confidence: 0.88, nonce }
   );
+}
+
+/** How the app of the switch-over walkthrough begins its instructions (`fixtures/switch-over`). */
+const SWITCH_OVER_APP_LINE = 'You are the travel desk of Example Ltd.';
+/** The first line of the instructions of `services/switchOver/comparison.js`. */
+const SWITCH_OVER_JUDGE_LINE = 'You compare two answers of AI assistants';
+
+/**
+ * What the new app of the switch-over walkthrough answers, and which part of an
+ * answer the judge likes (`null`: both are equally good). One answer is as good as
+ * the old one, one better, one worse.
+ */
+const SWITCH_OVER_ANSWERS = [
+  {
+    question: 'What is the hotel limit?',
+    answer: 'A room may cost up to **150 euros per night**, breakfast included (section 2).',
+    good: null,
+    reason: 'Both name the limit and the section.'
+  },
+  {
+    question: 'May I book a flight for a four-hour trip?',
+    answer: 'No. Take the train: it is the rule for trips of five hours or less (section 1).',
+    good: 'Take the train',
+    reason: 'It follows section 1 of the policy; the other answer allows the flight.'
+  },
+  {
+    question: 'Who approves a trip abroad?',
+    answer: 'Your manager approves trips abroad (section 4).',
+    good: 'two weeks',
+    reason: 'It also says how early to ask.'
+  }
+];
+
+/**
+ * The answer to a question of the switch-over walkthrough, or the verdict on two
+ * answers to it; `null` for any other request.
+ *
+ * @param {Object} body - The chat request body
+ * @returns {string|null}
+ */
+export function switchOverReplyFor(body) {
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const system = textOf(messages.find(message => message.role === 'system')?.content);
+  const asked = textOf(messages.findLast(message => message.role === 'user')?.content);
+  const entry = SWITCH_OVER_ANSWERS.find(({ question }) => asked.includes(question));
+  if (!entry) return null;
+  if (system.includes(SWITCH_OVER_APP_LINE)) return entry.answer;
+  if (!system.startsWith(SWITCH_OVER_JUDGE_LINE)) return null;
+  const answerA = /<answerA>\n(.*)\n<\/answerA>/su.exec(asked)?.[1] ?? '';
+  const better = entry.good === null ? 'same' : answerA.includes(entry.good) ? 'A' : 'B';
+  return JSON.stringify({ better, reason: entry.reason });
 }
 
 /** The first line of the goal check's instructions and of its guidance to the agent. */
@@ -1490,6 +1544,7 @@ export function startLlmStub(
       redactionSearchFor(body) ??
       modelCheckVerdictFor(body) ??
       documentTranslationFor(body) ??
+      switchOverReplyFor(body) ??
       goalVerdictFor(body) ??
       learningLessonsFor(body) ??
       lessonCheckFor(body) ??

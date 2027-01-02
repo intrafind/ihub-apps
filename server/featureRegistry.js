@@ -220,6 +220,18 @@ export const featureRegistry = [
     preview: true
   },
   {
+    // Admin → Switch-over (`/api/admin/switch-overs`).
+    id: 'switchOver',
+    name: { en: 'Switch-over from other AI products', de: 'Umzug von anderen KI-Produkten' },
+    description: {
+      en: 'Import assistants from an export of another AI product (custom GPTs and others) as apps, with a report of everything that moved, changed or was lost, and compare the answers of both sides. Importing connections needs a full administrator',
+      de: 'Assistenten aus dem Export eines anderen KI-Produkts (eigene GPTs und andere) als Apps importieren, mit einem Bericht über alles, was übernommen, geändert oder verloren wurde, und die Antworten beider Seiten vergleichen. Verbindungen importiert nur ein vollständiger Administrator'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'compareMode',
     name: { en: 'Compare Mode', de: 'Vergleichsmodus' },
     description: {

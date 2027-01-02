@@ -19,10 +19,12 @@ import { auditRefusal } from '../run/runAudit.js';
  * containing `/`, `\\` or `..`.
  *
  * @param {unknown} appId
+ * @param {Object} [tester] - A content admin trying out an app: finds one that is not
+ *   published too (`configCache.getAppForRequest`)
  * @returns {Object} The trusted app config
  * @throws {Error} Invalid id or unknown app
  */
-export function resolveInvokableApp(appId) {
+export function resolveInvokableApp(appId, tester = null) {
   if (typeof appId !== 'string') {
     throw new Error(`Invalid app id: ${appId}`);
   }
@@ -30,8 +32,9 @@ export function resolveInvokableApp(appId) {
   if (safeAppId !== appId || !isValidId(safeAppId)) {
     throw new Error(`Invalid app id: ${appId}`);
   }
-  const { data: apps = [] } = configCache.getApps();
-  const app = findByIdCaseInsensitive(apps, safeAppId);
+  const app = tester
+    ? configCache.getAppForRequest(safeAppId, tester)
+    : findByIdCaseInsensitive(configCache.getApps().data || [], safeAppId);
   if (!app) {
     throw new Error(`App not found: ${safeAppId}`);
   }
@@ -70,6 +73,10 @@ export function resolveInvokableApp(appId) {
  *   caller and the origin of an audited refusal
  * @param {string} [params.chatId] - The chat the caller already stored files under (the message
  *   then carries them as `fileData`); `files` mint and use a chat of their own
+ * @param {boolean} [params.includeUnpublished] - A content admin tries out an app that is not
+ *   published yet (the switch-over comparison); the gateway callers never set it
+ * @param {boolean} [params.promptTemplate=true] - Put the message into the app's prompt; `false`
+ *   when it is complete as it is, like the message a start form renders
  * @returns {Promise<{text: string, result: Object}>} Assistant text ('' when none) and the raw
  *   result, which carries the `generatedFiles` and `images` the app produced
  * @throws {Error} Invalid input, unknown app, a refused caller, request preparation or provider
@@ -89,9 +96,11 @@ export async function invokeApp({
   onTextDelta,
   files = [],
   origin = 'mcp',
-  chatId: callerChatId
+  chatId: callerChatId,
+  includeUnpublished = false,
+  promptTemplate = true
 }) {
-  const app = resolveInvokableApp(appId);
+  const app = resolveInvokableApp(appId, includeUnpublished ? user : null);
   let list = Array.isArray(messages) ? messages : [];
   const last = list.at(-1);
   if (!last || last.role !== 'user' || typeof last.content !== 'string' || !last.content.trim()) {
@@ -142,7 +151,9 @@ export async function invokeApp({
       language: language || configCache.getPlatform()?.defaultLanguage || 'en',
       ...(chatId ? { chatId } : {}),
       signal: abortSignal,
-      caller: origin === 'a2a' ? 'a2a' : 'mcp'
+      caller: origin === 'a2a' ? 'a2a' : 'mcp',
+      includeUnpublished,
+      promptTemplate
     }),
     new HeadlessHost({ onTextDelta })
   );

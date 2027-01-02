@@ -4344,6 +4344,35 @@
       "allowedHosts": []
     }
   },
+  "GET /api/admin/switch-overs": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/admin/switch-overs/:switchOverId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/switch-overs/:switchOverId/assistants/:key": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/switch-overs/:switchOverId/comparisons": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/switch-overs/:switchOverId/comparisons/:comparisonId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/switch-overs/:switchOverId/imports/:importId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/switch-overs/:switchOverId/report": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/admin/system/resources": {
     "status": 200,
     "shape": {

@@ -45,6 +45,10 @@ const NOT_EDIT_PAGES = new Map([
   [
     'AdminAnnouncementsPage.jsx',
     'one announcement at a time is written in a form panel with its own Publish; the list is not a draft'
+  ],
+  [
+    'AdminSwitchOverComparePage.jsx',
+    'the form starts a comparison; nothing stored is edited, and leaving it asks first'
   ]
 ]);
 

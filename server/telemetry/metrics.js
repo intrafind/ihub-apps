@@ -230,6 +230,11 @@ const ALLOWED_METRIC_LABELS = new Set([
   'guardrail.entity_priority',
   // how a guardrail evaluation run ended (#4433): GUARDRAIL_EVAL_OUTCOMES
   'guardrail_eval.outcome',
+  // switch-over from another product: SWITCH_OVER_OPERATIONS / SWITCH_OVER_PRODUCTS /
+  // SWITCH_OVER_OUTCOMES
+  'switch_over.operation',
+  'switch_over.product',
+  'switch_over.outcome',
   // redaction jobs (#4436): REDACTION_JOB_OUTCOMES / REDACTION_FORMATS / REDACTION_STAGES
   'redaction.outcome',
   'redaction.format',
@@ -421,6 +426,8 @@ let routingJudgeCounter = null;
 let routingReviewsCounter = null;
 let routingDetectorErrorsCounter = null;
 // guardrail evaluation (#4433)
+let switchOverOperationsCounter = null;
+let switchOverDurationHistogram = null;
 let guardrailEvalRunsCounter = null;
 let guardrailEvalDurationHistogram = null;
 let guardrailEvalDetectorDurationHistogram = null;
@@ -2279,6 +2286,17 @@ function initializeOperationsInstruments(meter) {
   });
   guardrailEvalDurationHistogram = meter.createHistogram('ihub.guardrail_eval.duration', {
     description: 'Time one guardrail evaluation run took, from start to end, by how it ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
+  });
+  switchOverOperationsCounter = meter.createCounter('ihub.switch_over.operations', {
+    description:
+      'Steps of a switch-over from another AI product by operation, product and how they ended ' +
+      '(per process: sum across workers)',
+    unit: '{operation}'
+  });
+  switchOverDurationHistogram = meter.createHistogram('ihub.switch_over.duration', {
+    description: 'Time one step of a switch-over took, by operation, product and how it ended',
     unit: 's',
     advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
   });
@@ -4151,6 +4169,65 @@ export function recordRedactionStage(stage, format, seconds, errorType) {
         ? { 'error.type': errorType === 'verify_failed' ? 'verify_failed' : 'error' }
         : {})
     });
+  });
+}
+
+/** The steps of a switch-over: reading an export, importing (whole job, one assistant), comparing. */
+export const SWITCH_OVER_OPERATIONS = Object.freeze([
+  'convert',
+  'import',
+  'import_assistant',
+  'compare'
+]);
+const SWITCH_OVER_OPERATION_SET = new Set(SWITCH_OVER_OPERATIONS);
+
+/** The products a switch-over reads. */
+export const SWITCH_OVER_PRODUCTS = Object.freeze([
+  'custom-gpt',
+  'copilot-studio',
+  'langdock',
+  'open-webui',
+  'librechat'
+]);
+const SWITCH_OVER_PRODUCT_SET = new Set(SWITCH_OVER_PRODUCTS);
+
+/**
+ * How a step ended; `rejected`: the upload was no export that can be read, `too_large`: it was
+ * above the limit of size, memory or time.
+ */
+export const SWITCH_OVER_OUTCOMES = Object.freeze([
+  'done',
+  'rejected',
+  'too_large',
+  'failed',
+  'cancelled',
+  'interrupted'
+]);
+const SWITCH_OVER_OUTCOME_SET = new Set(SWITCH_OVER_OUTCOMES);
+
+/**
+ * Record one step of a switch-over (`ihub.switch_over.operations`,
+ * `ihub.switch_over.duration`). Never a name of an assistant, a file or an id.
+ *
+ * @param {string} operation - One of {@link SWITCH_OVER_OPERATIONS}
+ * @param {string|undefined} product - One of {@link SWITCH_OVER_PRODUCTS}; unknown is `other`
+ * @param {string} outcome - One of {@link SWITCH_OVER_OUTCOMES}
+ * @param {number} [seconds]
+ *
+ * @example
+ * recordSwitchOver('import_assistant', 'custom-gpt', 'done', 1.8);
+ */
+export function recordSwitchOver(operation, product, outcome, seconds) {
+  if (!switchOverOperationsCounter) return;
+  safely('switch-over', () => {
+    const labels = {
+      'switch_over.operation': inSet(operation, SWITCH_OVER_OPERATION_SET),
+      'switch_over.product': inSet(product, SWITCH_OVER_PRODUCT_SET),
+      'switch_over.outcome': inSet(outcome, SWITCH_OVER_OUTCOME_SET)
+    };
+    switchOverOperationsCounter.add(1, labels);
+    if (Number.isFinite(seconds) && seconds >= 0)
+      switchOverDurationHistogram.record(seconds, labels);
   });
 }
 

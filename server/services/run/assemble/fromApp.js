@@ -34,6 +34,9 @@ import { withAppPrompt } from '../../chat/appPrompt.js';
  * @param {string} params.language
  * @param {Object} params.principal - the identity the run acts as
  * @param {string} params.chatId
+ * @param {boolean} [params.includeUnpublished] - also an app that is not published, when the
+ *   principal may try it out (`configCache.getAppForRequest`: a content admin)
+ * @param {boolean} [params.promptTemplate=true] - put the last message into the app's prompt
  * @returns {Promise<{ok: true, data: Object} | {ok: false, error: {code?: string, message: string}}>}
  */
 export async function assembleFromApp({
@@ -44,17 +47,22 @@ export async function assembleFromApp({
   modelId,
   language,
   principal,
-  chatId
+  chatId,
+  includeUnpublished = false,
+  promptTemplate = true
 }) {
   const { data: knownApps = [] } = configCache.getApps();
-  const app = findByIdCaseInsensitive(knownApps, appId);
+  const app = includeUnpublished
+    ? configCache.getAppForRequest(appId, principal)
+    : findByIdCaseInsensitive(knownApps, appId);
   const prepared = await chatService.prepareChatRequest({
     appId,
     modelId,
-    messages: withAppPrompt(messages, variables, app?.prompt || null),
+    messages: withAppPrompt(messages, variables, (promptTemplate && app?.prompt) || null),
     language,
     user: principal,
-    chatId
+    chatId,
+    ...(includeUnpublished ? { resolvedApp: app } : {})
   });
   if (!prepared.success) return { ok: false, error: prepared.error };
   return { ok: true, data: prepared.data };

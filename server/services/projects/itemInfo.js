@@ -19,6 +19,8 @@
  * @module services/projects/itemInfo
  */
 
+import { withoutReferences } from '../../../shared/switchover/environment.js';
+
 /** Longest stored title, in characters. */
 export const MAX_ITEM_TITLE_CHARS = 300;
 
@@ -40,6 +42,12 @@ function oneLine(value, max) {
 }
 
 /**
+ * One line from a document that is stored in the configuration of a project: that is read with
+ * the variables of the server filled in, so the line may name none.
+ */
+const storedLine = (text, max) => oneLine(withoutReferences(oneLine(text, max)), max);
+
+/**
  * A title and description as they are stored: one line each, bounded, empty
  * ones left out.
  *
@@ -48,9 +56,9 @@ function oneLine(value, max) {
  */
 export function cleanItemInfo({ title, description } = {}) {
   const out = {};
-  const cleanTitle = oneLine(title, MAX_ITEM_TITLE_CHARS);
+  const cleanTitle = storedLine(title, MAX_ITEM_TITLE_CHARS);
   if (cleanTitle) out.title = cleanTitle;
-  const cleanDescription = oneLine(description, MAX_ITEM_DESCRIPTION_CHARS);
+  const cleanDescription = storedLine(description, MAX_ITEM_DESCRIPTION_CHARS);
   if (cleanDescription && !EMPTY_DESCRIPTIONS.has(cleanDescription.toLowerCase())) {
     out.description = cleanDescription;
   }

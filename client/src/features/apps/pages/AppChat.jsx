@@ -130,9 +130,9 @@ import {
   isStartFormEnabled,
   startFormWorkflowIdOf,
   localizeVariables,
-  renderStartFormPrompt,
   resolveVariableValues
 } from '../../chat/utils/startForm';
+import { renderStartFormPrompt } from '../../../../../shared/startFormPrompt.js';
 import SharedAppHeader from '../components/SharedAppHeader';
 import AgentChatLine from '../../agents/components/AgentChatLine';
 import HandoffDialog from '../../agents/components/HandoffDialog';

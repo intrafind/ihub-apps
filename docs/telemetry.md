@@ -863,6 +863,15 @@ iHub product counters & gauges:
 - `ihub.guardrail_eval.detector.duration` - histogram (seconds) of the time one detector of an
   evaluation run took over the whole set, by `guardrail.detector` (`builtin`, `regex`, `wordlist`,
   `guardrail` for a whole guardrail, `entities`) and `error.type` when it failed on some texts
+- `ihub.switch_over.operations` + `ihub.switch_over.duration` - counter and histogram (seconds) of the
+  steps of a switch-over from another AI product (feature `switchOver`), by `switch_over.operation`
+  (`convert`: an export was read, `import`: one import job, `import_assistant`: one assistant of it,
+  `compare`: one answer comparison), `switch_over.product` (`custom-gpt`, `copilot-studio`,
+  `langdock`, `open-webui`, `librechat`, `other`) and `switch_over.outcome` (`done`, `rejected`: not
+  an export iHub reads, `too_large`: an export that unpacks to too much, or takes too much memory or
+  time to read, `failed`, `cancelled`, `interrupted`: the worker stopped while it ran).
+  Imports and comparisons have the root spans `switch_over.import` and `switch_over.compare`. No name
+  of an assistant or file, no question and no answer is a label or an attribute. Sum across workers
 - `ihub.redaction.jobs` - counter of the jobs of the redaction app ([Redact a Document](redaction.md)),
   by `redaction.outcome` (`ready`, `failed`, `rejected`: refused at upload, `deleted`, `expired`) and
   `redaction.format` (`text`, `pdf`, `docx`, `other`). The upload itself counts in

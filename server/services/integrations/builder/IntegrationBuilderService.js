@@ -21,6 +21,7 @@ import {
   BuilderError,
   OPENAPI_DOCUMENT_FILE,
   SCRIPT_MODULE_FILE,
+  customDefinitionIdFor,
   draftToPackage,
   exportPackage,
   packageToDraft
@@ -213,10 +214,11 @@ export class IntegrationBuilderService {
    * again, so nothing half-made stays behind.
    *
    * @param {unknown} payload - the builder draft
-   * @param {{ language?: string }} [options]
+   * @param {{ language?: string, enabled?: boolean }} [options] - `enabled: false` creates it
+   *   switched off (an import that still needs its sign-in)
    * @returns {Promise<{ instance: Object, definition: Object }>}
    */
-  async create(payload, { language = 'en' } = {}) {
+  async create(payload, { language = 'en', enabled = true } = {}) {
     const parsed = validateBuilderDraft(payload);
     if (!parsed.success) throw invalidDraft(parsed.errors);
     const draft = { ...parsed.data, definitionId: undefined };
@@ -237,13 +239,39 @@ export class IntegrationBuilderService {
     this._checkDefinition(pkg);
     await this.registry.writeInstalled(pkg.definitionId, pkg.files, { local: true });
     try {
-      const instance = await this.installations.create(pkg.installation, { language });
+      const instance = await this.installations.create(
+        { ...pkg.installation, enabled },
+        { language }
+      );
       await this._definitionsChanged(pkg.definitionId);
       return { instance, definition: pkg.definition };
     } catch (error) {
       await this.registry.removeInstalled(pkg.definitionId).catch(() => {});
       throw error;
     }
+  }
+
+  /**
+   * Remove a custom integration whole: its installation, then its definition
+   * folder. Undoes {@link IntegrationBuilderService#create}, also one that stopped half-way: a
+   * definition nothing is installed from goes, and an installation without its definition too.
+   *
+   * @param {string} instanceId
+   * @throws {BuilderError} 404 when there is neither, 400 when it is not custom
+   */
+  async remove(instanceId) {
+    await this.registry.ensureLoaded();
+    const instance = this.installations.get(instanceId);
+    const definitionId = instance?.definition ?? customDefinitionIdFor(instanceId);
+    const known = this.registry.get(definitionId);
+    if (instance && known) await this._customOf(instanceId);
+    if (!isCustomDefinitionId(definitionId) || (!instance && known?.source !== 'installed')) {
+      throw new BuilderError('Integration not found', { status: 404, code: 'NOT_FOUND' });
+    }
+    if (instance) await this.installations.remove(instanceId);
+    if (this.installations.instancesOf(definitionId).length > 0) return;
+    await this.registry.removeInstalled(definitionId);
+    await this._definitionsChanged(definitionId);
   }
 
   /**

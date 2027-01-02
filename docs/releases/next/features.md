@@ -1383,6 +1383,24 @@ The admin start page shows the total and the three largest users in a new **Uplo
 
 **Learn more:** [Usage Reporting](../../usage-reporting.md#storage)
 
+## Admin: move assistants from other AI products to iHub
+
+**For:** admins · **Available:** preview, off by default
+
+You can now turn custom GPTs and assistants of Copilot Studio, Langdock, Open WebUI and LibreChat into
+iHub apps. You upload an export, and iHub lists what gets lost before you import anything.
+
+![An export with three assistants and the number of values that are lost, changed or moved](../../assets/screenshots/releases/switch-over-losses.png)
+
+- Imported apps and connections are switched off until you check them and switch them on.
+- The report is in English or German. You can open every value behind a line or download it as CSV.
+- You can compare old and new answers without knowing which is which. iHub does not promise equal answers.
+- It was not yet tested with the export of a real customer. Read the list of losses closely.
+
+**Turn it on:** **Admin → Features → Switch-over from other AI products** (`features.switchOver`)
+
+**Learn more:** [Switch-over from other AI products](../../switch-over.md)
+
 ## Embed: iHub inside iFinder follows iFinder's colours and keeps its chat panel
 
 **For:** admins · **Available:** on by default, with iFinder 6.10 or later

@@ -188,6 +188,12 @@
       "removal": null
     },
     {
+      "path": "services/switchOver/comparison.js",
+      "rules": ["role user"],
+      "reason": "The answer comparison of a switch-over, started by an admin. The question an admin typed or chose from the export is asked to the imported app as the turn's question, in the voice of that admin (invokeApp, like the MCP tools/call); tools that need an approval are refused there, because nobody can answer. The judge is a separate model call with its own fixed prompt: question and both answers are quoted as JSON between tags.",
+      "removal": null
+    },
+    {
       "path": "services/mcp/McpServerService.js",
       "rules": ["role user"],
       "reason": "The MCP tools/call of an app: the input its authenticated caller sent (origin person, docs/agent-loop.md), handed to the file intake with the files of that call.",

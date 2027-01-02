@@ -13,14 +13,23 @@
  * text rather than executing it as a formula.
  *
  * @param {*} value - Value to render as a CSV field
+ * @param {{quoteAll?: boolean}} [options] - `quoteAll` wraps every value. A spreadsheet that
+ *   splits at another character than the comma, such as a German one at `;`, then still sees
+ *   one cell, and no part of a value becomes a formula of its own.
  * @returns {string}
  */
-export function escapeCsvField(value) {
+export function escapeCsvField(value, { quoteAll = false } = {}) {
   let str = String(value ?? '');
   if (/^[=+\-@\t\r]/.test(str)) {
     str = `'${str}`;
   }
-  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+  if (
+    quoteAll ||
+    str.includes(',') ||
+    str.includes('"') ||
+    str.includes('\n') ||
+    str.includes('\r')
+  ) {
     return `"${str.replaceAll('"', '""')}"`;
   }
   return str;
@@ -31,10 +40,12 @@ export function escapeCsvField(value) {
  *
  * @param {string[]} headers - Column headers
  * @param {Array<Array<*>>} rows - Row values (each inner array is one row)
+ * @param {{quoteAll?: boolean}} [options] - See {@link escapeCsvField}
  * @returns {string}
  */
-export function buildCsv(headers, rows) {
-  const headerLine = headers.map(escapeCsvField).join(',');
-  const body = rows.map(row => row.map(escapeCsvField).join(',')).join('\n');
+export function buildCsv(headers, rows, options) {
+  const line = row => row.map(value => escapeCsvField(value, options)).join(',');
+  const headerLine = line(headers);
+  const body = rows.map(line).join('\n');
   return body ? `${headerLine}\n${body}\n` : `${headerLine}\n`;
 }

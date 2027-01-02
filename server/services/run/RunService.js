@@ -484,7 +484,9 @@ export function appRunSpec({
   language = 'en',
   chatId,
   signal,
-  caller = 'subagent'
+  caller = 'subagent',
+  includeUnpublished = false,
+  promptTemplate = true
 }) {
   return Object.freeze({
     kind: 'app',
@@ -496,7 +498,9 @@ export function appRunSpec({
     language,
     chatId: typeof chatId === 'string' && chatId ? chatId : null,
     signal,
-    caller
+    caller,
+    includeUnpublished: includeUnpublished === true,
+    promptTemplate: promptTemplate !== false
   });
 }
 
@@ -818,7 +822,9 @@ export class RunService {
             modelId: spec.modelId,
             language,
             principal,
-            chatId
+            chatId,
+            includeUnpublished: spec.includeUnpublished,
+            promptTemplate: spec.promptTemplate
           });
     if (!assembled.ok) return host.failed({ runId, error: assembled.error });
     const {

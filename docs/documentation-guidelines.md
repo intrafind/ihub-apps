@@ -142,6 +142,7 @@ Most of our readers read English as a second language, and many use the German A
 | Workflows            | Workflows                 | `/admin/workflows`        |
 | Agents               | Agenten                   | `/admin/agents`           |
 | Marketplace          | Marktplatz                | `/admin/marketplace`      |
+| Switch-over          | Umzug                     | `/admin/switch-over`      |
 | Users                | Benutzer                  | `/admin/users`            |
 | Groups               | Gruppen                   | `/admin/groups`           |
 | Authentication       | Authentifizierung         | `/admin/auth`             |

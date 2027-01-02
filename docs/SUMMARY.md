@@ -67,6 +67,7 @@
 - [Content Management](content-management.md)
 - [React Component Pages](react-component-feature.md)
 - [Marketplace](marketplace.md)
+- [Switch-over from other AI products](switch-over.md)
 
 # Connect your systems
 
