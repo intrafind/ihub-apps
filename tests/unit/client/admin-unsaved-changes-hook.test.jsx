@@ -24,10 +24,10 @@ import { useUnsavedChanges } from '../../../client/src/features/admin/hooks/useU
  */
 
 /** An editor with one text field, a guard and controls that navigate. */
-function Editor({ name = 'editor', initial = 'saved', onBlocker }) {
+function Editor({ name = 'editor', initial = 'saved', onBlocker, holdsQuery }) {
   const [value, setValue] = useState(initial);
   const [baseline, setBaseline] = useState(initial);
-  const { isDirty, blocker, markSaved } = useUnsavedChanges(baseline, value);
+  const { isDirty, blocker, markSaved } = useUnsavedChanges(baseline, value, { holdsQuery });
   const navigate = useNavigate();
   const [, setSearchParams] = useSearchParams();
   if (onBlocker) onBlocker(blocker);
@@ -147,6 +147,17 @@ describe('useUnsavedChanges (real hook, real router)', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/edit?tab=b');
     expect(screen.getByTestId('editor-blocker')).toHaveTextContent('unblocked');
     expect(screen.getByLabelText('editor-field')).toHaveValue('x');
+  });
+
+  it('holds a query-only change for a page that asks for it, and lets it go on', () => {
+    let held;
+    renderInMemory(<Editor holdsQuery onBlocker={blocker => (held = blocker)} />);
+    type('editor', 'x');
+    fireEvent.click(screen.getByText('editor-tab'));
+    expect(screen.getByTestId('editor-blocker')).toHaveTextContent('blocked');
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/edit$/);
+    act(() => held.proceed());
+    expect(screen.getByTestId('location')).toHaveTextContent('/edit?tab=b');
   });
 
   it('lets markSaved() then navigate() in the same handler through', () => {
@@ -288,11 +299,11 @@ describe('useUnsavedChanges (real hook, real router)', () => {
 });
 
 describe('useUnsavedChanges and browser Back/Forward (POP)', () => {
-  function BrowserApp() {
+  function BrowserApp({ holdsQuery }) {
     return (
       <BrowserRouter>
         <Routes>
-          <Route path="/edit" element={<Editor />} />
+          <Route path="/edit" element={<Editor holdsQuery={holdsQuery} />} />
           <Route path="/start" element={<Link to="/edit">open editor</Link>} />
         </Routes>
         <LocationProbe />
@@ -387,6 +398,16 @@ describe('useUnsavedChanges and browser Back/Forward (POP)', () => {
     fireEvent.click(screen.getByText('editor-back'));
     expect(screen.getByTestId('editor-blocker')).toHaveTextContent('blocked');
     expect(screen.getByTestId('location')).toHaveTextContent('/edit');
+  });
+
+  it('holds the Back of the browser to another query for a page that asks for it', async () => {
+    render(<BrowserApp holdsQuery />);
+    fireEvent.click(screen.getByText('open editor'));
+    fireEvent.click(screen.getByText('editor-push-tab'));
+    type('editor', 'x');
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.getByTestId('editor-blocker')).toHaveTextContent('blocked'));
+    expect(screen.getByTestId('location')).toHaveTextContent('tab=');
   });
 
   it('lets a POP through when the target entry has no router index (fails open)', async () => {

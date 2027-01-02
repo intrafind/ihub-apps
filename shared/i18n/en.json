@@ -13756,6 +13756,7 @@
   },
   "accessibilityRepair": {
     "failed": "That did not work. Try again.",
+    "saved": "Saved. The copy is written again.",
     "files_one": "{{count}} file",
     "files_other": "{{count}} files",
     "pages_one": "{{count}} page",
@@ -13769,10 +13770,8 @@
       "hint": "PDF or ZIP. The repair starts right after the upload.",
       "language": "Language of the files",
       "detect": "Take it from each file",
-      "describe": "Let an AI model describe pictures",
-      "describeHint": "Pictures without a description go to a model of this installation. Where it is not sure, you write the description.",
-      "review": "Let an AI model check how pages are read",
-      "reviewHint": "Pages go to a model of this installation as pictures. It corrects the reading order, headings and tables, never the text. Pages it is not sure about are listed for you.",
+      "model": "Let an AI model help",
+      "modelHint": "A model of this installation describes pictures and checks how each page is read. It gets the pages as pictures and never changes their text. What it is not sure about is listed for you.",
       "wrongType": "Only PDF files and ZIP archives can be repaired."
     },
     "list": {
@@ -13817,7 +13816,6 @@
     "reasons": {
       "unsure-order": "The reading order is not certain",
       "unsure-table": "A table may be read wrongly",
-      "unsure-heading": "A heading may have the wrong level",
       "scanned": "The page is a picture without text",
       "read-from-scan": "The text was read from a scan and may contain errors",
       "outlined-text": "Some text is drawn as shapes, so a screen reader cannot read it",
@@ -13845,8 +13843,7 @@
       "waiting": "Waiting for its turn",
       "files": "{{done}} of {{total}} files are finished",
       "leave": "You can leave this page. The repair goes on, and you find it in the list of this app.",
-      "now": "In progress now",
-      "page": "page {{page}} of {{pages}}"
+      "now": "In progress now"
     },
     "steps": {
       "read": "Reading",
@@ -13941,7 +13938,6 @@
     },
     "correct": {
       "open": "Correct this page",
-      "title": "Correct this page",
       "hint": "Put the blocks into the order in which they are read, and say what each one is. The picture of the page shows the same numbers. Nothing changes before you save.",
       "goesOn": "The page starts with the rest of a text or a table of the page before. Correct that part on the page where it starts.",
       "order": "Blocks in the order in which they are read",
@@ -13969,7 +13965,7 @@
       "saved": "Saved. The page is off your list, and the copy is written again.",
       "savedOpen": "Saved, and the copy is written again. A picture still needs a description, so the page stays on your list.",
       "leaveTitle": "Leave without saving?",
-      "leaveText": "Your corrections of this page are not saved yet.",
+      "leaveText": "Your changes are not saved yet.",
       "leave": "Leave without saving",
       "stay": "Go on correcting"
     },
@@ -13982,7 +13978,6 @@
       "save": "Save",
       "confirm": "This is right",
       "missing": "Write a description, or mark the picture as decoration.",
-      "saved": "Saved. The copy is written again.",
       "by": {
         "model": "Written by an AI model",
         "person": "Written by you",
@@ -13995,15 +13990,10 @@
       "name": "Title",
       "nameHint": "A screen reader says it when the file is opened.",
       "language": "Language",
-      "save": "Save title and language",
-      "saved": "Saved. The copy is written again."
+      "save": "Save title and language"
     },
     "report": {
-      "file": "File",
-      "status": "State",
       "reason": "Why not",
-      "pages": "Pages",
-      "pagesToCheck": "Pages to look at",
       "details": "What to look at",
       "check": "Automatic check (PDF/UA-1)",
       "page": "Page",
@@ -19075,7 +19065,6 @@
     "REPAIR_PAGE_NOT_FOUND": "This file has no such page.",
     "REPAIR_PAGE_NOT_READY": "This page cannot be corrected at the moment, because the copy could not be written with your last changes. Try again later.",
     "REPAIR_CORRECTION_REFUSED": "This correction does not fit the page. Nothing was changed.",
-    "REPAIR_FILE_FAILED": "The copy could not be written again. Your changes are kept. Try again later.",
     "REPAIR_OUT_OF_TIME": "The files took much longer than usual, so the repair was stopped. Finished files are kept. Select “Continue” to go on with the others, or leave out the files that take too long."
   },
   "workspace": {

@@ -18,6 +18,7 @@ import AnnouncedError from '../../../shared/components/AnnouncedError';
 import Button from '../../../shared/components/Button';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import Icon from '../../../shared/components/Icon';
+import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { LinkButton } from '../../translation/components/DeleteLine';
@@ -43,7 +44,7 @@ function CurrentFiles({ files }) {
             <span className="text-fg">{path}</span>: {t(`accessibilityRepair.steps.${step}`)}
             {['read', 'recognise', 'review'].includes(step) &&
               page > 0 &&
-              `, ${t('accessibilityRepair.progress.page', { page, pages })}`}
+              ` · ${t('accessibilityRepair.file.pageOf', { page, pages })}`}
           </li>
         ))}
       </ul>
@@ -172,6 +173,7 @@ function RepairPage({ app, id, onOpen }) {
   const { value: record, error, setValue } = useServerState(load, isMoving);
   const [action, setAction] = useState({});
   const [deletion, setDeletion] = useState(null);
+  const acknowledgement = useAiAcknowledgement();
   const status = record?.status;
   const wasActiveRef = useRef(false);
   // Stop, go on and the end of the repair replace the buttons.
@@ -190,12 +192,18 @@ function RepairPage({ app, id, onOpen }) {
   const act = change => async () => {
     setAction({ busy: true });
     try {
-      setValue(await change(id));
+      const changed = await change(id);
+      // Nothing came back: the person did not confirm the AI notice.
+      if (changed) setValue(changed);
       setAction({});
     } catch (cause) {
       setAction({ error: apiErrorMessage(cause, t, t('accessibilityRepair.failed')) });
     }
   };
+  const resume = () =>
+    acknowledgement
+      ? acknowledgement.runWithAcknowledgement(() => resumeRepair(id))
+      : resumeRepair(id);
   const remove = async () => {
     setDeletion({ busy: true });
     try {
@@ -245,7 +253,7 @@ function RepairPage({ app, id, onOpen }) {
                 headingRef={headingRef}
                 record={record}
                 busy={action.busy}
-                onGoOn={act(resumeRepair)}
+                onGoOn={act(resume)}
               />
             )}
           </div>

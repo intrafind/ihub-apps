@@ -9,6 +9,7 @@ import AnnouncedError from '../../../shared/components/AnnouncedError';
 import Badge from '../../../shared/components/Badge';
 import Button, { buttonClassName } from '../../../shared/components/Button';
 import Icon from '../../../shared/components/Icon';
+import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import TranslationHeader from '../../translation/components/TranslationHeader';
@@ -140,8 +141,9 @@ function RepairList({ repairs, onOpen }) {
   );
 }
 
-/** Something a model may do, with a line that says what it means. */
-function ModelChoice({ name, hint, checked, onChange }) {
+/** Whether a model may help, with a line that says what it gets. */
+function ModelChoice({ checked, onChange }) {
+  const { t } = useTranslation();
   const hintId = useId();
   return (
     <div>
@@ -153,10 +155,10 @@ function ModelChoice({ name, hint, checked, onChange }) {
           onChange={event => onChange(event.target.checked)}
           aria-describedby={hintId}
         />
-        {name}
+        {t('accessibilityRepair.start.model')}
       </label>
       <p id={hintId} className="mt-1 text-sm text-fg-muted">
-        {hint}
+        {t('accessibilityRepair.start.modelHint')}
       </p>
     </div>
   );
@@ -171,8 +173,8 @@ function RepairStart({ app, onOpen }) {
   const refuse = message => setError({ message, at: Date.now() });
   const [percent, setPercent] = useState(null);
   const [language, setLanguage] = useState('');
-  const [describePictures, setDescribePictures] = useState(true);
-  const [reviewPages, setReviewPages] = useState(true);
+  const [useModel, setUseModel] = useState(true);
+  const acknowledgement = useAiAcknowledgement();
   const announce = useAnnounce();
   /** The start of the upload and the wait after it are said, not every percent. */
   const step = percent === null ? null : percent < 100 ? 'uploading' : 'unpacking';
@@ -195,17 +197,17 @@ function RepairStart({ app, onOpen }) {
       refuse(t('accessibilityRepair.start.wrongType'));
       return;
     }
-    setPercent(0);
+    const run = () => {
+      setPercent(0);
+      return createRepair({ files, appId: app.id, language, useModel, onProgress: setPercent });
+    };
     try {
-      const { id } = await createRepair({
-        files,
-        appId: app.id,
-        language,
-        describePictures,
-        reviewPages,
-        onProgress: setPercent
-      });
-      onOpen({ repair: id });
+      // Asked before the upload: without the confirmation the server takes no file.
+      const created = acknowledgement
+        ? await acknowledgement.runWithAcknowledgement(run)
+        : await run();
+      if (created) onOpen({ repair: created.id });
+      else setPercent(null);
     } catch (cause) {
       refuse(apiErrorMessage(cause, t, t('accessibilityRepair.failed')));
       setPercent(null);
@@ -238,20 +240,7 @@ function RepairStart({ app, onOpen }) {
             value={language}
             onChange={setLanguage}
           />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <ModelChoice
-              name={t('accessibilityRepair.start.describe')}
-              hint={t('accessibilityRepair.start.describeHint')}
-              checked={describePictures}
-              onChange={setDescribePictures}
-            />
-            <ModelChoice
-              name={t('accessibilityRepair.start.review')}
-              hint={t('accessibilityRepair.start.reviewHint')}
-              checked={reviewPages}
-              onChange={setReviewPages}
-            />
-          </div>
+          <ModelChoice checked={useModel} onChange={setUseModel} />
         </div>
         <DropZone percent={percent} onFiles={upload} />
         {repairs && <RepairList repairs={repairs} onOpen={onOpen} />}

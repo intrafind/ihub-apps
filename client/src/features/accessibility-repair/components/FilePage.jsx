@@ -17,9 +17,11 @@ import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import Icon from '../../../shared/components/Icon';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { getLocalizedContent } from '../../../utils/localizeContent';
+import { useUnsavedChanges } from '../../admin/hooks/useUnsavedChanges';
 import Choice from '../../translation/components/Choice';
 import TranslationHeader from '../../translation/components/TranslationHeader';
 import { usePages } from '../../translation/hooks/usePages';
+import { useNotedDraft } from '../hooks/useNotedDraft';
 import { usePageCorrection } from '../hooks/usePageCorrection';
 import { useServerState } from '../hooks/useServerState';
 import { reasonText } from '../utils/speech';
@@ -197,7 +199,7 @@ function PageReasons({ file, page, onChange }) {
 /**
  * @param {Object} props
  * @param {(page: number, correction: Object, version: string) => Promise<Object>} props.onCorrect
- * @param {(hasDraft: boolean) => void} props.onDraft - Whether there is a correction that is not saved.
+ * @param {(name: string, hasDraft: boolean) => void} props.onDraft - See `useNotedDraft`.
  * @param {(leave: () => void) => void} props.onLeave - Leaves the page, after a question if there is.
  */
 function FileCheck({ id, file, onChange, onCorrect, onBuilt, onDraft, onLeave }) {
@@ -222,7 +224,7 @@ function FileCheck({ id, file, onChange, onCorrect, onBuilt, onDraft, onLeave })
     .filter(picture => picture.page === page);
 
   const correction = usePageCorrection({ id, fileId: file.id, page, isOn: isCorrecting });
-  useEffect(() => onDraft(correction.isChanged), [onDraft, correction.isChanged]);
+  useNotedDraft(onDraft, 'correction', correction.isChanged);
   useEffect(() => {
     // The editor is gone: back to the button that opened it.
     if (wasCorrectingRef.current && !isCorrecting) correctRef.current?.focus();
@@ -237,11 +239,13 @@ function FileCheck({ id, file, onChange, onCorrect, onBuilt, onDraft, onLeave })
       setSelected(null);
       announce(t('accessibilityRepair.file.pageOf', { page: number, pages: file.pages }));
     });
-  const correct = () => {
-    setSelected(null);
-    setView('order');
-    setIsCorrecting(true);
-  };
+  // The editor takes the place of the pictures.
+  const correct = () =>
+    onLeave(() => {
+      setSelected(null);
+      setView('order');
+      setIsCorrecting(true);
+    });
   const saveCorrection = async (steps, version) => {
     const { openPages } = await onCorrect(page, steps, version);
     setIsCorrecting(false);
@@ -330,6 +334,7 @@ function FileCheck({ id, file, onChange, onCorrect, onBuilt, onDraft, onLeave })
                 language={file.language}
                 document={original.document}
                 onSave={picture => onChange({ pictures: [picture] })}
+                onDraft={onDraft}
               />
             </section>
           )}
@@ -370,7 +375,7 @@ function FileCheck({ id, file, onChange, onCorrect, onBuilt, onDraft, onLeave })
             <h2 id="repair-details" className={`${SECTION_TITLE} mb-2`}>
               {t('accessibilityRepair.details.title')}
             </h2>
-            <FileDetails file={file} onSave={onChange} />
+            <FileDetails file={file} onSave={onChange} onDraft={onDraft} />
           </section>
         </div>
       </div>
@@ -401,20 +406,25 @@ function FilePage({ app, id, fileId, onOpen }) {
     if (isMountedRef.current) setValue(changed);
     return changed;
   };
-  /** Whether a correction is not saved, and where the person wants to go although it is not. */
-  const hasDraftRef = useRef(false);
+  /** The forms with changes that are not saved. */
+  const [drafts, setDrafts] = useState([]);
+  const noteDraft = useCallback(
+    (name, hasDraft) =>
+      setDrafts(all => [...all.filter(other => other !== name), ...(hasDraft ? [name] : [])]),
+    []
+  );
+  // The repair and the file are in the query of the address.
+  const { blocker } = useUnsavedChanges(0, drafts.length, { holdsQuery: true });
+  /** Where the person wants to go on this page. The title and the language stay there. */
   const [leave, setLeave] = useState(null);
-  const noteDraft = useCallback(hasDraft => {
-    hasDraftRef.current = hasDraft;
-  }, []);
-  const askToLeave = go => (hasDraftRef.current ? setLeave({ go }) : go());
+  const askToLeave = go => (drafts.some(name => name !== 'details') ? setLeave({ go }) : go());
 
   return (
     <>
       <TranslationHeader
         app={app}
         title={file?.path.split('/').at(-1) || getLocalizedContent(app.name, i18n.language)}
-        onBack={() => askToLeave(() => onOpen({ repair: id }))}
+        onBack={() => onOpen({ repair: id })}
       >
         {file && (
           <div className="flex flex-wrap items-center gap-3">
@@ -448,16 +458,20 @@ function FilePage({ app, id, fileId, onOpen }) {
         </div>
       )}
       <ConfirmDialog
-        isOpen={Boolean(leave)}
+        isOpen={Boolean(leave) || blocker.state === 'blocked'}
         title={t('accessibilityRepair.correct.leaveTitle')}
         message={t('accessibilityRepair.correct.leaveText')}
         confirmLabel={t('accessibilityRepair.correct.leave')}
         denyLabel={t('accessibilityRepair.correct.stay')}
         onConfirm={() => {
           setLeave(null);
-          leave.go();
+          if (leave) leave.go();
+          else blocker.proceed();
         }}
-        onDeny={() => setLeave(null)}
+        onDeny={() => {
+          setLeave(null);
+          blocker.reset();
+        }}
       />
     </>
   );

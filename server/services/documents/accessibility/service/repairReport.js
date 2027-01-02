@@ -7,8 +7,6 @@
  *
  * @module services/documents/accessibility/service/repairReport
  */
-import de from '../../../../../shared/i18n/de.json' with { type: 'json' };
-import en from '../../../../../shared/i18n/en.json' with { type: 'json' };
 import { isRepaired } from '../../../../../shared/pdfAccessibility/repair.js';
 import { buildCsv } from '../../../../utils/csv.js';
 import { openPagesOf } from './repairOneFile.js';
@@ -29,9 +27,6 @@ const NOTES = Object.freeze({
   changesMissing: 'changes-missing',
   original: 'original-instead'
 });
-
-const wordsFor = language =>
-  (language?.toLowerCase().startsWith('de') ? de : en).accessibilityRepair;
 
 /**
  * @param {Object} record
@@ -72,16 +67,26 @@ export async function reportOf(record, files, contentOf, originals = new Set()) 
   };
 }
 
-/** @param {Object} report - Of `reportOf`. */
-export function reportCsv(report, language) {
-  const text = wordsFor(language);
+/**
+ * @param {Object} report - Of `reportOf`.
+ * @param {Object} text - The words of the app in the language of the person.
+ * @returns {string}
+ */
+export function reportCsv(report, text) {
   const reason = code => text.reasons[code] || text.reasons.other;
   return (
     BYTE_ORDER_MARK +
     buildCsv(
-      ['file', 'status', 'reason', 'pages', 'pagesToCheck', 'details', 'check', 'notes'].map(
-        key => text.report[key]
-      ),
+      [
+        text.table.name,
+        text.table.status,
+        text.report.reason,
+        text.table.pages,
+        text.file.toCheck,
+        text.report.details,
+        text.report.check,
+        text.report.notes
+      ],
       report.files.map(file => [
         file.path,
         text.fileStatus[file.status],

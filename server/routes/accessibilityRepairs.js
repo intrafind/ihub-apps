@@ -179,6 +179,12 @@ async function repairAppFor(user, appId) {
   return repairApp;
 }
 
+/** The texts of the app, with those an admin changed: in the language of the person, or in English. */
+const wordsFor = language =>
+  [language?.split('-')[0], 'en']
+    .map(tag => tag && configCache.getLocalizations(tag)?.data?.accessibilityRepair)
+    .find(Boolean);
+
 /** What the owner sees of a repair. */
 function viewOf(record) {
   const { id, appId, name, uploads, status, counts, current, error, createdAt, updatedAt } = record;
@@ -227,7 +233,7 @@ function fileViewOf(file) {
 }
 
 function detailsOf({ file, content }) {
-  const { report, title, language, checkedPages, plan } = content;
+  const { report, title, language, checkedPages } = content;
   return {
     ...fileViewOf(file),
     title,
@@ -236,13 +242,7 @@ function detailsOf({ file, content }) {
     notedPages: report.needsPerson,
     checkedPages,
     checkRules: report.check.rules || [],
-    pictures: picturesOf(content),
-    // Width, height and rotation, to draw places on the pages.
-    pageSizes: (plan.pages || []).map(({ width, height, rotation }) => ({
-      width,
-      height,
-      rotation: rotation || 0
-    }))
+    pictures: picturesOf(content)
   };
 }
 
@@ -507,7 +507,7 @@ export default function registerAccessibilityRepairRoutes(
     return sendFile(res, {
       name: 'report.csv',
       type: 'text/csv; charset=utf-8',
-      data: reportCsv(report, language)
+      data: reportCsv(report, wordsFor(language))
     });
   });
 
@@ -541,7 +541,7 @@ export default function registerAccessibilityRepairRoutes(
       yield* files;
       // Last: a file that was written again on the way counts as it is now.
       const report = await service.report(req.user, id, originals);
-      yield { path: REPORT_FILES.csv, data: reportCsv(report, language) };
+      yield { path: REPORT_FILES.csv, data: reportCsv(report, wordsFor(language)) };
       yield { path: REPORT_FILES.json, data: JSON.stringify(report, null, 2) };
     }
     try {

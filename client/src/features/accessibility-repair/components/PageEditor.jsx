@@ -21,7 +21,7 @@ import {
   silenced,
   withChange
 } from '../utils/pageDraft';
-import { kindOf, wordsOf } from '../utils/speech';
+import { columnsOf, kindOf, wordsOf } from '../utils/speech';
 
 const SELECT =
   'min-h-9 max-w-full rounded-control border border-line-control bg-surface px-2 text-sm text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus';
@@ -48,7 +48,6 @@ function useSettledAnnounce() {
 function TableChoice({ item, name, onChange }) {
   const { t } = useTranslation();
   const { headRows, headColumns, asText, entry, parts } = item;
-  const width = Math.max(...entry.rows.map(row => row.length));
   const countOf = (label, field, most, other) => (
     <label className="flex items-center gap-2 text-sm text-fg">
       {t(`accessibilityRepair.correct.${label}`)}
@@ -97,7 +96,12 @@ function TableChoice({ item, name, onChange }) {
             Math.min(MOST_HEAD_ROWS, entry.rows.length - 1),
             headColumns
           )}
-          {countOf('headColumns', 'headColumns', Math.min(MOST_HEAD_COLUMNS, width - 1), headRows)}
+          {countOf(
+            'headColumns',
+            'headColumns',
+            Math.min(MOST_HEAD_COLUMNS, columnsOf(entry.rows) - 1),
+            headRows
+          )}
         </>
       )}
     </div>
@@ -339,7 +343,7 @@ function PageEditor({ correction, language, selected, onSelect, onSave, onCancel
         tabIndex={-1}
         className="text-base font-semibold text-fg focus:outline-hidden"
       >
-        {text('title')}
+        {text('open')}
       </h2>
       <p className="mt-1 text-sm text-fg-muted">{text('hint')}</p>
       {error && (

@@ -4,6 +4,7 @@
 import { createRequire } from 'node:module';
 import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
+import { APP, offerRepairs, REPAIRS, reportWithPicture } from './repairApp.js';
 import { fixture } from './translationApp.js';
 
 /**
@@ -12,57 +13,21 @@ import { fixture } from './translationApp.js';
  * read, and a picture that gets its description. No service of veraPDF and no model for pictures is there.
  */
 
-// Dependencies of the server.
-const require = createRequire(new URL('../../server/package.json', import.meta.url));
-const JSZip = require('jszip');
-const { PNG } = require('pngjs');
-const { PDFDocument } = require('pdf-lib');
+// A dependency of the server.
+const JSZip = createRequire(new URL('../../server/package.json', import.meta.url))('jszip');
 
-const APP = 'repair-pdfs';
 const ARCHIVE = 'City Library.zip';
 const REPORT = 'City Library report.pdf';
-const REPAIRS = '/api/services/documents/accessibility-repairs';
 
-/** Two bars, the second one higher: loans last year and this year. */
-function chart() {
-  const png = new PNG({ width: 320, height: 200 });
-  const bars = [
-    { from: 50, to: 130, top: 70 },
-    { from: 190, to: 270, top: 30 }
-  ];
-  for (let y = 0; y < png.height; y += 1) {
-    for (let x = 0; x < png.width; x += 1) {
-      const isBar = y < 180 && bars.some(({ from, to, top }) => x >= from && x < to && y >= top);
-      const isLine = y >= 180 && y < 183;
-      png.data.set(
-        isBar ? [31, 78, 121, 255] : isLine ? [90, 90, 90, 255] : [255, 255, 255, 255],
-        4 * (y * png.width + x)
-      );
-    }
-  }
-  return PNG.sync.write(png);
-}
+let takeBack = null;
 
 async function archive() {
-  const report = await PDFDocument.load(fixture('city-library-report-original.pdf'));
-  report.getPage(1).drawImage(await report.embedPng(chart()), {
-    x: 72,
-    y: 330,
-    width: 240,
-    height: 150
-  });
   const zip = new JSZip();
-  zip.file(`2027/${REPORT}`, await report.save());
+  zip.file(`2027/${REPORT}`, await reportWithPicture());
   zip.file('2027/Office move.pdf', fixture('office-move.pdf'));
   zip.file('2027/Broken scan.pdf', fixture('city-library-original.pdf').subarray(0, 900));
   zip.file('Read me.txt', 'The files of the library.');
   return zip.generateAsync({ type: 'nodebuffer' });
-}
-
-async function publish(request, enabled) {
-  const read = await request.get(`/api/admin/apps/${APP}`);
-  if (!read.ok()) return read;
-  return request.put(`/api/admin/apps/${APP}`, { data: { ...(await read.json()), enabled } });
 }
 
 async function removeRepairs(request) {
@@ -77,14 +42,12 @@ defineWalkthrough({
   looks: ['de', 'phone', 'dark'],
   cleanup: async ({ request }) => {
     await removeRepairs(request);
-    await publish(request, false);
-    await request.put('/api/admin/features', { data: { pdfAccessibility: false } });
+    await takeBack?.(request);
+    takeBack = null;
   },
   journey: async ({ page, d, t }) => {
     await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
-    const on = await page.request.put('/api/admin/features', { data: { pdfAccessibility: true } });
-    expect(on.ok(), 'switch on the repair').toBe(true);
-    expect((await publish(page.request, true)).ok(), 'publish the app').toBe(true);
+    takeBack = await offerRepairs(page.request);
     await removeRepairs(page.request);
     const text = (key, values) => t(`accessibilityRepair.${key}`, values);
 
@@ -97,7 +60,7 @@ defineWalkthrough({
     await d.shot({
       slug: '01-start',
       title: 'The app',
-      description: 'A place for PDF files or an archive, with the language and the pictures.'
+      description: 'A place for PDF files or an archive, with the language and the help of a model.'
     });
     await page.locator('input[type=file]').setInputFiles({
       name: ARCHIVE,

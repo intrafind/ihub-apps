@@ -10,6 +10,7 @@ import Badge from '../../../shared/components/Badge';
 import Button from '../../../shared/components/Button';
 import Icon from '../../../shared/components/Icon';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
+import { useNotedDraft } from '../hooks/useNotedDraft';
 import { placeInViewport } from '../utils/pageBox';
 
 const CROP = { width: 320, height: 200 };
@@ -53,14 +54,17 @@ function Crop({ document, picture }) {
 }
 
 /** One picture: what it says to somebody who does not see it. */
-function PictureForm({ number, picture, language, document, onSave }) {
+function PictureForm({ number, picture, language, document, onSave, onDraft }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
   const id = useId();
   const altRef = useRef(null);
   const [draft, setDraft] = useState({ alt: picture.alt, isDecorative: picture.isDecorative });
   const [state, setState] = useState({});
-  const isChanged = draft.alt !== picture.alt || draft.isDecorative !== picture.isDecorative;
+  const isChanged =
+    draft.isDecorative !== picture.isDecorative ||
+    (!draft.isDecorative && draft.alt.trim() !== picture.alt.trim());
+  useNotedDraft(onDraft, `picture ${picture.id}`, isChanged);
 
   const save = async event => {
     event.preventDefault();
@@ -77,7 +81,7 @@ function PictureForm({ number, picture, language, document, onSave }) {
           : { id: picture.id, alt: draft.alt.trim() }
       );
       setState({});
-      announce(t('accessibilityRepair.pictures.saved'));
+      announce(t('accessibilityRepair.saved'));
     } catch (error) {
       setState({ error: apiErrorMessage(error, t, t('accessibilityRepair.failed')) });
     }

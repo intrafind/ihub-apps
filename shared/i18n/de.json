@@ -1779,6 +1779,7 @@
   },
   "accessibilityRepair": {
     "failed": "Das hat nicht geklappt. Versuchen Sie es noch einmal.",
+    "saved": "Gespeichert. Die Kopie wird neu geschrieben.",
     "files_one": "{{count}} Datei",
     "files_other": "{{count}} Dateien",
     "pages_one": "{{count}} Seite",
@@ -1792,10 +1793,8 @@
       "hint": "PDF oder ZIP. Die Aufbereitung beginnt gleich nach dem Hochladen.",
       "language": "Sprache der Dateien",
       "detect": "Aus jeder Datei übernehmen",
-      "describe": "Bilder von einem KI-Modell beschreiben lassen",
-      "describeHint": "Bilder ohne Beschreibung gehen an ein Modell dieser Installation. Wo es unsicher ist, schreiben Sie die Beschreibung.",
-      "review": "Von einem KI-Modell prüfen lassen, wie Seiten vorgelesen werden",
-      "reviewHint": "Die Seiten gehen als Bild an ein Modell dieser Installation. Es korrigiert Lesereihenfolge, Überschriften und Tabellen, nie den Text. Seiten, bei denen es unsicher ist, stehen in Ihrer Liste.",
+      "model": "KI-Modell helfen lassen",
+      "modelHint": "Ein Modell dieser Installation beschreibt Bilder und prüft, wie jede Seite vorgelesen wird. Es bekommt die Seiten als Bilder und ändert nie ihren Text. Wo es nicht sicher ist, steht die Seite auf Ihrer Liste.",
       "wrongType": "Nur PDF-Dateien und ZIP-Archive können aufbereitet werden."
     },
     "list": {
@@ -1840,7 +1839,6 @@
     "reasons": {
       "unsure-order": "Die Lesereihenfolge ist nicht sicher",
       "unsure-table": "Eine Tabelle wird vielleicht falsch vorgelesen",
-      "unsure-heading": "Eine Überschrift hat vielleicht die falsche Ebene",
       "scanned": "Die Seite ist ein Bild ohne Text",
       "read-from-scan": "Der Text wurde aus einem Scan gelesen und kann Fehler enthalten",
       "outlined-text": "Ein Text ist als Form gezeichnet. Ein Screenreader kann ihn nicht vorlesen",
@@ -1868,8 +1866,7 @@
       "waiting": "Wartet, bis es an der Reihe ist",
       "files": "{{done}} von {{total}} Dateien sind fertig",
       "leave": "Sie können diese Seite verlassen. Die Aufbereitung läuft weiter und steht in der Liste dieser App.",
-      "now": "Gerade in Arbeit",
-      "page": "Seite {{page}} von {{pages}}"
+      "now": "Gerade in Arbeit"
     },
     "steps": {
       "read": "Wird gelesen",
@@ -1964,7 +1961,6 @@
     },
     "correct": {
       "open": "Seite korrigieren",
-      "title": "Seite korrigieren",
       "hint": "Bringen Sie die Blöcke in die Reihenfolge, in der sie vorgelesen werden, und sagen Sie, was jeder ist. Das Bild der Seite zeigt dieselben Nummern. Erst beim Speichern ändert sich etwas.",
       "goesOn": "Die Seite beginnt mit dem Rest eines Textes oder einer Tabelle der Seite davor. Korrigieren Sie diesen Teil auf der Seite, auf der er beginnt.",
       "order": "Blöcke in der Reihenfolge, in der sie vorgelesen werden",
@@ -1992,7 +1988,7 @@
       "saved": "Gespeichert. Die Seite steht nicht mehr in Ihrer Liste, und die Kopie wird neu geschrieben.",
       "savedOpen": "Gespeichert, und die Kopie wird neu geschrieben. Ein Bild braucht noch eine Beschreibung, deshalb bleibt die Seite in Ihrer Liste.",
       "leaveTitle": "Ohne Speichern verlassen?",
-      "leaveText": "Ihre Korrekturen an dieser Seite sind noch nicht gespeichert.",
+      "leaveText": "Ihre Änderungen sind noch nicht gespeichert.",
       "leave": "Ohne Speichern verlassen",
       "stay": "Weiter korrigieren"
     },
@@ -2005,7 +2001,6 @@
       "save": "Speichern",
       "confirm": "Das stimmt so",
       "missing": "Schreiben Sie eine Beschreibung oder kennzeichnen Sie das Bild als Schmuck.",
-      "saved": "Gespeichert. Die Kopie wird neu geschrieben.",
       "by": {
         "model": "Von einem KI-Modell geschrieben",
         "person": "Von Ihnen geschrieben",
@@ -2018,15 +2013,10 @@
       "name": "Titel",
       "nameHint": "Ein Screenreader sagt ihn, wenn die Datei geöffnet wird.",
       "language": "Sprache",
-      "save": "Titel und Sprache speichern",
-      "saved": "Gespeichert. Die Kopie wird neu geschrieben."
+      "save": "Titel und Sprache speichern"
     },
     "report": {
-      "file": "Datei",
-      "status": "Status",
       "reason": "Warum nicht",
-      "pages": "Seiten",
-      "pagesToCheck": "Seiten zum Ansehen",
       "details": "Was anzusehen ist",
       "check": "Automatische Prüfung (PDF/UA-1)",
       "page": "Seite",
@@ -19074,7 +19064,6 @@
     "REPAIR_PAGE_NOT_FOUND": "Diese Seite gibt es in der Datei nicht.",
     "REPAIR_PAGE_NOT_READY": "Diese Seite lässt sich gerade nicht korrigieren, weil die Kopie mit Ihren letzten Änderungen nicht geschrieben werden konnte. Versuchen Sie es später noch einmal.",
     "REPAIR_CORRECTION_REFUSED": "Diese Korrektur passt nicht zur Seite. Es wurde nichts geändert.",
-    "REPAIR_FILE_FAILED": "Die Kopie konnte nicht neu geschrieben werden. Ihre Änderungen bleiben erhalten. Versuchen Sie es später noch einmal.",
     "REPAIR_OUT_OF_TIME": "Die Dateien haben viel länger gebraucht als üblich, deshalb wurde die Aufbereitung angehalten. Fertige Dateien bleiben erhalten. Wählen Sie „Fortsetzen“, um mit den anderen weiterzumachen, oder lassen Sie die Dateien weg, die zu lange brauchen."
   },
   "workspace": {

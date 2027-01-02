@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { test, expect } from '@playwright/test';
+import { APP as REPAIR_APP, withRepair } from '../walkthrough/repairApp.js';
 import AxeBuilder from './helpers/axe.js';
 import { SHARE_ID, mockSharedChatWithArtifacts } from './helpers/sharedChatWithArtifacts.js';
 import { startIFinderStub } from '../config/e2e-ifinder-stub.mjs';
@@ -531,63 +530,7 @@ test.describe('Accessibility — the repair of PDF files', () => {
   // Both tests switch the same app on and off.
   test.describe.configure({ mode: 'serial' });
 
-  const APP = '/api/admin/apps/repair-pdfs';
-  const REPAIRS = '/api/services/documents/accessibility-repairs';
-  const START = '/apps/repair-pdfs';
-  const REPORT = new URL(
-    '../walkthrough/fixtures/city-library-report-original.pdf',
-    import.meta.url
-  );
-
-  async function reportWithPicture() {
-    // Dependencies of the server.
-    const require = createRequire(new URL('../../server/package.json', import.meta.url));
-    const { PNG } = require('pngjs');
-    const { PDFDocument } = require('pdf-lib');
-    const png = new PNG({ width: 320, height: 200 });
-    png.data.fill(120);
-    const report = await PDFDocument.load(readFileSync(REPORT));
-    const picture = await report.embedPng(PNG.sync.write(png));
-    report.getPage(1).drawImage(picture, { x: 72, y: 330, width: 240, height: 150 });
-    return Buffer.from(await report.save());
-  }
-
-  /** Runs `check` with the app switched on and one finished repair in it. */
-  async function withRepair(page, check, { atStart = async () => {} } = {}) {
-    const { request } = page;
-    const features = await (await request.get('/api/admin/features')).json();
-    const wasOn = features.features?.find(({ id }) => id === 'pdfAccessibility')?.enabled === true;
-    await request.put('/api/admin/features', { data: { pdfAccessibility: true } });
-    const app = await (await request.get(APP)).json();
-    await request.put(APP, { data: { ...app, enabled: true } });
-    let id = null;
-    try {
-      await atStart();
-      const created = await request.post(REPAIRS, {
-        multipart: {
-          appId: 'repair-pdfs',
-          files: {
-            name: 'Report.pdf',
-            mimeType: 'application/pdf',
-            buffer: await reportWithPicture()
-          }
-        }
-      });
-      expect(created.status(), await created.text()).toBe(202);
-      ({ id } = await created.json());
-      await expect
-        .poll(async () => (await (await request.get(`${REPAIRS}/${id}`)).json()).status, {
-          timeout: 120_000
-        })
-        .toBe('done');
-      const [file] = (await (await request.get(`${REPAIRS}/${id}/files`)).json()).items;
-      await check({ list: `${START}?repair=${id}`, file: `${START}?repair=${id}&file=${file.id}` });
-    } finally {
-      if (id) await request.delete(`${REPAIRS}/${id}`);
-      await request.put(APP, { data: { ...app, enabled: app.enabled === true } });
-      if (!wasOn) await request.put('/api/admin/features', { data: { pdfAccessibility: false } });
-    }
-  }
+  const START = `/apps/${REPAIR_APP}`;
 
   const editPage = async page => {
     await page.getByRole('button', { name: 'Correct this page' }).press('Enter');

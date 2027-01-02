@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { columnsOf } from './speech';
+
 /**
  * The correction of a page while a person works on it: what they see at once,
  * and what is sent when they save. The server checks all of it again.
@@ -15,8 +17,6 @@ const TEXT_ROLES = ['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'Caption'];
 
 export const isText = ({ role }) => TEXT.test(role);
 const isTable = ({ role, asText }) => role === 'Table' && !asText;
-const widthOf = ({ entry }) =>
-  Math.max(...entry.rows.map(row => row.reduce((sum, { colSpan = 1 }) => sum + colSpan, 0)));
 
 const itemOf = entry => ({
   key: entry.id,
@@ -53,7 +53,9 @@ export function canJoin(read, key) {
   if (!next) return false;
   if (item.entry.isMixed || next.entry.isMixed) return false;
   if (isText(item)) return isText(next);
-  return isTable(item) && isTable(next) && widthOf(item) === widthOf(next);
+  return (
+    isTable(item) && isTable(next) && columnsOf(item.entry.rows) === columnsOf(next.entry.rows)
+  );
 }
 
 const changed = (read, key, change) =>

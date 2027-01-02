@@ -56,12 +56,20 @@ jest.mock('../../../client/src/features/upload/utils/fileProcessing', () => ({
 }));
 jest.mock('react-i18next', () => {
   const t = (key, values) => {
-    const said = Object.values(values || {});
+    const said = Object.entries(values || {})
+      // Every text of the app exists here; only an error is looked up with another text.
+      .filter(([name]) => name !== 'defaultValue' || !key.startsWith('accessibilityRepair.'))
+      .map(([, value]) => value);
     return said.length ? `${key}:${said.join('/')}` : key;
   };
   const i18n = { language: 'en' };
   return { useTranslation: () => ({ t, i18n }) };
 });
+
+const mockAcknowledgement = { runWithAcknowledgement: jest.fn() };
+jest.mock('../../../client/src/shared/hooks/useAiAcknowledgement', () => ({
+  useAiAcknowledgement: () => mockAcknowledgement
+}));
 
 import { AnnouncerProvider } from '../../../client/src/shared/announce/AnnouncerProvider';
 import AccessibilityRepairApp from '../../../client/src/features/accessibility-repair/AccessibilityRepairApp';
@@ -75,6 +83,7 @@ import {
   silenced
 } from '../../../client/src/features/accessibility-repair/utils/pageDraft';
 import { placeInViewport } from '../../../client/src/features/accessibility-repair/utils/pageBox';
+import { columnsOf } from '../../../client/src/features/accessibility-repair/utils/speech';
 
 const APP = { id: 'repair-pdfs', name: { en: 'Repair PDFs' }, type: 'accessibility-repair' };
 const COUNTS = {
@@ -171,6 +180,7 @@ globalThis.ResizeObserver = Observer;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAcknowledgement.runWithAcknowledgement.mockImplementation(run => run());
   mockApi.fetchRepairs.mockResolvedValue([]);
   mockApi.fetchRepair.mockResolvedValue(REPAIR);
   mockApi.fetchRepairFiles.mockResolvedValue({
@@ -192,22 +202,27 @@ describe('the start', () => {
   test('uploads several files with the choices and opens the repair', async () => {
     mockApi.createRepair.mockResolvedValue({ id: 'ar_1' });
     open();
-    fireEvent.click(screen.getByLabelText(key('start.describe')));
-    fireEvent.click(screen.getByLabelText(key('start.review')));
+    fireEvent.click(screen.getByLabelText(key('start.model')));
     fireEvent.change(screen.getByLabelText(key('start.language')), { target: { value: 'fr' } });
     choose([pdf('a.pdf'), pdf('b.PDF')]);
     await screen.findByTestId('repair-result');
     expect(mockApi.createRepair).toHaveBeenCalledWith(
-      expect.objectContaining({
-        appId: 'repair-pdfs',
-        language: 'fr',
-        describePictures: false,
-        reviewPages: false
-      })
+      expect.objectContaining({ appId: 'repair-pdfs', language: 'fr', useModel: false })
     );
     expect(mockApi.createRepair.mock.calls[0][0].files).toHaveLength(2);
     // A new screen: the focus is on its heading.
     expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+  });
+
+  test('uploads nothing when the AI notice is not confirmed', async () => {
+    mockAcknowledgement.runWithAcknowledgement.mockResolvedValue(undefined);
+    open();
+    await act(async () => choose([pdf('a.pdf')]));
+    expect(mockAcknowledgement.runWithAcknowledgement).toHaveBeenCalledTimes(1);
+    expect(mockApi.createRepair).not.toHaveBeenCalled();
+    // The same screen, ready for another try.
+    expect(screen.getByText(key('start.drop'))).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
   test('refuses other files before the upload', () => {
@@ -267,7 +282,7 @@ describe('a repair', () => {
     mockApi.cancelRepair.mockResolvedValue({ ...running, status: 'cancelled' });
     open('/?repair=ar_1');
     expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
-    expect(screen.getByText(/progress\.page:3\/9/)).toBeInTheDocument();
+    expect(screen.getByText(/file\.pageOf:3\/9/)).toBeInTheDocument();
     screen.getByRole('button', { name: key('stop') }).focus();
     fireEvent.click(screen.getByRole('button', { name: key('stop') }));
     // The button is gone: the focus is on what is there now.
@@ -275,6 +290,24 @@ describe('a repair', () => {
     expect(screen.getByRole('button', { name: key('resume') })).toBeInTheDocument();
     // The counts are the same, but a file can have been written since they were read.
     expect(mockApi.fetchRepairFiles).toHaveBeenCalledTimes(2);
+  });
+
+  test('asks for the AI notice before it goes on', async () => {
+    mockApi.fetchRepair.mockResolvedValue({
+      ...REPAIR,
+      status: 'cancelled',
+      counts: { ...COUNTS, waiting: 1 }
+    });
+    mockAcknowledgement.runWithAcknowledgement.mockResolvedValueOnce(undefined);
+    mockApi.resumeRepair.mockResolvedValue({ ...REPAIR, status: 'queued' });
+    open('/?repair=ar_1');
+    const goOn = await screen.findByRole('button', { name: key('resume') });
+    await act(async () => fireEvent.click(goOn));
+    expect(mockApi.resumeRepair).not.toHaveBeenCalled();
+    expect(screen.getByTestId('repair-result')).toBeInTheDocument();
+    fireEvent.click(goOn);
+    expect(await screen.findByTestId('repair-progress')).toBeInTheDocument();
+    expect(mockApi.resumeRepair).toHaveBeenCalledWith('ar_1');
   });
 
   test('puts the focus on the first new file, also when there are no more', async () => {
@@ -387,6 +420,45 @@ describe('a file', () => {
     expect(await screen.findByText(key('file.notWritten'))).toBeInTheDocument();
   });
 
+  test('asks before the words of a picture are lost, and not after they are saved', async () => {
+    const words = 'A map of the city';
+    mockApi.changeRepairedFile.mockResolvedValue({
+      ...DETAILS,
+      pictures: [{ ...DETAILS.pictures[0], alt: words, by: 'person', isOpen: false }]
+    });
+    open(ADDRESS);
+    const picture = await screen.findByTestId('repair-picture');
+    // The blank at the end is not saved, and no change.
+    fireEvent.change(within(picture).getByLabelText(key('pictures.alt')), {
+      target: { value: `${words} ` }
+    });
+    for (const name of ['correct.open', 'file.previous']) {
+      fireEvent.click(screen.getByRole('button', { name: key(name) }));
+      fireEvent.click(await screen.findByRole('button', { name: key('correct.stay') }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'documentTranslation.back' }));
+    fireEvent.click(await screen.findByRole('button', { name: key('correct.stay') }));
+    expect(screen.queryByTestId('repair-result')).toBeNull();
+    await act(async () =>
+      fireEvent.click(within(picture).getByRole('button', { name: key('pictures.save') }))
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'documentTranslation.back' }));
+    expect(await screen.findByTestId('repair-result')).toBeInTheDocument();
+  });
+
+  test('keeps a new title on another page of the file, and asks before the file is left', async () => {
+    open(ADDRESS);
+    fireEvent.change(await screen.findByLabelText(key('details.name')), {
+      target: { value: 'Another title' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: key('file.previous') }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByLabelText(key('details.name'))).toHaveValue('Another title');
+    fireEvent.click(screen.getByRole('button', { name: 'documentTranslation.back' }));
+    fireEvent.click(await screen.findByRole('button', { name: key('correct.leave') }));
+    expect(await screen.findByTestId('repair-result')).toBeInTheDocument();
+  });
+
   test('marks a page as looked at', async () => {
     mockApi.changeRepairedFile.mockResolvedValue({
       ...DETAILS,
@@ -445,7 +517,7 @@ describe('the correction of a page', () => {
   test('is made with the keyboard, saved in one go, and keeps the focus', async () => {
     mockApi.correctRepairedPage.mockResolvedValue({ ...DETAILS, revision: 2, openPages: [] });
     await edit();
-    expect(screen.getByRole('heading', { name: key('correct.title') })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: key('correct.open') })).toHaveFocus();
     fireEvent.click(button('up', 2));
     expect(texts()[0]).toContain('First');
     // The same block, at its new place.
@@ -552,6 +624,11 @@ describe('the correction of a page', () => {
     });
     expect(correctionOf(PAGE, revealed(silent, 1)).order).toEqual([1, 2, 3]);
   });
+});
+
+test('a merged cell counts for each column it covers', () => {
+  expect(columnsOf([[{ colSpan: 2 }, {}], [{ colSpan: 3 }]])).toBe(3);
+  expect(columnsOf([])).toBe(0);
 });
 
 test('a place keeps its corner whichever way the page is turned', () => {

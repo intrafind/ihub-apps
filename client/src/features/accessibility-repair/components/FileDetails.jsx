@@ -8,10 +8,11 @@ import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import AnnouncedError from '../../../shared/components/AnnouncedError';
 import Button from '../../../shared/components/Button';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
+import { useNotedDraft } from '../hooks/useNotedDraft';
 import LanguageSelect from './LanguageSelect';
 
 /** The title a screen reader says first, and the language it reads in. */
-function FileDetails({ file, onSave }) {
+function FileDetails({ file, onSave, onDraft }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
   const id = useId();
@@ -22,6 +23,7 @@ function FileDetails({ file, onSave }) {
     ...(draft.language !== file.language ? { language: draft.language } : {})
   };
 
+  useNotedDraft(onDraft, 'details', Object.keys(changes).length > 0);
   const canSave = Object.keys(changes).length > 0 && Boolean(draft.title.trim());
 
   const save = async event => {
@@ -31,7 +33,7 @@ function FileDetails({ file, onSave }) {
     try {
       await onSave(changes);
       setState({});
-      announce(t('accessibilityRepair.details.saved'));
+      announce(t('accessibilityRepair.saved'));
     } catch (error) {
       setState({ error: apiErrorMessage(error, t, t('accessibilityRepair.failed')) });
     }

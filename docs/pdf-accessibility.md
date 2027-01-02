@@ -32,7 +32,8 @@ their time is over.
 ## Use the App
 
 1. Open **Repair PDFs for accessibility**.
-2. Choose the language of the files, or let iHub take it from each file.
+2. Choose the language of the files, or let iHub take it from each file. Leave **Let an AI model help** selected
+   when a model may see the pages.
 3. Drop PDF files or a ZIP archive on the page, or select **Choose files**. The repair starts right after
    the upload. You can leave the page.
 4. Look at the list of files. **Repaired, please look at it** means that pages wait for you.
@@ -103,6 +104,7 @@ which is also on the picture of the page. Everything works with the keyboard.
 
 **Undo** takes back one step. **Save the page** saves all steps at once. The page then leaves your list, unless
 one of its pictures still needs a description. iHub writes the copy again from the original, which looks the same as before.
+iHub asks before you leave a page or a file with changes that are not saved.
 
 iHub checks a correction in the same way as one of a model: no text can get lost, and you cannot change the words.
 A heading level cannot be skipped. After a heading of level 1, iHub makes level 2 of a level 4.
@@ -159,7 +161,7 @@ One bad file never stops the others.
 
 A picture without a description goes to a model only when both are true:
 
-- The person leaves **Let an AI model describe pictures** selected.
+- The person leaves **Let an AI model help** selected.
 - There is a model that reads images and that the person may use.
 
 The model gets the picture and the words close to it, not the whole file. It describes only what it sees.
@@ -270,7 +272,7 @@ support these links say the names. When iHub is not sure, the page is on your li
 iHub finds the reading order, headings, lists and tables by rules. A model that reads images can then
 compare each page with what a screen reader says, and correct it. This happens only when both are true:
 
-- The person leaves **Let an AI model check how pages are read** selected.
+- The person leaves **Let an AI model help** selected.
 - There is a model that reads images and that the person may use. It is the same model that describes pictures.
 
 The model gets a picture of the whole page and a list of its texts. Use a model that may see these files.

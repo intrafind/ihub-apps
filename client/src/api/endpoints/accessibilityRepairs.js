@@ -19,24 +19,16 @@ const FILES_PER_PAGE = 200;
  * @param {File[]} params.files
  * @param {string} params.appId
  * @param {string} [params.language] - Without it each file says it itself.
- * @param {boolean} params.describePictures
- * @param {boolean} params.reviewPages - A model looks at how each page is read.
+ * @param {boolean} params.useModel - A model describes pictures and looks at how each page is read.
  * @param {(percent: number) => void} [params.onProgress] - Of the upload.
  */
-export async function createRepair({
-  files,
-  appId,
-  language,
-  describePictures,
-  reviewPages,
-  onProgress
-}) {
+export async function createRepair({ files, appId, language, useModel, onProgress }) {
   const form = new FormData();
   // The fields first: the server reads them before it takes the files.
   form.append('appId', appId);
   if (language) form.append('language', language);
-  form.append('describePictures', String(describePictures));
-  form.append('reviewPages', String(reviewPages));
+  // The look at the pages follows it: the server takes the value for both.
+  form.append('describePictures', String(useModel));
   for (const file of files) form.append('files', file);
   const { data } = await apiClient.post(PATH, form, {
     headers: { 'Content-Type': 'multipart/form-data' },

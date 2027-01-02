@@ -236,6 +236,8 @@ describe('a PDF accessibility repair', () => {
   let features;
   let platform;
   before(async () => {
+    // The words of the report.
+    await Promise.all(['de', 'en'].map(tag => configCache.loadAndCacheLocale(tag)));
     await bootstrapStorage({
       storage: { provider: 'filesystem', filesystem: { baseDir: path.join(contents, 'data') } }
     });
@@ -582,6 +584,10 @@ describe('a PDF accessibility repair', () => {
       assert.deepEqual(body.files[0].notes, ['protection-lost']);
       const { text } = await as('ada', 'get', `/${id}/report?format=csv&language=de`);
       assert.match(text, /Die Kopie hat diesen Schutz nicht mehr/);
+      assert.match(text, /^\uFEFFDatei,Status,Warum nicht,Seiten,Seiten zum Ansehen,/);
+      // A language without texts of its own is answered in English.
+      const other = await as('ada', 'get', `/${id}/report?format=csv&language=ga`);
+      assert.match(other.text, /^\uFEFFFile,State,Why not,Pages,Pages to look at,/);
     });
 
     it('lists its files page by page and by state', async () => {

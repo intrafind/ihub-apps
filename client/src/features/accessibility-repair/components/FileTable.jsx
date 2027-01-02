@@ -3,11 +3,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  FILE_REASONS,
-  FILE_STATUSES,
-  isRepaired
-} from '../../../../../shared/pdfAccessibility/repair.js';
+import { FILE_STATUSES, isRepaired } from '../../../../../shared/pdfAccessibility/repair.js';
 import {
   downloadRepairedFile,
   fetchRepairFiles
@@ -61,7 +57,9 @@ function FileState({ status, reason }) {
       <FileStatus status={status} />
       {reason && (
         <p className="mt-1 text-sm text-fg-muted">
-          {t(`accessibilityRepair.fileReasons.${FILE_REASONS.includes(reason) ? reason : 'other'}`)}
+          {t(`accessibilityRepair.fileReasons.${reason}`, {
+            defaultValue: t('accessibilityRepair.fileReasons.other')
+          })}
         </p>
       )}
     </>
