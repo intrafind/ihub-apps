@@ -34,10 +34,8 @@ import { gatherMaps, hasLooseLegend, titleBlocksIn } from './gatherMaps.js';
 import { stripsIn } from './joinStrips.js';
 import { gatherRound } from './gatherRound.js';
 import { linesOf } from './legends.js';
-import { openTables } from './openTables.js';
 import { ringsIn } from './rings.js';
 import { sortLegends } from './sortLegends.js';
-import { gatherPlanNumbers } from './planNumbers.js';
 import { splitPanels } from './splitPanels.js';
 import { gathererOf } from './readingView.js';
 import { freeTitleBlocks } from './titleBlock.js';
@@ -126,6 +124,8 @@ const LIKE_GAP = 30;
 const MOST_OF_PHOTO = 0.5;
 /** Points between two things that a line ties together, also with a word between them. */
 const TIED = 30;
+/** Points between the foot of a bar and its name. */
+const BAR_TO_NAME = 15;
 /** Points for the names under a row of signs. */
 const NAMES_ROOM = 32;
 
@@ -1543,10 +1543,6 @@ function merge({ node, box, labels, pieces }, page) {
   return parts;
 }
 
-/** How many shares such as `21 %` stand on a picture. */
-const sharesOn = ({ box }, lines) =>
-  lines.filter(line => isShare(line) && shareIn(line.box, box) > 0.9).length;
-
 /** The shapes and texts the plan names, page by page, and its highest number. */
 function heldBy(plan) {
   const owned = new Map();
@@ -1563,11 +1559,16 @@ function heldBy(plan) {
   return { owned, highest };
 }
 
-/** A person looks at a page whose legend lost its map. */
-function noteLegend(plan, index) {
+/** A person looks at the page. */
+function doubt(plan, index, reason) {
   const page = plan.pages?.[index];
-  if (page) page.reasons = [...new Set([...(page.reasons || []), 'picture-text'])];
+  if (page) page.reasons = [...new Set([...(page.reasons || []), reason])];
 }
+
+/** The names under the bars of a chart and its source can come out as a table: it has no number. */
+const isNamesOfChart = (table, page) =>
+  page.proven.some(({ box }) => Math.hypot(...gapsOf(box, table.box)) < BAR_TO_NAME) &&
+  !page.lettersOf(table).some(({ code }) => code >= 48 && code <= 57);
 
 const holds = (node, wanted) =>
   wanted.has(node) || (node.children || []).some(child => holds(child, wanted));
@@ -1637,19 +1638,8 @@ export function gatherCharts(plan, pages) {
       )
     );
     page.freeFromPhotos(nodes);
-    for (const { tables, parts } of gatherPlanNumbers(nodes, page, nextId)) {
-      for (const list of [nodes, plan.children]) {
-        for (const { table, texts } of tables) list.splice(list.indexOf(table), 1, ...texts);
-        for (const part of parts.filter(own => list.includes(own)))
-          list.splice(list.indexOf(part), 1);
-      }
-    }
     const hasTable = () => nodes.some(({ role }) => role === 'Table');
     const hadTable = hasTable();
-    const pies = nodes.filter(node => node.isPicture && node.box && sharesOn(node, lines) > 1);
-    for (const { table, texts } of openTables(nodes, [...page.proven, ...pies], page, nextId)) {
-      for (const list of [nodes, plan.children]) list.splice(list.indexOf(table), 1, ...texts);
-    }
     page.proven = outsideTables(page.proven, nodes);
     const added = addCharts(nodes, page, nextId);
     for (const findDiagrams of [namedDiagrams, drawnDiagrams])
@@ -1658,11 +1648,13 @@ export function gatherCharts(plan, pages) {
     const ownPage = plan.pages?.[index];
     if (hadTable && !hasTable() && ownPage?.reasons)
       ownPage.reasons = ownPage.reasons.filter(reason => reason !== 'unsure-table');
+    if (nodes.some(node => node.role === 'Table' && node.box && isNamesOfChart(node, page)))
+      doubt(plan, index, 'unsure-table');
     // What was measured as a diagram is no chart and no map, and takes no labels of others.
     for (const node of nodes.filter(({ isDiagram }) => isDiagram))
       nodes.splice(nodes.indexOf(node), 1);
     if (!added.length && !nodes.some(({ role }) => role === 'Figure')) {
-      if (hasLooseLegend(nodes, page)) noteLegend(plan, index);
+      if (hasLooseLegend(nodes, page)) doubt(plan, index, 'picture-text');
       continue;
     }
     for (const node of [...joinStrips(nodes, page), ...joinTwins(nodes, page)]) {
@@ -1779,7 +1771,7 @@ export function gatherCharts(plan, pages) {
       }
     }
     const kept = [...nodes, ...added].filter(node => !gone.has(node));
-    if (hasLooseLegend(kept, page)) noteLegend(plan, index);
+    if (hasLooseLegend(kept, page)) doubt(plan, index, 'picture-text');
   }
   if (gone.size) {
     plan.children = plan.children.filter(node => {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-/** Plans: their loose numbers are no table, their boxes of text stay text, and their legend is said. */
+/** Plans: their boxes of text stay text, and their legend is said. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { gatherCharts } from '../services/documents/accessibility/engine/gatherCharts.js';
@@ -55,84 +55,6 @@ function sheet() {
   return { children, shapes, write, draw, figure, pages, plan };
 }
 
-/** Makes a table of texts, `wide` in each row. */
-function asTable({ children }, texts, wide) {
-  for (const text of texts) children.splice(children.indexOf(text), 1);
-  const rows = Array.from({ length: Math.ceil(texts.length / wide) }, (_, row) => ({
-    role: 'TR',
-    children: texts
-      .slice(row * wide, (row + 1) * wide)
-      .map(({ id, text, content }) => ({ id: 1000 + id, role: 'TD', text, content }))
-  }));
-  const box = [0, 1, 2, 3].map(side =>
-    Math[side < 2 ? 'min' : 'max'](...texts.map(text => text.box[side]))
-  );
-  const table = { id: 999, role: 'Table', box, children: rows };
-  children.push(table);
-  return table;
-}
-
-describe('the numbers of a plan', () => {
-  /** Graves in rows that run `slope` points up with each grave, each grave with its number. */
-  const graves = (page, slope) => {
-    const keys = [];
-    const numbers = [];
-    for (let at = 0; at < 48; at += 1) {
-      const [column, row] = [at % 8, Math.floor(at / 8)];
-      const [x, y] = [100 + 40 * column - slope * row, 300 + 40 * row + slope * column];
-      const reach = slope ? 6 : 0;
-      keys.push(page.draw([x, y - reach, x + 40 + reach, y + 40]));
-      numbers.push(page.write(`${at + 1}`, x + 18, y + 16));
-    }
-    page.figure([60, 280, 500, 640], keys);
-    return numbers;
-  };
-  const rolesOf = ({ children }) => children.map(({ role }) => role);
-
-  it('go into the plan when each stands in a turned field of its own', () => {
-    const page = sheet();
-    asTable(page, graves(page, 7.3), 8);
-    gatherCharts(page.plan, page.pages);
-    assert.deepEqual(rolesOf(page), ['Figure']);
-    const [{ content }] = page.children;
-    assert.equal(
-      content.flatMap(({ keys }) => keys).filter(key => !key.startsWith('p')).length,
-      48
-    );
-  });
-
-  it('go into the plan in straight rows, when they count on and trees stand between them', () => {
-    const page = sheet();
-    const numbers = graves(page, 0);
-    for (let at = 0; at < 14; at += 1)
-      page.draw([90 + 24 * at, 410, 104 + 24 * at, 424], { points: 20, hasCurves: true });
-    asTable(page, numbers, 8);
-    gatherCharts(page.plan, page.pages);
-    assert.deepEqual(rolesOf(page), ['Figure']);
-  });
-
-  it('stay a table in straight rows when they do not count on', () => {
-    const page = sheet();
-    const numbers = graves(page, 0);
-    for (let at = 0; at < 14; at += 1)
-      page.draw([90 + 24 * at, 410, 104 + 24 * at, 424], { points: 20, hasCurves: true });
-    for (const [at, { content }] of numbers.entries()) {
-      const own = page.pages[0].characters.filter(({ text }) => text.key === content[0].keys[0]);
-      own.forEach(letter => (letter.code = 48 + ((7 * at + 3 * own.indexOf(letter)) % 10)));
-    }
-    const table = asTable(page, numbers, 8);
-    gatherCharts(page.plan, page.pages);
-    assert.ok(page.children.includes(table));
-  });
-
-  it('stay a table when the fields stand in rows and columns', () => {
-    const page = sheet();
-    const table = asTable(page, graves(page, 0), 8);
-    gatherCharts(page.plan, page.pages);
-    assert.ok(page.children.includes(table));
-  });
-});
-
 describe('a drawn plan', () => {
   /** Areas with many corners all over the page. */
   const areas = page =>
@@ -147,20 +69,6 @@ describe('a drawn plan', () => {
         { points: 12 }
       )
     );
-
-  it('takes the signs of its trees, also when they came out as a table', () => {
-    const page = sheet();
-    page.figure([40, 100, 540, 700], areas(page));
-    const trees = Array.from({ length: 18 }, (_, at) =>
-      page.write('F', 100 + 40 * (at % 6), 300 + 40 * Math.floor(at / 6))
-    );
-    asTable(page, trees, 6);
-    gatherCharts(page.plan, page.pages);
-    assert.deepEqual(
-      page.children.map(({ role }) => role),
-      ['Figure']
-    );
-  });
 
   it('leaves the boxes of text on it alone when it lies on its side', () => {
     const page = sheet();

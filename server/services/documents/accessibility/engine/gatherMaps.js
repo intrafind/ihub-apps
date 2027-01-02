@@ -97,7 +97,7 @@ function mapsAmong(figures, page) {
     .filter(({ core }) => areaOf(core) > SMALLEST_MAP * page.area)
     .map(map => ({
       ...map,
-      isDrawn: Boolean(map.node.isPlan) || isMapLike(map.shapes),
+      isDrawn: isMapLike(map.shapes),
       isPicture:
         map.node.isPicture ||
         groundsOf(map.shapes, 0.5 * areaOf(map.core)).length > 0 ||

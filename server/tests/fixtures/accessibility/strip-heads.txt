@@ -1,14 +1,19 @@
 #### are-none-when-they-are-numbers-in-the-bars-of-a-chart
 "The prices count in all trains. Tickets are sold at the machine.", en-GB, PDF/UA-1, font-embedded
-page 1: picture-text, unsure-table
+page 1: unsure-table
   P The prices count in all trains. Tickets are sold at the machine.
-  Figure 36 30 24 18 12
+  Table
+    | 4w  | *row 5h 36
+    | 3w  | *row 4h 30
+    | 2w  | *row 3h 24
+    |  | *row 2h 18
+    | *row 12
   Table
     | *row Single | 3.50 | 4.50 | 6.00 | 8.50 | 11.00
     | *row Month | 52.00 | 62.50 | 83.50 | 95.00 | 120.00
     | *row Year | 480.00 | 510.00 | 613.00 | 719.00 | 850.00
     | *row Child | 1.00 | 2.00 | 2.50 | 3.00 | 4.00
-written: 33 tags 99612aa072
+written: 48 tags 0aee9d9ec2
 
 #### are-the-head-of-the-table-below-with-rows
 "The prices count in all trains. Tickets are sold at the machine.", en-GB, PDF/UA-1, font-embedded

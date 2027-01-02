@@ -1110,48 +1110,15 @@ describe('a chart nobody took for a picture', () => {
   const figuresOf = ({ plan }) => plan.children.filter(({ role }) => role === 'Figure');
   const wordsOf = ({ text }) => text.split(' ').sort();
 
-  it('is a figure when its words came out as a small table', () => {
+  it('goes to a person when the names under its bars came out as a table', () => {
     const page = sheet();
-    page.write('Die Belastung der Mieter ist in zehn Jahren gestiegen.', 80, 700);
-    const names = ['2008', '2013', '2018'].map((text, at) => page.write(text, 120 + 75 * at, 485));
-    const labels = [...bars(page), ...names];
-    asTable(page, labels, [80, 485, 320, 625]);
-    const found = page.gather();
-    const [figure, ...others] = figuresOf(found);
-    assert.equal(others.length, 0);
-    assert.deepEqual(rolesOf(found.plan).length, 2);
-    assert.deepEqual(wordsOf(figure), ['0', '10', '20', '2008', '2013', '2018', '30']);
-    const keys = figure.content.flatMap(({ keys: own }) => own);
-    assert.equal(keys.filter(key => key.startsWith('p')).length, 6);
-  });
-
-  it('has the names under its bars, when they came out as a table with the source', () => {
-    const made = offset => {
-      const page = sheet();
-      const chart = withBars(page);
-      ['0', '20', '40', '60'].forEach((text, at) => page.write(text, 84, 498 + 30 * at));
-      const names = ['Nord', 'West', 'Süd.', 'Ost.'].map((text, at) =>
-        page.write(text, 107 + offset + 50 * at, 488)
-      );
-      const sources = [
-        page.write('Quelle:', 60, 470),
-        page.write('Darstellung:', 290, 470),
-        page.write('Kraftfahrtamt', 60, 460),
-        page.write('Statistikstelle', 290, 460)
-      ];
-      const table = asTable(page, [...names, ...sources], [60, 460, 350, 496]);
-      const { plan } = page.gather();
-      return { plan, chart, table };
-    };
-    const { plan, chart } = made(0);
-    assert.equal(chart.text, '0 20 40 60 Nord West Süd. Ost.');
-    assert.deepEqual(rolesOf(plan).slice(1), [
-      'P Quelle: Kraftfahrtamt',
-      'P Darstellung: Statistikstelle'
-    ]);
-    // Words that stand beside the middle of the bars are the heads of a table.
-    const other = made(-14);
-    assert.ok(other.plan.children.includes(other.table));
+    withBars(page);
+    ['0', '20', '40', '60'].forEach((text, at) => page.write(text, 84, 498 + 30 * at));
+    const names = ['Nord', 'West'].map((text, at) => page.write(text, 107 + 50 * at, 488));
+    const sources = ['Quelle:', 'Amt'].map((text, at) => page.write(text, 107 + 50 * at, 470));
+    asTable(page, [...names, ...sources], [60, 460, 350, 496]);
+    const { plan } = page.gather();
+    assert.deepEqual(plan.pages[0].reasons, ['unsure-table']);
   });
 
   it('stays a table when the numbers stand in no axis, also with colored cells', () => {
