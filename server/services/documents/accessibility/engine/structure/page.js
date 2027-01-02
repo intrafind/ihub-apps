@@ -174,6 +174,16 @@ const isWhite = color => Boolean(color) && color.every(value => value > 246);
 const READ = 80;
 const isUnseen = ({ text, isUnder }) => Boolean(isUnder || text?.isInvisible);
 
+/** Whether a point lies in the area between these corners. */
+function isAmong(corners, x, y) {
+  let isIn = false;
+  corners.forEach(([x0, y0], at) => {
+    const [x1, y1] = corners[(at + 1) % corners.length];
+    if (y0 > y !== y1 > y && x < x0 + ((y - y0) / (y1 - y0)) * (x1 - x0)) isIn = !isIn;
+  });
+  return isIn;
+}
+
 /** White letters on white: nobody sees them. What was drawn last below a letter is its ground. */
 function dropWhite(glyphs, { all }) {
   const white = glyphs.filter(({ text }) => !text.isInvisible && isWhite(text.color));
@@ -201,7 +211,11 @@ function dropWhite(glyphs, { all }) {
     let ground = null;
     for (const shape of grounds) {
       if (shape.order > (glyph.text.order ?? Infinity)) continue;
-      const isBelow = isInside(shape.pageBox, (l + r) / 2, (b + t) / 2, 1);
+      const [x, y] = [(l + r) / 2, (b + t) / 2];
+      // The box of a turned white shape reaches further than the shape, over letters on a dark ground.
+      const isBelow =
+        isInside(shape.pageBox, x, y, 1) &&
+        (!shape.corners || !isWhite(shape.color) || isAmong(shape.corners, x, y));
       if (isBelow && (!ground || shape.order > ground.order)) ground = shape;
     }
     const isPlain = ground && !ground.isPicture && !ground.isShading && isWhite(ground.color);

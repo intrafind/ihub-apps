@@ -46,6 +46,7 @@ import { checkOldLayers } from './engine/oldLayer.js';
 import { readOldStructure } from './engine/oldStructure.js';
 import { dropRemains } from './engine/deletedObjects.js';
 import { removeUnused } from './engine/pdfObjects.js';
+import { sayPrintedValues } from './engine/printedValues.js';
 import { planStructure } from './engine/planStructure.js';
 import { freeOtherPages } from './engine/onePage.js';
 import { openPdf, readDocument } from './engine/readDocument.js';
@@ -371,6 +372,12 @@ export async function repairPdf(bytes, options = {}) {
     const withLoss = pagesWithLoss(pictures, plan);
     const withoutWords = await describe(plan, pages, describeFigures);
     sayMaps(withoutWords, plan, pages);
+    if (ofAuthor.size || withoutWords.length) {
+      const read = wordsByPage(readingView(plan, pages));
+      const wordless = withoutWords.filter(({ alt }) => !alt?.trim());
+      const besideOf = figure => read.get(pagesOf(figure)[0]) || '';
+      sayPrintedValues([...ofAuthor, ...wordless], plan, pages, besideOf);
+    }
     tellFieldsApart(plan, pages);
     const placed = placeAnnotations(plan, pages);
     onProgress({ step: 'write' });

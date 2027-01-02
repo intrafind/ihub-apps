@@ -56,7 +56,8 @@ export function lacksOf(answer, { near = '', facts = {} }) {
 
   if (isChart) {
     const isSaid = /\d/.test(description.replace(/(?:19|20)\d\d/g, ''));
-    if (!values.length && !isSaid) {
+    const isInFile = (facts.labels || []).some(({ isInField }) => isInField);
+    if (!values.length && !isSaid && !isInFile) {
       // The highest and the lowest bar are measured in the drawing, and are said.
       add(
         'all values of the chart; read them off the axis when no number is written there',

@@ -508,7 +508,7 @@ function checkedValues(values, { labels = [], legend = [] }) {
   if (wrong.length) isWhole = false;
   kept = kept.filter(value => !wrong.includes(value));
   // Where the file says itself which bar a number stands on, no value is lost.
-  if (kept.length) {
+  if (kept.length || own.some(({ isInField }) => isInField)) {
     const isOnlyOne = ({ series, category }) =>
       own.filter(other => other.series === series && other.category === category).length === 1;
     for (const label of own) {
@@ -1561,7 +1561,9 @@ export function wordsOf(content, picture = {}) {
   const description = tidy(answer.description);
   const whole = spelledOut(withoutBrokenEnd(description, words), words);
   const isUnbroken = withoutBrokenEnd(description, words) === description;
-  const say = answer.kind === 'chart' && !facts.diagram ? chartWords : contentWords;
+  // Values that the file ties to their names are said, whatever the model calls the picture.
+  const hasRows = (facts.labels || []).some(({ isInField }) => isInField);
+  const say = (answer.kind === 'chart' || hasRows) && !facts.diagram ? chartWords : contentWords;
   const spoken = taken => {
     const {
       alt: said,

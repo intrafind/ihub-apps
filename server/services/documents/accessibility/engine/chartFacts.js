@@ -30,6 +30,7 @@ import { blocksIn, diagramsIn, looseBoxesIn, partedBy } from './joinedBoxes.js';
 import { isLegendHeading, legendsIn, linesOf } from './legends.js';
 import { hasMoreAreas, pinsIn, placesIn } from './mapTexts.js';
 import { measuredBars } from './measuredBars.js';
+import { namedRows } from './namedRows.js';
 import { pyramidOf } from './pyramid.js';
 import { namesOfShares } from './rings.js';
 import { thinSlicesOf } from './thinSlices.js';
@@ -949,6 +950,12 @@ function factsOfOne(figure, page) {
     delete label.isAxis;
     Object.assign(label, { series, category: part, isInField: true });
   }
+  if (!isMap && !figure.isPicture && labels.every(({ isInField }) => !isInField)) {
+    const { rows: named, raised } = namedRows(labels, text => YEAR.test(text));
+    for (const { label, ...own } of named)
+      Object.assign(label, own, { isAxis: false, isInField: true });
+    for (const label of raised) labels.splice(labels.indexOf(label), 1);
+  }
   const single = bars.filter(({ isRect }) => isRect);
   // One year of a pyramid is thinner than any other bar.
   const rows = drawnOn.filter(
@@ -1154,7 +1161,7 @@ function ownersOf(texts, figures) {
  *   labels: Array<{ text: string, place: number[], isNumber: boolean, isAxis?: boolean,
  *   isSum?: boolean, isInField?: boolean, series?: string, category?: string }> }>}
  *   `notes`: from `notesIn`. `isDivided`: a map with more areas than names. `pins`: of a map, the numbers on pins that look like the signs of the legend, by its entries.
- *   `isInField`: a number in a field of a round table, with the names of its ring and its part.
+ *   `isInField`: a number in a field of a round table, or in the row of a name, with both names.
  *   `isOneOfSeveral`: another picture stands on the page, and `title` is that of this one alone.
  *   `diagram`: of boxes, from `diagramsIn`, with the texts outside of its boxes as `others`.
  *   `measured`: from `measuredBars`. `signColors`: of a map, the colors of the signs by their entries. `spots`: of a map, the places of its
