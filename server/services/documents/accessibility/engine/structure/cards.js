@@ -73,25 +73,3 @@ export function areCards(columns) {
     (lines, at) => at > 0 && hasTitle(lines, filled.toSpliced(at, 1).flat(), usual)
   );
 }
-
-const linesIn = ({ blocks }) => blocks.flatMap(({ lines = [] }) => lines);
-
-/**
- * A table of a page that is none: one address in each column, and each of its lines in a row of its
- * own.
- *
- * @param {Object} block
- * @returns {Object[]} Its texts column by column, or the block as it is.
- */
-export function cardsApart(block) {
-  if (block.kind !== 'table' || block.rows < FEWEST_LINES) return [block];
-  const { cells, columns } = block;
-  if (cells.some(cell => cell.rowSpan > 1 || linesIn(cell).length > 2)) return [block];
-  const own = Array.from({ length: columns }, (_, column) =>
-    cells.filter(cell => cell.column === column).sort((a, b) => a.row - b.row)
-  );
-  const isCut = own.flat().some(({ blocks }) => blocks.some(({ kind }) => kind !== 'text'));
-  const lines = own.map(column => column.flatMap(linesIn));
-  if (isCut || !areAddresses(lines)) return [block];
-  return own.flatMap(column => column.flatMap(({ blocks }) => blocks));
-}

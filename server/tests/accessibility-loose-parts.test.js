@@ -8,8 +8,6 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDict, PDFDocument, PDFName } from 'pdf-lib';
-import { namelessRows } from '../services/documents/accessibility/engine/namelessRows.js';
 import { gathererOf } from '../services/documents/accessibility/engine/readingView.js';
 import { allIn, repaired, textIn } from './helpers/repairedPdf.js';
 
@@ -179,19 +177,12 @@ describe('names left beside a table of numbers', () => {
     );
   };
 
-  it('become the names of its rows when each row has one', async () => {
-    const result = await planOf(draw(STREETS));
-    const [table] = tablesOf(result);
-    assert.deepEqual(
-      rowsOf(table),
-      STREETS.map((name, row) => [`TH ${name}`, ...DAYS[row].map(text => `TD ${text}`)])
-    );
-    assert.doesNotMatch(textsOf(result), /Cherry/);
-  });
-
-  it('stay texts when a row has none', async () => {
-    const result = await planOf(draw(STREETS.map((name, row) => (row === 2 ? '' : name))));
-    assert.match(textsOf(result), /Abbey Road/);
+  it('go to a person, whether each row has one or not', async () => {
+    for (const names of [STREETS, STREETS.map((name, row) => (row === 2 ? '' : name))]) {
+      const result = await planOf(draw(names));
+      assert.match(textsOf(result), /Abbey Road/);
+      assert.ok(result.reasons.includes('unsure-table'));
+    }
   });
 });
 
@@ -212,107 +203,9 @@ describe('a later part of a table without the names of its rows', () => {
   const second = times(9, [5, 15, 25, 35]);
   const named = list => list.map((values, at) => [STOPS[at], ...values]);
   const nameless = list => list.map(values => ['', ...values]);
-  const byId = table => new Map(allIn(table).map(node => [node.id, node]));
-  const namesOf = (table, text) => {
-    const cell = allIn(table).find(node => node.role === 'TD' && textIn(node) === text);
-    return (cell.headers || []).map(id => textIn(byId(table).get(id)));
-  };
-
-  it('has the names of the first part: a timetable with a head for each part', async () => {
-    const result = await planOf(page => {
-      rows(page, [['Bus', '101', '103', '105', '107']], 720, { isBold: true });
-      rows(page, named(first), 704);
-      rows(page, [['', '109', '111', '113', '115']], 612, { isBold: true });
-      rows(page, nameless(second), 596);
-    });
-    const [table, ...others] = tablesOf(result);
-    assert.equal(others.length, 0);
-    assert.deepEqual(namesOf(table, '9.13'), ['Station', '109']);
-    assert.deepEqual(namelessRows(result.plan, result.pages), []);
-    assert.ok(!result.reasons.includes('unsure-table'));
-  });
-
-  it('has the names of the first part and its own title: prices', async () => {
-    const result = await planOf(page => {
-      rows(page, [['Ticket', 'Child', 'Adult', 'Family', 'Group']], 720, {
-        isBold: true
-      });
-      rows(page, named(first), 704);
-      page.left('On Sundays', 60, 612);
-      rows(page, nameless(second), 596);
-    });
-    const [table, ...others] = tablesOf(result);
-    assert.equal(others.length, 0);
-    assert.deepEqual(namesOf(table, '9.13'), ['On Sundays', 'Station', 'Child']);
-    assert.ok(!result.reasons.includes('unsure-table'));
-  });
-
-  it('has the names of the first part when each of three parts is drawn as a table', async () => {
-    const result = await planOf(page => {
-      const ruled = (list, top, from) =>
-        list.forEach((cells, row) =>
-          cells.forEach((text, at) => {
-            if (at < from) return;
-            page.box(
-              COLUMNS[at] - 4,
-              top - 16 * row - 5,
-              (COLUMNS[at + 1] ?? 480) - COLUMNS[at],
-              16
-            );
-            page.left(text, COLUMNS[at], top - 16 * row, { isBold: !row && top === 720 });
-          })
-        );
-      ruled([['Ticket', 'Child', 'Adult', 'Family', 'Group'], ...named(first)], 720, 0);
-      page.left('On Sundays', 60, 606);
-      ruled(nameless(second), 580, 1);
-      page.left('With sauna', 60, 482);
-      ruled(nameless(times(10, [1, 11, 21, 31])), 456, 1);
-    });
-    const [table, ...others] = tablesOf(result);
-    assert.equal(others.length, 0);
-    assert.deepEqual(namesOf(table, '9.13'), ['On Sundays', 'Station', 'Child']);
-    assert.deepEqual(namesOf(table, '10.47'), ['With sauna', 'North Park', 'Group']);
-    assert.ok(!result.reasons.includes('unsure-table'));
-  });
-
-  it('says these names in the file, by the cells they stand in', async () => {
-    const result = await planOf(page => {
-      rows(page, [['Ticket', 'Child', 'Adult', 'Family', 'Group']], 720, {
-        isBold: true
-      });
-      rows(page, named(first), 704);
-      page.left('On Sundays', 60, 612);
-      rows(page, nameless(second), 596);
-    });
-    const doc = await PDFDocument.load(result.bytes);
-    const elements = doc.context
-      .enumerateIndirectObjects()
-      .map(([, object]) => object)
-      .filter(object => object instanceof PDFDict && object.has(PDFName.of('S')));
-    const roleOf = object => object.lookup(PDFName.of('S')).decodeText();
-    const ids = new Map(
-      elements
-        .filter(object => object.has(PDFName.of('ID')))
-        .map(object => [object.lookup(PDFName.of('ID')).decodeText(), roleOf(object)])
-    );
-    const wanted = elements.flatMap(object => {
-      const own = object.lookup(PDFName.of('A'));
-      const names = own instanceof PDFDict && own.lookup(PDFName.of('Headers'));
-      return names ? [names.asArray().map(id => id.decodeText())] : [];
-    });
-    assert.equal(wanted.length, 20);
-    for (const names of wanted) {
-      assert.equal(names.length, 3);
-      for (const id of names) assert.equal(ids.get(id), 'TH');
-    }
-    const root = doc.catalog.lookup(PDFName.of('StructTreeRoot'));
-    const list = root.lookup(PDFName.of('IDTree')).lookup(PDFName.of('Names')).asArray();
-    const sorted = list.filter((_, at) => at % 2 === 0).map(id => id.asString());
-    assert.deepEqual(sorted, [...sorted].sort());
-    assert.equal(sorted.length, ids.size);
-  });
 
   for (const [what, list, title] of [
+    ['it has a title of its own', second, 'On Sundays'],
     ['it has one row less', second.slice(0, 4), 'On Sundays'],
     ['nothing tells it from the first part', second, '']
   ]) {
@@ -325,7 +218,6 @@ describe('a later part of a table without the names of its rows', () => {
         if (title) page.left(title, 60, 612);
         rows(page, nameless(list), title ? 596 : 624);
       });
-      assert.ok(!result.nodes.some(({ headers }) => headers));
       assert.ok(result.reasons.includes('unsure-table'));
     });
   }
@@ -387,41 +279,6 @@ describe('texts beside each other', () => {
       page.left('None', 220, 674, { size: 17 });
     });
     assert.equal(tablesOf(result).length, 1);
-  });
-
-  it('are read one after the other when their lines look like rows', async () => {
-    const places = [60, 220, 380];
-    const texts = [
-      [
-        'Postal address:',
-        'Office of the District',
-        'Waste Department',
-        'P.O. Box 10 03',
-        '12345 Sampletown'
-      ],
-      [
-        'Visitors:',
-        'Office of the District',
-        'Waste Department',
-        'Station Road 9',
-        '12345 Sampletown'
-      ],
-      [
-        'Opening hours:',
-        'Mon, Fri 9:00 to 12:00',
-        'Tue 9:00 to 12:00',
-        'Wed closed',
-        'Thu 9:00 to 15:00'
-      ]
-    ];
-    const result = await planOf(page => {
-      columns(page, texts, places, { top: 700 });
-      for (let row = 0; row < 5; row += 1)
-        for (const x of places) page.box(x - 4, 696 - 13 * row, 160, 13);
-    });
-    assert.equal(tablesOf(result).length, 0);
-    const text = textsOf(result).replace(/\s+/g, ' ');
-    assert.match(text, /P\.O\. Box 10 03 12345 Sampletown Visitors:.*Station Road 9/);
   });
 
   it('are still a table when the addresses are rows with a number', async () => {

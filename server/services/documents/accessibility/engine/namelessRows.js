@@ -39,8 +39,6 @@ function gridOf(table, textOf) {
 const numbersIn = row => row.filter(text => text && isNumeric(text)).length;
 const isNamed = ([first, ...row]) => isName(first) && numbersIn(row) >= FEWEST_NUMBERS;
 const isNameless = ([first, ...row]) => !first && numbersIn(row) >= FEWEST_NUMBERS;
-/** A later part can say which names of the first part count for it. */
-const hasNames = ({ children = [] }) => children.some(({ headers }) => headers?.length);
 /** Nothing but numbers, as many as the rows above have beside their names. */
 const isBare = (row, count) => row.length === count && row.every(text => text && isNumeric(text));
 
@@ -61,7 +59,7 @@ export function namelessRows(plan, pages) {
     const grid = gridOf(table, textOf);
     let [named, open] = [0, 0];
     for (const [at, row] of grid.entries()) {
-      open = isNameless(row) && !hasNames(rows[at]) ? open + 1 : 0;
+      open = isNameless(row) ? open + 1 : 0;
       if (isNamed(row)) named += 1;
       if (named >= FEWEST_ROWS && open >= FEWEST_ROWS) found.add(pageOf(rows[at]));
     }

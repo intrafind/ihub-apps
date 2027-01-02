@@ -289,8 +289,6 @@ export function nodeMaker(states, language) {
     const table_ = node('Table', { box: table.pageBox, children: [] });
     const groups = [];
     const taken = new Set();
-    // Cells of a later part say which names count for them.
-    const nodeOf = new Map();
     const byRow = new Map();
     for (const cell of cells) {
       if (!byRow.has(cell.row)) byRow.set(cell.row, []);
@@ -315,27 +313,22 @@ export function nodeMaker(states, language) {
           for (let x = 0; x < colSpan; x += 1) taken.add(`${row + y}/${column + x}`);
         }
         const isName = isGroup.has(cell) || Boolean(cell.isName);
-        const isHead =
-          (row < head.rows && !isName) ||
-          ((isAgain.has(row) || cell.isHead) && cell.blocks.length > 0);
+        const isHead = (row < head.rows && !isName) || (isAgain.has(row) && cell.blocks.length > 0);
         const isRowHead = isName || (!isHead && column < head.columns && cell.blocks.length > 0);
-        const made = cellNode(cell, {
-          role: isHead || isRowHead ? 'TH' : 'TD',
-          ...(isHead ? { scope: 'Column' } : isRowHead ? { scope: 'Row' } : {}),
-          ...(rowSpan > 1 ? { rowSpan } : {}),
-          ...(colSpan > 1 ? { colSpan } : {})
-        });
-        line.children.push(made);
-        if (cell.token) nodeOf.set(cell.token, made);
-        const names = (cell.headers || []).flatMap(token => nodeOf.get(token)?.id ?? []);
-        if (names.length) made.headers = names;
+        line.children.push(
+          cellNode(cell, {
+            role: isHead || isRowHead ? 'TH' : 'TD',
+            ...(isHead ? { scope: 'Column' } : isRowHead ? { scope: 'Row' } : {}),
+            ...(rowSpan > 1 ? { rowSpan } : {}),
+            ...(colSpan > 1 ? { colSpan } : {})
+          })
+        );
       }
       const isHead = row < head.rows;
       const isName = own.some(cell => isGroup.has(cell) || cell.isName);
-      const isPart = table.partRows?.includes(row);
       const before = groups.at(-1);
       // Names under each other, as of a group and its first part, begin one group.
-      if (before?.isHead !== isHead || isPart || (isName && !before.isName))
+      if (before?.isHead !== isHead || (isName && !before.isName))
         groups.push({ isHead, lines: [] });
       last(groups).lines.push(line);
       last(groups).isName = isName;

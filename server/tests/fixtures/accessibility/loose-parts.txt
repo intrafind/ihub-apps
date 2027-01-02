@@ -27,41 +27,33 @@ written: 44 tags 8d04393dc6
 
 #### are-read-one-after-the-other-when-their-lines-look-like-rows
 "This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
-page 1: no flag
+page 1: unsure-table
   P This page was made for a test and says nothing about any real place or person.
-  P Postal address:
-  P Office of the District
-  P Waste Department
-  P P.O. Box 10 03
-  P 12345 Sampletown
-  P Visitors:
-  P Office of the District
-  P Waste Department
-  P Station Road 9
-  P 12345 Sampletown
-  P Opening hours:
-  P Mon, Fri 9:00 to 12:00
-  P Tue 9:00 to 12:00
-  P Wed closed
-  P Thu 9:00 to 15:00
-written: 17 tags 604ac62c7d
+  Table
+    | *row Postal address: | Visitors: | Opening hours:
+    | *row Office of the District | Office of the District | Mon, Fri 9:00 to 12:00
+    | *row Waste Department | Waste Department | Tue 9:00 to 12:00
+    | *row P.O. Box 10 03 | Station Road 9 | Wed closed
+    | *row 12345 Sampletown | 12345 Sampletown | Thu 9:00 to 15:00
+written: 24 tags c760dbbc29
 
 #### become-the-names-of-its-rows-when-each-row-has-one
 "This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
 page 1: unsure-table
   P This page was made for a test and says nothing about any real place or person.
+  P Abbey Road Baker Street Cherry Lane Dover Street Elm Grove Field Way
   Table
-    | *row Abbey Road | 6 | 2 | 6 | 4
-    | *row Baker Street | 1 | 6 | 4 | 2
-    | *row Cherry Lane | 3 | 8 | 2 | 3
-    | *row Dover Street | 7 | 3 | 4 | 1
-    | *row Elm Grove | 1 | 6 | 4 | 2
-    | *row Field Way | 2 | 6 | 5 | 2
-written: 40 tags 9da6d2ab3c
+    | *row 6 | 2 | 6 | 4
+    | *row 1 | 6 | 4 | 2
+    | *row 3 | 8 | 2 | 3
+    | *row 7 | 3 | 4 | 1
+    | *row 1 | 6 | 4 | 2
+    | *row 2 | 6 | 5 | 2
+written: 35 tags eae4b4fb0d
 
 #### has-the-names-of-the-first-part-a-timetable-with-a-head-for
 "This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
-page 1: no flag
+page 1: unsure-table
   P This page was made for a test and says nothing about any real place or person.
   Table
     | * Bus | * 101 | * 103 | * 105 | * 107
@@ -70,17 +62,17 @@ page 1: no flag
     | *row Station | 8.10 | 8.20 | 8.30 | 8.40
     | *row Old Mill | 8.14 | 8.24 | 8.34 | 8.44
     | *row North Park | 8.18 | 8.28 | 8.38 | 8.48
-    |  | * 109 | * 111 | * 113 | * 115
+    |  | 109 | 111 | 113 | 115
     |  | 9.05 | 9.15 | 9.25 | 9.35
     |  | 9.09 | 9.19 | 9.29 | 9.39
     |  | 9.13 | 9.23 | 9.33 | 9.43
     |  | 9.17 | 9.27 | 9.37 | 9.47
     |  | 9.21 | 9.31 | 9.41 | 9.51
-written: 77 tags abdc63541c
+written: 77 tags b9488fecb0
 
 #### has-the-names-of-the-first-part-when-each-of-three-parts-is
 "This page was made for a test and says nothing about any real place or person.", en-GB, PDF/UA-1, font-embedded
-page 1: no flag
+page 1: unsure-table
   P This page was made for a test and says nothing about any real place or person.
   Table
     | * Ticket | * Child | * Adult | * Family | * Group
@@ -101,4 +93,4 @@ page 1: no flag
     |  | 10.09 | 10.19 | 10.29 | 10.39
     |  | 10.13 | 10.23 | 10.33 | 10.43
     |  | 10.17 | 10.27 | 10.37 | 10.47
-written: 107 tags 6620e9ec33
+written: 107 tags 3836afa166

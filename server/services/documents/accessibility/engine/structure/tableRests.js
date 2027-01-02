@@ -10,7 +10,7 @@
 import { around, last, leastOf, median, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { columnsOver, partsOf, placesIn } from './tableNames.js';
-import { joinTitles, partDays, partValues, takePage, takePart } from './tableParts.js';
+import { joinTitles, partDays, partValues, takePart } from './tableParts.js';
 import { isNumeric } from './textTable.js';
 
 const linesIn = ({ blocks }) => blocks.flatMap(({ lines = [] }) => lines);
@@ -226,16 +226,14 @@ function spreadOverShares(table) {
  * The blocks of a page with the rests of its tables in them.
  *
  * @param {Object[]} blocks
- * @param {number[]} sheet - The box of the page.
  */
-export function gatherRests(blocks, sheet) {
-  const result = blocks.flatMap(block => {
-    if (block.kind !== 'table') return [block];
+export function gatherRests(blocks) {
+  const result = [...blocks];
+  for (const block of blocks.filter(({ kind }) => kind === 'table')) {
     partDays(block);
     joinTitles(block);
     partValues(block);
-    return [block, ...takePage(block, sheet)];
-  });
+  }
   // From below: a part that has taken the next one goes to the table above as a whole.
   for (let index = result.length - 1; index >= 0; index -= 1) {
     if (result[index].kind !== 'table') continue;

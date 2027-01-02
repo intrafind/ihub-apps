@@ -124,12 +124,9 @@ describe('the number of the page below a table', () => {
       middle('15', 295, y - away);
     };
 
-  it('is no row of it', async () => {
-    const { tables, texts } = await marked(towns({ step: 12, away: 14 }));
-    assert.equal(tables.length, 1);
-    assert.ok(tables[0].every(row => row.length === 4 && row.every(Boolean)));
-    assert.ok(!tables[0].flat().includes('15'));
-    assert.ok(texts.every(text => text !== '15') || texts.at(-1) === '15');
+  it('goes to a person when it came out as a row of it', async () => {
+    const { reasons } = await marked(towns({ step: 12, away: 14 }));
+    assert.ok(reasons.includes('unsure-table'));
   });
 });
 

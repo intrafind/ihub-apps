@@ -3,15 +3,14 @@
 
 /**
  * What a table is made of when it was read: columns glued together that the days of a calendar
- * part, an inner title cut by the lines between the columns, the number of the page taken for the
- * last row, and a second part below an inner title that has lost the names of its columns.
+ * part, an inner title cut by the lines between the columns, values of several columns in one cell,
+ * and a second part below an inner title that has lost the names of its columns.
  *
  * @module services/documents/accessibility/engine/structure/tableParts
  */
 import { around, last, leastOf, lineOf, median, mostOf } from './glyphs.js';
 import { headOf } from './nodes.js';
 import { columnsOver, partsOf, placesIn } from './tableNames.js';
-import { isNumeric } from './textTable.js';
 
 const linesIn = ({ blocks }) => blocks.flatMap(({ lines = [] }) => lines);
 const isPlain = cell => cell.blocks.every(({ kind }) => kind === 'text');
@@ -127,41 +126,6 @@ export function joinTitles(table) {
     };
     table.cells = table.cells.filter(cell => !row.includes(cell)).concat(title);
   }
-}
-
-const PAGE = /^[-–—]?\s?\d{1,4}\s?[-–—]?$/;
-
-/** The number of the page below the last row, which fell into one of the columns. */
-export function takePage(table, sheet) {
-  const rows = rowsIn(table);
-  if (table.isDrawn || rows.length < 4 || table.columns < 2) return [];
-  const filled = last(rows).filter(({ blocks }) => blocks.length);
-  const bases = rows.map(row => leastOf(row.flatMap(linesIn).map(({ base }) => base)));
-  const [line, ...more] = filled.flatMap(linesIn);
-  const isPage =
-    filled.length === 1 &&
-    !more.length &&
-    line &&
-    PAGE.test(line.text.trim()) &&
-    line.base < sheet[1] + 0.12 * (sheet[3] - sheet[1]) &&
-    // A sum alone is no number of a page: the rows before it say more than one thing.
-    rows.at(-2).filter(({ blocks }) => blocks.length).length > 1;
-  if (!isPage) return [];
-  // In the step of the rows, and in line with its column, it can be a value.
-  const steps = bases.slice(1, -1).map((base, at) => bases[at] - base);
-  const column = table.cells
-    .filter(cell => cell.column === filled[0].column && cell.colSpan === 1 && cell !== filled[0])
-    .flatMap(linesIn)
-    .filter(({ text }) => isNumeric(text));
-  const isInLine = column.some(
-    ({ u0, u1, size }) =>
-      Math.abs(u1 - line.u1) < 0.15 * size || Math.abs(u0 + u1 - line.u0 - line.u1) < 0.2 * size
-  );
-  if (isInLine && bases.at(-2) - bases.at(-1) < 1.3 * median(steps)) return [];
-  table.cells = table.cells.filter(({ row }) => row < rows.length - 1);
-  table.rows -= 1;
-  table.box = boxOf(table.cells.flatMap(linesIn));
-  return [{ ...filled[0].blocks[0], page: table.page }];
 }
 
 /** An amount, with a sign of any currency or unit behind it. */
