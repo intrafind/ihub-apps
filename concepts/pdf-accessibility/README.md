@@ -332,6 +332,7 @@ Four kinds of tests, from cheap to dear.
 
 1. **Made-up PDFs** in `server/tests/accessibility-*.test.js`. Each rule has pages that it must change, and pages that look alike and
    that it must leave alone. They run with every pull request.
+   `accessibility-golden.test.js` also compares what is heard of about 240 small PDFs with what was accepted before.
 2. **Open development files.** Published PDFs of authorities, outside of this repository. Everybody who writes rules may look at them.
    Numbers on them only show that nothing got worse.
 3. **Files that are only counted.** Random published PDFs, to see how often a rule changes something at all.
@@ -388,7 +389,8 @@ Most rules of the past were written for one file. Switched off one by one, many 
 3. **Look for the step that made the fault.** Mend it there. Do not add a step that corrects an earlier one.
 4. **Write it with both kinds of tests:** pages that must change, and pages that look alike and must not.
 5. **Count again on unseen files:** pages better, pages worse, flags more, flags fewer. Look at each changed page, or at a random
-   sample of 30.
+   sample of 30. `scripts/compare-pdf-repairs.mjs` compares two versions of the repair on a folder of PDFs, see
+   [`docs/run-testing.md`](../../docs/run-testing.md).
 6. **Put the count into the commit message and the pull request.** Without a count the rule does not go in.
 
 A rule goes out again when it changes no page on a new unseen set, or makes as many pages worse as better. Its detector may
