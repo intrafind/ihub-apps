@@ -29,7 +29,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { seedE2eContents } from '../../config/e2e-contents.mjs';
 import { removeDisposableContents } from '../../config/e2e-fresh-contents.mjs';
-import { applyChange } from './changes.mjs';
+import { applyChange, copyTools, toolsFolderOf } from './changes.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const args = process.argv.slice(2);
@@ -100,10 +100,14 @@ if (setup === 'full') {
     skills: ['docx', 'xlsx', 'pdf', 'pptx', 'files', 'web-artifacts'],
     delegation: 'normal'
   });
+  copyTools(path.join(root, 'server', 'defaults', 'tools'), at());
   for (const change of changes) applyChange(at(), change);
 }
 
-const server = spawn(process.execPath, [path.join(root, 'server', 'server.js')], {
+// The server takes its tool descriptions from the copy, see `tool-texts.mjs`.
+const toolTexts = new URL('./tool-texts.mjs', import.meta.url).href;
+const before = setup === 'full' ? ['--import', toolTexts] : [];
+const server = spawn(process.execPath, [...before, path.join(root, 'server', 'server.js')], {
   cwd: path.join(root, 'server'),
   stdio: 'inherit',
   env: {
@@ -113,7 +117,8 @@ const server = spawn(process.execPath, [path.join(root, 'server', 'server.js')],
     CONTENTS_DIR: at(),
     HOST: '127.0.0.1',
     PORT: port,
-    LLM_DEBUG_DUMP_ALL: '1'
+    LLM_DEBUG_DUMP_ALL: '1',
+    HARNESS_TOOLS_DIR: toolsFolderOf(at())
   }
 });
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.kill(signal));

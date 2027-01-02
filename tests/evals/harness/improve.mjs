@@ -187,8 +187,9 @@ const asText = content =>
  * provider does not take messages in OpenAI's form.
  */
 export function exampleOf(record, dumps) {
+  // Only while it ran: the next run may have the same words.
   const from = Date.parse(record.startedAt);
-  const to = from + (record.seconds + 30) * 1000;
+  const to = Date.parse(record.endedAt);
   const request = dumps
     .filter(dump => dump.at >= from && dump.at <= to && Array.isArray(dump.body?.messages))
     .filter(({ body }) =>

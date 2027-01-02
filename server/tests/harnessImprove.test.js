@@ -1,10 +1,17 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyChange, problemsOf, targetsOf } from '../../tests/evals/harness/changes.mjs';
+import {
+  applyChange,
+  copyTools,
+  problemsOf,
+  targetsOf,
+  toolsFolderOf
+} from '../../tests/evals/harness/changes.mjs';
 import {
   causeOf,
   decide,
@@ -31,14 +38,14 @@ describe('the texts the improvement loop may change', () => {
   beforeEach(() => {
     contents = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-changes-'));
     fs.mkdirSync(path.join(contents, 'apps'));
-    fs.mkdirSync(path.join(contents, 'tools'));
+    fs.mkdirSync(toolsFolderOf(contents));
     const write = (file, value) =>
       fs.writeFileSync(path.join(contents, file), JSON.stringify(value));
     write('apps/harness-assistant.json', {
       description: { en: 'For people', de: 'Für Menschen' },
       system: { en: 'Be brief. Be kind.', de: 'Sei kurz. Sei nett.' }
     });
-    write('tools/search.json', {
+    write('harness-tools/search.json', {
       name: { en: 'Search', de: 'Suche' },
       description: { en: 'Finds pages', de: 'Findet Seiten' },
       parameters: { properties: { query: { description: { en: 'Words', de: 'Wörter' } } } }
@@ -72,6 +79,31 @@ describe('the texts the improvement loop may change', () => {
     const targets = targetsOf(contents);
     expect(targets.get(`${APP}.en`)).toBe('Cost: $& 5. Be kind.');
     expect(targets.get(`${APP}.de`)).toBe('Sei kurz. Sei nett.\nPrüfe es.');
+  });
+
+  it('reach the server, which reads the tools it ships in place', () => {
+    const root = path.resolve(import.meta.dirname, '../..');
+    const shipped = path.join(root, 'server/defaults/tools');
+    fs.rmSync(toolsFolderOf(contents), { recursive: true });
+    copyTools(shipped, contents);
+    const target = 'tools/delegate.json#description';
+    applyChange(contents, {
+      edits: ['en', 'de'].map(language => ({
+        target: `${target}.${language}`,
+        old: '',
+        new: 'A new sentence.'
+      }))
+    });
+    const code = `import('${root}/server/services/tools/shippedToolDefinitions.js').then(m =>
+      console.log(m.readShippedToolDefinitions(['delegate']).get('delegate').description.en))`;
+    const read = env =>
+      execFileSync(
+        process.execPath,
+        ['--import', `${root}/tests/evals/harness/tool-texts.mjs`, '-e', code],
+        { encoding: 'utf8', env: { ...process.env, ...env } }
+      );
+    expect(read({ HARNESS_TOOLS_DIR: toolsFolderOf(contents) })).toContain('A new sentence.');
+    expect(read({ HARNESS_TOOLS_DIR: '' })).not.toContain('A new sentence.');
   });
 
   it('refuse a change that is unclear, too long, in one language or about a test task', () => {
@@ -169,7 +201,12 @@ describe('the improvement loop', () => {
   it('turns a right run into an example with every message before the answer', () => {
     const startedAt = '2027-01-02T01:00:00.000Z';
     const at = Date.parse(startedAt);
-    const record = run('a', 1, { startedAt, seconds: 20, attempt: 1, model: 'm' });
+    const record = run('a', 1, {
+      startedAt,
+      endedAt: '2027-01-02T01:00:20.000Z',
+      attempt: 1,
+      model: 'm'
+    });
     const ask = { role: 'user', content: [{ type: 'text', text: 'Do a\n\nFiles' }] };
     const call = { role: 'assistant', tool_calls: [{ id: '1' }] };
     const result = { role: 'tool', tool_call_id: '1', content: 'found' };
@@ -178,7 +215,7 @@ describe('the improvement loop', () => {
       { at: at + 9000, body: { messages: [ask, call, result], tools: [{ type: 'function' }] } },
       { at: at + 12000, body: { messages: [{ role: 'user', content: 'Name this chat' }] } },
       // The same task in its next attempt.
-      { at: at + 90000, body: { messages: [ask, call, result, call, result] } }
+      { at: at + 21000, body: { messages: [ask, call, result, call, result] } }
     ];
     expect(exampleOf(record, dumps)).toMatchObject({
       tools: [{ type: 'function' }],
@@ -196,6 +233,8 @@ describe('the improvement loop', () => {
       expect(known.has(JSON.stringify(task.files))).toBe(false);
       known.add(JSON.stringify(task.files));
     }
+    const held = tasksOf('held').map(task => task.prompt);
+    for (const task of tasksOf('practice-2')) expect(held).not.toContain(task.prompt);
     expect(() => tasksOf('practice-0')).toThrow(/Unknown split/);
   });
 });

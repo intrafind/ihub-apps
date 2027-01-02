@@ -84,11 +84,12 @@ async function work() {
     } catch (error) {
       result = { answer: '', files: [], steps: [], error: error.message, seconds: 0 };
     }
+    const endedAt = new Date().toISOString();
     const checks = checkOutput(task, result);
     fs.mkdirSync(out, { recursive: true });
     fs.writeFileSync(
       record,
-      `${JSON.stringify({ task: task.id, kind: task.kind, split: task.split, lane, attempt, config, startedAt, prompt: promptOf(task), ...result, checks }, null, 1)}\n`
+      `${JSON.stringify({ task: task.id, kind: task.kind, split: task.split, lane, attempt, config, startedAt, endedAt, prompt: promptOf(task), ...result, checks }, null, 1)}\n`
     );
     const missed = checks.results.filter(check => !check.passed).map(check => check.name);
     console.log(

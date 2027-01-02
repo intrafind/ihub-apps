@@ -8,6 +8,9 @@
  * A change is `{ reason, edits: [{ target, old, new }] }`. A target is a file of the contents
  * folder and the place in it: `apps/harness-assistant.json#system.en`,
  * `tools/delegate.json#description.de`. An empty `old` appends to the text.
+ *
+ * iHub reads its own tools from `server/defaults/tools/`, not from the contents folder. The
+ * harness works on a copy of them (`copyTools`), which `tool-texts.mjs` gives to the server.
  */
 
 import fs from 'node:fs';
@@ -17,6 +20,17 @@ export const APP_FILE = 'apps/harness-assistant.json';
 /** A change states one idea. Longer texts also cost every request of a small model its room. */
 export const MAX_ADDED_CHARS = 600;
 const LANGUAGES = ['en', 'de'];
+const TOOLS = 'harness-tools';
+
+/** The copy of the shipped tools in a contents folder; `copyTools` makes it. */
+export const toolsFolderOf = contents => path.join(contents, TOOLS);
+export function copyTools(shipped, contents) {
+  fs.cpSync(shipped, toolsFolderOf(contents), { recursive: true });
+}
+const fileOf = (contents, file) =>
+  file.startsWith('tools/')
+    ? path.join(toolsFolderOf(contents), path.basename(file))
+    : path.join(contents, file);
 
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 
@@ -41,9 +55,9 @@ export function targetsOf(contents) {
   };
   // Of the app only its instructions: its description is for the person who picks an app.
   add(APP_FILE, { system: readJson(path.join(contents, APP_FILE)).system });
-  for (const name of fs.readdirSync(path.join(contents, 'tools')).sort()) {
+  for (const name of fs.readdirSync(toolsFolderOf(contents)).sort()) {
     if (!name.endsWith('.json')) continue;
-    add(`tools/${name}`, readJson(path.join(contents, 'tools', name)));
+    add(`tools/${name}`, readJson(fileOf(contents, `tools/${name}`)));
   }
   return targets;
 }
@@ -93,7 +107,7 @@ export function problemsOf(change, targets, tasks = []) {
 export function applyChange(contents, change) {
   for (const edit of change.edits) {
     const [file, at] = edit.target.split('#');
-    const full = path.join(contents, file);
+    const full = fileOf(contents, file);
     const json = readJson(full);
     const keys = at.split('.');
     const last = keys.pop();

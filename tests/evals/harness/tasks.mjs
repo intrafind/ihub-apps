@@ -1138,8 +1138,9 @@ export function tasksOf(split = 'dev') {
   if (split.endsWith('.json')) return ownTasks(split);
   const practice = Number(/^practice-([1-9]\d{0,5})$/.exec(split)?.[1] ?? 0);
   if (practice > 0) {
+    // Never in the words of the held tasks: those would no longer be unseen.
     return SEEDED.map(make => {
-      const task = make(practice % 2 === 1 ? 'dev' : 'held', practice * 1000);
+      const task = make('dev', practice * 1000);
       return { ...task, split, id: `${task.kind}-${split}` };
     });
   }
