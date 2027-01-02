@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin search index</title>
+<!-- Static mockup for concepts/ihub-in-ifinder-search. Standalone: edit this file directly.
+     Tailwind v3 play CDN; dark mode is shown with a .dark wrapper (iHub itself uses data-theme="dark"). -->
+<script src="https://cdn.tailwindcss.com/3.4.16" integrity="sha384-mS5Uq7sE90lgbBDN8xgf34ibEgbZo4gB3tfLY40ZRle+M188BQw8onzNHg6GUZaA" crossorigin="anonymous"></script>
+<script>
+tailwind.config = {
+  darkMode: 'class',
+  theme: { extend: {
+    fontFamily: {
+      sans: ['Inter', 'ui-sans-serif', 'system-ui', 'Segoe UI', 'Roboto', 'Arial', 'sans-serif'],
+      ifs: ['LatoLatinWeb', 'Lato', 'Arial', 'Helvetica', 'sans-serif']
+    },
+    colors: { ifs: {
+      primary: 'hsl(130 48% 35%)', 'primary-hover': 'hsl(130 48% 32%)', 'primary-light': 'hsl(127 29% 94%)',
+      title: 'hsl(220 86% 33%)', visited: 'hsl(272 71% 39%)',
+      g25: 'hsl(210 9% 98%)', g50: 'hsl(210 9% 96%)', g100: 'hsl(210 7% 89%)', g200: 'hsl(207 7% 73%)',
+      g500: 'hsl(213 8% 45%)', g600: 'hsl(212 10% 40%)', g700: 'hsl(214 10% 27%)', g900: 'hsl(210 14% 9%)',
+      info: 'hsl(195 66% 35%)', 'info-light': 'hsl(197 70% 96%)', focus: 'hsl(198 70% 35%)'
+    } }
+  } }
+};
+</script>
+<style>
+  /* Annotation pins: magenta so they never read as product UI. */
+  .pin{position:absolute;z-index:60;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:9999px;background:#c026d3;color:#fff;font:700 11px/1 Inter,Arial,sans-serif;box-shadow:0 0 0 2px #fff,0 1px 3px rgba(0,0,0,.3)}
+  .pin-inline{position:static;display:inline-flex;margin-right:8px;flex:none}
+  /* <dialog open> is used for dialogs (non-modal in a static mockup): drop the UA box so Tailwind classes decide. */
+  dialog{position:relative;inset:auto;margin:0;padding:0;border:0;color:inherit;max-width:none;max-height:none}
+  mark{background:transparent;color:inherit;font-weight:600}
+  .ifs mark{background:hsl(55 100% 85%);font-weight:400}
+</style>
+</head>
+<body class="bg-gray-200 font-sans text-gray-900 antialiased">
+<div class="max-w-[1232px] mx-auto px-6 py-8">
+  <header class="mb-6">
+    <p class="text-xs font-semibold uppercase tracking-wider text-fuchsia-700">S5 · iHub admin · /admin/search-index</p>
+    <h1 class="text-2xl font-semibold text-gray-900">Admin "Search index" page</h1>
+    <p class="text-sm text-gray-600 mt-1 max-w-3xl">Built from existing admin parts: sidebar item, section cards, <code>Switch</code>, radio cards, admin control borders (gray-500 / gray-400 dark for WCAG 1.4.11), <code>AdminSaveBar</code>. Light first, dark below.</p>
+  </header>
+  <h2 class="text-sm font-semibold text-gray-700 mb-2">S5a · Light</h2>
+  <div class="relative rounded-xl ring-1 ring-gray-300 dark:ring-gray-700 bg-gray-50 dark:bg-gray-950 flex overflow-hidden">
+    <!-- admin sidebar -->
+    <nav aria-label="Admin" class="w-56 flex-none bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 py-4 px-2 text-sm">
+      <p class="px-3 mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">Administration</p>
+      <p class="px-3 pt-2 pb-1 text-[0.6875rem] font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400">Content</p>
+      <a class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-transparent text-gray-700 dark:text-gray-300"><i data-i="squares-2x2" class="w-4 h-4"></i>Apps</a>
+      <a class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-transparent text-gray-700 dark:text-gray-300"><i data-i="folder" class="w-4 h-4"></i>Projects</a>
+      <p class="px-3 pt-3 pb-1 text-[0.6875rem] font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400">Integrations</p>
+      <a class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-transparent text-gray-700 dark:text-gray-300"><i data-i="bolt" class="w-4 h-4"></i>Integrations</a>
+      <a aria-current="page" class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-indigo-600 dark:border-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium"><i data-i="magnifying-glass" class="w-4 h-4"></i>Search index</a>
+      <a class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-transparent text-gray-700 dark:text-gray-300"><i data-i="key" class="w-4 h-4"></i>Credentials</a>
+      <p class="px-3 pt-3 pb-1 text-[0.6875rem] font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400">System</p>
+      <a class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-transparent text-gray-700 dark:text-gray-300"><i data-i="chart-bar" class="w-4 h-4"></i>Telemetry</a>
+      <a class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-transparent text-gray-700 dark:text-gray-300"><i data-i="server-stack" class="w-4 h-4"></i>System resources</a>
+    </nav>
+
+    <main class="flex-1 min-w-0">
+      <div class="px-8 py-7 space-y-6">
+        <!-- title -->
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">Search index</h1>
+            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400 max-w-2xl">Makes projects, their documents and apps findable in iFinder search. iFinder checks every hit against iHub's sharing.</p>
+          </div>
+          <span class="relative flex-none inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-medium bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300"><span aria-hidden="true" class="pin" style="left:-28px;top:3px">1</span><span class="w-2 h-2 rounded-full bg-green-600 dark:bg-green-400"></span>Running</span>
+        </div>
+
+        <!-- master + health -->
+        <section aria-labelledby="h-status" class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
+          <div class="flex items-start gap-4 px-5 py-4 border-b border-gray-200 dark:border-gray-700">
+            <button type="button" role="switch" aria-checked="true" aria-labelledby="h-status" class="relative inline-flex h-6 w-11 flex-none rounded-full border-2 border-transparent bg-indigo-600 mt-0.5"><span class="inline-block h-5 w-5 translate-x-5 rounded-full bg-white shadow"></span></button>
+            <div class="flex-1">
+              <h2 id="h-status" class="text-base font-semibold text-gray-900 dark:text-gray-100">Index iHub content in iFinder</h2>
+              <p class="text-sm text-gray-500 dark:text-gray-400">Turning this off stops sending. Documents already in iFinder stay until you remove them below.</p>
+            </div>
+          </div>
+          <div class="relative p-5">
+            <span aria-hidden="true" class="pin" style="left:-11px;top:24px">2</span>
+            <dl class="grid grid-cols-5 gap-3">
+              <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3.5">
+                <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Waiting to send</dt>
+                <dd class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">128</dd>
+                <dd class="mt-1 text-xs text-gray-600 dark:text-gray-400 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-green-600 dark:bg-green-400"></span>Normal</dd>
+              </div>
+              <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3.5">
+                <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Oldest waiting</dt>
+                <dd class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">4 min</dd>
+                <dd class="mt-1 text-xs text-gray-600 dark:text-gray-400 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-green-600 dark:bg-green-400"></span>Under 15 min</dd>
+              </div>
+              <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3.5">
+                <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Last sent</dt>
+                <dd class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">32 s</dd>
+                <dd class="mt-1 text-xs text-gray-600 dark:text-gray-400">ago · 1,204 today</dd>
+              </div>
+              <div class="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 p-3.5">
+                <dt class="text-xs font-medium text-amber-900 dark:text-amber-200">Failed, last 24 h</dt>
+                <dd class="mt-1 text-2xl font-semibold tabular-nums text-amber-900 dark:text-amber-200 inline-flex items-center gap-1.5"><i data-i="exclamation-triangle" class="w-5 h-5"></i>3</dd>
+                <dd class="mt-1 text-xs"><a href="#" class="font-medium text-amber-900 dark:text-amber-200 underline underline-offset-2">See failures</a></dd>
+              </div>
+              <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3.5">
+                <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Last full check</dt>
+                <dd class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">03:15</dd>
+                <dd class="mt-1 text-xs text-gray-600 dark:text-gray-400">today · 2 repaired</dd>
+              </div>
+            </dl>
+            <div class="relative mt-4 flex flex-wrap items-center gap-3">
+              <span aria-hidden="true" class="pin" style="left:-31px;top:6px">3</span>
+              <button class="inline-flex items-center gap-1.5 px-3 py-2 text-sm rounded-md border border-admin-control-border border-gray-500 dark:border-gray-400 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800"><i data-i="arrow-path" class="w-4 h-4"></i>Re-index all…</button>
+              <button class="inline-flex items-center gap-1.5 px-3 py-2 text-sm rounded-md border border-gray-500 dark:border-gray-400 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800"><i data-i="check-circle" class="w-4 h-4"></i>Run full check now</button>
+              <p class="text-xs text-gray-500 dark:text-gray-400">Re-indexing sends 18,412 documents again, at about 10 per second (about 31 min), then iFinder extracts them.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- entities -->
+        <section aria-labelledby="h-what" class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
+          <div class="px-5 py-4 border-b border-gray-200 dark:border-gray-700">
+            <h2 id="h-what" class="text-base font-semibold text-gray-900 dark:text-gray-100">What is indexed</h2>
+            <p class="text-sm text-gray-500 dark:text-gray-400">Turning a kind off removes all of its documents from iFinder.</p>
+          </div>
+          <ul class="divide-y divide-gray-100 dark:divide-gray-700">
+            <li class="flex items-start gap-4 px-5 py-3.5">
+              <button type="button" role="switch" aria-checked="true" aria-labelledby="e-prj" class="relative inline-flex h-5 w-9 flex-none rounded-full border-2 border-transparent bg-indigo-600 mt-0.5"><span class="inline-block h-4 w-4 translate-x-4 rounded-full bg-white shadow"></span></button>
+              <div class="flex-1"><p id="e-prj" class="text-sm font-medium text-gray-900 dark:text-gray-100">Projects and their documents</p><p class="text-sm text-gray-500 dark:text-gray-400">4,212 documents in 318 projects · found by project members</p></div>
+            </li>
+            <li class="flex items-start gap-4 px-5 py-3.5">
+              <button type="button" role="switch" aria-checked="true" aria-labelledby="e-app" class="relative inline-flex h-5 w-9 flex-none rounded-full border-2 border-transparent bg-indigo-600 mt-0.5"><span class="inline-block h-4 w-4 translate-x-4 rounded-full bg-white shadow"></span></button>
+              <div class="flex-1"><p id="e-app" class="text-sm font-medium text-gray-900 dark:text-gray-100">Apps</p><p class="text-sm text-gray-500 dark:text-gray-400">236 apps · name, description and starter prompts · found by users who may use them</p></div>
+            </li>
+            <li class="relative flex items-start gap-4 px-5 py-3.5">
+              <span aria-hidden="true" class="pin" style="left:-11px;top:14px">4</span>
+              <button type="button" role="switch" aria-checked="false" aria-labelledby="e-chat" aria-describedby="e-chat-warn" class="relative inline-flex h-5 w-9 flex-none rounded-full border-2 border-transparent bg-gray-200 dark:bg-gray-600 mt-0.5"><span class="inline-block h-4 w-4 rounded-full bg-white shadow"></span></button>
+              <div class="flex-1">
+                <p id="e-chat" class="text-sm font-medium text-gray-900 dark:text-gray-100">Chats <span class="ml-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300">Off</span> <span class="ml-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">Later: separate feature (D13)</span></p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Title and messages · found by the chat's owner only</p>
+                <div id="e-chat-warn" class="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2.5 text-sm text-amber-800 dark:text-amber-200">
+                  <i data-i="lock-closed" class="w-4 h-4 flex-none mt-0.5"></i>
+                  <p>Chat messages are stored as plain text in iFinder's index, outside iHub's encryption. Temporary chats, shared chat links and tool results are never sent. Users are told in the chat settings.</p>
+                </div>
+              </div>
+            </li>
+          </ul>
+          <p class="relative mx-5 mb-4 mt-1 flex items-start gap-2 text-xs text-gray-600 dark:text-gray-400"><i data-i="information-circle" class="w-4 h-4 flex-none"></i>Document text is encrypted in iHub. In iFinder it is stored like every other source. See "Projects: data protection".</p>
+        </section>
+
+        <!-- global -->
+        <section aria-labelledby="h-global" class="relative bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-5">
+          <span aria-hidden="true" class="pin" style="left:-11px;top:18px">5</span>
+          <h2 id="h-global" class="text-base font-semibold text-gray-900 dark:text-gray-100">Who finds projects shared with "Everyone"</h2>
+          <p class="text-sm text-gray-500 dark:text-gray-400">Projects shared with everyone or published in the catalog get this audience in iFinder.</p>
+          <fieldset class="mt-3 grid grid-cols-2 gap-3">
+            <legend class="sr-only">Audience for "Everyone"</legend>
+            <label for="g-all" class="flex gap-3 rounded-xl border border-gray-300 dark:border-gray-600 p-3.5">
+              <input id="g-all" type="radio" name="global" class="mt-0.5 w-4 h-4 flex-none accent-indigo-600">
+              <span><span class="block text-sm font-semibold text-gray-900 dark:text-gray-100">Everyone who can use iFinder</span><span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">iFinder's public token <code>S-1-1-0</code>. Includes guests and external accounts, if iFinder has any.</span></span>
+            </label>
+            <label for="g-grp" class="flex gap-3 rounded-xl border-2 border-indigo-600 dark:border-indigo-400 bg-indigo-50/60 dark:bg-indigo-900/20 p-3.5">
+              <input id="g-grp" type="radio" name="global" checked class="mt-0.5 w-4 h-4 flex-none accent-indigo-600">
+              <span class="flex-1 min-w-0"><span class="block text-sm font-semibold text-gray-900 dark:text-gray-100">Members of a directory group</span><span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">The same people iHub calls "everyone signed in".</span></span>
+            </label>
+          </fieldset>
+          <label for="g-dn" class="block mt-3 text-sm font-medium text-gray-700 dark:text-gray-300">Group</label>
+          <input id="g-dn" value="CN=All-Employees,OU=Groups,DC=corp,DC=example" class="mt-1 w-full px-3 py-2 border border-gray-500 dark:border-gray-400 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 font-mono text-sm">
+        </section>
+
+        <!-- connection -->
+        <section aria-labelledby="h-conn" class="relative bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-5">
+          <span aria-hidden="true" class="pin" style="left:-11px;top:18px">6</span>
+          <h2 id="h-conn" class="text-base font-semibold text-gray-900 dark:text-gray-100">Connection to iFinder</h2>
+          <div class="mt-3 grid grid-cols-2 gap-4">
+            <div><label for="c-url" class="block text-sm font-medium text-gray-700 dark:text-gray-300">iFinder address</label>
+              <input id="c-url" readonly value="https://search.example.com" class="mt-1 w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-900 text-gray-700 dark:text-gray-300 text-sm">
+              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">From Integrations › iFinder.</p></div>
+            <div><label for="c-inst" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Installation id</label>
+              <input id="c-inst" readonly value="ihub-acme-prod" class="mt-1 w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-900 text-gray-700 dark:text-gray-300 font-mono text-sm">
+              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Part of every document id. Cannot be changed.</p></div>
+            <div><label for="c-user" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Technical user (index write)</label>
+              <input id="c-user" value="svc-ihub-indexer" class="mt-1 w-full px-3 py-2 border border-gray-500 dark:border-gray-400 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm"></div>
+            <div><label for="c-sec" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Secret</label>
+              <div class="mt-1 flex gap-2"><input id="c-sec" type="password" value="xxxxxxxxxxxxxxxx" class="flex-1 px-3 py-2 border border-gray-500 dark:border-gray-400 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm"><button class="px-3 py-2 text-sm rounded-md border border-gray-500 dark:border-gray-400 text-gray-700 dark:text-gray-200">Replace</button></div>
+              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400 inline-flex items-center gap-1"><i data-i="lock-closed" class="w-3.5 h-3.5"></i>Stored encrypted. Can write any document in iFinder.</p></div>
+          </div>
+          <div class="mt-4 flex items-start gap-4">
+            <button class="flex-none inline-flex items-center gap-1.5 px-3 py-2 text-sm rounded-md border border-gray-500 dark:border-gray-400 text-gray-700 dark:text-gray-200"><i data-i="signal" class="w-4 h-4"></i>Test connection</button>
+            <ul class="text-sm space-y-1" aria-label="Test results">
+              <li class="flex items-center gap-2 text-gray-700 dark:text-gray-300"><i data-i="check-circle" class="w-4 h-4 text-green-700 dark:text-green-400"></i>Indexing API reachable, write permission granted</li>
+              <li class="flex items-center gap-2 text-gray-700 dark:text-gray-300"><i data-i="check-circle" class="w-4 h-4 text-green-700 dark:text-green-400"></i>iFinder asked iHub for permissions 6 min ago</li>
+              <li class="flex items-center gap-2 text-amber-800 dark:text-amber-200"><i data-i="exclamation-triangle" class="w-4 h-4"></i>Content extraction: no iHub document processed in 24 h. Ask the iFinder admin to enable the job.</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- for the iFinder admin -->
+        <section aria-labelledby="h-ifa" class="relative bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-5">
+          <span aria-hidden="true" class="pin" style="left:-11px;top:18px">7</span>
+          <h2 id="h-ifa" class="text-base font-semibold text-gray-900 dark:text-gray-100">For the iFinder administrator</h2>
+          <p class="text-sm text-gray-500 dark:text-gray-400">iFinder calls these two addresses. Each needs its own service account in iHub.</p>
+          <dl class="mt-3 divide-y divide-gray-100 dark:divide-gray-700 text-sm border border-gray-200 dark:border-gray-700 rounded-md">
+            <div class="flex items-center gap-3 px-3 py-2"><dt class="w-44 flex-none text-gray-600 dark:text-gray-400">Content (access service)</dt><dd class="flex-1 min-w-0 font-mono text-xs text-gray-900 dark:text-gray-100 truncate">https://ihub.example.com/api/search-index/documents/{docId}/content</dd><button class="p-1 text-gray-500 dark:text-gray-400" aria-label="Copy content address"><i data-i="document-duplicate" class="w-4 h-4"></i></button></div>
+            <div class="flex items-center gap-3 px-3 py-2"><dt class="w-44 flex-none text-gray-600 dark:text-gray-400">Permissions (retriever)</dt><dd class="flex-1 min-w-0 font-mono text-xs text-gray-900 dark:text-gray-100 truncate">https://ihub.example.com/api/search-index/principals/{userId}</dd><button class="p-1 text-gray-500 dark:text-gray-400" aria-label="Copy permissions address"><i data-i="document-duplicate" class="w-4 h-4"></i></button></div>
+          </dl>
+        </section>
+
+        <!-- danger -->
+        <section aria-labelledby="h-danger" class="relative rounded-lg border border-red-200 dark:border-red-800 bg-white dark:bg-gray-800 p-5 flex items-center justify-between gap-4">
+          <span aria-hidden="true" class="pin" style="left:-11px;top:18px">8</span>
+          <div><h2 id="h-danger" class="text-base font-semibold text-gray-900 dark:text-gray-100">Remove everything from iFinder</h2><p class="text-sm text-gray-500 dark:text-gray-400">Deletes all 18,412 iHub documents from iFinder. iHub keeps its data.</p></div>
+          <button class="flex-none px-3 py-2 text-sm rounded-md border border-red-300 dark:border-red-700 text-red-700 dark:text-red-300">Remove from iFinder…</button>
+        </section>
+      </div>
+      <!-- save bar -->
+      <div class="sticky bottom-0 bg-white/95 dark:bg-gray-900/95 border-t border-gray-200 dark:border-gray-700 px-8 py-3 flex items-center justify-between">
+        <span class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Unsaved changes</span>
+        <span class="flex gap-2"><button class="px-4 py-2 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200">Discard</button><button class="px-4 py-2 text-sm rounded-md bg-indigo-600 text-white">Save</button></span>
+      </div>
+    </main>
+  </div>
+
+  <h2 class="text-sm font-semibold text-gray-700 mt-8 mb-2">S5b · Dark (iHub sets data-theme="dark"; here a .dark wrapper)</h2>
+  <div class="dark">
+  <div class="relative rounded-xl ring-1 ring-gray-300 dark:ring-gray-700 bg-gray-50 dark:bg-gray-950 flex overflow-hidden">
+    <!-- admin sidebar -->
+    <nav aria-label="Admin" class="w-56 flex-none bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 py-4 px-2 text-sm">
+      <p class="px-3 mb-3 text-sm font-semibold text-gray-900 dark:text-gray-100">Administration</p>
+      <p class="px-3 pt-2 pb-1 text-[0.6875rem] font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400">Content</p>
+      <a class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-transparent text-gray-700 dark:text-gray-300"><i data-i="squares-2x2" class="w-4 h-4"></i>Apps</a>
+      <a class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-transparent text-gray-700 dark:text-gray-300"><i data-i="folder" class="w-4 h-4"></i>Projects</a>
+      <p class="px-3 pt-3 pb-1 text-[0.6875rem] font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400">Integrations</p>
+      <a class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-transparent text-gray-700 dark:text-gray-300"><i data-i="bolt" class="w-4 h-4"></i>Integrations</a>
+      <a aria-current="page" class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-indigo-600 dark:border-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium"><i data-i="magnifying-glass" class="w-4 h-4"></i>Search index</a>
+      <a class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-transparent text-gray-700 dark:text-gray-300"><i data-i="key" class="w-4 h-4"></i>Credentials</a>
+      <p class="px-3 pt-3 pb-1 text-[0.6875rem] font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400">System</p>
+      <a class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-transparent text-gray-700 dark:text-gray-300"><i data-i="chart-bar" class="w-4 h-4"></i>Telemetry</a>
+      <a class="flex items-center gap-2.5 px-3 py-2 rounded-md border-l-2 border-transparent text-gray-700 dark:text-gray-300"><i data-i="server-stack" class="w-4 h-4"></i>System resources</a>
+    </nav>
+
+    <main class="flex-1 min-w-0">
+      <div class="px-8 py-7 space-y-6">
+        <!-- title -->
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">Search index</h1>
+            <p class="mt-1 text-sm text-gray-600 dark:text-gray-400 max-w-2xl">Makes projects, their documents and apps findable in iFinder search. iFinder checks every hit against iHub's sharing.</p>
+          </div>
+          <span class="relative flex-none inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-medium bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300"><span class="w-2 h-2 rounded-full bg-green-600 dark:bg-green-400"></span>Running</span>
+        </div>
+
+        <!-- master + health -->
+        <section aria-labelledby="h-status-d" class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
+          <div class="flex items-start gap-4 px-5 py-4 border-b border-gray-200 dark:border-gray-700">
+            <button type="button" role="switch" aria-checked="true" aria-labelledby="h-status-d" class="relative inline-flex h-6 w-11 flex-none rounded-full border-2 border-transparent bg-indigo-600 mt-0.5"><span class="inline-block h-5 w-5 translate-x-5 rounded-full bg-white shadow"></span></button>
+            <div class="flex-1">
+              <h2 id="h-status-d" class="text-base font-semibold text-gray-900 dark:text-gray-100">Index iHub content in iFinder</h2>
+              <p class="text-sm text-gray-500 dark:text-gray-400">Turning this off stops sending. Documents already in iFinder stay until you remove them below.</p>
+            </div>
+          </div>
+          <div class="relative p-5">
+            
+            <dl class="grid grid-cols-5 gap-3">
+              <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3.5">
+                <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Waiting to send</dt>
+                <dd class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">128</dd>
+                <dd class="mt-1 text-xs text-gray-600 dark:text-gray-400 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-green-600 dark:bg-green-400"></span>Normal</dd>
+              </div>
+              <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3.5">
+                <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Oldest waiting</dt>
+                <dd class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">4 min</dd>
+                <dd class="mt-1 text-xs text-gray-600 dark:text-gray-400 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-green-600 dark:bg-green-400"></span>Under 15 min</dd>
+              </div>
+              <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3.5">
+                <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Last sent</dt>
+                <dd class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">32 s</dd>
+                <dd class="mt-1 text-xs text-gray-600 dark:text-gray-400">ago · 1,204 today</dd>
+              </div>
+              <div class="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 p-3.5">
+                <dt class="text-xs font-medium text-amber-900 dark:text-amber-200">Failed, last 24 h</dt>
+                <dd class="mt-1 text-2xl font-semibold tabular-nums text-amber-900 dark:text-amber-200 inline-flex items-center gap-1.5"><i data-i="exclamation-triangle" class="w-5 h-5"></i>3</dd>
+                <dd class="mt-1 text-xs"><a href="#" class="font-medium text-amber-900 dark:text-amber-200 underline underline-offset-2">See failures</a></dd>
+              </div>
+              <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3.5">
+                <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">Last full check</dt>
+                <dd class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-gray-100">03:15</dd>
+                <dd class="mt-1 text-xs text-gray-600 dark:text-gray-400">today · 2 repaired</dd>
+              </div>
+            </dl>
+            <div class="relative mt-4 flex flex-wrap items-center gap-3">
+              
+              <button class="inline-flex items-center gap-1.5 px-3 py-2 text-sm rounded-md border border-admin-control-border border-gray-500 dark:border-gray-400 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800"><i data-i="arrow-path" class="w-4 h-4"></i>Re-index all…</button>
+              <button class="inline-flex items-center gap-1.5 px-3 py-2 text-sm rounded-md border border-gray-500 dark:border-gray-400 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800"><i data-i="check-circle" class="w-4 h-4"></i>Run full check now</button>
+              <p class="text-xs text-gray-500 dark:text-gray-400">Re-indexing sends 18,412 documents again, at about 10 per second (about 31 min), then iFinder extracts them.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- entities -->
+        <section aria-labelledby="h-what-d" class="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
+          <div class="px-5 py-4 border-b border-gray-200 dark:border-gray-700">
+            <h2 id="h-what-d" class="text-base font-semibold text-gray-900 dark:text-gray-100">What is indexed</h2>
+            <p class="text-sm text-gray-500 dark:text-gray-400">Turning a kind off removes all of its documents from iFinder.</p>
+          </div>
+          <ul class="divide-y divide-gray-100 dark:divide-gray-700">
+            <li class="flex items-start gap-4 px-5 py-3.5">
+              <button type="button" role="switch" aria-checked="true" aria-labelledby="e-prj-d" class="relative inline-flex h-5 w-9 flex-none rounded-full border-2 border-transparent bg-indigo-600 mt-0.5"><span class="inline-block h-4 w-4 translate-x-4 rounded-full bg-white shadow"></span></button>
+              <div class="flex-1"><p id="e-prj-d" class="text-sm font-medium text-gray-900 dark:text-gray-100">Projects and their documents</p><p class="text-sm text-gray-500 dark:text-gray-400">4,212 documents in 318 projects · found by project members</p></div>
+            </li>
+            <li class="flex items-start gap-4 px-5 py-3.5">
+              <button type="button" role="switch" aria-checked="true" aria-labelledby="e-app-d" class="relative inline-flex h-5 w-9 flex-none rounded-full border-2 border-transparent bg-indigo-600 mt-0.5"><span class="inline-block h-4 w-4 translate-x-4 rounded-full bg-white shadow"></span></button>
+              <div class="flex-1"><p id="e-app-d" class="text-sm font-medium text-gray-900 dark:text-gray-100">Apps</p><p class="text-sm text-gray-500 dark:text-gray-400">236 apps · name, description and starter prompts · found by users who may use them</p></div>
+            </li>
+            <li class="relative flex items-start gap-4 px-5 py-3.5">
+              
+              <button type="button" role="switch" aria-checked="false" aria-labelledby="e-chat-d" aria-describedby="e-chat-warn-d" class="relative inline-flex h-5 w-9 flex-none rounded-full border-2 border-transparent bg-gray-200 dark:bg-gray-600 mt-0.5"><span class="inline-block h-4 w-4 rounded-full bg-white shadow"></span></button>
+              <div class="flex-1">
+                <p id="e-chat-d" class="text-sm font-medium text-gray-900 dark:text-gray-100">Chats <span class="ml-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300">Off</span> <span class="ml-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">Later: separate feature (D13)</span></p>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Title and messages · found by the chat's owner only</p>
+                <div id="e-chat-warn-d" class="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-3 py-2.5 text-sm text-amber-800 dark:text-amber-200">
+                  <i data-i="lock-closed" class="w-4 h-4 flex-none mt-0.5"></i>
+                  <p>Chat messages are stored as plain text in iFinder's index, outside iHub's encryption. Temporary chats, shared chat links and tool results are never sent. Users are told in the chat settings.</p>
+                </div>
+              </div>
+            </li>
+          </ul>
+          <p class="relative mx-5 mb-4 mt-1 flex items-start gap-2 text-xs text-gray-600 dark:text-gray-400"><i data-i="information-circle" class="w-4 h-4 flex-none"></i>Document text is encrypted in iHub. In iFinder it is stored like every other source. See "Projects: data protection".</p>
+        </section>
+
+        <!-- global -->
+        <section aria-labelledby="h-global-d" class="relative bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-5">
+          
+          <h2 id="h-global-d" class="text-base font-semibold text-gray-900 dark:text-gray-100">Who finds projects shared with "Everyone"</h2>
+          <p class="text-sm text-gray-500 dark:text-gray-400">Projects shared with everyone or published in the catalog get this audience in iFinder.</p>
+          <fieldset class="mt-3 grid grid-cols-2 gap-3">
+            <legend class="sr-only">Audience for "Everyone"</legend>
+            <label for="g-all-d" class="flex gap-3 rounded-xl border border-gray-300 dark:border-gray-600 p-3.5">
+              <input id="g-all-d" type="radio" name="global-d" class="mt-0.5 w-4 h-4 flex-none accent-indigo-600">
+              <span><span class="block text-sm font-semibold text-gray-900 dark:text-gray-100">Everyone who can use iFinder</span><span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">iFinder's public token <code>S-1-1-0</code>. Includes guests and external accounts, if iFinder has any.</span></span>
+            </label>
+            <label for="g-grp-d" class="flex gap-3 rounded-xl border-2 border-indigo-600 dark:border-indigo-400 bg-indigo-50/60 dark:bg-indigo-900/20 p-3.5">
+              <input id="g-grp-d" type="radio" name="global-d" checked class="mt-0.5 w-4 h-4 flex-none accent-indigo-600">
+              <span class="flex-1 min-w-0"><span class="block text-sm font-semibold text-gray-900 dark:text-gray-100">Members of a directory group</span><span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">The same people iHub calls "everyone signed in".</span></span>
+            </label>
+          </fieldset>
+          <label for="g-dn-d" class="block mt-3 text-sm font-medium text-gray-700 dark:text-gray-300">Group</label>
+          <input id="g-dn-d" value="CN=All-Employees,OU=Groups,DC=corp,DC=example" class="mt-1 w-full px-3 py-2 border border-gray-500 dark:border-gray-400 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 font-mono text-sm">
+        </section>
+
+        <!-- connection -->
+        <section aria-labelledby="h-conn-d" class="relative bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-5">
+          
+          <h2 id="h-conn-d" class="text-base font-semibold text-gray-900 dark:text-gray-100">Connection to iFinder</h2>
+          <div class="mt-3 grid grid-cols-2 gap-4">
+            <div><label for="c-url-d" class="block text-sm font-medium text-gray-700 dark:text-gray-300">iFinder address</label>
+              <input id="c-url-d" readonly value="https://search.example.com" class="mt-1 w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-900 text-gray-700 dark:text-gray-300 text-sm">
+              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">From Integrations › iFinder.</p></div>
+            <div><label for="c-inst-d" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Installation id</label>
+              <input id="c-inst-d" readonly value="ihub-acme-prod" class="mt-1 w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-gray-50 dark:bg-gray-900 text-gray-700 dark:text-gray-300 font-mono text-sm">
+              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Part of every document id. Cannot be changed.</p></div>
+            <div><label for="c-user-d" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Technical user (index write)</label>
+              <input id="c-user-d" value="svc-ihub-indexer" class="mt-1 w-full px-3 py-2 border border-gray-500 dark:border-gray-400 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm"></div>
+            <div><label for="c-sec-d" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Secret</label>
+              <div class="mt-1 flex gap-2"><input id="c-sec-d" type="password" value="xxxxxxxxxxxxxxxx" class="flex-1 px-3 py-2 border border-gray-500 dark:border-gray-400 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm"><button class="px-3 py-2 text-sm rounded-md border border-gray-500 dark:border-gray-400 text-gray-700 dark:text-gray-200">Replace</button></div>
+              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400 inline-flex items-center gap-1"><i data-i="lock-closed" class="w-3.5 h-3.5"></i>Stored encrypted. Can write any document in iFinder.</p></div>
+          </div>
+          <div class="mt-4 flex items-start gap-4">
+            <button class="flex-none inline-flex items-center gap-1.5 px-3 py-2 text-sm rounded-md border border-gray-500 dark:border-gray-400 text-gray-700 dark:text-gray-200"><i data-i="signal" class="w-4 h-4"></i>Test connection</button>
+            <ul class="text-sm space-y-1" aria-label="Test results">
+              <li class="flex items-center gap-2 text-gray-700 dark:text-gray-300"><i data-i="check-circle" class="w-4 h-4 text-green-700 dark:text-green-400"></i>Indexing API reachable, write permission granted</li>
+              <li class="flex items-center gap-2 text-gray-700 dark:text-gray-300"><i data-i="check-circle" class="w-4 h-4 text-green-700 dark:text-green-400"></i>iFinder asked iHub for permissions 6 min ago</li>
+              <li class="flex items-center gap-2 text-amber-800 dark:text-amber-200"><i data-i="exclamation-triangle" class="w-4 h-4"></i>Content extraction: no iHub document processed in 24 h. Ask the iFinder admin to enable the job.</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- for the iFinder admin -->
+        <section aria-labelledby="h-ifa-d" class="relative bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-5">
+          
+          <h2 id="h-ifa-d" class="text-base font-semibold text-gray-900 dark:text-gray-100">For the iFinder administrator</h2>
+          <p class="text-sm text-gray-500 dark:text-gray-400">iFinder calls these two addresses. Each needs its own service account in iHub.</p>
+          <dl class="mt-3 divide-y divide-gray-100 dark:divide-gray-700 text-sm border border-gray-200 dark:border-gray-700 rounded-md">
+            <div class="flex items-center gap-3 px-3 py-2"><dt class="w-44 flex-none text-gray-600 dark:text-gray-400">Content (access service)</dt><dd class="flex-1 min-w-0 font-mono text-xs text-gray-900 dark:text-gray-100 truncate">https://ihub.example.com/api/search-index/documents/{docId}/content</dd><button class="p-1 text-gray-500 dark:text-gray-400" aria-label="Copy content address"><i data-i="document-duplicate" class="w-4 h-4"></i></button></div>
+            <div class="flex items-center gap-3 px-3 py-2"><dt class="w-44 flex-none text-gray-600 dark:text-gray-400">Permissions (retriever)</dt><dd class="flex-1 min-w-0 font-mono text-xs text-gray-900 dark:text-gray-100 truncate">https://ihub.example.com/api/search-index/principals/{userId}</dd><button class="p-1 text-gray-500 dark:text-gray-400" aria-label="Copy permissions address"><i data-i="document-duplicate" class="w-4 h-4"></i></button></div>
+          </dl>
+        </section>
+
+        <!-- danger -->
+        <section aria-labelledby="h-danger-d" class="relative rounded-lg border border-red-200 dark:border-red-800 bg-white dark:bg-gray-800 p-5 flex items-center justify-between gap-4">
+          
+          <div><h2 id="h-danger-d" class="text-base font-semibold text-gray-900 dark:text-gray-100">Remove everything from iFinder</h2><p class="text-sm text-gray-500 dark:text-gray-400">Deletes all 18,412 iHub documents from iFinder. iHub keeps its data.</p></div>
+          <button class="flex-none px-3 py-2 text-sm rounded-md border border-red-300 dark:border-red-700 text-red-700 dark:text-red-300">Remove from iFinder…</button>
+        </section>
+      </div>
+      <!-- save bar -->
+      <div class="sticky bottom-0 bg-white/95 dark:bg-gray-900/95 border-t border-gray-200 dark:border-gray-700 px-8 py-3 flex items-center justify-between">
+        <span class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Unsaved changes</span>
+        <span class="flex gap-2"><button class="px-4 py-2 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200">Discard</button><button class="px-4 py-2 text-sm rounded-md bg-indigo-600 text-white">Save</button></span>
+      </div>
+    </main>
+  </div>
+  </div>
+  <section class="mt-6 bg-white rounded-xl ring-1 ring-gray-300 p-5">
+    <h2 class="text-sm font-semibold text-gray-900 mb-3">Annotations</h2>
+    <ol class="grid grid-cols-2 gap-x-8 gap-y-2.5 text-sm text-gray-700">
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">1</span><span>One overall state pill (Running, Paused, Not connected, Catching up) next to the title: the answer to "does it work?" before any number.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">2</span><span>Five health tiles (<code>dl</code>, label then value), plain words instead of metric names ("Waiting to send", not "outbox size"). Each value has a judgement line. Only a tile that needs action gets colour (amber fill + border + icon + link), never colour alone.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">3</span><span>"Re-index all…" is secondary with an ellipsis (it opens a confirmation) and says its cost in documents and time next to it. "Run full check now" triggers the reconciler.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">4</span><span>Chats are not part of the first delivery: a separate feature with its own concept (D13). Shown here for that later state. Chats: switch off by default, with the privacy text always visible (not in a tooltip) and tied to the switch by <code>aria-describedby</code>. With pseudonymized owners the switch is disabled and the box says why.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">5</span><span>The "Global" token choice (D3) in user words: who finds a project shared with Everyone. Radio cards, the group field below the cards.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">6</span><span>Connection: read-only fields look read-only (gray fill, gray-300 border); editable ones use the admin control border. The test shows one line per check, so "extraction job off" is visible here and not discovered by users.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">7</span><span>The two iHub addresses iFinder needs, with copy buttons: the iFinder admin is a different person and needs a handover.</span></li>
+      <li class="flex"><span aria-hidden="true" class="pin pin-inline">8</span><span>Destructive action in its own red-bordered card at the end, outline button, confirmation with the document count typed back.</span></li>
+    </ol>
+  </section>
+</div>
+
+<script>
+/* Heroicons v2 outline (MIT), inlined: <i data-i="name" class="w-4 h-4"></i> becomes an <svg>. */
+const ICONS = {"arrow-down-tray":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3\"/>","arrow-path":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99\"/>","arrow-top-right-on-square":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25\"/>","arrow-uturn-left":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3\"/>","bolt":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m3.75 13.5 10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75Z\"/>","chart-bar":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z\"/>","chat-bubble-left-right":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M20.25 8.511c.884.284 1.5 1.128 1.5 2.097v4.286c0 1.136-.847 2.1-1.98 2.193-.34.027-.68.052-1.02.072v3.091l-3-3c-1.354 0-2.694-.055-4.02-.163a2.115 2.115 0 0 1-.825-.242m9.345-8.334a2.126 2.126 0 0 0-.476-.095 48.64 48.64 0 0 0-8.048 0c-1.131.094-1.976 1.057-1.976 2.192v4.286c0 .837.46 1.58 1.155 1.951m9.345-8.334V6.637c0-1.621-1.152-3.026-2.76-3.235A48.455 48.455 0 0 0 11.25 3c-2.115 0-4.198.137-6.24.402-1.608.209-2.76 1.614-2.76 3.235v6.226c0 1.621 1.152 3.026 2.76 3.235.577.075 1.157.14 1.74.194V21l4.155-4.155\"/>","check-circle":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z\"/>","check":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m4.5 12.75 6 6 9-13.5\"/>","chevron-down":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m19.5 8.25-7.5 7.5-7.5-7.5\"/>","chevron-right":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m8.25 4.5 7.5 7.5-7.5 7.5\"/>","clock":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z\"/>","cloud-arrow-up":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 16.5V9.75m0 0 3 3m-3-3-3 3M6.75 19.5a4.5 4.5 0 0 1-1.41-8.775 5.25 5.25 0 0 1 10.233-2.33 3 3 0 0 1 3.758 3.848A3.752 3.752 0 0 1 18 19.5H6.75Z\"/>","cog-6-tooth":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z\"/>","command-line":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m6.75 7.5 3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0 0 21 18V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v12a2.25 2.25 0 0 0 2.25 2.25Z\"/>","document-duplicate":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 0 1-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 0 1 1.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 0 0-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 0 1-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 0 0-3.375-3.375h-1.5a1.125 1.125 0 0 1-1.125-1.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H9.75\"/>","document-text":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z\"/>","document":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z\"/>","ellipsis-horizontal":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM12.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0ZM18.75 12a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z\"/>","exclamation-triangle":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z\"/>","eye":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z\"/><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z\"/>","folder-open":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3.75 9.776c.112-.017.227-.026.344-.026h15.812c.117 0 .232.009.344.026m-16.5 0a2.25 2.25 0 0 0-1.883 2.542l.857 6a2.25 2.25 0 0 0 2.227 1.932H19.05a2.25 2.25 0 0 0 2.227-1.932l.857-6a2.25 2.25 0 0 0-1.883-2.542m-16.5 0V6A2.25 2.25 0 0 1 6 3.75h3.879a1.5 1.5 0 0 1 1.06.44l2.122 2.12a1.5 1.5 0 0 0 1.06.44H18A2.25 2.25 0 0 1 20.25 9v.776\"/>","folder":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h15A2.25 2.25 0 0 1 21.75 12v.75m-8.69-6.44-2.12-2.12a1.5 1.5 0 0 0-1.061-.44H4.5A2.25 2.25 0 0 0 2.25 6v12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9a2.25 2.25 0 0 0-2.25-2.25h-5.379a1.5 1.5 0 0 1-1.06-.44Z\"/>","globe-alt":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 21a9.004 9.004 0 0 0 8.716-6.747M12 21a9.004 9.004 0 0 1-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 0 1 7.843 4.582M12 3a8.997 8.997 0 0 0-7.843 4.582m15.686 0A11.953 11.953 0 0 1 12 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0 1 21 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0 1 12 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 0 1 3 12c0-1.605.42-3.113 1.157-4.418\"/>","inbox-stack":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m7.875 14.25 1.214 1.942a2.25 2.25 0 0 0 1.908 1.058h2.006c.776 0 1.497-.4 1.908-1.058l1.214-1.942M2.41 9h4.636a2.25 2.25 0 0 1 1.872 1.002l.164.246a2.25 2.25 0 0 0 1.872 1.002h2.092a2.25 2.25 0 0 0 1.872-1.002l.164-.246A2.25 2.25 0 0 1 16.954 9h4.636M2.41 9a2.25 2.25 0 0 0-.16.832V12a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 12V9.832c0-.287-.055-.57-.16-.832M2.41 9a2.25 2.25 0 0 1 .382-.632l3.285-3.832a2.25 2.25 0 0 1 1.708-.786h8.43c.657 0 1.281.287 1.709.786l3.284 3.832c.163.19.291.404.382.632M4.5 20.25h15A2.25 2.25 0 0 0 21.75 18v-2.625c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125V18a2.25 2.25 0 0 0 2.25 2.25Z\"/>","information-circle":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z\"/>","key":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M15.75 5.25a3 3 0 0 1 3 3m3 0a6 6 0 0 1-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1 1 21.75 8.25Z\"/>","link":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244\"/>","lock-closed":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z\"/>","magnifying-glass":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z\"/>","paper-clip":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m18.375 12.739-7.693 7.693a4.5 4.5 0 0 1-6.364-6.364l10.94-10.94A3 3 0 1 1 19.5 7.372L8.552 18.32m.009-.01-.01.01m5.699-9.941-7.81 7.81a1.5 1.5 0 0 0 2.112 2.13\"/>","pencil-square":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10\"/>","play":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z\"/>","plus":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M12 4.5v15m7.5-7.5h-15\"/>","server-stack":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M5.25 14.25h13.5m-13.5 0a3 3 0 0 1-3-3m3 3a3 3 0 1 0 0 6h13.5a3 3 0 1 0 0-6m-16.5-3a3 3 0 0 1 3-3h13.5a3 3 0 0 1 3 3m-19.5 0a4.5 4.5 0 0 1 .9-2.7L5.737 5.1a3.375 3.375 0 0 1 2.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 0 1 .9 2.7m0 0a3 3 0 0 1-3 3m0 3h.008v.008h-.008v-.008Zm0-6h.008v.008h-.008v-.008Zm-3 6h.008v.008h-.008v-.008Zm0-6h.008v.008h-.008v-.008Z\"/>","share":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186Zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185Z\"/>","shield-check":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z\"/>","signal":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9.348 14.652a3.75 3.75 0 0 1 0-5.304m5.304 0a3.75 3.75 0 0 1 0 5.304m-7.425 2.121a6.75 6.75 0 0 1 0-9.546m9.546 0a6.75 6.75 0 0 1 0 9.546M5.106 18.894c-3.808-3.807-3.808-9.98 0-13.788m13.788 0c3.808 3.807 3.808 9.98 0 13.788M12 12h.008v.008H12V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z\"/>","sparkles":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z\"/>","squares-2x2":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z\"/>","trash":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0\"/>","user-group":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z\"/>","users":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z\"/>","view-columns":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125Z\"/>","x-mark":"<path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M6 18 18 6M6 6l12 12\"/>"};
+document.querySelectorAll('i[data-i]').forEach(el => {
+  const p = ICONS[el.dataset.i];
+  if (!p) { console.warn('missing icon', el.dataset.i); return; }
+  el.outerHTML = '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="' + (el.dataset.w || '1.5') + '" stroke="currentColor" aria-hidden="true" class="' + el.className + '">' + p + '</svg>';
+});
+</script>
+</body>
+</html>
