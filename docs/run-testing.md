@@ -388,6 +388,36 @@ By hand, without a pull request, the title comes from `PR_TITLE`:
 PR_TITLE="test: more goldens" node scripts/check-test-only-diff.js --base origin/main
 ```
 
+## The repair of PDFs
+
+`server/tests/accessibility-golden.test.js` repairs about 240 small PDFs and compares what a person hears with what was accepted before. Run it before and after each change of `server/services/documents/accessibility/`. It is part of `npm run test:quick`.
+
+```bash
+npm run test:pdf-repair           # compare
+npm run test:pdf-repair:accept    # accept what is heard now; look at the git diff before you commit it
+```
+
+Each folder in `server/tests/fixtures/accessibility/` holds the PDFs, and the text file beside it what was accepted:
+
+- The first line has the title, the language, the PDF/UA claim and the repairs of the fonts.
+- Each page has its flags, then each text with its role. In a table `*` is a head, `*row` the name of a row, `2w` a cell over two columns and `2h` one over two rows.
+- `written` changes with any tag or attribute of the new file, also when the words stay the same.
+
+**Answers of a model.** `<case>.answers.json` holds what a model or a text recognition said: `pictures` (found by page and place), `looks` (for each page the answers of its first and second look) and `scans`. A look names blocks by their words, such as `block: Costs` or `line: Rent`. A step that fits nothing any more is refused, and the text shows it.
+
+**Add a case.** Put a PDF into a folder and accept it. Draw it yourself: files of customers and authorities do not belong in the repository.
+
+**Files outside of the repository.** This compares two versions of the repair, for example before and after a clean-up:
+
+```bash
+git worktree add ../before <commit>
+ln -s "$PWD/node_modules" ../before/node_modules
+ln -s "$PWD/server/node_modules" ../before/server/node_modules
+node scripts/compare-pdf-repairs.mjs ../before . <folder with PDFs> --out=<folder>
+```
+
+It lists lost words, lost flags and new flags first, then each changed page. It ends with 1 when a word or a flag is lost. With `--out` the records are kept, and the next run repairs only with the version that changed. `--sample=50` takes 50 files, and `--max-pages=40` leaves out longer ones. No model and no text recognition run.
+
 ## Side by side
 
 `server/tests/golden/sideBySide.mjs` runs two implementations on the same input and writes their reports and records next to each other. It is made for comparing a legacy workflow with its rebuild.

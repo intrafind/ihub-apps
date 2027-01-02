@@ -1,0 +1,29 @@
+#### gives-three-names-in-one-wide-cell-to-their-three-columns
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | * Age | *  | * men | * women | * all
+    | *row 40 |  | 410 | 427 | 444
+    | *row 41 |  | 423 | 440 | 457
+    | *row 42 |  | 436 | 453 | 470
+    | *row 43 |  | 449 | 466 | 483
+    | *row 44 |  | 462 | 479 | 496
+    | *row 45 |  | 475 | 492 | 509
+    | *row 46 |  | 488 | 505 | 522
+written: 52 tags 064215b302
+
+#### keeps-the-head-the-first-row-and-the-last-one-in-the-table
+"going on", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * No | * Task | * State
+    | *row 1 | Open the library on Sunday, as the council wants it to be |
+    | *row 2 | Plant trees along the river, as the council wants it to be |
+    | *row 3 | Repair the old bridge, as the council wants it to be |
+    | *row 4 | Build a playground, as the council wants it to be |
+    | *row 5 | Write a plan for the heat, as the council wants it to be |
+    | *row 6 | Ask the young people, as the council wants it to be |
+  LI+1 done
+  LI+1 going on
+  LI+1 planned
+written: 45 tags 53141890d8

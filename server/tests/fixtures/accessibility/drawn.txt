@@ -1,0 +1,17 @@
+#### agenda-of-a-council
+"Invitation to the meeting of the council", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Invitation to the meeting of the council
+  P The council meets on Tuesday at six in the evening in the town hall.
+  Table
+    | * TOP | * Subject
+    | 1. | Opening of the meeting
+    | 2. | Finding that the council was invited in time and can decide
+    | 3. | Report of the mayor
+    | 4. | Questions of the residents Paper 2026/74
+    | 5. | Plan for the new houses at the mill pond, with the answers to all letters that came in, and the decision about the draft Paper 2026/75
+    | 6. | Money for the repair of the bridge over the brook Paper 2026/76
+    | 7. | Request of two members of the council to plant more trees along the main street Paper 2026/77
+    | 8. | End of the public part
+  P Everybody may listen to the public part of the meeting.
+written: 42 tags 6a00f8506a

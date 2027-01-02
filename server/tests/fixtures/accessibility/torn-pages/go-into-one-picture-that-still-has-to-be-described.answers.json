@@ -1,0 +1,16 @@
+{
+  "looks": {
+    "0": [
+      {
+        "harm": "misleads",
+        "charts": [
+          {
+            "blocks": ["block: 347 421", "block: 310 384", "block: North South East West"]
+          }
+        ],
+        "verdict": "wrong"
+      },
+      "right"
+    ]
+  }
+}

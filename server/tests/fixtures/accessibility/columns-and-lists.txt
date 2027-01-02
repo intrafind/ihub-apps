@@ -1,0 +1,11 @@
+#### entries-in-larger-letters-are-no-headings-and-i-is-a
+"Was wir berichten", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Was wir berichten
+  P a. Die Kosten des letzten Jahres, geordnet nach:
+  LI+1 i. Löhnen und Gehältern;
+  LI+1 ii. Mieten;
+  LI+1 iii. Energie;
+  LI+1 iv. allen anderen Kosten
+  P Im Jahr 1900 wurde der alte Weg am Fluss von den Leuten aus dem Ort neu gebaut. Im Jahr 1901 wurde der alte Platz am Fluss von den Leuten aus dem Ort neu gebaut. Im Jahr 1902 wurde der alte Markt am Fluss von den Leuten aus dem Ort neu gebaut. Im Jahr 1903 wurde der alte Hafen am Fluss von den Leuten aus dem Ort neu gebaut. Im Jahr 1904 wurde der alte Garten am Fluss von den Leuten aus dem Ort neu gebaut. Im Jahr 1905 wurde der alte Turm am Fluss von den Leuten aus dem Ort neu gebaut. Im Jahr 1906 wurde der alte Brunnen am Fluss von den Leuten aus dem Ort neu gebaut. Im Jahr 1907 wurde der alte Steg am Fluss von den Leuten aus dem Ort neu gebaut.
+written: 17 tags 43317b0aa8

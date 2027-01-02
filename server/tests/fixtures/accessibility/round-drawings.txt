@@ -1,0 +1,52 @@
+#### are-all-said-by-the-color-of-the-pin-and-the-legend
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure 120 45 18 310 64 77 25 93 Plans that have begun Plans that are done {alt: What the office did. Numbers on the signs of the map: Plans that have begun: 120, 310, 25. Plans that are done: 45, 18, 64, 77, 93.}
+  P Map 1: New homes in the plans of the town
+written: 4 tags 1532b28676
+
+#### are-not-sorted-when-most-numbers-stand-without-a-pin
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure 120 45 18 310 64 77 25 93 11 12 14 16 Plans that have begun Plans that are done
+  P Map 1: New homes in the plans of the town
+written: 4 tags 24daf7ce05
+
+#### are-whole-words-and-stay-with-their-rings-in-one-picture
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure Start Growth Change Tradeand industry Information services Technical planning 2 13 0 1 3 4 0 8 5 {alt: Values (Technical planning / Information services / Trade and industry): Start 0 / 1 / 2; Change 5 / 4 / 0; Growth 8 / 3 / 13.}
+written: 3 tags fef0496d5d
+
+#### is-never-said-to-have-a-part-in-a-color-that-was-measured
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: silent-text
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure NorthamEasthamWesthamSouthamMidhamOverhamless than 10 eurosmore than 10 euros {alt: What the office did. Color of the area at the name: more than 10 euros: Northam. The map has more colored areas than names: the color is that of the area at the name, and other parts of the region can have another one. Also in the legend: less than 10 euros.}
+  P Map 1: Rents in the districts
+written: 4 tags 914d7bc894
+
+#### is-no-matter-when-each-name-has-one-area
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: silent-text
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure NorthamEasthamWesthamSouthamMidhamOverhammore than 10 eurosless than 10 euros {alt: What the office did. Classes: more than 10 euros: Northam. Also in the legend: less than 10 euros.}
+  P Map 1: Rents in the districts
+written: 4 tags 82df08b82b
+
+#### keep-the-unit-of-a-number-on-their-circle
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure Ownenergy 35 % 45%
+written: 3 tags ced6b3ca9c
+
+#### lead-to-the-first-box-on-their-way
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure Applicant Town office County
+written: 3 tags 70f11c87cb

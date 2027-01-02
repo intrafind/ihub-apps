@@ -1,0 +1,20 @@
+{
+  "looks": {
+    "0": [
+      {
+        "harm": "misleads",
+        "tables": [
+          {
+            "id": "block: Persons",
+            "headRows": 1,
+            "headColumns": 1,
+            "asText": "no",
+            "apart": [9]
+          }
+        ],
+        "verdict": "wrong"
+      },
+      "right"
+    ]
+  }
+}

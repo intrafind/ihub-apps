@@ -1,0 +1,11 @@
+{
+  "looks": {
+    "0": [
+      {
+        "verdict": "wrong",
+        "order": ["block: City of Example, annual repo", "block: City of Example, annual repo"]
+      },
+      "right"
+    ]
+  }
+}

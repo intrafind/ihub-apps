@@ -1,0 +1,11 @@
+#### keeps-the-title-block-as-text-beside-the-drawn-emblem-in-it
+"The trunks are fixed with posts of wood that are driven into the ground on both sides, and with a rope of coconut fibre", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text, unsure-table
+  P The trunks are fixed with posts of wood that are driven into the ground on both sides, and with a rope of coconut fibre that is laid around them several times before it is tied up.
+  Table
+    | *row Plan of the trunks |
+    | *row Number of the sheet | Office for rivers
+    | *row Scale of the plan | Office for rivers
+    | *row Drawn by | Office for rivers
+    | *row Checked by | Office for rivers
+written: 20 tags 7d758ce003

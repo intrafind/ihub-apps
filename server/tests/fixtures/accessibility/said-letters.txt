@@ -1,0 +1,48 @@
+#### asks-a-person-where-two-glyphs-say-f-and-nothing-tells-what
+"case", de-DE, PDF/UA-1, tags of the author
+page 1: unreadable-text
+  Table
+    | * fsher | * fish | * fner
+    | fsher | fish | fner
+    | fsher | fish | fner
+    | fsher | fish | fner
+    | fsher | fish | fner
+    | fsher | fish | fner
+    | fsher | fish | fner
+    | fsher | fish | fner
+    | fsher | fish | fner
+    | fsher | fish | fner
+    | fsher | fish | fner
+    | fsher | fish | fner
+written: 52 tags 9acf1008e0
+
+#### make-whole-sentences-and-no-headings-inside-of-them
+"The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by", en-GB, PDF/UA-1, font-embedded
+page 1: read-from-scan
+  P The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town The budget (plan) of the year 2022 is set as follows by our town
+written: 2 tags c49aab5529
+
+#### puts-a-word-together-that-is-drawn-with-its-end-first
+"Performer", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Performer
+  P Line 0 of a text to read Line 1 of a text to read Line 2 of a text to read Line 3 of a text to read Line 4 of a text to read Line 5 of a text to read
+written: 4 tags 48ea40529f
+
+#### says-fi-where-the-font-calls-a-glyph-so-and-the-file-says
+"case", de-DE, PDF/UA-1, text-of-characters
+page 1: no flag
+  Table
+    | * fisher | * fish | * finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+    | fisher | fish | finer
+written: 52 tags 79936d382c

@@ -1,0 +1,189 @@
+#### are-one-figure-with-their-names-their-scale-and-their
+"Verkehr in der Altstadt", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Verkehr in der Altstadt
+  P Legende
+  P Annahmen
+  P Straßen für Autos und
+  P Das neue
+  P Parkhaus am Hafen ist geöffnet.
+  P Fahrräder
+  P Fußgängerzone
+  P Häfen
+  P Alter
+  P Markt
+  P 0 100 200 300 m
+  P Quelle: Stadt
+written: 14 tags a2fbb809f2
+
+#### can-be-made-of-years-and-those-are-no-axis
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  Figure 172546
+  LI+1 2011
+  LI+1 2012
+  LI+1 2013
+written: 9 tags d0e79c20e5
+
+#### completes-a-column-of-names-and-the-numbers-of-an-axis-but
+"Wohin die Menschen im letzten Jahr gezogen sind und warum", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  P Wohin die Menschen im letzten Jahr gezogen sind und warum
+  Figure geschiedenverwitwetledigverheiratet und zusammenlebend mit Kindern unter 6andere Gründe0102030
+  P % aller Befragten, die 2017 geantwortet haben
+written: 4 tags d3a92987d2
+
+#### gives-each-chart-its-own-part-of-a-legend-that-stands-in
+"Gruppe 0", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  Figure 3 2 1 Gruppe 0 Gruppe 1
+  Figure 3 2 1 Gruppe 2 Gruppe 3
+written: 3 tags 2c0e864e55
+
+#### has-the-names-under-its-bars-when-they-came-out-as-a-table
+"Quelle: Darstellung:", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  Figure 6040200NordWestSüd.Ost.
+  Caption Quelle: Darstellung:
+  P Kraftfahrtamt Statistikstelle
+written: 4 tags b1d69818a9
+
+#### is-a-figure-when-it-is-drawn-from-lines-only
+"Die Zahl der Anträge steigt seit dem Jahr 2008 fast ohne Pause.", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  Figure 2010200820132018300
+  P Die Zahl der Anträge steigt seit dem Jahr 2008 fast ohne Pause.
+written: 3 tags 4b5b6234fe
+
+#### is-a-figure-when-pieces-of-one-pile-are-as-long-as-their
+"89,9 446.00000000000006 fällig", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  P 89,9 446.00000000000006 fällig
+  P 32,6 413.40000000000003 fällig
+  P 49,3 364.1 fällig
+  Figure 64,1 300 fällig
+written: 5 tags 5debceb86e
+
+#### is-one-figure-when-a-name-stands-at-it
+"Antrag stellen Antrag prüfen Bescheid geben", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  Figure Antrag stellen Antrag prüfen Bescheid geben
+  P Abbildung 2: Der Weg eines Antrags
+written: 3 tags 2cc5f5c91c
+
+#### keeps-a-table-beside-it-that-has-lines-of-its-own
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text, unreadable-text
+  Figure 20 10 0 30
+  Table
+    | * Jahr | * Zahl
+    | 2008 | 36
+    | 2013 | 36
+    | 2018 | 27
+written: 17 tags 8d0f7e84ca
+
+#### keeps-a-table-beside-it-that-has-only-level-lines-where-the
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text, unreadable-text
+  Figure 3020100
+  P Jahr
+  P 2008
+  P 2013
+  P 2018
+  P Zahl
+  P 36
+  P 36
+  P 27
+written: 10 tags 4573815038
+
+#### leaves-cards-with-texts-alone-that-stand-in-a-row-like-bars
+"Messe 0 in Leipzig", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Messe 0 in Leipzig
+  P seit 2000
+  P 05
+  P Messe 1 in Leipzig
+  P seit 2001
+  P 15
+  P Messe 2 in Leipzig
+  P seit 2002
+  P 25
+  P Messe 3 in Leipzig
+  P seit 2003
+  P 35
+written: 13 tags 5d0094f6ef
+
+#### makes-two-figures-of-two-charts-that-came-as-one-each-with
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  Figure 504030201060
+  Figure 514131211161
+written: 3 tags aee60e00bd
+
+#### puts-the-numbers-names-and-the-legend-of-a-chart-into-its
+"Abb. 3: Besuche im Jahr", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  P Abb. 3: Besuche im Jahr
+  P Besuche nach Monaten
+  P 101 Mio. Euro (siehe die Abbildung).
+  Figure 100 50 0 Mai Juni Juli August Erwachsene mit Karte Kinder und Jugendliche bis zum Alter von 17
+  P Quelle: eigene Zählung
+  P Im Sommer kommen mehr Menschen als im Winter.
+written: 7 tags 06830f9886
+
+#### take-a-legend-that-stands-far-away-when-it-explains-their
+"Entwicklung der Einwohner Abnahme", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P Entwicklung der Einwohner Abnahme
+  Table
+    | *row unter 2% | (12)
+    | *row 2% und mehr | (22)
+    | *row Zunahme unter 2% | (42)
+    | *row 2% und mehr | (52)
+  Caption Quelle: Stadt
+written: 30 tags a7ddd3a8c2
+
+#### take-all-names-and-shares-in-the-frame-of-a-pie-that-is-a
+"Anteile der Noten im Land", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Anteile der Noten im Land
+  P sehr gut und vieles andere
+  P befriedigend 35 %
+  P mangelhaft gut
+  P 45 %
+  P ausreichend 20 %
+written: 7 tags 3bc1c2c14b
+
+#### takes-no-name-from-a-paragraph-over-the-headings
+"Die Gründe nach dem Alter der Befragten", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  P Die Gründe nach dem Alter der Befragten
+  P Zuzug
+  Figure 0 20 40
+  P 18 bis 24 Jahre
+  P 25 bis 29 Jahre
+  P ab 30 Jahre
+  P Wegzug
+  Figure 0 20 40
+  Figure 0 20 40
+  Figure 0 20 40
+  Figure 0 20 40
+  Figure 0 20 40
+written: 13 tags 7400c94cc0
+
+#### takes-the-name-of-the-axis-and-the-bars-that-were-left-out
+"Anzahl der Besuche", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  Figure 0 50 Mio. Euro 100 Anzahl der Besuche
+written: 2 tags 3eff6202c5
+
+#### with-level-bars-over-an-axis-is-one-picture-with-its-names
+"Wohnungen nach Art der Nutzung", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P Wohnungen nach Art der Nutzung
+  Table
+    | *row Alle 49 |  |  | 46 |  |
+    | *row Neue 74 | 21 |  |  |  |
+    | *row 0 1 2 |  | 3 |  | 4 | 5
+    | *row Die meisten Wohnungen werden vermietet. |  |  |  |  |
+written: 39 tags 5b5c66cb09

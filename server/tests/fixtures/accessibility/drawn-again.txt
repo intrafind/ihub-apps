@@ -1,0 +1,11 @@
+#### are-read-once
+"Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und hat dazu alle Vereine im Ort zu einem Treffen eingeladen. Der Bericht liegt im Rathaus aus und steht bis zum Herbst auch auf der Seite der Stadt.
+written: 2 tags ee13d3de49
+
+#### are-read-once-12
+"Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Die Gemeinde prüft seit dem Frühjahr, ob der alte Platz am Fluss als Hafen und Markt für kleine Boote zu nutzen ist, und hat dazu alle Vereine im Ort zu einem Treffen eingeladen. Der Bericht liegt im Rathaus aus und steht bis zum Herbst auch auf der Seite der Stadt.
+written: 2 tags 6bad3b7209

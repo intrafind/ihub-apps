@@ -1,0 +1,28 @@
+{
+  "looks": {
+    "1": [
+      {
+        "harm": "misleads",
+        "verdict": "wrong",
+        "roles": [
+          {
+            "id": "block: Opening hours",
+            "role": "LI",
+            "level": 1
+          },
+          {
+            "id": "block: All parks are open from sunr",
+            "role": "LI",
+            "level": 2
+          },
+          {
+            "id": "block: The city looks after many pa",
+            "role": "H2",
+            "level": 0
+          }
+        ]
+      },
+      "right"
+    ]
+  }
+}

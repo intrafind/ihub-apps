@@ -1,0 +1,92 @@
+#### are-read-one-after-the-other
+"This statute comes into force on the day after it has been made known.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P This statute comes into force on the day after it has been made known.
+  P Martin Brookfield Chairman of the general assembly
+  P Christel Waterman Managing director
+  P The statute can be seen in the town hall during the usual hours.
+written: 5 tags 3afc4dd651
+
+#### count-as-headings-of-what-stands-below-them
+"Visitors of the museum", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Visitors of the museum
+  P The museum counts its visitors every day, and the numbers of the last years are shown here by month and by the kind of ticket that they have bought. Most of them come in summer, and only a few in the weeks of the winter.
+  P In the old building
+  Table
+    | * Month | * Adults | * Children
+    | *row May | 1237 | 311
+    | *row June | 1274 | 322
+  P In the new building
+  Table
+    | * Month | * Adults | * Children
+    | *row May | 1274 | 322
+    | *row June | 1348 | 344
+  P In the garden
+  Table
+    | * Month | * Adults | * Children
+    | *row May | 1311 | 333
+    | *row June | 1422 | 366
+  H1 In the tower
+  Table
+    | * Month | * Adults | * Children
+    | *row May | 1348 | 344
+    | *row June | 1496 | 388
+  H1 In the barn
+  Table
+    | * Month | * Adults | * Children
+    | *row May | 1385 | 355
+    | *row June | 1570 | 410
+  H1 In the mill
+  Table
+    | * Month | * Adults | * Children
+    | *row May | 1422 | 366
+    | *row June | 1644 | 432
+  P The rooms of house 1 are open from ten in the morning.
+  P The rooms of house 2 are open from ten in the morning.
+  P The rooms of house 3 are open from ten in the morning.
+  P The rooms of house 4 are open from ten in the morning.
+  P The rooms of house 5 are open from ten in the morning.
+  P The rooms of house 6 are open from ten in the morning.
+written: 105 tags b69b071f34
+
+#### is-read-row-by-row
+"The plan of the association for the year is", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The plan of the association for the year is
+  Table
+    | *row 3h in the budget: | *row for the income | 18.075.800 Euro
+    | *row for the expenses | 17.783.550 Euro
+    | *row surplus | 292.250 Euro
+    | *row 2h in the assets: | *row for the receipts | 5.145.750 Euro
+    | *row for the payments | 5.145.750 Euro
+  P and the members have agreed to it in their last meeting of the year.
+written: 22 tags eea30b7a5c
+
+#### says-a-zero-among-amounts-and-before-a-currency
+"The budget of the town is changed as follows", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The budget of the town is changed as follows
+  Table
+    | *  | * so far | * more | * less | * and now
+    | *  | * in the plan | * by | * by | * in all
+    | *  | * Euro | * Euro | * Euro | * Euro
+    | * 1 | * 2 | * 3 | * 4 | * 5
+    | *row Income | 30.356.200 | 551.400 | 394.600 | 30.513.000
+    | *row Expenses | 32.841.600 | 1.078.300 | 21.800 | 33.898.100
+    | *row Other income | 0 | O | 0 | 0
+    | *row Investments | 1.417.300 | 301.800 | 12.000 | 1.707.100
+    | *row Loans | 2.212.300 | 18.000 | 303.800 | 1.926.500
+  P § 2
+  P The loans for the investments of the town are not changed by this statute.
+  P The sum of the loans is set to 0 Euro, and the office O is closed.
+written: 65 tags 018efa4452
+
+#### says-the-number-behind-the-whole-entry
+"Notice on the election of the state parliament in October 813", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Notice on the election of the state parliament in October 813
+  P Order of the town on the opening of the shops in the centre 815
+  P Accounts of the last year 819
+  P Invitation to the council 821
+written: 5 tags ddc5a31ff0

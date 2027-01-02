@@ -1,0 +1,45 @@
+#### goes-on-below-a-picture-before-it-reads-the-end-of-the
+"Der Garten am Fluss ist seit dem Frühjahr wieder offen. Viele Menschen kommen am Wochenende mit dem Rad oder zu Fuß und", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  P Der Garten am Fluss ist seit dem Frühjahr wieder offen. Viele Menschen kommen am Wochenende mit dem Rad oder zu Fuß und bleiben dort bis zum Abend auf der Wiese.
+  P Im Haus daneben gibt es Kaffee und Kuchen aus der Region, und im Sommer spielen dort jeden Freitag Gruppen aus der Stadt und dem ganzen Umland. Der Eintritt ist immer frei, eine Spende hilft dem Verein bei der Pflege der alten Bäume. Wer helfen möchte, meldet sich im Büro am Tor oder schreibt uns.
+  Figure
+  P Neu ist auch der Spielplatz am Ufer. Er ist aus Holz und hat eine Rutsche.
+written: 5 tags 378a1ca4c7
+
+#### makes-a-head-of-years-that-stand-below-a-first-row
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  Table
+    | *row Fläche in Hektar | 6.691 |  |
+  Table
+    | *  | * 2023 | * 2024 | * 2025
+    | *row Ahlen | 2.100 | 2.377 | 2.654
+    | *row Beckum | 3.231 | 3.508 | 3.785
+    | *row Coesfeld | 4.362 | 4.639 | 4.160
+    | *row Detmold | 5.493 | 5.770 | 5.147
+    | *row Emsdetten | 6.624 | 6.100 | 6.278
+    | *row Freren | 7.755 | 7.132 | 7.409
+written: 47 tags 951a4c617a
+
+#### says-each-year-with-its-event-also-the-one-at-the-head-of-a
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | *row Die Stadt liegt am Fluss und hat 3 Brücken. | 1999 | Das neue Bad wird nach langer Bauzeit eröffnet.
+    | *row Die Stadt liegt am Fluss und hat 4 Brücken. |  | Darüber hat auch die Zeitung berichtet.
+    | *row Die Stadt liegt am Fluss und hat 5 Brücken. Die Stadt liegt am Fluss und hat 6 Brücken. Die Stadt liegt am Fluss und hat 7 Brücken. | 2004 | Der Verein feiert sein Fest mit vielen Gästen. Darüber hat auch die Zeitung berichtet.
+    | *row Die Stadt liegt am Fluss und hat 8 Brücken. | 2008 | Die Schule zieht in ein größeres Haus am Markt.
+    |  |  | *row Darüber hat auch die Zeitung berichtet.
+    | *row Die Stadt liegt am Fluss und hat 9 Brücken. |  |
+    | *row Die Stadt liegt am Fluss und hat 10 Brücken. Die Stadt liegt am Fluss und hat 11 Brücken. | 2013 | Der Park am See ist nun für alle offen. Darüber hat auch die Zeitung berichtet.
+    | *row Die Stadt liegt am Fluss und hat 12 Brücken. Die Stadt liegt am Fluss und hat 13 Brücken. Die Stadt liegt am Fluss und hat 14 Brücken. | 2019 | Die Stadt bekommt einen Preis für ihr Theater. Darüber hat auch die Zeitung berichtet.
+written: 35 tags 4625a535a6
+
+#### strikes-out-a-name-with-a-hyphen-but-not-half-a-word
+"Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und me", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Bitte senden Sie den ausgefüllten Antrag mit allen Unterlagen an die Stelle, die hier genannt ist. Wir prüfen ihn und melden uns innerhalb von zwei Wochen bei Ihnen.
+  P gestrichen: Anna-Berg-Weg Der Weg heißt nun anders.
+written: 4 tags f007949e47

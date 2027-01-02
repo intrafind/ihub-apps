@@ -1,0 +1,28 @@
+{
+  "looks": {
+    "0": [
+      {
+        "harm": "misleads",
+        "roles": [
+          {
+            "id": "block: 1. first of all",
+            "role": "LI",
+            "level": 1
+          },
+          {
+            "id": "block: 2. then this one",
+            "role": "LI",
+            "level": 2
+          },
+          {
+            "id": "block: 3. and the last",
+            "role": "LI",
+            "level": 2
+          }
+        ],
+        "verdict": "wrong"
+      },
+      "right"
+    ]
+  }
+}

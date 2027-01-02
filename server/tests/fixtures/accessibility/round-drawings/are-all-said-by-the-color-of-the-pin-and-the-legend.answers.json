@@ -1,0 +1,20 @@
+{
+  "pictures": [
+    {
+      "page": 0,
+      "box": [90, 420, 568, 690],
+      "answer": {
+        "kind": "content",
+        "description": "What the office did.",
+        "unit": "",
+        "values": [],
+        "legend": [],
+        "places": [],
+        "others": [],
+        "boxes": [],
+        "north": "none",
+        "sure": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,512 @@
+#### are-no-chart-and-the-names-in-the-table-are-read
+"The office is open on every working day from eight until noon and in the afternoon by appointment only because most of t", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  Table
+    | *row Voters | 29.990
+    | *row Name | Place
+written: 10 tags efa432bb77
+
+#### counts-the-fields-that-share-the-words-below-them
+"￼ ￼ ￼ ￼", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Number of the account to pay to
+  Form Number of the account to pay to (1/4)
+  Form Number of the account to pay to (2/4)
+  Form Number of the account to pay to (3/4)
+  Form Number of the account to pay to (4/4)
+written: 6 tags 263b6d523d
+
+#### does-not-cut-a-sentence-of-one-column-at-a-gap-that-runs
+"left 0 and the sentence runs on without an left 1 and the sentence runs on without an left 2 and the sentence runs on wi", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P left 0 and the sentence runs on without an left 1 and the sentence runs on without an left 2 and the sentence runs on without an left 3 and the sentence runs on without an left 4 and the sentence runs on without an left 5 and the sentence runs on without an left 6 and the sentence runs on without an left 7 and the sentence runs on without an left 8 and the sentence runs on without an left 9 and the sentence runs on without an left 10 and the sentence runs on without an left 11 and the sentence runs on without an left 12 and the sentence runs on without an left 13 and the sentence runs on without an left 14 and the sentence runs on without an left 15 and the sentence runs on without an left 16 and the sentence runs on without an left 17 and the sentence runs on without an left 18 and the sentence runs on without an left 19 and the sentence runs on without an left 20 and the sentence runs on without an left 21 and the sentence runs on without an left 22 and the sentence runs on without an left 23 and the sentence runs on without an left 24 and the sentence runs on without an left 25 and the sentence runs on without an left 26 and the sentence runs on without an left 27 and the sentence runs on without an left 28 and the sentence runs on without an left 29 and the sentence runs on without an right 0 and the sentence runs on without right 1 and the sentence runs on without right 2 and the sentence runs on without right 3 and the sentence runs on without right 4 and the sentence runs on without right 5 and the sentence runs on without right 6 and the sentence runs on without right 7 and the sentence runs on without right 8 and the sentence runs on without right 9 and the sentence runs on without right 10 and the sentence runs on without
+  P entry 0 of the list entry 1 of the list entry 2 of the list entry 3 of the list entry 4 of the list
+  P after 0 and the sentence runs on without after 1 and the sentence runs on without after 2 and the sentence runs on without after 3 and the sentence runs on without after 4 and the sentence runs on without after 5 and the sentence runs on without after 6 and the sentence runs on without after 7 and the sentence runs on without
+written: 4 tags 3603eacfe4
+
+#### gives-one-unit-below-the-names-to-all-columns
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Kind | * North | * South | * East | * West
+    | *  | * 4w [EUR]
+    | *row Paper | 12,4 | 31,5 | 47,1 | 58,9
+    | *row Glass | 13,4 | 32,5 | 48,1 | 59,9
+    | *row Metal | 14,4 | 33,5 | 49,1 | 60,9
+    | *row Wood | 15,4 | 34,5 | 50,1 | 61,9
+written: 37 tags 5818993c68
+
+#### has-no-figure-for-boxes-to-tick
+"Reason number 1 Reason number 2 Reason number 3 Reason number 4 Reason number 5 Reason number 6 Reason number 7 Reason n", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Reason number 1 Reason number 2 Reason number 3 Reason number 4 Reason number 5 Reason number 6 Reason number 7 Reason number 8 Reason number 9 Reason number 10 Reason number 11 Reason number 12 Reason number 13 Reason number 14
+  P yes no why if or
+written: 3 tags acd3c87b24
+
+#### has-none-when-the-file-draws-the-right-column-first
+"50 0 runs on to the end of the column 50 1 runs on to the end of the column 50 2 runs on to the end of the column 50 3 r", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P 50 0 runs on to the end of the column 50 1 runs on to the end of the column 50 2 runs on to the end of the column 50 3 runs on to the end of the column 50 4 runs on to the end of the column 50 5 runs on to the end of the column 50 6 runs on to the end of the column 50 7 runs on to the end of the column 50 8 runs on to the end of the column 50 9 runs on to the end of the column 50 10 runs on to the end of the column 50 11 runs on to the end of the column 50 12 runs on to the end of the column 50 13 runs on to the end of the column 50 14 runs on to the end of the column 50 15 runs on to the end of the column 50 16 runs on to the end of the column 50 17 runs on to the end of the column 50 18 runs on to the end of the column 50 19 runs on to the end of the column 50 20 runs on to the end of the column 50 21 runs on to the end of the column 50 22 runs on to the end of the column 50 23 runs on to the end of the column 50 24 runs on to the end of the column 50 25 runs on to the end of the column 50 26 runs on to the end of the column 50 27 runs on to the end of the column 50 28 runs on to the end of the column 50 29 runs on to the end of the column 320 0 runs on to the end of the column 320 1 runs on to the end of the column 320 2 runs on to the end of the column 320 3 runs on to the end of the column 320 4 runs on to the end of the column 320 5 runs on to the end of the column 320 6 runs on to the end of the column 320 7 runs on to the end of the column 320 8 runs on to the end of the column 320 9 runs on to the end of the column 320 10 runs on to the end of the column 320 11 runs on to the end of the column 320 12 runs on to the end of the column 320 13 runs on to the end of the column 320 14 runs on to the end of the column 320 15 runs on to the end of the column 320 16 runs on to the end of the column 320 17 runs on to the end of the column 320 18 runs on to the end of the column 320 19 runs on to the end of the column 320 20 runs on to the end of the column 320 21 runs on to the end of the column 320 22 runs on to the end of the column 320 23 runs on to the end of the column 320 24 runs on to the end of the column 320 25 runs on to the end of the column 320 26 runs on to the end of the column 320 27 runs on to the end of the column 320 28 runs on to the end of the column 320 29 runs on to the end of the column
+written: 2 tags a61820f3d7
+
+#### has-one-entry-for-each-line-of-a-table-of-contents-without
+"City Library 2027", en-US, PDF/UA-1, text-of-characters
+page 1: no flag
+  H1 City Library 2027
+  P Report on the first year in the new building
+  TOCI Visitors 1
+  TOCI Loans 1
+  TOCI Costs 2
+  TOCI Next steps 2
+  H2 Visitors
+  P The library had 48,000 visitors in its first year. Most of them came on Saturdays.
+  P The reading room is open until 10 p.m. Students use it most in the weeks before their exams.
+  Table
+    | * Area | * Seats | * Used
+    | *row Reading room | 120 | 85 %
+    | *row Children's library | 60 | 70 %
+    | *row Learning lab | 40 | 95 %
+  H2 Loans
+  P Loans grew by 12 % in one year. More than half of them are digital.
+  LI+1 • Books: 61,000 loans
+  LI+1 • E-books and audio books: 74,000 loans
+  LI+1 • Things such as tools and games: 5,000 loans
+  P City Library, annual report · Page 1
+page 2: no flag
+  H2 Costs
+  P Energy costs were lower than planned, because the roof has solar panels. The budget for books stayed the same.
+  P Cleaning cost more than planned, because the building is open on Sundays too.
+  H2 Next steps
+  LI+1 1. Open the café in the garden in May
+  LI+1 2. Add 20 seats to the learning lab
+  LI+1 3. Ask visitors what they miss
+written: 57 tags 9b6317f1eb
+
+#### has-the-head-above-the-first-line-and-one-row-for-all
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Topic | * Measure | * Who
+    | *row Noise | Windows are kept shut during the work and only quiet tools are used | Office
+    | *row Dust | The ground is kept wet when it is dry | Builder
+    | *row Waste | What can be used again is sorted on the site and brought to the yard | Owner
+    | *row Water | Pipes are checked | Works
+    | *row Traffic | Lorries come only between seven and nine | Police and office
+written: 28 tags ca880fbdef
+
+#### is-a-scan-also-with-a-stamp-in-letters-on-it
+"case", de-DE, PDF/UA-1
+page 1: picture-text, scanned
+  Figure
+written: 2 tags 3b87449353
+
+#### is-not-a-page-of-text-with-strips-on-it
+"The office is open on every working day from eight until noon and in the afternoon by appointment only because most of t", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  Figure
+  Figure
+  Figure
+  Figure
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website. The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+written: 6 tags 95455adde9
+
+#### is-one-table-when-parts-with-the-same-columns-follow-each
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | *row Office 0 | 11 | 31 | 51
+    | *row Office 1 | 12 | 32 | 52
+    | *row Office 2 | 13 | 33 | 53
+    | *row Office 3 | 14 | 34 | 54
+    | *row Office 4 | 15 | 35 | 55
+    | *row Office 5 | 16 | 36 | 56
+    | *row Office 6 | 17 | 37 | 57
+    | *row Office 7 | 18 | 38 | 58
+    | *row Office 8 | 19 | 39 | 59
+    | *row Office 9 | 20 | 40 | 60
+written: 53 tags f647735496
+
+#### is-part-of-a-map-when-it-is-a-name-in-it
+"Districts of the town", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  P Districts of the town
+  Figure NorthfieldOakhamMillbrookEastonLowbridge
+written: 3 tags d85fffef9e
+
+#### keeps-the-measurements-out-of-the-rows-points-apart
+"The office is open on every working day from eight until noon and in the afternoon by appointment only because most of t", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  Figure 600600515610505
+  Table
+    | * Type | * Width | * Height | * Weight
+    | *row A 10 | 140 | 130 | 2,4
+    | *row A 12 | 150 | 135 | 2,9
+    | *row A 16 | 165 | 142 | 3,7
+    | *row A 20 | 180 | 155 | 4,8
+    | *row A 24 | 200 | 170 | 6,1
+written: 36 tags 0750c88ea8
+
+#### keeps-them-out-of-the-lines-beside-them
+"Note 0 on the office", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Note 0 on the office
+  P Part 0 The office is open on every working day fro until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website. The office is open on every working day from eight and that is all.
+  P Note 1 on the office
+  P Part 1 until noon and in the afternoon by appointm because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website. The office is open on every working day from eight until noon and in the afternoon by appointment only and that is all.
+  P Note 2 on the office
+  P Part 2 because most of the visitors come in the mo the staff needs time to look through the applications that have arrived by post or through the new website. The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and and that is all.
+  P Note 3 on the office
+  P Part 3 the staff needs time to look through the ap that have arrived by post or through the new website. The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications and that is all.
+written: 9 tags 70f47b89a1
+
+#### keeps-them-when-hardly-anything-is-written-on-them
+"The office is open on every working day from eight until noon and in the afternoon by appointment only because most of t", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  Figure
+  P Photo 0: example
+page 2: picture-text
+  P because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  Figure
+  P Photo 1: example
+page 3: picture-text
+  P because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  Figure
+  P Photo 2: example
+page 4: picture-text
+  P because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  Figure
+  P Photo 3: example
+written: 13 tags ed340d498b
+
+#### knows-the-roman-number-of-a-page-when-it-goes-up-with-the
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: silent-text
+page 2: silent-text
+page 3: no flag
+page 4: no flag
+page 5: no flag
+written: 1 tags b8a7e29825
+
+#### leaves-a-list-of-boxes-beside-a-text-alone
+"The office is open on every working day from eight until noon and in the afternoon by appointment only because most of t", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website. The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website. The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website. The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  LI+1 passport
+  LI+1 photo
+  LI+1 contract
+  LI+1 letter
+written: 11 tags 9109f468a4
+
+#### marks-footnotes
+"The office is open on every working day from eight until noon and in the afternoon by appointment only because most of t", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  Note 1 Only on days without a public holiday.
+written: 8 tags f142b4acf9
+
+#### nests-lists-by-their-indent
+"Please bring the following papers with you:", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Please bring the following papers with you:
+  LI+1 1. your passport or identity card
+  LI+2 a) the original
+  LI+2 b) one copy
+  LI+1 2. the rental contract
+written: 17 tags 42439eca86
+
+#### parts-cells-that-hold-the-numbers-of-two-columns
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Name | * 2024 | * 2025
+    | *row Town 1 | 11.111 | 12.222
+    | *row Town 2 | 21.111 | 22.222
+    | *row Town 3 | 31.111 | 32.222
+    | *row Town 4 | 41.111 | 42.222
+written: 24 tags f973391301
+
+#### parts-groups-of-rows-in-one-frame-with-a-name-over-two
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Item | * 2031 | * 2032
+    | *row Persons in all | 3.145 | 3.245
+    | *row of these: |  |
+    | *row men | 4.145 | 4.245
+    | *row women | 5.145 | 5.245
+    | *row Grants to towns | 6.145 | 6.245
+written: 28 tags 7983c09b51
+
+#### puts-a-title-row-before-the-table-and-keeps-the-real-heads
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  Caption People and homes in the districts
+  Table
+    | * District | * People | * Homes
+    | *row North | 12 400 | 6 100
+    | *row South | 9 800 | 4 700
+    | *row West | 15 250 | 7 900
+written: 21 tags 587034964c
+
+#### puts-each-year-before-its-event-also-when-the-file-has-all
+"1954 The first school opens in the old mill, with two teachers and forty children.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P 1954 The first school opens in the old mill, with two teachers and forty children.
+  P 1961 A new road is built.
+  P 1972 The town and four villages become one, which the council decides after a debate.
+  P 1989 The harbour is closed for good.
+written: 5 tags d1aa0444ac
+
+#### puts-names-that-run-up-the-page-over-their-columns-lines
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Office | * Visitors | * Letters | * Calls | * Mails
+    | *row Office 0 | 12 | 44 | 310 | 7
+    | *row Office 1 | 13 | 46 | 313 | 11
+    | *row Office 2 | 14 | 48 | 316 | 15
+    | *row Office 3 | 15 | 50 | 319 | 19
+    | *row Office 4 | 16 | 52 | 322 | 23
+    | *row Office 5 | 17 | 54 | 325 | 27
+    | *row Office 6 | 18 | 56 | 328 | 31
+written: 52 tags 9e552d7e83
+
+#### puts-one-name-over-all-rows-it-stands-beside
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | * Reason | * Who | * 2031 | * 2032
+    | *row 3h To help other people in the town | Women | 20 | 21
+    | Men | 23 | 24
+    | All | 26 | 27
+    | *row 3h To meet others and to talk | Women | 27 | 28
+    | Men | 30 | 31
+    | All | 33 | 34
+written: 35 tags ba7c202ad5
+
+#### puts-page-numbers-in-a-block-of-their-own-to-the-entries-of
+"Contents", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Contents
+  TOCI 1 Introduction 3
+  TOCI 2 Aims of the plan 7
+  TOCI 3 The town today 11
+  TOCI 4 Costs 15
+  TOCI 5 Annex 19
+written: 8 tags a2b23b0608
+
+#### puts-the-lines-of-a-long-entry-of-the-contents-together
+"Contents", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Contents
+  TOCI 1 Introduction and what follows from it 3
+  TOCI 2 Aims of the plan and what follows from it 7
+  TOCI 3 The town today and what follows from it 11
+  TOCI 4 Costs and what follows from it 15
+written: 7 tags 2f990bf08e
+
+#### reads-a-price-at-the-right-edge-with-its-line
+"Swimming for one hour 3,50 €", en-GB, PDF/UA-1, font-embedded
+page 1: looks-different
+  P Swimming for one hour 3,50 €
+  P Swimming for a day 12,00 €
+  P Hire of a towel 7,25 €
+written: 4 tags 3142be8e4f
+
+#### reads-each-item-of-an-agenda-with-its-text-however-the-file
+"Item 1 The office is open on every working day from eight until noon and in the afternoon by appointment only", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Item 1 The office is open on every working day from eight until noon and in the afternoon by appointment only
+  P Item 2 Any other business
+  P Item 3 because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  P Item 4 The end
+written: 5 tags ac3e07d4d2
+
+#### reads-each-number-with-the-name-below-it
+"248.300", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P 248.300
+  P inhabitants
+  P 1.204
+  P births
+  P 37 %
+  P green areas
+  P 12
+  P libraries
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+written: 10 tags 9afc315943
+
+#### reads-each-number-with-the-name-beside-it
+"248.300 inhabitants", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P 248.300 inhabitants
+  P 1.204 births
+  P 37 % green areas
+  P 12 libraries
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website. The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+written: 6 tags 779f5f46da
+
+#### reads-from-the-top-to-the-end-signs-as
+"Passports A00", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Passports A00
+  P The town is open for all A01 who live here or want to A02 visit one of its offices. A03
+  H1 Weddings A14
+  P not ticked: Bring your passport or A16 your identity card. A17
+  P not ticked: Pay by card. A19
+  P not ticked: Ask for the form at the A111 desk on this floor. A112
+  P not ticked: Keep the receipt. A114
+  H1 Libraries A215
+  P The town is open for all A216 who live here or want to A217 visit one of its offices. A218
+  H1 Passports B019
+  P not ticked: Bring your passport or B021 your identity card. B022
+  P not ticked: Pay by card. B024
+  P not ticked: Ask for the form at the B026 desk on this floor. B027
+  P not ticked: Keep the receipt. B029
+  H1 Weddings B130
+  P The town is open for all B131 who live here or want to B132 visit one of its offices. B133
+  H1 Passports C034
+  P The town is open for all C035 who live here or want to C036 visit one of its offices. C037
+  P not ticked: Bring your passport or C039 your identity card. C040
+  P not ticked: Pay by card. C042
+  P not ticked: Ask for the form at the C044 desk on this floor. C045
+  P not ticked: Keep the receipt. C047
+  H1 Weddings C148
+  P The town is open for all C149 who live here or want to C150 visit one of its offices. C151
+  H1 Libraries C252
+  P not ticked: Bring your passport or C254 your identity card. C255
+  P not ticked: Pay by card. C257
+  P not ticked: Ask for the form at the C259 desk on this floor. C260
+  P not ticked: Keep the receipt. C262
+written: 46 tags 1d065fd1ff
+
+#### reads-from-the-top-to-the-end-signs-as-48
+"Passports A00", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-order
+  H1 Passports A00
+  LI+1 - Bring your passport or A02 your identity card. A03
+  LI+1 - Pay by card. A05
+  LI+1 - Ask for the form at the A07 desk on this floor. A08
+  LI+1 - Keep the receipt. A010
+  H1 Weddings A111
+  LI+1 - Bring your passport or A113 your identity card. A114
+  LI+1 - Pay by card. A116
+  LI+1 - Ask for the form at the A118 desk on this floor. A119
+  LI+1 - Keep the receipt. A121
+  H1 Passports B022
+  LI+1 - Bring your passport or B024 your identity card. B025
+  LI+1 - Pay by card. B027
+  LI+1 - Ask for the form at the B029 desk on this floor. B030
+  LI+1 - Keep the receipt. B032
+  H1 Weddings B133
+  LI+1 - Bring your passport or B135 your identity card. B136
+  LI+1 - Pay by card. B138
+  LI+1 - Ask for the form at the B140 desk on this floor. B141
+  LI+1 - Keep the receipt. B143
+written: 57 tags 68c41be44e
+
+#### reads-letters-set-apart-as-words
+"GARTEN FEST", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 GARTEN FEST
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+written: 3 tags 8a6ed487c7
+
+#### reads-the-level-with-the-line-after-the-question
+"Please answer all questions and send the form back within two weeks from today.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Please answer all questions and send the form back within two weeks from today.
+  LI+1 1. Do you receive money from another office or have you asked another office for it within the last twelve months?
+  P Yes
+  Form Yes, Do you receive money from another office or have you asked another office for it within the last twelve months?
+  P No
+  Form No, Do you receive money from another office or have you asked another office for it within the last twelve months?
+  LI+1 2. Do you live with other people in one flat who are older than fifteen years? Yes No
+  LI+1 3. Have you worked in another country?
+  P Yes
+  Form Yes, Have you worked in another country?
+  P No
+  Form No, Have you worked in another country?
+  P Signature
+written: 27 tags 1510ff3ce2
+
+#### reads-the-rows-of-a-table-whose-body-was-drawn-as-one-box
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Group | * Yes | * No | * All
+    | *row 4w Age of the persons
+    | *row up to 20 | 20 | 50 | 70
+    | *row up to 40 | 21 | 51 | 72
+    | *row up to 60 | 22 | 52 | 74
+    | *row older | 23 | 53 | 76
+written: 31 tags b945288e5d
+
+#### reads-white-words-that-lie-below-the-picture-of-a-page
+"The office is open on every working day from eight until noon and in the afternoon by appointment only because most of t", en-GB, PDF/UA-1, font-embedded
+page 1: unseen-text
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+page 2: unseen-text
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+page 3: unseen-text
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+written: 4 tags 318718212a
+
+#### says-a-sentence-that-stands-on-a-drawing
+"The office is open on every working day from eight until noon and in the afternoon by appointment only because most of t", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  Figure
+  P "Who is going to pay for that?"
+written: 4 tags 2e68d1faa4
+
+#### says-the-names-of-the-bars-of-a-chart-with-the-chart-also
+"The office is open on every working day from eight until noon and in the afternoon by appointment only because most of t", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  Figure 81,272,363,454,545,636,7NorthOld townRiver sideHillHarbourWest endUpper fields90,1 {alt: Values: North 90,1; Old town 81,2; River side 72,3; Hill 63,4; Harbour 54,5; West end 45,6; Upper fields 36,7.}
+written: 3 tags e00c6f49e1
+
+#### stays-text-with-its-short-lines-and-lists
+"Opening hours", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text, unsure-order
+  Figure
+  H1 Opening hours
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  H1 What we offer
+  P Advice
+  P Printed forms
+  P Help with letters
+  P Copies
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+written: 10 tags 3ba81df012
+
+#### takes-a-cell-for-one-row-when-each-line-of-its-text-has-a
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | *row Aim | The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+    | *row State | done
+    | *row Costs | 9.000 a year and more later
+written: 12 tags ee3b8b02c3
+
+#### takes-a-numbered-text-between-headings-as-one-but-no
+"2.1 Paths", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 2.1 Paths
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  H1 2.2 Trees
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  H1 2.3 Benches
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  H1 2.4 Lamps
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+  P I have read the rules
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications that have arrived by post or through the new website.
+written: 11 tags 1eea8c75fd

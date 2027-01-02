@@ -1,0 +1,58 @@
+{
+  "pictures": [
+    {
+      "page": 0,
+      "box": [80, 459, 310, 630],
+      "answer": {
+        "kind": "chart",
+        "description": "Die Belastung der Mieter steigt.",
+        "unit": "%",
+        "values": [
+          {
+            "series": "Mieter",
+            "category": "2008",
+            "value": "12",
+            "from": "label"
+          },
+          {
+            "series": "Eigentümer",
+            "category": "2008",
+            "value": "24",
+            "from": "label"
+          },
+          {
+            "series": "Mieter",
+            "category": "2013",
+            "value": "15",
+            "from": "label"
+          },
+          {
+            "series": "Eigentümer",
+            "category": "2013",
+            "value": "21",
+            "from": "label"
+          },
+          {
+            "series": "Mieter",
+            "category": "2018",
+            "value": "18",
+            "from": "label"
+          },
+          {
+            "series": "Eigentümer",
+            "category": "2018",
+            "value": "9",
+            "from": "label"
+          },
+          {
+            "series": "Gäste",
+            "category": "2018",
+            "value": "900",
+            "from": "estimate"
+          }
+        ],
+        "sure": true
+      }
+    }
+  ]
+}

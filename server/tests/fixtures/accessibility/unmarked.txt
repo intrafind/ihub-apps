@@ -1,0 +1,27 @@
+#### page
+"The office is open on every working day from eight", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight
+  Figure
+written: 3 tags 5ee864c88d
+
+#### page-10
+"The office is open on every working day from eight", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office is open on every working day from eight
+written: 2 tags dde83db1f6
+
+#### page-4
+"The office is open on every working day from eight", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office is open on every working day from eight
+  P Words behind it
+written: 3 tags 99710c7786
+
+#### page-9
+"The office is open on every working day from eight", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight
+  Figure
+  P Behind
+written: 4 tags 9508e02933

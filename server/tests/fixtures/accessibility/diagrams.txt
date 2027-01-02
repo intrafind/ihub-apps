@@ -1,0 +1,59 @@
+#### are-said-with-where-they-lead-to-and-with-their-words-for
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure Form comes in Is it complete? no Ask for the rest yes Send the answer
+written: 3 tags 3a1fb2498d
+
+#### are-said-with-where-they-lead-to-and-with-their-words-for-6
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure Form comes in Is it complete? no Ask for the rest yes Send the answer {alt: Organisation chart of the office. An arrow leads from “Form comes in” to: Is it complete?. Arrows lead from “Is it complete?” to: Ask for the rest (the arrow says “no”); Send the answer (the arrow says “yes”). An arrow leads from “Ask for the rest” to: Form comes in.}
+written: 3 tags 4d62980f90
+
+#### can-be-one-wide-shape-each
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure Ask Check Decide
+written: 3 tags c05054f063
+
+#### leave-words-that-stand-away-from-the-lines-on-their-own
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure Form comes in later Is it complete? Ask for the rest Send the answer
+written: 3 tags fa027d3d81
+
+#### says-that-a-link-is-not-certain-where-only-the-model-saw-it
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure Head of office Ada Moss Department 1 Roads Department 2 Schools Department 3 Parks Unit 11 Bridges Staff council Ben Hill Unit 12 Signs
+written: 3 tags beebc22087
+
+#### says-titled-frames-with-the-boxes-in-them
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-order
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure 1.1 Networks Plan 1 Build 1 Watch 1 Repair 1 1.2 Servers Plan 2 Build 2 Watch 2 Repair 2 1.10 Buildings Plan 3 Build 3 Watch 3 Repair 3 {alt: Organisation chart of the office. In the field “1.1 Networks”: Plan 1; Build 1; Watch 1; Repair 1. In the field “1.2 Servers”: Plan 2; Build 2; Watch 2; Repair 2. In the field “1.10 Buildings”: Plan 3; Build 3; Watch 3; Repair 3.}
+written: 3 tags 4e73d24c40
+
+#### says-what-hangs-on-what-as-the-lines-say-it-with-the-words
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Figure Head of office Ada Moss Department 1 Roads Department 2 Schools Department 3 Parks Unit 11 Bridges Unit 12 Signs {alt: Organisation chart of the office. Below “Head of office Ada Moss”, joined by lines: Department 1 Roads; Department 2 Schools; Department 3 Parks. Below “Department 1”, in one column: Unit 11 Bridges; Unit 12 Signs.}
+written: 3 tags 03a280fc00
+
+#### stay-a-form-with-fields-to-fill-in
+"The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes a", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P The office is open on every working day from eight in the morning and nobody has to wait for longer than a few minutes at the counter.
+  Table
+    | 2w  | *row Head of office Ada Moss | 2w
+    | *row 2w Department 1 Roads | 2w Department 2 Schools | Department 3 Parks
+    | *row Unit 11 Bridges | 4w
+    | *row Unit 12 Signs | 4w
+written: 21 tags 15aacb6e17

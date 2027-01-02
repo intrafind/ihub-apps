@@ -1,0 +1,110 @@
+#### are-no-table-in-columns-below-bold-lines-and-are-read-one
+"Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Alternativen prüfen:
+  P Geeignete Leiter auswählen. Nicht auf Stühle steigen.
+  P Zubehör nutzen:
+  P Füße und Haken vorher prüfen. Sie halten die Leiter fest.
+written: 6 tags 63e9fda875
+
+#### are-no-table-when-each-is-a-sentence-below-a-drawing
+"Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  P Nutze Geräte ohne Risiko.
+  P Halte die Wege frei.
+  P Trage feste Schuhe.
+  P Melde jeden Schaden.
+  P Hebe Kisten zu zweit.
+  P Lies die Anleitung.
+  P Lösche das Licht.
+  P Schließe die Tür.
+  P Frage bei Zweifeln.
+written: 11 tags 9572e2f849
+
+#### are-said-once-when-only-a-part-is-drawn-twice
+"Bestand der Lager", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Bestand der Lager
+  Table
+    | * Lager | * 31.12.2030 | * 31.12.2029
+    | *row Ahlen | 1204 | 1515
+    | *row Beckum | 1241 | 1552
+    | *row Greven | 1278 | 1589
+    | *row Hamm | 1315 | 1626
+    | *row Detmold | 1352 | 1663
+    | *row Freren | 1389 | 1700
+written: 33 tags be037033c1
+
+#### has-a-column-for-each-day-also-where-the-names-close-up
+"März 2030", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P März 2030
+  Table
+    | * Montag | * Dienstag | * Mittwoch | * Donnerstag | * Freitag | * Samstag | * Sonntag
+    |  |  |  |  | 1 | 2 | 3
+    | 4 | 5 | 6 | 7 | 8 | 9 | 10
+    | 11 | 12 | 13 | 14 | 15 | 16 | 17
+    | 18 | 19 | 20 | 21 | 22 | 23 | 24
+    | 25 | 26 | 27 | 28 | 29 | 30 | 31
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+written: 54 tags c7cbcfceaa
+
+#### keep-one-table-with-its-heads-with
+"Wahlen in der Stadt", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Wahlen in der Stadt
+  Table
+    | * Gegenstand | * Einheit | * Nord | * Süd | * West | * Ost
+    | *row 6w Landtagswahl 2029
+    | *row Wahlberechtigte | Anzahl | 4012 | 5303 | 6594 | 7885
+    | *row Wähler | Anzahl | 4725 | 6016 | 7307 | 8598
+    | *row Ungültige Stimmen | Anzahl | 5438 | 6729 | 8020 | 9311
+    | *row Gültige Stimmen | Anzahl | 6151 | 7442 | 8733 | 10024
+    | *row Partei A | Anzahl | 6864 | 8155 | 9446 | 10737
+    | *row Partei B | Anzahl | 7577 | 8868 | 10159 | 11450
+    | *row Partei C | Anzahl | 8290 | 9581 | 10872 | 12163
+    | *row Partei D | Anzahl | 9003 | 10294 | 11585 | 12876
+    | *row Andere | Anzahl | 9716 | 11007 | 12298 | 13589
+    | *row 6w Landtagswahl 2024
+    | *row Wahlberechtigte | Anzahl | 4109 | 5400 | 6691 | 7982
+    | *row Wähler | Anzahl | 4822 | 6113 | 7404 | 8695
+    | *row Ungültige Stimmen | Anzahl | 5535 | 6826 | 8117 | 9408
+    | *row Gültige Stimmen | Anzahl | 6248 | 7539 | 8830 | 10121
+    | *row Partei A | Anzahl | 6961 | 8252 | 9543 | 10834
+    | *row Partei B | Anzahl | 7674 | 8965 | 10256 | 11547
+    | *row Partei C | Anzahl | 8387 | 9678 | 10969 | 12260
+    | *row Partei D | Anzahl | 9100 | 10391 | 11682 | 12973
+    | *row Andere | Anzahl | 9813 | 11104 | 12395 | 13686
+written: 143 tags 720f5672a6
+
+#### keeps-the-heads-and-the-names-of-its-rows
+"Werte der Gebäude", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Werte der Gebäude
+  Table
+    | * Jahr / Monat | * Wert alt | * Wert neu
+    | *row 2001 Dezember | 21.400 DM | 18.200 DM
+    | *row 2002 Dezember | 22.400 DM | 19.200 DM
+    | *row 2003 Dezember | 23.400 DM | 20.200 DM
+    | *row 2004 Dezember | 24.400 DM | 21.200 DM
+    | *row 2005 Dezember | 25.400 DM | 22.200 DM
+    | *row 2006 Dezember | 26.400 DM | 23.200 DM
+    | *row 2007 Dezember | 27.400 DM | 24.200 DM
+    | *row 2008 Dezember | 28.400 DM | 25.200 DM
+    | *row 2009 Dezember | 29.400 DM | 26.200 DM
+    | *row 3w Umstellung von Mark auf Euro
+    | *row 2014 Februar | 10.400 EUR | 9.200 EUR
+    | *row Mai | 10.511 EUR | 9.311 EUR
+    | *row August | 10.622 EUR | 9.422 EUR
+    | *row November | 10.733 EUR | 9.533 EUR
+    | *row 2014 Februar | 10.844 EUR | 9.644 EUR
+    | *row Mai | 10.956 EUR | 9.756 EUR
+    | *row August | 11.067 EUR | 9.867 EUR
+    | *row November | 11.178 EUR | 9.978 EUR
+    | *row 2014 Februar | 11.289 EUR | 10.089 EUR
+    | *row Mai | 11.400 EUR | 10.200 EUR
+    | *row August | 11.511 EUR | 10.311 EUR
+    | *row November | 11.622 EUR | 10.422 EUR
+written: 96 tags 47914e3f70

@@ -1,0 +1,20 @@
+{
+  "pictures": [
+    {
+      "page": 0,
+      "box": [60, 420, 530, 676],
+      "answer": {
+        "kind": "content",
+        "description": "Organisation chart of the office.",
+        "unit": "",
+        "values": [],
+        "legend": [],
+        "places": [],
+        "others": [],
+        "boxes": [],
+        "north": "none",
+        "sure": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+#### keeps-the-map-over-the-title-block-of-a-plan
+"The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way a", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way at the brook stays closed this year. The council tells everybody that the way at the brook stays closed this year.
+  Table
+    | * Town of Sampleton | * Plan 3
+    | Scale 1:1000 | Date 1.1.2020
+    | Drawn by Meyer | Sheet 2
+  Figure
+written: 15 tags 3a57b6b6c4

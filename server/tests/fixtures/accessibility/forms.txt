@@ -1,0 +1,128 @@
+#### are-headings-but-not-the-bold-names-of-fields
+"Form for a room", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Form for a room
+  P Please fill in this form if you want to rent a room in the town hall for a meeting. We need the names of all people who are responsible for it, and we answer within two weeks after we have got everything that we need here.
+  H2 1. Person
+  P Family name
+  Form Family name
+  H2 Costs of the room
+  P A room costs 40 euros for each day, and 25 euros for half a day.
+  P Signature
+written: 9 tags e50fa5b23c
+
+#### are-read-by-their-numbers
+"Form for a room", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  H1 Form for a room
+  P Please fill in this form if you want to rent a room in the town hall for a meeting. We need the names of all people who are responsible for it, and we answer within two weeks after we have got everything that we need here.
+  P 1. Family name, first name
+  P
+  Form Family name, first name
+  P 2. Family name, first name
+  P
+  Form Family name, first name
+  P 3. Family name, first name
+  P
+  Form Family name, first name
+  P 4. Family name, first name
+  P
+  Form Family name, first name
+  P 5. Family name, first name
+  P
+  Form Family name, first name
+  P 6. Family name, first name
+  P
+  Form Family name, first name
+  P We keep these data until the meeting is over.
+written: 22 tags d98694abe3
+
+#### keep-a-box-before-its-words-when-these-stand-on-two-lines
+"Form for a room", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Form for a room
+  P Please fill in this form if you want to rent a room in the town hall for a meeting. We need the names of all people who are responsible for it, and we answer within two weeks after we have got everything that we need here.
+  P Which heating do you have?
+  P electric drive gas heat from the air
+  Form electric drive
+  Form gas
+  Form heat from the air
+  P We keep these data until the meeting is over.
+written: 9 tags 6a926a718d
+
+#### say-for-whom-they-are-when-the-same-is-asked-of-several
+"Form for a room", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  H1 Form for a room
+  P Please fill in this form if you want to rent a room in the town hall for a meeting. We need the names of all people who are responsible for it, and we answer within two weeks after we have got everything that we need here.
+  H2 Mother
+  P Name
+  P
+  Form Mother: Name
+  P Street
+  P
+  Form Mother: Street
+  P Town
+  P
+  Form Mother: Town
+  H2 Father
+  P Name
+  P
+  Form Father: Name
+  P Street
+  P
+  Form Father: Street
+  P Town
+  P
+  Form Father: Town
+  Table
+    | *row We keep these data until the meeting is over. |
+written: 28 tags 2f8fbdd83f
+
+#### stay-in-a-table-when-only-its-unit-is-repeated
+"Form for a room", en-GB, PDF/UA-1, font-embedded
+page 1: form-label
+  H1 Form for a room
+  P Please fill in this form if you want to rent a room in the town hall for a meeting. We need the names of all people who are responsible for it, and we answer within two weeks after we have got everything that we need here.
+  P Month Pay Bonus
+  P EUR EUR
+  Form Month
+  Form Pay
+  Form EUR
+  P EUR EUR
+  Form
+  Form
+  Form EUR
+  P EUR EUR
+  Form
+  Form
+  Form EUR
+  P We keep these data until the meeting is over.
+written: 17 tags 320890182f
+
+#### stay-when-they-say-more-or-something-else-than-the-page
+"Form for a room", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Form for a room
+  P Please fill in this form if you want to rent a room in the town hall for a meeting. We need the names of all people who are responsible for it, and we answer within two weeks after we have got everything that we need here.
+  P Street
+  Form Street
+  P Postal code
+  Form Postal code
+  P Town
+  Form Town
+  P Bank
+  Form Bank
+  P We keep these data until the meeting is over.
+written: 12 tags bb0e1d289b
+
+#### take-the-words-before-them-when-the-boxes-stand-behind
+"Form for a room", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Form for a room
+  P Please fill in this form if you want to rent a room in the town hall for a meeting. We need the names of all people who are responsible for it, and we answer within two weeks after we have got everything that we need here.
+  P With music: yes no
+  Form yes, With music
+  Form no, With music
+  P We keep these data until the meeting is over.
+written: 7 tags b752fb7246

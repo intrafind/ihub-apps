@@ -1,0 +1,32 @@
+#### leaves-squares-without-a-word-beside-them-alone
+"Ein Muster aus Feldern steht unter diesem Text.", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Ein Muster aus Feldern steht unter diesem Text.
+written: 2 tags 2b0808cf10
+
+#### puts-each-value-behind-its-name
+"Der Antrag wird mit diesen Angaben gestellt und danach geprüft.", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Der Antrag wird mit diesen Angaben gestellt und danach geprüft.
+  P Produkt: 160102
+  P Betrag (EUR): 36.000
+  P Die Mittel stehen im Haushalt des kommenden Jahres bereit.
+written: 5 tags a65da9b34a
+
+#### says-each-of-them-and-goes-on-with-the-table-in-the-next
+"Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im H", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt Der Rat der Stadt wurde im Herbst neu gewählt
+  P Gewählt sind in diesem Bezirk:
+  Table
+    | * Name | * Platz
+    | geschwärzt | geschwärzt
+    | geschwärzt | geschwärzt
+    | geschwärzt | geschwärzt
+    | geschwärzt | geschwärzt
+    | geschwärzt | geschwärzt
+    | geschwärzt | geschwärzt
+    | geschwärzt | geschwärzt
+    | geschwärzt | geschwärzt
+  P und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht und die Liste wurde am Freitag bekannt gemacht
+written: 50 tags e1cf16712f

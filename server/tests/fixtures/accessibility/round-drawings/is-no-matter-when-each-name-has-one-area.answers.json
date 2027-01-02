@@ -1,0 +1,28 @@
+{
+  "pictures": [
+    {
+      "page": 0,
+      "box": [90, 437, 557, 679],
+      "answer": {
+        "kind": "content",
+        "description": "What the office did.",
+        "unit": "",
+        "values": [],
+        "legend": [],
+        "places": [
+          {
+            "name": "Northam",
+            "class": "more than 10 euros",
+            "value": "",
+            "part": false,
+            "sure": true
+          }
+        ],
+        "others": [],
+        "boxes": [],
+        "north": "none",
+        "sure": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+#### goes-to-a-person-when-nothing-proves-a-letter
+"Darstellung derVer‰nderungen und Erm‰chtigungen f¸rdas Jahr", de-DE, PDF/UA-1, text-of-characters, text-read-by-shape
+page 1: unreadable-text
+  P mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+written: 2 tags 0158b474c6
+
+#### is-read-from-the-picture-of-the-page
+"��enin� �o�rs", en-GB, PDF/UA-1, font-embedded, text-of-characters
+page 1: no flag
+  H1 Opening hours
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications
+  H1 Application forms
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications
+  H1 Information for residents
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications
+written: 7 tags 4439e73547
+
+#### says-from-the-start-what-its-outlines-show
+"Darstellung der Veränderungen und Ermächtigungen für das Jahr", de-DE, PDF/UA-1, text-of-characters, text-read-by-shape
+page 1: no flag
+  P Darstellung der Veränderungen und Ermächtigungen für das Jahr
+written: 2 tags 0d8364e4e2

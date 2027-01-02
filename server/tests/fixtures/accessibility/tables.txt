@@ -1,0 +1,134 @@
+#### asks-a-person-when-some-of-the-rows-cannot-be-told-apart
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | * Town | * Office
+    | Ahlen Beckum Coesfeld Detmold Emsdetten Freren Greven Hamm | Office no. 0 Office no. 1 Office no. 2 Office no. 3 by appointment, Office no. 5 Office no. 6 Office no. 7
+written: 10 tags eceb26a14f
+
+#### does-not-join-names-that-end-in-a-row-of-dots
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Town | * 2019 | * 2020 | * 2021
+    | *row Ahlen . . . . . . . . . . . . . . . . . . . . | 100 | 371 | 642
+    | *row Beckum . . . . . . . . . . . . . . . . . . . . | 213 | 484 | 755
+    | *row Coesfeld . . . . . . . . . . . . . . . . . . . . | 326 | 597 | 868
+    | *row Detmold . . . . . . . . . . . . . . . . . . . . |  |  |
+    | *row Emsdetten . . . . . . . . . . . . . . . . . . . . | 552 | 823 | 194
+    | *row Freren . . . . . . . . . . . . . . . . . . . . | 665 | 936 | 307
+    | *row Greven . . . . . . . . . . . . . . . . . . . . | 778 | 149 | 420
+    | *row Hamm . . . . . . . . . . . . . . . . . . . . | 891 | 262 | 533
+written: 49 tags 9636afaa38
+
+#### gives-a-code-that-shows-nothing-a-sign-that-is-allowed
+"The office is open on every working day", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P The office is open on every working day
+written: 2 tags b41b0d4a79
+
+#### gives-each-name-its-row-when-the-names-stand-in-one-long
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Task | * 2019 | * 2020 | * 2021
+    | *row Schools | 100 | 371 | 642
+    | *row Roads | 213 | 484 | 755
+    | *row of which: |  |  |
+    | *row Bridges | 439 | 710 | 981
+    | *row Water | 552 | 823 | 194
+    | *row Culture | 665 | 936 | 307
+    | *row Sports | 778 | 149 | 420
+written: 44 tags 860b0e3490
+
+#### gives-the-narrow-fields-for-single-digits-one-name-and-a
+"Please write clearly and use capital letters only.", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Please write clearly and use capital letters only.
+  P Number of the account
+  P
+  Form Number of the account (1/12)
+  Form Number of the account (2/12)
+  Form Number of the account (3/12)
+  Form Number of the account (4/12)
+  Form Number of the account (5/12)
+  Form Number of the account (6/12)
+  Form Number of the account (7/12)
+  Form Number of the account (8/12)
+  Form Number of the account (9/12)
+  Form Number of the account (10/12)
+  Form Number of the account (11/12)
+  Form Number of the account (12/12)
+written: 16 tags e55848df06
+
+#### keeps-a-name-over-everything-in-the-middle-row
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * 3h Town | * 2w 2020 | * 2w 2021
+    | * 4w Boys and girls together
+    | * Number | * Share | * Number | * Share
+    | *row Ahlen | 100 | 11,5 | 642 | 13,5
+    | *row Beckum | 213 | 18,5 | 755 | 20,5
+    | *row Coesfeld | 326 | 25,5 | 868 | 27,5
+    | *row Detmold | 439 | 32,5 | 981 | 34,5
+    | *row Emsdetten | 552 | 39,5 | 194 | 41,5
+    | *row Freren | 665 | 46,5 | 307 | 48,5
+    | *row Greven | 778 | 53,5 | 420 | 55,5
+    | *row Hamm | 891 | 60,5 | 533 | 62,5
+written: 63 tags 0a29785e0f
+
+#### lays-fields-that-stand-in-rows-below-a-drawn-head-as-rows
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Count | * Key | * Remark
+    |  |  |
+    |  |  |
+    |  |  |
+written: 29 tags 128de4ed75
+
+#### leaves-columns-of-a-running-text-as-they-are
+"Das Amt ist an jedem Werktag von acht Uhr an geöffnet. Am Mittwoch bleibt es geschlossen, auch in den Ferien und an alle", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Town
+  P Das Amt ist an jedem Werktag von acht Uhr an geöffnet. Am Mittwoch bleibt es geschlossen, auch in den Ferien und an allen Feiertagen. {de}
+  P Office
+  P The office is open on every working day from eight in the morning. It is closed on each Wednesday, also during the holidays, and on every public holiday in the whole of the district. Please bring a passport or another paper with a photo when you come for the first time.
+written: 5 tags 9c8fd10419
+
+#### makes-numbers-below-a-name-for-several-columns-a-head-when
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | *  | * 2w Present bins | * 2w Bins wanted
+    | * Litres | * 80 | * 240 | * 80 | * 240
+    | *row every week |  |  |  |
+    | *row every month |  |  |  |
+written: 34 tags d12390210c
+
+#### names-boxes-by-the-words-before-them-when-nothing-stands
+"case", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | *row Alarm in the hall | Yes |  | No |
+    | *row Lamp above the door | Yes |  | No |
+    | *row Key in the box | Yes |  | No |
+written: 27 tags c4ee293ac9
+
+#### tells-fields-with-the-same-name-apart-by-the-title-over
+"Bins you have now", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Bins you have now
+  Table
+    | * How often | * 80 litres | * 240 litres
+    | *row every week |  |
+    | *row every month |  |
+  H2 Bins you want
+  Table
+    | * How often | * 80 litres | * 240 litres
+    | *row every week |  |
+    | *row every month |  |
+  P Remarks
+  Form Remarks
+written: 43 tags dbf2f3c60b

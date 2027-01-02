@@ -1,0 +1,52 @@
+#### asks-again-for-the-words-of-a-picture-that-only-repeat-the
+"Wohngeld beantragen", de-DE, PDF/UA-1, tags of the author, font-embedded
+page 1: no flag
+  H1 Wohngeld beantragen
+  P Mit Wohngeld hilft Ihnen die Stadt, wenn die Miete zu hoch ist und das eigene Einkommen dafür nicht reicht. Den Antrag stellen Sie beim Amt.
+  P Mehr dazu steht auf der Seite der Stadt.
+  Figure {alt: Das Rathaus von vorn}
+written: 6 tags 1a7f697401
+
+#### keeps-a-pdf-a-1-file-one-only-what-that-version-knows
+"Wohngeld beantragen", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  H1 Wohngeld beantragen
+  P Mit Wohngeld hilft Ihnen die Stadt, wenn die Miete zu hoch ist und das eigene Einkommen dafür nicht reicht. Den Antrag stellen Sie beim Amt.
+  P Mehr dazu steht auf der Seite der Stadt.
+  Figure
+written: 6 tags 5e494c1626
+
+#### keeps-the-metadata-it-does-not-write-itself
+"Wohngeld beantragen", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  H1 Wohngeld beantragen
+  P Mit Wohngeld hilft Ihnen die Stadt, wenn die Miete zu hoch ist und das eigene Einkommen dafür nicht reicht. Den Antrag stellen Sie beim Amt.
+  P Mehr dazu steht auf der Seite der Stadt.
+  Figure
+written: 6 tags 5e494c1626
+
+#### numbers-the-objects-anew-when-few-are-left-of-a-large
+"Wohngeld beantragen", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  H1 Wohngeld beantragen
+  P Mit Wohngeld hilft Ihnen die Stadt, wenn die Miete zu hoch ist und das eigene Einkommen dafür nicht reicht. Den Antrag stellen Sie beim Amt.
+  P Mehr dazu steht auf der Seite der Stadt.
+  Figure
+written: 6 tags 5e494c1626
+
+#### reads-a-page-whose-compressed-rows-were-filtered-first
+"Your notice", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Your notice
+  P
+written: 4 tags 06e41456db
+
+#### says-a-raised-number-as-one-and-leaves-other-small-numbers
+"Wohngeld beantragen", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  H1 Wohngeld beantragen
+  P Mit Wohngeld hilft Ihnen die Stadt, wenn die Miete zu hoch ist und das eigene Einkommen dafür nicht reicht. Den Antrag stellen Sie beim Amt.
+  P Mehr dazu steht auf der Seite der Stadt.
+  Figure
+  P Die Wohnung hat 80 m² und vier Zimmer, wie es im Antrag steht. Der Stand ist 2024³⁹ und gilt für alle Wohnungen in der Stadt. Das sagt das Amt2 in seinem Schreiben an alle Mieter.
+written: 9 tags 075ca6370e

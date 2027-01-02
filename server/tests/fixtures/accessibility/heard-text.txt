@@ -1,0 +1,101 @@
+#### reads-the-head-between-two-lines-above-rows-that-go-on-over
+"69 1483 Stoffe aus Werk 69 1.204 24", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  Table
+    | * Lfd. Nr. | * Abfallart | * Bezeichnung | * Gesamt | * Anteil
+    | *row 1 | 1007 | Stoffe aus Werk 1 | 1.204 | 13
+    | *row 2 | 1014 | Stoffe aus Werk 2 | 2.318 | 26
+    | *row 3 | 1021 | Stoffe aus Werk 3 | 3.421 | 39
+    | *row 4 | 1028 | Stoffe aus Werk 4 | 4.507 | 52
+    | *row 5 | 1035 | Stoffe aus Werk 5 | 5.612 | 65
+    | *row 6 | 1042 | Stoffe aus Werk 6 | 6.733 | 78
+    | *row 7 | 1049 | Stoffe aus Werk 7 | 1.204 | 91
+    | *row 8 | 1056 | Stoffe aus Werk 8 | 2.318 | 7
+    | *row 9 | 1063 | Stoffe aus Werk 9 | 3.421 | 20
+    | *row 10 | 1070 | Stoffe aus Werk 10 | 4.507 | 33
+    | *row 11 | 1077 | Stoffe aus Werk 11 | 5.612 | 46
+    | *row 12 | 1084 | Stoffe aus Werk 12 | 6.733 | 59
+    | *row 13 | 1091 | Stoffe aus Werk 13 | 1.204 | 72
+    | *row 14 | 1098 | Stoffe aus Werk 14 | 2.318 | 85
+    | *row 15 | 1105 | Stoffe aus Werk 15 | 3.421 | 1
+    | *row 16 | 1112 | Stoffe aus Werk 16 | 4.507 | 14
+    | *row 17 | 1119 | Stoffe aus Werk 17 | 5.612 | 27
+    | *row 18 | 1126 | Stoffe aus Werk 18 | 6.733 | 40
+    | *row 19 | 1133 | Stoffe aus Werk 19 | 1.204 | 53
+    | *row 20 | 1140 | Stoffe aus Werk 20 | 2.318 | 66
+    | *row 21 | 1147 | Stoffe aus Werk 21 | 3.421 | 79
+    | *row 22 | 1154 | Stoffe aus Werk 22 | 4.507 | 92
+    | *row 23 | 1161 | Stoffe aus Werk 23 | 5.612 | 8
+    | *row 24 | 1168 | Stoffe aus Werk 24 | 6.733 | 21
+    | *row 25 | 1175 | Stoffe aus Werk 25 | 1.204 | 34
+    | *row 26 | 1182 | Stoffe aus Werk 26 | 2.318 | 47
+    | *row 27 | 1189 | Stoffe aus Werk 27 | 3.421 | 60
+    | *row 28 | 1196 | Stoffe aus Werk 28 | 4.507 | 73
+    | *row 29 | 1203 | Stoffe aus Werk 29 | 5.612 | 86
+    | *row 30 | 1210 | Stoffe aus Werk 30 | 6.733 | 2
+    | *row 31 | 1217 | Stoffe aus Werk 31 | 1.204 | 15
+    | *row 32 | 1224 | Stoffe aus Werk 32 | 2.318 | 28
+    | *row 33 | 1231 | Stoffe aus Werk 33 | 3.421 | 41
+    | *row 34 | 1238 | Stoffe aus Werk 34 | 4.507 | 54
+    | *row 35 | 1245 | Stoffe aus Werk 35 | 1.204 | 67
+    | *row 36 | 1252 | Stoffe aus Werk 36 | 2.318 | 80
+    | *row 37 | 1259 | Stoffe aus Werk 37 | 3.421 | 93
+    | *row 38 | 1266 | Stoffe aus Werk 38 | 4.507 | 9
+    | *row 39 | 1273 | Stoffe aus Werk 39 | 5.612 | 22
+    | *row 40 | 1280 | Stoffe aus Werk 40 | 6.733 | 35
+    | *row 41 | 1287 | Stoffe aus Werk 41 | 1.204 | 48
+    | *row 42 | 1294 | Stoffe aus Werk 42 | 2.318 | 61
+    | *row 43 | 1301 | Stoffe aus Werk 43 | 3.421 | 74
+    | *row 44 | 1308 | Stoffe aus Werk 44 | 4.507 | 87
+    | *row 45 | 1315 | Stoffe aus Werk 45 | 5.612 | 3
+    | *row 46 | 1322 | Stoffe aus Werk 46 | 6.733 | 16
+    | *row 47 | 1329 | Stoffe aus Werk 47 | 1.204 | 29
+    | *row 48 | 1336 | Stoffe aus Werk 48 | 2.318 | 42
+    | *row 49 | 1343 | Stoffe aus Werk 49 | 3.421 | 55
+    | *row 50 | 1350 | Stoffe aus Werk 50 | 4.507 | 68
+    | *row 51 | 1357 | Stoffe aus Werk 51 | 5.612 | 81
+    | *row 52 | 1364 | Stoffe aus Werk 52 | 6.733 | 94
+    | *row 53 | 1371 | Stoffe aus Werk 53 | 1.204 | 10
+    | *row 54 | 1378 | Stoffe aus Werk 54 | 2.318 | 23
+    | *row 55 | 1385 | Stoffe aus Werk 55 | 3.421 | 36
+    | *row 56 | 1392 | Stoffe aus Werk 56 | 4.507 | 49
+    | *row 57 | 1399 | Stoffe aus Werk 57 | 5.612 | 62
+    | *row 58 | 1406 | Stoffe aus Werk 58 | 6.733 | 75
+    | *row 59 | 1413 | Stoffe aus Werk 59 | 1.204 | 88
+    | *row 60 | 1420 | Stoffe aus Werk 60 | 2.318 | 4
+    | *row 61 | 1427 | Stoffe aus Werk 61 | 3.421 | 17
+    | *row 62 | 1434 | Stoffe aus Werk 62 | 4.507 | 30
+    | *row 63 | 1441 | Stoffe aus Werk 63 | 5.612 | 43
+    | *row 64 | 1448 | Stoffe aus Werk 64 | 6.733 | 56
+    | *row 65 | 1455 | Stoffe aus Werk 65 | 1.204 | 69
+    | *row 66 | 1462 | Stoffe aus Werk 66 | 2.318 | 82
+    | *row 67 | 1469 | Stoffe aus Werk 67 | 3.421 | 95
+    | *row 68 | 1476 | Stoffe aus Werk 68 | 4.507 | 11
+page 2: no flag
+page 3: no flag
+  P 69 1483 Stoffe aus Werk 69 1.204 24
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+written: 420 tags d2944e04d1
+
+#### reads-the-number-of-a-figure-and-its-title-as-one-line
+"Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  Figure
+  Caption Quelle: Amt für Wege, 2025
+  P Abb. 3.5 Blätter der Bäume am neuen Weg
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+written: 6 tags 1fce729bc1
+
+#### reads-the-words-that-signs-stand-beside
+"Sprachen", de-DE, PDF/UA-1, font-embedded
+page 1: picture-text
+  P Die Gemeinde hat im letzten Jahr viele Wege am Fluss erneuert und neue Bänke aufgestellt, damit alle Menschen dort auch an heißen Tagen gut sitzen und sich ausruhen können. Mehr dazu steht im Bericht des Bauamts, der im Rathaus ausliegt und auch im Netz zu finden ist.
+  H1 Sprachen
+  Figure
+  P Deutsch
+  Figure
+  P Englisch
+  Figure
+  P Polnisch
+written: 9 tags e4144ee072

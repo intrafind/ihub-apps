@@ -1,0 +1,7 @@
+#### is-read-and-flagged-under-a-picture-which-can-show-the-same
+"The office is open on every working day from eight and nobody has to wait for longer than a few minutes", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text, unseen-text
+  P The office is open on every working day from eight and nobody has to wait for longer than a few minutes
+  Figure
+  P Lines of the page before
+written: 4 tags c3649a8c8d

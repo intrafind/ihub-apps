@@ -1,0 +1,476 @@
+#### are-silent-when-they-are-the-number-of-the-page-and-no
+"Body number 0 is about parks.", de-DE, PDF/UA-1, font-embedded
+page 1: no flag
+  P Body number 0 is about parks.
+page 2: no flag
+  P Body number 1 is about parks.
+written: 3 tags c2d9d0fc71
+
+#### asks-once-more-when-nothing-was-possible-and-says-why
+"Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text, unsure-order
+  P City of Example, annual report
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+page 2: picture-text
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+written: 50 tags b69bd560aa
+
+#### divides-them-with-the-letters
+"Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P City of Example, annual report
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+page 2: picture-text
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening
+  P hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+written: 51 tags 146f0b1046
+
+#### does-not-read-a-page-twice-when-a-picture-says-all-of-its
+"Report of the parks 1", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  Figure
+  H1 Report of the parks 1
+  P The city looks after many parks and playgrounds for all people 1 The city looks after many parks and playgrounds for all people 1 The city looks after many parks and playgrounds for all people 1 The city looks after many parks and playgrounds for all people 1
+written: 4 tags 30e1c3d113
+
+#### does-not-read-a-page-twice-when-a-picture-says-all-of-its-2
+"Report of the parks 1", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Report of the parks 1
+  P The city looks after many parks and playgrounds for all people 1 The city looks after many parks and playgrounds for all people 1 The city looks after many parks and playgrounds for all people 1 The city looks after many parks and playgrounds for all people 1
+written: 3 tags 639009a357
+
+#### does-not-read-a-value-once-more-that-is-drawn-twice-at-its
+"Staff and helpers", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-order, unsure-table
+  P Kind
+  P Staff and helpers
+  P Rent
+  P Without heating.
+  P 700
+  P Plan euros
+  P 700
+  P 90
+  P Real euros
+  P 690
+  P 95
+written: 12 tags 885c5a7483
+
+#### does-not-take-a-fault-for-small-in-a-table-or-on-a-page
+"Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text, unsure-table
+  P City of Example, annual report
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+page 2: picture-text
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+written: 50 tags b69bd560aa
+
+#### finds-the-only-table-of-a-page-also-under-a-wrong-number
+"Costs in 2024", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Costs in 2024
+  Table
+    | * Kind | * Plan euros | * Real euros
+    | *row Staff and helpers | 700 | 690
+    | *row Rent | 90 | 95
+    | *row 3w Without heating.
+written: 19 tags b5fb88b734
+
+#### flags-a-title-right-above-a-text-that-nobody-read-but-no
+"City of Example", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P City of Example
+  P Fees for dogs
+  P A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more.
+page 2: no flag
+  P A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more.
+page 3: no flag
+  P City of Example
+  P Fees for cats
+  P A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more.
+page 4: no flag
+  P City of Example
+  P Fees for birds
+  P A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more.
+page 5: no flag
+  P City of Example
+  P Notes
+  P A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more. A dog costs 90 euros in each year, and a second one costs more.
+written: 14 tags c8e49d60fe
+
+#### gives-blocks-another-role-and-a-level-to-entries-of-a-list
+"Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P City of Example, annual report
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+page 2: picture-text
+  H1 Chapter 2 about parks
+  H2 The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  LI+1 Opening hours
+  LI+2 All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+written: 55 tags c73e3de80e
+
+#### gives-heads-of-one-letter-or-digit-a-column-each-also
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | *  | * 2w 2h Men | * 2w Total | * 2h All | *
+    | *  | * 2w Women | *
+    | *row Park | 1 | 2 | 3 | 4 | 5 | 6
+    | *row North | 7 | 812 | 5 | 64 | 3 | 978
+    | *row South | 95 | 4 | 731 | 8 | 66 | 2
+written: 38 tags 979b665e59
+
+#### gives-heads-of-one-letter-or-digit-a-column-each-also-19
+"case", de-DE, PDF/UA-1, font-embedded
+page 1: unsure-table
+  Table
+    | *  | * 2w Total
+    | *  | * Men Women | * All
+    | * Park | * m w d m | * w d
+    | *row North | 7 812 5 64 | 3 978
+    | *row South | 95 4 731 8 | 66 2
+written: 39 tags ab0cbea541
+
+#### gives-the-rows-of-a-melted-cell-their-own-values-and-takes
+"Costs in 2024", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Costs in 2024
+  Table
+    | * Kind | * Plan euros | * Real euros
+    | *row Staff and helpers | 700 | 690
+    | *row Rent | 90 | 95
+  P Without heating.
+written: 18 tags f069a841c7
+
+#### goes-back-to-the-table-as-it-was-when-the-last-look-does
+"Costs in 2024", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  H1 Costs in 2024
+  Table
+    | * Kind | * Plan | * Real
+    |  | euros | euros
+    | *row Staff and | 700 | 690
+    | *row helpers |  |
+    | *row Rent | 90 | 95
+    | *row Without heating. |  |
+written: 29 tags 299fb2ed6d
+
+#### is-only-laid-by-the-second-look-when-code-can-tell-that-it
+"Costs in 2024", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  H1 Costs in 2024
+  Table
+    | * Kind | * Plan euros | * Real euros
+    | *row Staff and helpers | 700 | 690
+    | *row Rent | 90 | 95
+    | *row Without heating. |  |
+written: 21 tags 81ebc6a8e5
+
+#### keeps-an-entry-that-goes-on-over-the-page-when-its-list
+"1. Set up an office", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P 1. Set up an office
+  P o Neutral office
+  P o Driving school or its deputy
+page 2: no flag
+  P o The choice matters
+written: 5 tags 5c43d008db
+
+#### lays-only-the-rows-of-its-page-when-a-table-goes-on-under
+"Costs in 2024", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Costs in 2024
+  Table
+    | * Kind | * Plan euros | * Real euros
+    | *row Staff and helpers | 700 | 690
+    | *row Rent | 90 | 95
+page 2: unsure-table
+  P Page note: all of these amounts are rounded to full euros.
+  P Travel 12 14
+  P Paper 3 5
+written: 20 tags febac173ef
+
+#### leaves-a-table-alone-whose-rows-changed-since-the-page-was
+"Costs in 2024", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Costs in 2024
+  P Kind
+  P Plan euros
+  P Real euros
+  Table
+    | * Staff and helpers | * 700 | * 690
+    | *row Rent | 90 | 95
+page 2: no flag
+  P Page note: all of these amounts are rounded to full euros.
+  P Travel 12 14
+  P Paper 3 5
+written: 19 tags ebccd5369d
+
+#### lets-nothing-fall-silent-but-page-numbers-and-heads-that
+"Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P City of Example, annual report
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+page 2: picture-text, unsure-order
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+written: 50 tags b69bd560aa
+
+#### makes-a-table-of-blocks-that-are-one-for-the-eye
+"Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P City of Example, annual report
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+page 2: picture-text
+  Table
+    | *row Chapter 2 about parks | The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+    | *row Opening hours | All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+written: 58 tags 1348b2e1ff
+
+#### makes-one-table-of-two-parts-so-the-heads-are-said-on-the
+"Costs in 2024", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Costs in 2024
+  Table
+    | * Kind | * Plan euros | * Real euros
+    | *row Staff and helpers | 700 | 690
+    | *row Rent | 90 | 95
+page 2: no flag
+  P Page note: all of these amounts are rounded to full euros.
+  P Travel 12 14
+  P Paper 3 5
+written: 20 tags febac173ef
+
+#### makes-one-table-of-two-parts-so-the-heads-are-said-on-the-2
+"Costs in 2024", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Costs in 2024
+  Table
+    | * Kind | * Plan euros | * Real euros
+    | *row Staff and helpers | 700 | 690
+    | *row Rent | 90 | 95
+page 2: unsure-table
+  P Page note: all of these amounts are rounded to full euros.
+  P Travel 12 14
+  P Paper 3 5
+written: 20 tags febac173ef
+
+#### puts-the-parts-together-after-a-look-at-each-page
+"Costs in 2024", en-GB, PDF/UA-1, font-embedded
+page 1: no flag
+  P Costs in 2024
+  Table
+    | * Kind | * Plan euros | * Real euros
+    | *row Staff and helpers | 700 | 690
+    | *row Rent | 90 | 95
+page 2: unsure-table
+  P Page note: all of these amounts are rounded to full euros.
+  P Travel 12 14
+  P Paper 3 5
+written: 20 tags febac173ef
+
+#### reads-what-was-hidden-when-it-gets-a-role-and-a-place
+"Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P City of Example, annual report
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+page 2: picture-text
+  P City of Example, annual report
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+written: 51 tags 096dbc1d5a
+
+#### refuses-a-table-without-all-of-its-columns-rows-or-blocks
+"Costs in 2024", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P Costs in 2024
+  Table
+    | * Kind | * Plan euros | * Real euros
+    | *row Staff and helpers | 700 | 690
+    | *row Rent | 90 | 95
+    | *row Without heating. |  |
+written: 21 tags 7c56e941e8
+
+#### shows-every-block-with-a-number-and-what-is-not-read
+"Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  P City of Example, annual report
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+page 2: picture-text
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+written: 50 tags b69bd560aa
+
+#### stays-with-a-flag-when-the-values-of-several-rows-are-no
+"Costs in 2024", en-GB, PDF/UA-1, font-embedded
+page 1: unsure-table
+  P Costs in 2024
+  Table
+    | * Kind | * Plan euros | * Real euros
+    | *row Staff and helpers | 700 | 690
+    | *row Rent | 90 | 95
+    | *row Without heating. |  |
+written: 21 tags 7c56e941e8
+
+#### takes-a-misread-word-only-when-the-block-has-it-and-it
+"Chapter 1 about parks", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text, unreadable-text
+  P City of Example, annual report
+  H1 Chapter 1 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+page 2: picture-text
+  H1 Chapter 2 about parks
+  P The city looks after many parks and playgrounds for all people who live here, and it plants new trees along the streets every autumn.
+  H2 Opening hours
+  P All parks are open from sunrise to sunset on every day of the year.
+  Table
+    | * Park | * Trees | * Benches
+    | *row North | 120 | 14
+    | *row South | 95 | 9
+    | *row River | 210 | 31
+  Figure
+written: 50 tags b69bd560aa

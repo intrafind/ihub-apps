@@ -1,0 +1,40 @@
+#### are-found-in-one-path-for-a-whole-line
+"The office is open on every working day from eight until noon and in the afternoon by appointment only because most of t", en-GB, PDF/UA-1, font-embedded
+page 1: outlined-text, picture-text
+  Figure
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications
+written: 3 tags ecf6656d80
+
+#### are-no-icons-signs-of-a-list-or-patterns
+"entry The office is open on every working day from eight", en-GB, PDF/UA-1, font-embedded
+page 1: picture-text
+  LI+1 entry The office is open on every working day from eight
+  LI+1 entry until noon and in the afternoon by appointment only
+  LI+1 entry because most of the visitors come in the morning and
+  LI+1 entry the staff needs time to look through the applications
+  LI+1 entry The office is open on every working day from eight
+  LI+1 entry until noon and in the afternoon by appointment only
+  Figure
+  Figure
+  Figure
+  Figure
+  Figure
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications
+  Figure
+written: 21 tags c3da6b8d4c
+
+#### are-one-figure-in-their-place-and-the-page-is-flagged
+"The office is open on every working day from eight until noon and in the afternoon by appointment only because most of t", en-GB, PDF/UA-1, font-embedded
+page 1: outlined-text, picture-text
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications
+  Figure
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications
+written: 4 tags d201e4c239
+
+#### reads-only-the-strip-and-puts-the-words-into-their-place
+"THE HOTEL IS LEFT", en-GB, PDF/UA-1, font-embedded
+page 1: read-from-scan
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications
+  H1 THE HOTEL IS LEFT
+  P The office is open on every working day from eight until noon and in the afternoon by appointment only because most of the visitors come in the morning and the staff needs time to look through the applications
+written: 4 tags 3142221e19
