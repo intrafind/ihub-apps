@@ -8912,6 +8912,7 @@
       "loadError": "Fehler beim Laden der Skills",
       "uploading": "Wird hochgeladen…",
       "importSkill": "Skill importieren",
+      "filterStatus": "Nach Status filtern",
       "filterAll": "Alle Skills",
       "filterEnabled": "Nur aktivierte",
       "filterDisabled": "Nur deaktivierte",
