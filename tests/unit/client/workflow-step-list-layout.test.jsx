@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { render, screen } from '@testing-library/react';
+import BranchNote from '../../../client/src/features/workflows/editor/steps/BranchNote';
 import { rowsOf } from '../../../client/src/features/workflows/editor/steps/stepListLayout';
 import { valueName } from '../../../client/src/features/workflows/editor/steps/stepSummary';
 
@@ -72,6 +74,14 @@ describe('the rows of the step list', () => {
     expect(rows[4].path.map(entry => entry.branch)).toEqual(['a', 'b']);
     expect(rows[5].path.map(entry => entry.branch)).toEqual(['b']);
     expect(emptyOf(steps)).toEqual(['a.ifFalse', 'b.ifFalse']);
+  });
+});
+
+describe('the note of a step', () => {
+  it('works the note out itself when it gets none, as on the canvas', () => {
+    const steps = [start, branch('a', ['x']), agent('x')];
+    render(<BranchNote steps={steps} step={steps[2]} nameOf={step => step.id} onPick={() => {}} />);
+    expect(screen.queryAllByTestId('runs-only-x')).toHaveLength(1);
   });
 });
 
