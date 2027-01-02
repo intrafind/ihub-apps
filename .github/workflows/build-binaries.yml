@@ -16,12 +16,24 @@ permissions:
 
 jobs:
   # Full build job - runs for releases and manual dispatch
+  gate:
+    name: Release gate
+    # The unit suite and the boot check on the commit being released. A manual run
+    # (workflow_dispatch) is a deliberate rebuild of an existing tag and skips it.
+    if: github.event_name == 'release'
+    uses: $/.github/workflows/release-gate.yml
+    permissions:
+      contents: read
+
   build:
     name: Build for ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    # Only run on release or workflow_dispatch events
-    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+    needs: gate
+    # Only run on release or workflow_dispatch events, and only when the gate passed or was skipped.
+    if: >-
+      ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.gate.result) &&
+      (github.event_name == 'release' || github.event_name == 'workflow_dispatch') }}
     # Holds UPDATE_SIGNING_PRIVATE_KEY(_NEXT); protect it with a required
     # reviewer (Settings → Environments). See docs/update-signing.md.
     environment: release-signing
