@@ -235,13 +235,34 @@ function spokenLegend(entries, words) {
   return parts.length ? `${words.legend}: ${parts.join('. ')}.` : '';
 }
 
+/** The same for a map without letters in the file: only the model saw its numbers. */
+function seenValuesOf(answer) {
+  const byName = new Map();
+  const open = [];
+  for (const given of listOf(answer.places).slice(0, MOST_PLACES)) {
+    const [name, value] = ['name', 'value'].map(key => tidy(given?.[key]).slice(0, LONGEST));
+    if (!lettersOf(name) || !/\d/.test(value)) continue;
+    if (given.sure !== true) {
+      open.push(value);
+      continue;
+    }
+    const key = lettersOf(name);
+    const own = byName.get(key) || { name, lines: [name], numbers: [] };
+    if (!own.numbers.includes(value)) own.numbers.push(value);
+    byName.set(key, own);
+  }
+  return { values: [...byName.values()], open };
+}
+
 /**
  * The numbers printed at the places: those the file proves, and of the others those the model ties to
  * a name that is close enough. The rest is open.
  *
  * @returns {{ values: Array<{ name: string, lines: string[], numbers: string[] }>, open: string[] }}
  */
-function valuesOf(answer, { values = [], openValues = [] }) {
+function valuesOf(answer, { values = [], openValues = [], labels = [] }) {
+  const isInFile = values.length || openValues.length || labels.some(({ isNumber }) => isNumber);
+  if (!isInFile) return seenValuesOf(answer);
   const all = values.map(value => ({ ...value, numbers: [...value.numbers] }));
   const given = listOf(answer.places)
     .filter(place => place?.sure === true)
@@ -459,11 +480,14 @@ export function mapWords(answer, { facts = {}, near = '' }, words) {
   const isOnlyAtName =
     facts.isDivided &&
     [...places.known, ...places.measured].some(({ isArea, isPart }) => isArea && !isPart);
+  // The names on a map that is only a picture, and that has no classes.
+  const seenNames = isOnPage || classes.length ? [] : unsaid.left;
   const spokenNumbersAt = spokenValuesAt(numbers, places, classes, words);
   for (const kind of ['known', 'measured'])
     places[kind] = places[kind].filter(({ isSaid: isDone }) => !isDone);
   if (
     !facts.pins?.length &&
+    !seenNames.length &&
     !spokenNumbersAt &&
     !entries.length &&
     !places.known.length &&
@@ -479,7 +503,8 @@ export function mapWords(answer, { facts = {}, near = '' }, words) {
       spokenPins(facts, words),
       spokenPlaces(places, classes, words),
       isOnlyAtName ? words.onlyAtName : '',
-      unsaid.left.length
+      seenNames.length ? words.moreNames(seenNames.slice(0, MOST_LEFT), seenNames.length) : '',
+      unsaid.left.length && !seenNames.length
         ? words.withoutClass(
             unsaid.isMore ? [] : unsaid.left.slice(0, MOST_LEFT),
             unsaid.left.length

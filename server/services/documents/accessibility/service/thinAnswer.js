@@ -10,6 +10,7 @@
  * @module services/documents/accessibility/service/thinAnswer
  */
 import { peaksLeftOut } from './curveCheck.js';
+import { guessesCompass, unsaidNumbers } from './pictureAnswer.js';
 
 /** A description with fewer words that its title and the page do not say already is only a title. */
 const FEWEST_OWN_WORDS = 3;
@@ -49,7 +50,7 @@ export function lacksOf(answer, { near = '', facts = {} }) {
   const description = tidy(said);
   if (!description || kind === 'decoration' || facts.diagram || facts.pyramid) return [];
   const lacks = [];
-  const add = (text, isOpen = true) => lacks.push({ text, isOpen });
+  const add = (text, isOpen = true, count = 1) => lacks.push({ text, isOpen, count });
   const values = listIn(answer, 'values');
   const withNumber = values.filter(value => /\d/.test(String(value?.value ?? '')));
   const isChart = !facts.isMap && (kind === 'chart' || Boolean(facts.bars || facts.curves));
@@ -79,6 +80,19 @@ export function lacksOf(answer, { near = '', facts = {} }) {
     return lacks;
   }
 
+  const unsaid = unsaidNumbers(answer, facts);
+  if (unsaid)
+    add(
+      `about ${unsaid} numbers on the map: one entry in "places" for each, with the name of the street or the area it stands at`,
+      true,
+      unsaid
+    );
+  // What is said of the north without an arrow is dropped, and with it all of its sentence.
+  if (guessesCompass({ ...answer, description }, { near, facts }))
+    add(
+      'where things lie in the words of the page, such as "at the top" and "on the left": you saw no north arrow that points up, so name no north, south, east or west',
+      false
+    );
   const legend = [...listIn(answer, 'legend'), ...(facts.legend || [])];
   const places = [...listIn(answer, 'places'), ...(facts.values || [])];
   const isTitle = isOnlyTitle(description, facts, near);

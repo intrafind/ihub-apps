@@ -11,6 +11,7 @@ import {
   valueRows
 } from '../services/documents/accessibility/engine/printedValues.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
+import { createPictureDescriber } from '../services/documents/accessibility/service/describePictures.js';
 
 const SENTENCE = 'The council tells everybody that the way at the brook stays closed this year.';
 const LANDS = ['Spain', 'France', 'Italy', 'Poland', 'Greece', 'Austria'];
@@ -235,5 +236,85 @@ describe('the values that are written in a chart', () => {
     });
     const { plan } = await repairPdf(bytes, {});
     assert.match(JSON.stringify(plan), /4711/);
+  });
+});
+
+/** What is said of a picture after these answers, and the requests. */
+async function wordsAfter(answers, facts = { isMap: true, labels: [] }) {
+  const asked = [];
+  const llmClient = {
+    async complete({ messages }) {
+      asked.push(messages.at(-1).content);
+      const own = answers[asked.length - 1];
+      return { content: own && JSON.stringify({ kind: 'content', sure: true, ...own }) };
+    }
+  };
+  const describePictures = createPictureDescriber({ llmClient, model: { id: 'eyes' }, user: {} });
+  const pictures = [{ id: 1, png: Buffer.from('png'), near: '', facts }];
+  const words = await describePictures({ pictures, language: 'de-DE' });
+  return { ...words.get(1), asked };
+}
+
+describe('the numbers on a map that is only a picture', () => {
+  const place = (name, value, more = {}) => ({ name, class: '', value, sure: true, ...more });
+  const map = {
+    description: 'Karte der Verkehrsmengen in der Altstadt.',
+    places: [
+      place('Seestraße', '1900'),
+      place('Wallstraße', '14600'),
+      place('Wallstraße', '15900'),
+      place('Dammweg', '16500', { sure: false })
+    ],
+    others: ['Marktgasse', 'Hafenweg'],
+    north: 'none',
+    unsaid: 0
+  };
+
+  it('are said with their places, and a person checks them', async () => {
+    const { alt, confidence, asked } = await wordsAfter([map]);
+    assert.equal(asked.length, 1);
+    assert.match(alt, /Seestraße: 1900; Wallstraße: 14600, 15900/);
+    assert.match(alt, /nicht sicher ist: 16500/);
+    assert.match(alt, /Weitere Namen auf der Karte: Marktgasse, Hafenweg\./);
+    assert.ok(confidence < 0.7);
+  });
+
+  it('are asked for again when some are left out, and then counted', async () => {
+    const { alt, confidence, asked } = await wordsAfter([
+      { ...map, unsaid: 40 },
+      { ...map, unsaid: 12 }
+    ]);
+    assert.equal(asked.length, 2);
+    assert.match(asked[1], /left out: about 40 numbers on the map/);
+    assert.match(alt, /Etwa 12 weitere Zahlen der Karte sind hier nicht genannt\./);
+    assert.ok(confidence < 0.7);
+  });
+
+  it('are not counted by a model when the file has them', async () => {
+    const labels = [{ text: '1900', isNumber: true, place: [10, 10] }];
+    const { alt } = await wordsAfter([{ ...map, unsaid: 40 }], { isMap: true, labels });
+    assert.doesNotMatch(alt, /weitere Zahlen/);
+  });
+});
+
+describe('a description that says north without an arrow', () => {
+  const guess = {
+    description: 'Plan der Siedlung am Fluss. Im Norden liegen drei Gärten und ein Spielplatz.',
+    north: 'none'
+  };
+
+  it('is asked for in the words of the page', async () => {
+    const { alt, asked } = await wordsAfter([
+      guess,
+      { ...guess, description: 'Plan der Siedlung am Fluss. Oben liegen drei Gärten.' }
+    ]);
+    assert.match(asked[1], /no north arrow/);
+    assert.match(alt, /Oben liegen drei Gärten/);
+  });
+
+  it('is not asked for again when the arrow is there', async () => {
+    const { alt, asked } = await wordsAfter([{ ...guess, north: 'up' }]);
+    assert.equal(asked.length, 1);
+    assert.match(alt, /Im Norden/);
   });
 });

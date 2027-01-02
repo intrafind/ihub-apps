@@ -102,6 +102,12 @@ const WORDS = {
       names.length
         ? `Ohne Zuordnung: ${names.join(', ')}${count > names.length ? ` und ${count - names.length} weitere` : ''}.`
         : `Auf der Karte stehen ${count} weitere Namen.`,
+    moreNames: (names, count) =>
+      `Weitere Namen auf der Karte: ${names.join(', ')}${count > names.length ? ` und ${count - names.length} weitere` : ''}.`,
+    moreNumbers: count =>
+      count === 1
+        ? 'Eine weitere Zahl der Karte ist hier nicht genannt.'
+        : `Etwa ${count} weitere Zahlen der Karte sind hier nicht genannt.`,
     inBrackets: number => `in Klammern ${number}`,
     openValues: (numbers, count) =>
       `Zahlen, deren Ort nicht sicher ist: ${numbers.join('; ')}${count > numbers.length ? ` und ${count - numbers.length} weitere` : ''}.`,
@@ -195,6 +201,12 @@ const WORDS = {
       names.length
         ? `Without a class: ${names.join(', ')}${count > names.length ? ` and ${count - names.length} more` : ''}.`
         : `The map has ${count} more names.`,
+    moreNames: (names, count) =>
+      `More names on the map: ${names.join(', ')}${count > names.length ? ` and ${count - names.length} more` : ''}.`,
+    moreNumbers: count =>
+      count === 1
+        ? 'One more number of the map is not said here.'
+        : `About ${count} more numbers of the map are not said here.`,
     inBrackets: number => `in brackets ${number}`,
     openValues: (numbers, count) =>
       `Numbers whose place is not certain: ${numbers.join('; ')}${count > numbers.length ? ` and ${count - numbers.length} more` : ''}.`,
@@ -1365,6 +1377,8 @@ const FEWEST_OWN = 3;
 const MOST_OF_IT = 0.6;
 /** Letters that the legend and the signs beside a text take. */
 const ROOM_FOR_LEGEND = 100;
+/** A model that counts more numbers than this does not count. */
+const MOST_UNSAID = 999;
 
 /**
  * The sentences that are no guess, and the start of one that becomes a guess behind a colon:
@@ -1432,6 +1446,24 @@ function contentWords(given, { near = '', facts = {}, taken = 0 }, words) {
   };
 }
 
+/** Numbers on a map that the model says it left out. Those in the file are counted there. */
+export const unsaidNumbers = ({ unsaid }, { labels = [] } = {}) =>
+  Number.isInteger(unsaid) && unsaid > 0 && !labels.some(({ isNumber }) => isNumber)
+    ? Math.min(unsaid, MOST_UNSAID)
+    : 0;
+
+/** Whether each number that the model gave for a place is heard. */
+function saysNumbersAt(alt, { places }) {
+  const said = new Set(numbersOf(alt));
+  return (Array.isArray(places) ? places : []).every(place =>
+    numbersOf(tidy(place?.value)).every(number => said.has(number))
+  );
+}
+
+/** Whether an answer says north or south where nobody knows which side that is. */
+export const guessesCompass = (answer, { near = '', facts = {} }) =>
+  answer.north !== undefined && !withoutCompass(answer, { near, facts }).isSure;
+
 function placedWords(answer, { near, facts, taken = 0 }, words) {
   if (facts.diagram) {
     const summary = withoutLinks(tidy(answer.description));
@@ -1458,12 +1490,18 @@ function placedWords(answer, { near, facts, taken = 0 }, words) {
     };
   }
   const description = tidy(answer.description);
+  const unsaid = unsaidNumbers(answer, facts);
   const quoted = sentencesOn(facts, lettersOf(`${description} ${map.text}`));
   return {
-    alt: [description, quoted.length ? `${words.text}: ${quoted.join(', ')}.` : '', map.text]
+    alt: [
+      description,
+      quoted.length ? `${words.text}: ${quoted.join(', ')}.` : '',
+      map.text,
+      unsaid ? words.moreNumbers(unsaid) : ''
+    ]
       .filter(Boolean)
       .join(' '),
-    isSure: map.isSure,
+    isSure: map.isSure && !unsaid,
     room: MAX_ALT_LENGTH
   };
 }
@@ -1577,7 +1615,10 @@ export function wordsOf(content, picture = {}) {
       : { text: said, isOpen: false };
     return {
       said,
-      isSure: !isOpen && (isSure || (isSureWhenAllSaid && isAllSaid(alt, facts, near))),
+      isSure:
+        !isOpen &&
+        saysNumbersAt(alt, answer) &&
+        (isSure || (isSureWhenAllSaid && isAllSaid(alt, facts, near))),
       isMeasured,
       room,
       alt
