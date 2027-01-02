@@ -7,6 +7,7 @@
  *
  * @module services/documents/accessibility/engine/emptyWords
  */
+import { gapOf } from './boxes.js';
 import { isDescription } from './chooseStructure.js';
 import { repeatOf } from './repeatedWords.js';
 
@@ -25,7 +26,6 @@ const MOST_NEW = 0.15;
 const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const pageOf = node =>
   node.content?.[0]?.page ?? node.children?.map(pageOf).find(page => page !== undefined);
-const gapOf = (a, b) => Math.max(0, a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]);
 
 function repeats(alt, text) {
   const [own, other] = [lettersOf(alt), lettersOf(text)];

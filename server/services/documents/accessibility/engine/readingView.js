@@ -8,6 +8,7 @@
  * @module services/documents/accessibility/engine/readingView
  */
 
+import { join } from './boxes.js';
 import { readableText } from './fonts/symbolFonts.js';
 import { spacedRuns } from './letterGaps.js';
 
@@ -17,16 +18,6 @@ const GOES_WITH = /^(?:und|oder|bzw|sowie|bis|and|or|to)(?!\p{L})/u;
 /** In an address the hyphen belongs to it, too. */
 const ADDRESS = /(?:\/\/|www\.|@)\S*$/;
 const round = value => Math.round(value * 10) / 10;
-
-const join = (box, other) =>
-  box
-    ? [
-        Math.min(box[0], other[0]),
-        Math.min(box[1], other[1]),
-        Math.max(box[2], other[2]),
-        Math.max(box[3], other[3])
-      ]
-    : [...other];
 
 /** Letters and shapes of the pages by the key of the object they belong to. */
 function indexOf(pages) {

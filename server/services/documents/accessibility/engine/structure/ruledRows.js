@@ -8,7 +8,7 @@
  *
  * @module services/documents/accessibility/engine/structure/ruledRows
  */
-import { around, isBold, last, leastOf, linesOf, median, mostOf } from './glyphs.js';
+import { boxAround, isBold, last, leastOf, linesOf, median, mostOf } from './glyphs.js';
 import { rowsWithin } from './textTable.js';
 
 /** So many rows between two lines tell a table from a text with a few lines in it. */
@@ -190,7 +190,7 @@ export function ruledTablesOf(glyphs, { level, areas, sheet }, walls) {
       for (const glyph of own) taken.add(glyph);
       found.push({
         kind: 'table',
-        box: around(lines.map(({ u0, v0, u1, v1 }) => [u0, v0, u1, v1])),
+        box: boxAround(lines),
         cells: rows.flatMap((row, at) =>
           columnsOf(row).map((texts, column) => ({
             row: at,

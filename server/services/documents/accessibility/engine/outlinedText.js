@@ -7,6 +7,7 @@
  *
  * @module services/documents/accessibility/engine/outlinedText
  */
+import { centerOf, heightOf, isInside } from './boxes.js';
 import { isDescription } from './chooseStructure.js';
 import { sideBySide } from './sideBySide.js';
 
@@ -20,9 +21,6 @@ const MOST_STRIPS = 4;
 const LOGO_LINES = 3;
 
 const lettersOf = text => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0;
-const middleOf = ([l, b, r, t]) => [(l + r) / 2, (b + t) / 2];
-const holds = ([l, b, r, t], [x, y], room = 0) =>
-  x >= l - room && x <= r + room && y >= b - room && y <= t + room;
 
 /** Lines the author of the file has given words, such as the description of a logo. */
 function isSaid({ page, keys }, old) {
@@ -61,9 +59,9 @@ export function stripsOf(lines, [, low, , high]) {
 
 /** The words that stand on a line, when they are sure and as many letters as the line has shapes. */
 function wordsOn(line, words) {
-  const size = line.box[3] - line.box[1];
+  const size = heightOf(line.box);
   const own = words
-    .filter(({ box }) => holds(line.box, middleOf(box), 0.3 * size))
+    .filter(({ box }) => isInside(line.box, ...centerOf(box), 0.3 * size))
     .sort((a, b) => a.box[0] - b.box[0]);
   if (!own.length || own.some(({ confidence }) => !(confidence >= SURE))) return null;
   const letters = own.reduce((sum, { text }) => sum + lettersOf(text), 0);
@@ -100,7 +98,7 @@ export async function readOutlined(plan, pages, read, atOnce) {
       if (answer && !(answer.turn % 4)) for (const own of answer.lines) words.push(...own.words);
     }
     const said = page.characters.filter(({ code }) => code > 32).map(({ box }) => box);
-    const free = words.filter(({ box }) => !said.some(other => holds(other, middleOf(box))));
+    const free = words.filter(({ box }) => !said.some(other => isInside(other, ...centerOf(box))));
     let answered = lines.flatMap(line => {
       const own = wordsOn(line, free);
       return own ? [{ line, words: own.map(({ text, box }) => ({ text, box })) }] : [];
@@ -131,7 +129,7 @@ export function withOutlinedWords(page, { lines, shapes }) {
   const gone = new Set(shapes);
   const boxes = lines.flatMap(({ words }) => words.map(({ box }) => box));
   const isOwn = ({ text, box }) =>
-    text.isInvisible && boxes.some(own => holds(own, middleOf(box), 2));
+    text.isInvisible && boxes.some(own => isInside(own, ...centerOf(box), 2));
   const drawn = new Map();
   const shown = text => {
     if (!drawn.has(text)) drawn.set(text, { ...text, isInvisible: false });

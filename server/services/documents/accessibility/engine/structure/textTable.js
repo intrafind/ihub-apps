@@ -8,7 +8,8 @@
  *
  * @module services/documents/accessibility/engine/structure/textTable
  */
-import { around, isBold, last, median, shareBefore, leastOf, mostOf } from './glyphs.js';
+import { around } from '../boxes.js';
+import { isBold, last, median, shareBefore, leastOf, mostOf } from './glyphs.js';
 
 /** The name of a table, with its number. */
 export const TABLE_NAME = /^(?:tab(?:elle|\.)?|table)\s?\d/i;

@@ -7,6 +7,7 @@
  *
  * @module services/documents/accessibility/engine/drawnBlanks
  */
+import { areaOf, heightOf, widthOf } from './boxes.js';
 
 /** A box to tick is at least so wide and high, in points, and a box for a signature at most so high. */
 const LEAST = 6;
@@ -19,7 +20,6 @@ const MOST_SHAPES = 3000;
 const NEAR = 24;
 
 const isWhite = color => !color || color.every(part => part > 250);
-const areaOf = ([l, b, r, t]) => (r - l) * (t - b);
 const isWithin = (inner, outer) =>
   inner[0] >= outer[0] - 1 &&
   inner[1] >= outer[1] - 1 &&
@@ -32,7 +32,7 @@ const isNear = (a, b, room) =>
 /** An empty rectangle that can be seen: with a border, or white on a colour. */
 function isEmptyBox(shape, at, shapes) {
   const { box, isPicture, hasCurves, points, isFilled, isLine, color, lineColor } = shape;
-  const [width, height] = [box[2] - box[0], box[3] - box[1]];
+  const [width, height] = [widthOf(box), heightOf(box)];
   if (isPicture || hasCurves || points < 4 || points > 5) return false;
   if (width < LEAST || height < LEAST || height > MOST_HEIGHT) return false;
   if (isFilled !== false && !isWhite(color)) return false;

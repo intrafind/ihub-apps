@@ -7,7 +7,7 @@
  *
  * @module services/documents/accessibility/engine/structure/tickBoxes
  */
-import { heightOf, widthOf } from './glyphs.js';
+import { centerOf, heightOf, widthOf } from '../boxes.js';
 
 /** Points. */
 const SMALLEST = 5.5;
@@ -22,7 +22,6 @@ const WIDEST_GAP = 8;
 const LONGEST_ANSWER = 25;
 
 const isPaper = color => !color || color.every(part => part > 250);
-const middleOf = ([l, b, r, t]) => [(l + r) / 2, (b + t) / 2];
 const contains = (box, other, room) =>
   other[0] >= box[0] - room &&
   other[1] >= box[1] - room &&
@@ -106,7 +105,7 @@ export function tickBoxesOf(shapes, glyphs) {
     const inside = small.filter(other => other !== square && contains(box, other.box, ROOM));
     const sign = signIn(square, inside);
     if (sign === 'other') continue;
-    const [u, v] = middleOf(box);
+    const [u, v] = centerOf(box);
     const isFull = letters.some(
       ({ u0, u1, base, size }) =>
         u1 > box[0] + 1 && u0 < box[2] - 1 && base < v && base + 0.7 * size > v
@@ -135,8 +134,8 @@ export function tickBoxesOf(shapes, glyphs) {
   // In two columns of a list the signs stand in one line, too, with the gap between the columns.
   const isPair = found.some(({ box: one }) =>
     found.some(({ box: other }) => {
-      const [u, v] = middleOf(one);
-      const [next, level] = middleOf(other);
+      const [u, v] = centerOf(one);
+      const [next, level] = centerOf(other);
       if (next <= u || Math.abs(v - level) >= 3) return false;
       const between = letters.filter(
         ({ u0, base, size }) => u0 > u && u0 < next && base < v && base + size > v

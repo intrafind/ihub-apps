@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/silentText
  */
+import { join } from './boxes.js';
 
 /** Headers and footers stand in this outer share of a page. */
 const EDGE = 0.12;
@@ -90,12 +91,7 @@ function linesOf(characters) {
     const sign = String.fromCodePoint(character.code || 32);
     if (isLevel && gap < 3 * size) {
       line.text += gap > 0.2 * size ? ` ${sign}` : sign;
-      line.box = [
-        Math.min(line.box[0], l),
-        Math.min(line.box[1], b),
-        Math.max(line.box[2], r),
-        Math.max(line.box[3], t)
-      ];
+      line.box = join(line.box, character.box);
     } else lines.push({ text: sign, box: [...character.box] });
     before = character.box;
   }

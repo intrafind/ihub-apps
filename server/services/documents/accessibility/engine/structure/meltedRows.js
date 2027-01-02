@@ -10,7 +10,7 @@
  *
  * @module services/documents/accessibility/engine/structure/meltedRows
  */
-import { around, mostOf } from './glyphs.js';
+import { boxAround, mostOf } from './glyphs.js';
 import { isNumeric } from './textTable.js';
 import { isRestOf } from './wrappedNames.js';
 
@@ -146,8 +146,6 @@ function namesAt(names, values) {
   return starts.map((start, index) => levels.slice(start, starts[index + 1] ?? levels.length));
 }
 
-const boxOf = lines => around(lines.map(({ u0, v0, u1, v1 }) => [u0, v0, u1, v1]));
-
 /** The rows of one band, parted, or null. `isUnsure`: there are several, and nobody can tell them. */
 function partBand(table, band) {
   const columns = columnsIn(table, band);
@@ -179,7 +177,7 @@ function partBand(table, band) {
       column,
       colSpan,
       box: text.length
-        ? boxOf(text)
+        ? boxAround(text)
         : [model.box?.[0], ranges[row][0], model.box?.[2], ranges[row][1]],
       glyphs: text.flatMap(({ glyphs }) => glyphs || []),
       blocks: text.length ? [{ kind: 'text', lines: text, mark: null }] : []

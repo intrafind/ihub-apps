@@ -8,8 +8,9 @@
  *
  * @module services/documents/accessibility/engine/structure/levelWords
  */
+import { centerOf, isInside } from '../boxes.js';
 import { nearIn } from '../touching.js';
-import { isInside, median } from './glyphs.js';
+import { median } from './glyphs.js';
 
 /** In sizes of the letters. */
 const DROP = 0.3;
@@ -28,7 +29,7 @@ const EVEN = 0.9;
 /** Recognised words lie unseen on the picture of the page, or under it. */
 function isRecognised({ text, box, turn }, picturesNear) {
   if (turn !== 0) return false;
-  const [x, y] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+  const [x, y] = centerOf(box);
   return picturesNear([x, y, x, y]).some(
     picture => (text.isInvisible || text.order < picture.order) && isInside(picture.box, x, y)
   );

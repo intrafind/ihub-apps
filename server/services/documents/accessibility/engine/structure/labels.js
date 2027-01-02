@@ -7,7 +7,8 @@
  *
  * @module services/documents/accessibility/engine/structure/labels
  */
-import { median, leastOf, mostOf, shareInside } from './glyphs.js';
+import { shareInside } from '../boxes.js';
+import { median, leastOf, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { headOf } from './nodes.js';
 

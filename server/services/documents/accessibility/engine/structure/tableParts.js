@@ -8,13 +8,13 @@
  *
  * @module services/documents/accessibility/engine/structure/tableParts
  */
-import { around, last, leastOf, lineOf, median, mostOf } from './glyphs.js';
+import { around } from '../boxes.js';
+import { boxAround, last, leastOf, lineOf, median, mostOf } from './glyphs.js';
 import { headOf } from './nodes.js';
 import { columnsOver, partsOf, placesIn } from './tableNames.js';
 
 const linesIn = ({ blocks }) => blocks.flatMap(({ lines = [] }) => lines);
 const isPlain = cell => cell.blocks.every(({ kind }) => kind === 'text');
-const boxOf = lines => around(lines.map(({ u0, v0, u1, v1 }) => [u0, v0, u1, v1]));
 const blocksOf = lines => (lines.length ? [{ kind: 'text', lines, mark: null }] : []);
 const rowsIn = ({ rows, cells }) =>
   Array.from({ length: rows }, (_, row) =>
@@ -86,7 +86,7 @@ export function partDays(table) {
       return parted.get(cell).map((lines, no) => ({
         ...cell,
         column: at + no,
-        box: lines.length ? boxOf(lines) : cell.box,
+        box: lines.length ? boxAround(lines) : cell.box,
         blocks: blocksOf(lines)
       }));
     });
@@ -121,7 +121,7 @@ export function joinTitles(table) {
       ...filled[0],
       column: 0,
       colSpan: table.columns,
-      box: boxOf([line]),
+      box: boxAround([line]),
       blocks: blocksOf([line])
     };
     table.cells = table.cells.filter(cell => !row.includes(cell)).concat(title);
@@ -157,7 +157,7 @@ export function partValues(table) {
       ...cell,
       column: cell.column + at,
       colSpan: 1,
-      box: boxOf(lines),
+      box: boxAround(lines),
       blocks: blocksOf(lines)
     }));
     table.cells = table.cells.flatMap(other => (other === cell ? parted : [other]));
@@ -236,7 +236,7 @@ export function takePart(blocks, index, table) {
   if (!isAlike || valued < 0.7 * rows.length) return [];
   const rule = { rowSpan: 1, colSpan: 1 };
   if (title) {
-    const box = boxOf(title.lines);
+    const box = boxAround(title.lines);
     const own = { kind: 'text', lines: title.lines, mark: null };
     table.cells.push({
       ...rule,
@@ -250,7 +250,7 @@ export function takePart(blocks, index, table) {
   }
   for (const row of rows) {
     row.forEach((lines, column) => {
-      const box = lines.length ? boxOf(lines) : part.box;
+      const box = lines.length ? boxAround(lines) : part.box;
       table.cells.push({ ...rule, row: table.rows, column, box, blocks: blocksOf(lines) });
     });
     table.rows += 1;

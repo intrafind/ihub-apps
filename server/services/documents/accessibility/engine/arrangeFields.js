@@ -12,6 +12,7 @@
  * @module services/documents/accessibility/engine/arrangeFields
  */
 
+import { around, gapsOf } from './boxes.js';
 import { findColumns, isInside, linesOf } from './formLayout.js';
 
 const BLOCKS = new Set(
@@ -43,17 +44,7 @@ const isUpright = ({ letter: { text } }) => Math.abs(text.matrix[1]) <= Math.abs
 const isBold = ({ text }) =>
   Boolean(text.isBold) || /bold|heavy|black/i.test(text.font?.name || '');
 const charOf = ({ code }) => String.fromCodePoint(code || 0xfffd);
-const around = boxes => [
-  Math.min(...boxes.map(([left]) => left)),
-  Math.min(...boxes.map(([, bottom]) => bottom)),
-  Math.max(...boxes.map(([, , right]) => right)),
-  Math.max(...boxes.map(([, , , top]) => top))
-];
 /** How far apart two boxes are, across and up. */
-const between = (a, b) => [
-  Math.max(0, a[0] - b[2], b[0] - a[2]),
-  Math.max(0, a[1] - b[3], b[1] - a[3])
-];
 const isLevel = (a, b) => {
   const shared = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
   return shared > 0.4 * Math.min(a[3] - a[1], b[3] - b[1]);
@@ -234,7 +225,7 @@ class FormPage {
     for (let at = text.indexOf(wanted); at >= 0; at = text.indexOf(wanted, at + 1)) {
       const to = at + wanted.length;
       const own = around(letters.slice(at, to).map(({ letter }) => letter.box));
-      const [across, up] = between(own, box);
+      const [across, up] = gapsOf(own, box);
       if (across > 9 * this.size || up > 2.5 * this.size) continue;
       const isWhole = blockOf(letters[at]) === blockOf(letters[to - 1]);
       // Above a field a name starts where the field does.

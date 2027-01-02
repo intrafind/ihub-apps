@@ -6,7 +6,8 @@
  *
  * @module services/documents/accessibility/engine/structure/nodes
  */
-import { around, isBold, last, median, mostOf } from './glyphs.js';
+import { around } from '../boxes.js';
+import { isBold, last, median, mostOf } from './glyphs.js';
 import { wordsOfMark } from './cellMarks.js';
 import { wordsOfTick } from './tickBoxes.js';
 import { entryOf } from './flow.js';

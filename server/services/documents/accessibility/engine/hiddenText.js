@@ -12,6 +12,7 @@
  *
  * @module services/documents/accessibility/engine/hiddenText
  */
+import { areaOf, centerOf, heightOf, isInside, join, widthOf } from './boxes.js';
 import { cornersOn, drawn, drawPages, objectsOf, pixelsOf } from './drawnPages.js';
 import { oldLayerOf } from './oldLayer.js';
 import { nearIn } from './touching.js';
@@ -42,15 +43,6 @@ const SHEET = 0.6;
 /** A shape with more points than a frame can be a letter without curves. */
 const MANY_POINTS = 6;
 
-const centerOf = ([l, b, r, t]) => [(l + r) / 2, (b + t) / 2];
-const holds = ([l, b, r, t], [x, y]) => x >= l && x <= r && y >= b && y <= t;
-const join = (a, b) => [
-  Math.min(a[0], b[0]),
-  Math.min(a[1], b[1]),
-  Math.max(a[2], b[2]),
-  Math.max(a[3], b[3])
-];
-const sizeOf = ([l, b, r, t]) => (r - l) * (t - b);
 const isApart = (a, b) => a[2] <= b[0] || a[0] >= b[2] || a[3] <= b[1] || a[1] >= b[3];
 const isNear = (one, other) => one.every((value, at) => Math.abs(value - other[at]) <= NEAR_COLOR);
 const WHITE = [255, 255, 255];
@@ -64,7 +56,7 @@ function reasonOf({ text, letters }, groundsNear) {
   if (text.clip && letters.every(({ box }) => isApart(box, text.clip))) return 'cut';
   const centers = letters.map(({ box }) => centerOf(box));
   const areas = groundsNear([...centers[0], ...centers[0]]).filter(({ box, clip }) =>
-    centers.every(center => holds(box, center) && (!clip || holds(clip, center)))
+    centers.every(center => isInside(box, ...center) && (!clip || isInside(clip, ...center)))
   );
   if (areas.some(({ order }) => order > text.order)) return 'covered';
   const ground = areas.at(-1);
@@ -95,7 +87,7 @@ function suspectsOf(page) {
   const byText = new Map();
   for (const letter of page.characters) {
     if (!isLetter(letter) || !isDrawn(letter.text)) continue;
-    if (!holds(page.pageBox, centerOf(letter.box))) continue;
+    if (!isInside(page.pageBox, ...centerOf(letter.box))) continue;
     if (!byText.has(letter.text)) byText.set(letter.text, []);
     byText.get(letter.text).push(letter);
   }
@@ -143,7 +135,7 @@ function copyFinder({ characters, shapes, pageBox }, suspects) {
   };
   const hasTwin = ({ code, box }) => {
     const [x, y] = centerOf(box);
-    const room = 0.5 * Math.max(box[3] - box[1], box[2] - box[0]);
+    const room = 0.5 * Math.max(widthOf(box), heightOf(box));
     return twinsNear(code, [x, y, x, y], room).some(other => {
       const [left, low] = centerOf(other);
       return Math.abs(left - x) <= room && Math.abs(low - y) <= room;
@@ -155,10 +147,10 @@ function copyFinder({ characters, shapes, pageBox }, suspects) {
         isPicture || isShading || hasCurves || points > MANY_POINTS
     )
   );
-  const sheets = shapes.filter(own => own.isPicture && sizeOf(own.box) >= SHEET * sizeOf(pageBox));
+  const sheets = shapes.filter(own => own.isPicture && areaOf(own.box) >= SHEET * areaOf(pageBox));
   return ({ text, letters, box, reason, spread }) => {
     // Under the picture of a whole page is what the page says, also where it looks empty.
-    const isUnder = own => own.order > text.order && holds(own.box, centerOf(box));
+    const isUnder = own => own.order > text.order && isInside(own.box, ...centerOf(box));
     if (reason !== 'cut' && sheets.some(isUnder)) return true;
     if (spread <= FLAT) return false;
     // Other text of the same window can be seen: it is a real window, and this stands beside it.

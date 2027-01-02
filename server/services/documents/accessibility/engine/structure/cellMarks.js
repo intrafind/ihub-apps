@@ -7,7 +7,8 @@
  *
  * @module services/documents/accessibility/engine/structure/cellMarks
  */
-import { addTo, around, heightOf, isInside, widthOf } from './glyphs.js';
+import { around, centerOf, heightOf, isInside, widthOf } from '../boxes.js';
+import { addTo } from './glyphs.js';
 
 /** Points. */
 const SMALLEST = 3;
@@ -37,7 +38,7 @@ function dotsOf(shapes) {
   }
   for (const [{ color }, own] of ofPictures) {
     const box = around(own.map(shape => shape.box));
-    const [u, v] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    const [u, v] = centerOf(box);
     const colors = [{ color, isFull: true }];
     dots.push({ u, v, box, shapes: own, colors, width: widthOf(box) });
   }
@@ -47,7 +48,7 @@ function dotsOf(shapes) {
     if (!hasCurves || isPicture || isShading) continue;
     if (Math.min(width, height) < SMALLEST || Math.max(width, height) > LARGEST) continue;
     if (Math.abs(width - height) > 0.15 * Math.max(width, height)) continue;
-    const [u, v] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    const [u, v] = centerOf(box);
     const key = `${Math.round(u / 2)}/${Math.round(v / 2)}`;
     let dot = places.get(key);
     if (!dot) {

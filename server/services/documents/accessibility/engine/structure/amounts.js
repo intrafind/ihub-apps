@@ -9,10 +9,11 @@
  *
  * @module services/documents/accessibility/engine/structure/amounts
  */
+import { around } from '../boxes.js';
 import { DATE } from './layout.js';
 import { headOf as namesOf } from './nodes.js';
 import { TABLE_NAME, wrappedRows } from './textTable.js';
-import { around, last, linesOf, median, leastOf, mostOf } from './glyphs.js';
+import { last, linesOf, median, leastOf, mostOf } from './glyphs.js';
 
 /** Rows of amounts that make a table. */
 const FEWEST = 3;

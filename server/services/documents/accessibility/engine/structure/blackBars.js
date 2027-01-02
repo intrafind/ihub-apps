@@ -8,7 +8,7 @@
  *
  * @module services/documents/accessibility/engine/structure/blackBars
  */
-import { heightOf, widthOf } from './glyphs.js';
+import { heightOf, widthOf } from '../boxes.js';
 
 /** Points: as high as a line of text. */
 const LOWEST = 6;

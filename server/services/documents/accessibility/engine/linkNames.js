@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/linkNames
  */
+import { middleOf } from './boxes.js';
 
 /** Share of the height of a letter that parts two words. */
 const WORD_GAP = 0.2;
@@ -17,7 +18,6 @@ const NEAR = 3;
 const ABOVE = 12;
 const MOST = 120;
 
-const middle = (box, side) => (box[side] + box[side + 2]) / 2;
 const isSeen = ({ code, box, text }) => code > 32 && box && !text?.isHidden;
 const isName = words => (words.match(/\p{L}/gu)?.length || 0) > 2;
 
@@ -39,10 +39,10 @@ const wordsUnder = ({ characters = [] }, box) =>
     characters.filter(
       letter =>
         isSeen(letter) &&
-        middle(letter.box, 0) > box[0] &&
-        middle(letter.box, 0) < box[2] &&
-        middle(letter.box, 1) > box[1] &&
-        middle(letter.box, 1) < box[3]
+        middleOf(letter.box, 0) > box[0] &&
+        middleOf(letter.box, 0) < box[2] &&
+        middleOf(letter.box, 1) > box[1] &&
+        middleOf(letter.box, 1) < box[3]
     )
   );
 
@@ -68,9 +68,9 @@ function wordsBefore({ characters = [] }, box) {
     .filter(
       letter =>
         isSeen(letter) &&
-        middle(letter.box, 0) < box[0] &&
-        middle(letter.box, 1) > box[1] &&
-        middle(letter.box, 1) < box[3]
+        middleOf(letter.box, 0) < box[0] &&
+        middleOf(letter.box, 1) > box[1] &&
+        middleOf(letter.box, 1) < box[3]
     )
     .sort((a, b) => b.box[0] - a.box[0]);
   const near = [];

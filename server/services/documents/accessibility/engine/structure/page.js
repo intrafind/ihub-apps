@@ -6,31 +6,28 @@
  *
  * @module services/documents/accessibility/engine/structure/page
  */
+import { areaOf, around, centerOf, heightOf, isInside, shareInside, widthOf } from '../boxes.js';
 import { byPlace } from '../touching.js';
 import { isInStrips } from '../scanInStrips.js';
 import { betterTables, withHeads } from './amounts.js';
 import { blackBarsOf } from './blackBars.js';
 import {
-  areaOf,
-  around,
+  addTo,
   boxAlong,
+  boxAround,
+  boxOf,
   BULLET,
   glyphsOf,
-  heightOf,
   isBold,
-  isInside,
   last,
+  leastOf,
   lineOf,
   linesOf,
   median,
+  mostOf,
   NO_ORDER,
   plain,
-  shareInside,
-  sharesColor,
-  widthOf,
-  addTo,
-  leastOf,
-  mostOf
+  sharesColor
 } from './glyphs.js';
 import { dropDrawnAgain } from './drawnAgain.js';
 import { cellFinder, cellsOf, compact, isFramed } from './grid.js';
@@ -79,15 +76,12 @@ const LETTERS = /[\p{L}\p{N}]/u;
 
 /** Where a glyph stands on the page. */
 const centreOf = ({ place, u0, u1, base, size }) =>
-  place
-    ? [(place[0] + place[2]) / 2, (place[1] + place[3]) / 2]
-    : [(u0 + u1) / 2, base + 0.3 * size];
+  place ? centerOf(place) : [(u0 + u1) / 2, base + 0.3 * size];
 
 /** The same, also for a letter of a name that runs up the page. */
 function placeOf(glyph, turn) {
   if (!glyph.turn || !glyph.box) return centreOf(glyph);
-  const [l, b, r, t] = boxAlong(turn, glyph.box);
-  return [(l + r) / 2, (b + t) / 2];
+  return centerOf(boxAlong(turn, glyph.box));
 }
 
 /** Form fields as letters of the text around them. */
@@ -410,7 +404,7 @@ function withLabels(figure, words, free, usual, parts, turn) {
     });
     if (!beside.length) break;
     for (const line of beside) own.add(line);
-    box = around([box, ...beside.map(line => [line.u0, line.v0, line.u1, line.v1])]);
+    box = around([box, ...beside.map(boxOf)]);
   }
   for (const { line, box: at } of upright) {
     own.add(line);
@@ -770,9 +764,7 @@ const signBox = ({ u0, u1, base, size }) => [u0, base + 0.15 * size, u1, base + 
 
 const itemOf = (line, turn) => {
   const box =
-    line.turn === 0
-      ? [line.u0, line.v0, line.u1, line.v1]
-      : boxAlong(turn, around(line.drawn.map(glyph => glyph.box)));
+    line.turn === 0 ? boxOf(line) : boxAlong(turn, around(line.drawn.map(glyph => glyph.box)));
   return { box, order: line.order, line };
 };
 
@@ -1479,7 +1471,7 @@ function tableIn(all, glyphs, fields, turn) {
   // A field to fill in is as good as a text.
   const hasText = cell =>
     cell.glyphs.some(({ isSpace }) => !isSpace) ||
-    fields.some(({ box: [l, b, r, t] }) => isInside(cell.box, (l + r) / 2, (b + t) / 2));
+    fields.some(({ box }) => isInside(cell.box, ...centerOf(box)));
   const kept = cells.filter(
     cell => hasText(cell) || (widthOf(cell.box) > 7 && heightOf(cell.box) > 5)
   );
@@ -2606,14 +2598,14 @@ export function layPage(state) {
 
 /** An upright line in the margin, as the number of a form, does not belong between the texts. */
 function marginLast(blocks, turn) {
-  const boxOf = ({ lines }) => around(lines.map(line => itemOf(line, turn).box));
+  const boxOfBlock = ({ lines }) => around(lines.map(line => itemOf(line, turn).box));
   const texts = blocks.filter(({ kind, isAskew }) => kind === 'text' && !isAskew);
-  const level = texts.filter(({ isTurned }) => !isTurned).map(boxOf);
+  const level = texts.filter(({ isTurned }) => !isTurned).map(boxOfBlock);
   if (level.length < 3) return;
   const [left, , right] = around(level);
   const outer = texts.filter(block => {
     if (!block.isTurned) return false;
-    const [l, , r] = boxOf(block);
+    const [l, , r] = boxOfBlock(block);
     return r < left || l > right;
   });
   // More of them are the names below a chart.
@@ -2711,13 +2703,11 @@ function isTornText(blocks) {
  * and without letters on them: lines of text that somebody put in as pictures.
  */
 function stripsOf({ pictures }, lines, usual) {
-  const boxes = lines
-    .filter(({ turn, text }) => !turn && text.length > 12)
-    .map(({ u0, v0, u1, v1 }) => [u0, v0, u1, v1]);
+  const boxes = lines.filter(({ turn, text }) => !turn && text.length > 12).map(boxOf);
   return pictures.filter(({ box }) => {
     const [width, height] = [widthOf(box), heightOf(box)];
     if (height < 0.7 * usual || height > 2.2 * usual || width < 6 * height) return false;
-    if (lines.some(line => shareInside([line.u0, line.v0, line.u1, line.v1], box) > 0.3)) {
+    if (lines.some(line => shareInside(boxOf(line), box) > 0.3)) {
       return false;
     }
     return boxes.some(([l, b, r, t]) => {
@@ -2748,7 +2738,6 @@ function isScattered(blocks, { pictures, grounds, drawn, level, sheet }) {
   ).length;
   if (alone + askew > 12) return true;
   const figures = blocks.filter(({ kind }) => kind === 'figure');
-  const boxOf = ({ u0, v0, u1, v1 }) => [u0, v0, u1, v1];
   // Names on the outlines of areas, as on a map, that are not read as one picture.
   const outlines = drawn.filter(
     ({ box, hasCurves, points }) =>
@@ -3128,9 +3117,7 @@ function addRowsBelow(table, glyphs, { level }, walls, state) {
       rowSpan: 1,
       colSpan: 1,
       glyphs: lines.flatMap(line => line.glyphs),
-      box: lines.length
-        ? around(lines.map(({ u0, v0, u1, v1 }) => [u0, v0, u1, v1]))
-        : [edges[column], body.box[1], right, body.box[3]]
+      box: lines.length ? boxAround(lines) : [edges[column], body.box[1], right, body.box[3]]
     });
   }
   table.rows += body.rows;

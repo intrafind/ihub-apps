@@ -14,19 +14,20 @@
  *
  * @module services/documents/accessibility/engine/structure/layout
  */
+import { around } from '../boxes.js';
 import { areCards } from './cards.js';
 import {
-  around,
+  addTo,
+  boxOf,
   isBold,
   last,
+  leastOf,
   lineOf,
   median,
+  mostOf,
   NO_ORDER,
   shareBefore,
-  sharesColor,
-  addTo,
-  leastOf,
-  mostOf
+  sharesColor
 } from './glyphs.js';
 import { levelTableOf, wrappedTableOf } from './alignedRows.js';
 import { entryNumber, MONTH } from './headings.js';
@@ -1022,7 +1023,7 @@ function joinedLine(sorted) {
 }
 
 const asItem = line => ({
-  box: [line.u0, line.v0, line.u1, line.v1],
+  box: boxOf(line),
   order: line.order,
   line
 });

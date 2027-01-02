@@ -9,7 +9,8 @@
  *
  * @module services/documents/accessibility/engine/structure/piecedRules
  */
-import { heightOf, last, leastOf, median, mostOf, plain } from './glyphs.js';
+import { heightOf } from '../boxes.js';
+import { last, leastOf, median, mostOf, plain } from './glyphs.js';
 import { isNumeric } from './textTable.js';
 
 /** So many rows must part at the same places, and into so many columns. */

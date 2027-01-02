@@ -7,13 +7,7 @@
  *
  * @module services/documents/accessibility/engine/formLayout
  */
-
-const around = boxes => [
-  Math.min(...boxes.map(([left]) => left)),
-  Math.min(...boxes.map(([, bottom]) => bottom)),
-  Math.max(...boxes.map(([, , right]) => right)),
-  Math.max(...boxes.map(([, , , top]) => top))
-];
+import { around } from './boxes.js';
 
 /**
  * The lines of a page from top to bottom, each with its texts from left to

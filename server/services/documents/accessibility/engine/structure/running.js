@@ -7,17 +7,8 @@
  *
  * @module services/documents/accessibility/engine/structure/running
  */
-import {
-  around,
-  heightOf,
-  isBold,
-  isInside,
-  last,
-  linesOf,
-  median,
-  leastOf,
-  mostOf
-} from './glyphs.js';
+import { around, heightOf, isInside } from '../boxes.js';
+import { isBold, last, linesOf, median, leastOf, mostOf } from './glyphs.js';
 import { gridRules, gridsOf, mergedRules, visibleRules } from './shapes.js';
 import { isWholeUnit } from './tableNames.js';
 

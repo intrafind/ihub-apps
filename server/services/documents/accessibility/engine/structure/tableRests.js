@@ -7,7 +7,8 @@
  *
  * @module services/documents/accessibility/engine/structure/tableRests
  */
-import { around, last, leastOf, median, mostOf } from './glyphs.js';
+import { around } from '../boxes.js';
+import { boxOf, last, leastOf, median, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { columnsOver, partsOf, placesIn } from './tableNames.js';
 import { joinTitles, partDays, partValues, takePart } from './tableParts.js';
@@ -111,14 +112,14 @@ function takeRows(blocks, index, table) {
         rowSpan: 1,
         column: over[0],
         colSpan: 1,
-        box: [line.u0, line.v0, line.u1, line.v1],
+        box: boxOf(line),
         blocks: [{ kind: 'text', lines: [line], mark: null }]
       });
     }
     table.rows += 1;
   }
   const lines = rows.flatMap(parts => parts.map(({ line }) => line));
-  table.box = around([table.box, ...lines.map(({ u0, v0, u1, v1 }) => [u0, v0, u1, v1])]);
+  table.box = around([table.box, ...lines.map(boxOf)]);
   return own.map(({ block }) => block);
 }
 

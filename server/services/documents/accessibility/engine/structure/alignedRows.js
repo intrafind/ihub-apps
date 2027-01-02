@@ -10,7 +10,8 @@
  *
  * @module services/documents/accessibility/engine/structure/alignedRows
  */
-import { around, isBold, last, leastOf, median, mostOf } from './glyphs.js';
+import { around } from '../boxes.js';
+import { isBold, last, leastOf, median, mostOf } from './glyphs.js';
 import { isNumeric } from './textTable.js';
 
 const MARK = /^(?:[•◦▪▫‣●○■□►▶➢\uE000-\uF8FF\uFFFD\-–—*·]|\(?\d{1,3}[.)]|\(?[a-z][.)])\s/u;

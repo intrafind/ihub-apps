@@ -8,7 +8,7 @@
  *
  * @module services/documents/accessibility/engine/tracedText
  */
-import { join } from './boxes.js';
+import { centerOf, isInside, join } from './boxes.js';
 import { nearIn } from './touching.js';
 
 /** Fewer letters can lie over a drawing by chance. */
@@ -18,9 +18,6 @@ const MOSTLY = 0.8;
 const MOST_OF_ONE = 12;
 
 const isLetter = ({ code }) => code > 32 && code !== 160;
-const middleOf = ([l, b, r, t]) => [(l + r) / 2, (b + t) / 2];
-const holds = ([l, b, r, t], [x, y], room) =>
-  x >= l - room && x <= r + room && y >= b - room && y <= t + room;
 const thinnest = ([l, b, r, t]) => Math.min(t - b, r - l);
 const longest = ([l, b, r, t]) => Math.max(t - b, r - l);
 
@@ -32,7 +29,7 @@ function isOfLetter(shape, box, size) {
   // A line below or through words is longer than a letter and has no height.
   if (more > 1.4 * size && less < 0.3 * size) return false;
   const room = 0.15 * size;
-  return holds(box, middleOf(shape), room) || holds(shape, middleOf(box), 0);
+  return isInside(box, ...centerOf(shape), room) || isInside(shape, ...centerOf(box), 0);
 }
 
 /** The page with its traced text as text that is seen, without the shapes that draw the letters. */
@@ -42,7 +39,7 @@ export function withTracedText(page) {
   const pictures = page.shapes.filter(({ isPicture }) => isPicture).map(({ box }) => box);
   // Under a picture it is what somebody recognised on a scan.
   const letters = invisible.filter(
-    ({ box }) => !pictures.some(picture => holds(picture, middleOf(box), 0))
+    ({ box }) => !pictures.some(picture => isInside(picture, ...centerOf(box), 0))
   );
   if (letters.length < FEWEST_LETTERS) return page;
   const drawn = page.shapes.filter(({ isPicture }) => !isPicture);

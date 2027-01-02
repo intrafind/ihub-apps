@@ -7,22 +7,18 @@
  *
  * @module services/documents/accessibility/engine/structure/shapes
  */
-import { cellsOf } from './grid.js';
 import {
   areaOf,
   around,
-  boxAlong,
-  boxOnPage,
+  centerOf,
+  common,
   heightOf,
   isInside,
-  last,
-  median,
   shareInside,
-  widthOf,
-  addTo,
-  leastOf,
-  mostOf
-} from './glyphs.js';
+  widthOf
+} from '../boxes.js';
+import { cellsOf } from './grid.js';
+import { boxAlong, boxOnPage, last, median, addTo, leastOf, mostOf } from './glyphs.js';
 
 const THIN = 2.6;
 /** More areas than this are a drawing, not the grounds of texts. */
@@ -923,10 +919,6 @@ function isDrawing(group, box, inside) {
   return empty.length >= 4 && lengths.size > empty.length * 0.8 && text < 0.25 && letters < 400;
 }
 
-const overlap = (a, b) =>
-  Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
-  Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
-
 const join = (host, figure) => {
   host.hasDrawing ||= figure.hasDrawing || host.isPicture !== figure.isPicture;
   addTo(host.shapes, figure.shapes);
@@ -1003,7 +995,7 @@ function withoutFields(all, glyphsIn, known) {
   const rest = group.filter(shape => !isRule(shape));
   const odd = rest.filter(shape => kindOf(shape) === 'drawing');
   if (odd.length < 4) return [group];
-  const middles = rest.map(({ box: [l, b, r, t] }) => [(l + r) / 2, (b + t) / 2]);
+  const middles = rest.map(({ box }) => centerOf(box));
   const isDrawnIn = cell => middles.some(([x, y]) => isInside(cell, x, y));
   const isWritten = cell =>
     glyphsIn(cell).filter(({ char }) => /\p{L}/u.test(char)).length >= FEWEST_WRITTEN;
@@ -1021,7 +1013,7 @@ function joinedFigures(figures) {
     const result = [];
     for (const figure of open) {
       const host = result.find(({ box, isPicture }) => {
-        const shared = overlap(figure.box, box) / Math.max(1, areaOf(figure.box));
+        const shared = common(figure.box, box) / Math.max(1, areaOf(figure.box));
         if (shared < 0.05) return false;
         // A chart on a photo is a chart.
         return !(isPicture && figure.isChart);

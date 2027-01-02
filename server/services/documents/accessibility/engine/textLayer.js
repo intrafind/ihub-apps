@@ -10,6 +10,7 @@
  */
 import { PDFDict, PDFName, PDFString } from 'pdf-lib';
 import { instructionsOf, withoutTexts } from '../../../translation/engine/pdfContent.js';
+import { areaOf, centerOf, heightOf, isInside, widthOf } from './boxes.js';
 import { dictAt, joinBytes, name, pageContent } from './pdfObjects.js';
 import { LAST_RESORT, Source, newDescriptor, subsetName } from './fonts/embedMissing.js';
 import { identityMap, writeTexts } from './fonts/characterMaps.js';
@@ -51,11 +52,6 @@ const lettersIn = lines =>
     0
   );
 
-const holds = ([left, bottom, right, top], x, y, room = 0) =>
-  x >= left - room && x <= right + room && y >= bottom - room && y <= top + room;
-
-const middleOf = ([left, bottom, right, top]) => [(left + right) / 2, (bottom + top) / 2];
-
 /**
  * What was read on a page, without words the page has as text already and
  * without what stands in form fields.
@@ -75,8 +71,8 @@ export function scanOf(read, page) {
     ...page.annotations.filter(({ subtype }) => subtype === 'Widget').map(({ box }) => box)
   ];
   const isFree = box => {
-    const [x, y] = middleOf(box);
-    return holds(page.pageBox, x, y) && !taken.some(other => holds(other, x, y));
+    const [x, y] = centerOf(box);
+    return isInside(page.pageBox, x, y) && !taken.some(other => isInside(other, x, y));
   };
   const lines = read.lines
     .map(({ words }) => ({
@@ -352,9 +348,6 @@ export async function addTextLayer(doc, scans, { fontProgram }) {
   return true;
 }
 
-const areaOf = ([left, bottom, right, top]) =>
-  Math.max(0, right - left) * Math.max(0, top - bottom);
-
 /**
  * The page with the picture of the scan cut to the map, drawing or photo on it, so that this gets a
  * description of its own. Several of them are one, because the file has only one picture.
@@ -394,24 +387,23 @@ export function pageOfWords(page, scan) {
   const boxes = lines.flatMap(({ words }) => words.map(({ box }) => box));
   const [left, bottom, right, top] = page.pageBox;
   const area = (right - left) * (top - bottom);
-  const sizeOf = box => (box[2] - box[0]) * (box[3] - box[1]);
   // Next to a picture of the whole page others can be real pictures; without one they are its parts.
-  const hasWhole = page.shapes.some(({ isPicture, box }) => isPicture && sizeOf(box) > 0.5 * area);
+  const hasWhole = page.shapes.some(({ isPicture, box }) => isPicture && areaOf(box) > 0.5 * area);
   const isRead = ({ isPicture, box, isCut }) => {
     if (isCut) return false;
     if (isPicture) {
       return (
         !hasWhole ||
-        sizeOf(box) > 0.5 * area ||
-        sizeOf(box) < 0.01 * area ||
-        boxes.some(word => holds(box, ...middleOf(word)))
+        areaOf(box) > 0.5 * area ||
+        areaOf(box) < 0.01 * area ||
+        boxes.some(word => isInside(box, ...centerOf(word)))
       );
     }
-    const [x, y] = middleOf(box);
-    const height = Math.min(box[3] - box[1], box[2] - box[0]);
+    const [x, y] = centerOf(box);
+    const height = Math.min(widthOf(box), heightOf(box));
     return boxes.some(
       word =>
-        holds(word, x, y, 1.5) && height < 1.5 * Math.min(word[3] - word[1], word[2] - word[0]) + 2
+        isInside(word, x, y, 1.5) && height < 1.5 * Math.min(widthOf(word), heightOf(word)) + 2
     );
   };
   const words = new Map();

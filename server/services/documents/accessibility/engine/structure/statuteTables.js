@@ -8,8 +8,9 @@
  *
  * @module services/documents/accessibility/engine/structure/statuteTables
  */
+import { around } from '../boxes.js';
+import { boxOf } from './glyphs.js';
 import { textOf } from './headings.js';
-import { around } from './glyphs.js';
 import { isNumeric } from './textTable.js';
 
 /** The row that counts the columns stands no further down. */
@@ -74,7 +75,7 @@ function cutParagraph(table) {
   if (names.some(({ u0, size }) => Math.abs(u0 - lines[0].u0) < 0.5 * size)) return [];
   table.cells = table.cells.filter(cell => !own.includes(cell));
   table.rows -= 1;
-  const rest = table.cells.flatMap(linesIn).map(({ u0, v0, u1, v1 }) => [u0, v0, u1, v1]);
+  const rest = table.cells.flatMap(linesIn).map(boxOf);
   if (!table.isDrawn && rest.length) table.box = around(rest);
   return [{ kind: 'text', lines, mark: null }];
 }

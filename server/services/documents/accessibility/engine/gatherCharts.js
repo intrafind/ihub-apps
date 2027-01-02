@@ -17,6 +17,7 @@
 import {
   areaOf,
   common,
+  gapOf,
   gapsOf,
   heightOf,
   isBeside,
@@ -222,8 +223,7 @@ class Page {
       let reach = [chart.box];
       while (reach.length) {
         const next = rest.filter(
-          ({ box }, at) =>
-            !own.has(rest[at]) && reach.some(other => Math.max(...gapsOf(box, other)) < TIED)
+          ({ box }, at) => !own.has(rest[at]) && reach.some(other => gapOf(box, other) < TIED)
         );
         next.forEach(shape => own.add(shape));
         reach = next.map(({ box }) => box);
@@ -318,7 +318,7 @@ class Page {
       areaOf(box) < most &&
       own.some(
         other =>
-          Math.max(...gapsOf(other.box, box)) < LIKE_GAP &&
+          gapOf(other.box, box) < LIKE_GAP &&
           (String(other.color) === String(color)
             ? Math.max(widthOf(box), heightOf(box)) > SAME_EDGE
             : Math.abs(widthOf(other.box) - widthOf(box)) < 1 ||
@@ -442,7 +442,7 @@ const isLegend = (own, { signsNear }) =>
         Math.abs(widthOf(other.box) - widthOf(box)) < 2 &&
         Math.abs(heightOf(other.box) - heightOf(box)) < 2 &&
         (Math.abs(other.box[0] - box[0]) < 3 || Math.abs(other.box[1] - box[1]) < 3) &&
-        Math.max(...gapsOf(other.box, box)) < 5 * LEGEND_GAP
+        gapOf(other.box, box) < 5 * LEGEND_GAP
     )
   );
 
@@ -551,9 +551,9 @@ function kindOfMany(node, page) {
 
 /** Whether bars, curves, pieces or other labels are close to a label that stands inside the box of a chart. */
 const isAtDrawing = ({ box, size }, { drawn, letters, labels }) =>
-  drawn.some(shape => Math.max(...gapsOf(box, shape)) < 4 * size) ||
-  letters.some(letter => Math.max(...gapsOf(box, letter)) < 0.6 * size) ||
-  labels.some(label => Math.max(...gapsOf(box, label.box)) < size);
+  drawn.some(shape => gapOf(box, shape) < 4 * size) ||
+  letters.some(letter => gapOf(box, letter) < 0.6 * size) ||
+  labels.some(label => gapOf(box, label.box) < size);
 
 /**
  * A text in a proven chart: on its drawing, or short names in rows right under it. A row of names
@@ -569,14 +569,13 @@ function isInProven({ box, size, node, lines }, { proven, labels }) {
     if (!lines.every(({ count }) => count <= LONGEST_LABEL)) return false;
     if (legend && shareIn(box, legend) > 0.9) return true;
     // `Max.` over the `942 mm` that a line ties to its bar.
-    const isAtNumber = label =>
-      Math.max(...gapsOf(label.box, box)) < 0.8 * Math.min(size, label.size);
+    const isAtNumber = label => gapOf(label.box, box) < 0.8 * Math.min(size, label.size);
     if (isOnPhoto && labels.some(isAtNumber)) return true;
     const [across, up] = gapsOf(box, chart);
     // The names of level bars stand beside them: what is under them belongs to the next chart.
     if (isLevel || across > 0 || box[3] > chart[1] + size) return false;
     const isUnderName = labels.some(
-      label => label.box[1] >= box[3] - size && Math.max(...gapsOf(label.box, box)) < 0.8 * size
+      label => label.box[1] >= box[3] - size && gapOf(label.box, box) < 0.8 * size
     );
     return up < 1.5 * size || (up < 5 * size && isUnderName);
   });
@@ -786,8 +785,7 @@ const isColumnBeside = (label, rest, { box: chart, core }) => {
 
 /** Numbers at even steps in one row or column: an axis that nobody took. */
 function isOnFreeAxis(label, rest, { box: chart }) {
-  if (label.kind !== 'number' || Math.max(...gapsOf(label.box, chart)) > 2 * label.size)
-    return false;
+  if (label.kind !== 'number' || gapOf(label.box, chart) > 2 * label.size) return false;
   return [
     [2, 1],
     [0, 1],
@@ -831,7 +829,7 @@ const isNamedShare = ({ text }) => /%$/.test(text) && NAME_AND_NUMBER.test(text)
 const isNamedNumber = (label, peers, { box }) =>
   isNamedShare(label) &&
   label.count <= LONGEST_LABEL &&
-  Math.max(...gapsOf(label.box, box)) < 2.5 * label.size &&
+  gapOf(label.box, box) < 2.5 * label.size &&
   peers.filter(peer => isSameSize(peer, label) && isNamedShare(peer)).length >= 2;
 
 /** Whether each line of a text stands right over or under a number of its size. */
@@ -1213,7 +1211,7 @@ function groupsOf(nodes, gap) {
     const own = [first];
     for (const piece of own) {
       for (const other of left) {
-        if (Math.max(...gapsOf(piece.box, other.box)) > gap) continue;
+        if (gapOf(piece.box, other.box) > gap) continue;
         left.delete(other);
         own.push(other);
       }

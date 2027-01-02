@@ -7,6 +7,7 @@
  *
  * @module services/documents/accessibility/engine/planStructure
  */
+import { shareInside } from './boxes.js';
 import { textAt } from './pdfObjects.js';
 import { markGrounds, visibleRules } from './structure/shapes.js';
 import {
@@ -14,7 +15,6 @@ import {
   isBold,
   markStrong,
   median,
-  shareInside,
   addTo,
   leastOf,
   mostOf,

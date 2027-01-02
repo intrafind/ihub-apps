@@ -8,7 +8,7 @@
  *
  * @module services/documents/accessibility/engine/curvedTexts
  */
-import { join } from './boxes.js';
+import { centerOf, heightOf, join, widthOf } from './boxes.js';
 
 /** Letters of a word, and degrees from its first to its last one. */
 const FEWEST_LETTERS = 4;
@@ -98,7 +98,7 @@ const charOf = ({ code }) => (code === 2 ? '-' : String.fromCodePoint(code));
 
 /** How wide a turned letter is: its box holds its height too. */
 function widthOfLetter(letter) {
-  const [wide, high] = [letter.box[2] - letter.box[0], letter.box[3] - letter.box[1]];
+  const [wide, high] = [widthOf(letter.box), heightOf(letter.box)];
   const turn = Math.abs(turnFrom(0, angleOf(letter))) / DEGREES;
   const [cos, sin] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))];
   // Of a box turned by 45 degrees nobody can tell the two sides apart.
@@ -108,17 +108,16 @@ function widthOfLetter(letter) {
     : Math.max(0, (wide + high) / (cos + sin) - sizeOf(letter));
 }
 
-const middleOf = ({ box }) => [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
-
 /** Of the place between the first and the last letter, seen from the middle of the circle. */
 function angleBetween(letters, middle) {
-  const [[x0, y0], [x1, y1]] = [letters[0], letters.at(-1)].map(middleOf);
+  const [[x0, y0], [x1, y1]] = [letters[0], letters.at(-1)].map(({ box }) => centerOf(box));
   return Math.atan2((y0 + y1) / 2 - middle[1], (x0 + x1) / 2 - middle[0]) * DEGREES;
 }
 
 const ringOf = (letters, middle) =>
-  letters.map(middleOf).reduce((sum, [x, y]) => sum + Math.hypot(x - middle[0], y - middle[1]), 0) /
-  letters.length;
+  letters
+    .map(({ box }) => centerOf(box))
+    .reduce((sum, [x, y]) => sum + Math.hypot(x - middle[0], y - middle[1]), 0) / letters.length;
 
 function finished({ letters, middle, size }, spaced) {
   const starts = new Set(startsIn(letters, size, spaced));

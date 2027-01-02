@@ -7,7 +7,7 @@
  *
  * @module services/documents/accessibility/engine/structure/grid
  */
-import { isInside } from './glyphs.js';
+import { isInside } from '../boxes.js';
 
 const NEAR = 3.2;
 

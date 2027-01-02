@@ -12,6 +12,7 @@
 import { extremesOf, isCopy } from './barExtremes.js';
 import {
   areaOf,
+  gapsOf,
   heightOf,
   join,
   middleOf,
@@ -101,8 +102,7 @@ const LARGER = 1.25;
 /** Of a map: how wide its scale is. The axis of a chart is as wide as the chart. */
 const SHORT_SCALE = 0.4;
 
-const gapOf = (a, b) =>
-  Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3]));
+const gapOf = (a, b) => Math.hypot(...gapsOf(a, b));
 
 /** Share of the first box that lies in the second. */
 function shareIn(own, other) {

@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/reviewBlocks
  */
+import { areaOf, around, common, within } from './boxes.js';
 import { gathererOf } from './readingView.js';
 import { linerOf, turned } from './reviewLines.js';
 import { markUnreadTitles } from './unreadTitles.js';
@@ -38,21 +39,6 @@ const EDGE = 0.14;
 
 /** Blocks that are only text. */
 const TEXTS = /^(?:P|H[1-6]|LI|TOCI|Note|Caption)$/;
-
-const area = ([left, bottom, right, top]) => Math.max(0, right - left) * Math.max(0, top - bottom);
-const common = (a, b) => [
-  Math.max(a[0], b[0]),
-  Math.max(a[1], b[1]),
-  Math.min(a[2], b[2]),
-  Math.min(a[3], b[3])
-];
-const around = boxes =>
-  boxes.reduce((sum, box) => [
-    Math.min(sum[0], box[0]),
-    Math.min(sum[1], box[1]),
-    Math.max(sum[2], box[2]),
-    Math.max(sum[3], box[3])
-  ]);
 
 /**
  * What a text has in common with the same head or foot on other pages. Its number may change from page
@@ -243,10 +229,10 @@ function hiddenOn({ index, characters, shapes, pageBox }, used) {
   const found = [];
   for (const { key, box, clip: cut, isPicture } of shapes) {
     if (!isPicture || !key || used.has(key)) continue;
-    const seen = common(cut ? common(box, cut) : box, pageBox);
+    const seen = within(cut ? within(box, cut) : box, pageBox);
     if (seen[2] - seen[0] < LEAST_PICTURE || seen[3] - seen[1] < LEAST_PICTURE) continue;
-    if (area(seen) > GROUND * area(pageBox)) continue;
-    if (found.some(other => area(common(other.box, seen)) > 0.9 * area(seen))) continue;
+    if (areaOf(seen) > GROUND * areaOf(pageBox)) continue;
+    if (found.some(other => common(other.box, seen) > 0.9 * areaOf(seen))) continue;
     found.push({ role: 'Figure', box: seen, text: '', content: [{ page: index, keys: [key] }] });
   }
   const counts = new Map();

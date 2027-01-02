@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/oldLayer
  */
+import { areaOf, centerOf, isInside } from './boxes.js';
 import { isOddWord, oddWordsOf } from './fonts/wordTest.js';
 import { sideBySide } from './sideBySide.js';
 import { alongText, scanOf } from './textLayer.js';
@@ -71,11 +72,6 @@ const FEW_UNSEEN = 0.03;
 /** An error of a recognition is no longer than this. */
 const LONGEST_ERROR = 3;
 
-const isInside = ([left, bottom, right, top], x, y) =>
-  x >= left && x <= right && y >= bottom && y <= top;
-const sizeOf = ([left, bottom, right, top]) =>
-  Math.max(0, right - left) * Math.max(0, top - bottom);
-
 /**
  * The letters of a page whose text is mostly there only for its picture.
  *
@@ -86,8 +82,8 @@ const sizeOf = ([left, bottom, right, top]) =>
 export function oldLayerOf(page) {
   const pictures = page.shapes.filter(({ isPicture }) => isPicture);
   if (!pictures.length) return null;
-  const area = sizeOf(page.pageBox);
-  const walls = pictures.filter(({ box }) => sizeOf(box) >= WHOLE_PAGE * area);
+  const area = areaOf(page.pageBox);
+  const walls = pictures.filter(({ box }) => areaOf(box) >= WHOLE_PAGE * area);
   const isLetter = ({ code }) => (code > 32 && code !== 160) || isHyphen(code);
   const letters = page.characters.filter(isLetter);
   if (letters.length < LEAST_LETTERS) return null;
@@ -98,7 +94,7 @@ export function oldLayerOf(page) {
   const white = [];
   for (const character of letters) {
     const { box, text } = character;
-    const [x, y] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    const [x, y] = centerOf(box);
     const isOn = ({ box: own }) => isInside(own, x, y);
     const isEmpty =
       text.isInvisible || text.isClipping || text.alpha < 0.02 || EMPTY_FONT.test(text.font?.name);

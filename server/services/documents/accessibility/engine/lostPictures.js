@@ -11,7 +11,7 @@
  *
  * @module services/documents/accessibility/engine/lostPictures
  */
-import { areaOf, common, gapsOf, heightOf, join, shareIn, widthOf } from './boxes.js';
+import { areaOf, common, gapsOf, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
 import { provenCharts } from './chartEvidence.js';
 import { drawn, drawPages, objectsOf, pixelsOf } from './drawnPages.js';
 import { linesOf } from './legends.js';
@@ -353,7 +353,6 @@ function isPicture(group, { pageBox }) {
   return isFull || (!isWritten && (seen * ofPage >= SEEN || deep * ofPage >= DEEP_PART));
 }
 
-const middleOf = (box, axis) => (box[axis] + box[axis + 2]) / 2;
 const isAt = (box, other) =>
   [0, 1].every(axis => {
     const middle = middleOf(box, axis);

@@ -7,7 +7,8 @@
  *
  * @module services/documents/accessibility/engine/structure/tableNames
  */
-import { around, isBold, last, leastOf, lineOf, median, mostOf } from './glyphs.js';
+import { around } from '../boxes.js';
+import { boxAround, boxOf, isBold, last, leastOf, lineOf, median, mostOf } from './glyphs.js';
 import { textOf } from './headings.js';
 import { spreadHeads } from './headSpans.js';
 import { isNumeric } from './textTable.js';
@@ -374,7 +375,7 @@ function groupsAbove(blocks, index, table) {
       ...added,
       column: 1 + at * wide,
       colSpan: wide,
-      box: [line.u0, line.v0, line.u1, line.v1],
+      box: boxOf(line),
       blocks: [{ kind: 'text', lines: [line], mark: null }]
     }))
   );
@@ -408,7 +409,7 @@ export function placesIn(table) {
     ]);
     places[cell.column] = [start, end];
   }
-  const [left, , right] = around(all.map(({ u0, u1, v0, v1 }) => [u0, v0, u1, v1]));
+  const [left, , right] = boxAround(all);
   return { places, left, right, top: mostOf(all.map(({ base }) => base)) };
 }
 
@@ -500,7 +501,7 @@ function headAbove(blocks, index, table) {
     rowSpan,
     column,
     colSpan,
-    box: around(lines.map(({ u0, v0, u1, v1 }) => [u0, v0, u1, v1])),
+    box: boxAround(lines),
     blocks: [{ kind: 'text', lines, mark: null }]
   });
   const spans = wide.map(({ line, over }) =>
@@ -666,7 +667,7 @@ function splitHeads(table) {
       ...table,
       cells,
       rows: 1 + mostOf(cells.map(({ row }) => row)),
-      box: around(cells.flatMap(linesIn).map(({ u0, u1, v0, v1 }) => [u0, v0, u1, v1]))
+      box: around(cells.flatMap(linesIn).map(boxOf))
     });
     return [partOf(upper), ...(isTitled ? title.blocks : []), ...splitHeads(partOf(lower))];
   }

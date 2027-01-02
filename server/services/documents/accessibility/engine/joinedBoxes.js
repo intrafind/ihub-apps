@@ -11,7 +11,17 @@
  * @module services/documents/accessibility/engine/joinedBoxes
  */
 import { aimedAt, labelsAt, pointsTo, targetsOf, TO_BOX } from './arrows.js';
-import { areaOf, common, gapsOf, heightOf, join, middleOf, shareIn, widthOf } from './boxes.js';
+import {
+  areaOf,
+  common,
+  gapOf,
+  gapsOf,
+  heightOf,
+  join,
+  middleOf,
+  shareIn,
+  widthOf
+} from './boxes.js';
 import { nearIn, touchingIn } from './touching.js';
 
 /** A page with more shapes or lines of text is a map or a large table. */
@@ -154,7 +164,6 @@ function wholeWords(texts, known) {
 const isThin = ({ box }) => Math.min(widthOf(box), heightOf(box)) < THIN;
 const lettersIn = lines => lines.reduce((sum, { text }) => sum + text.replace(/\s/g, '').length, 0);
 const sizeOf = ({ lines }) => Math.max(...lines.map(({ size }) => size));
-const gapOf = (a, b) => Math.max(...gapsOf(a, b));
 
 /** Boxes with words, each once, and the frames around several of them. */
 function boxesOf(lines, shapes, area, pageBox, inBox = 0.9) {

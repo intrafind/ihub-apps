@@ -8,6 +8,7 @@
  *
  * @module services/documents/accessibility/engine/reviewLines
  */
+import { join } from './boxes.js';
 
 /** Of the size of the letters: a wider gap is one between two columns. */
 const GAP = 1.5;
@@ -24,16 +25,6 @@ const SHORT = 4;
 /** More words than this are a text and no heads. */
 const MOST_WORDS = 40;
 const AMOUNT = /^\d+[,.]\d\d(?!\d)/;
-
-const around = (box, other) =>
-  box
-    ? [
-        Math.min(box[0], other[0]),
-        Math.min(box[1], other[1]),
-        Math.max(box[2], other[2]),
-        Math.max(box[3], other[3])
-      ]
-    : [...other];
 
 /** Which way a text runs, as quarter turns against the clock. */
 const turnOf = ([a, b]) => (Math.round(Math.atan2(b, a) / (Math.PI / 2)) + 4) % 4;
@@ -90,7 +81,7 @@ function wordsOf(letters, gaps, turn) {
     const own = letters.slice(start, starts[at + 1]);
     return {
       turn,
-      box: own.map(({ box }) => box).reduce(around, null),
+      box: own.map(({ box }) => box).reduce(join, null),
       text: own.map(({ code }) => String.fromCodePoint(code)).join(''),
       gap: gaps[start],
       content: contentOf(own)
@@ -128,7 +119,7 @@ function cutLine({ turn, size, letters }) {
     const own = letters.slice(start, end);
     const words = wordsOf(own, [0, ...gaps.slice(start + 1, end)], turn);
     parts.push({
-      box: own.map(({ box }) => box).reduce(around, null),
+      box: own.map(({ box }) => box).reduce(join, null),
       turn,
       content: contentOf(own),
       ...(words.length ? { words } : {})
@@ -172,8 +163,8 @@ export function linerOf(pages) {
         if (item.page !== page || item.annotation !== undefined) continue;
         content.push(item);
         for (const key of item.keys || []) {
-          if (boxes.has(key)) box = around(box, boxes.get(key));
-          for (const letter of letters.get(key) || []) box = around(box, letter.box);
+          if (boxes.has(key)) box = join(box, boxes.get(key));
+          for (const letter of letters.get(key) || []) box = join(box, letter.box);
         }
       }
       children.forEach(visit);
@@ -222,7 +213,7 @@ export function linerOf(pages) {
               .forEach((letter, at) => add(letter, key, (item.from || 0) + at));
           else if (boxes.has(key)) {
             shape ??= { box: null, kind: 'picture', content: [] };
-            shape.box = around(shape.box, boxes.get(key));
+            shape.box = join(shape.box, boxes.get(key));
             shape.content.push({ page, keys: [key] });
           }
         }

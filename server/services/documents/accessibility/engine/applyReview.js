@@ -12,6 +12,7 @@
  *
  * @module services/documents/accessibility/engine/applyReview
  */
+import { centerOf, join } from './boxes.js';
 import { gridOf, isGroupName, rowsOf, unitsOf, widthOf } from './reviewBlocks.js';
 import { layTable } from './tableGrid.js';
 import { partedAt, partedBelow } from './twoTables.js';
@@ -447,16 +448,9 @@ class Correction {
       const cells = entries[at].rows.flat();
       if (cells.some(({ text }) => text.length > LONGEST_LABELS)) refuse('no-chart');
     });
-    const box = entries
-      .map(entry => entry.box)
-      .reduce((sum, own) => [
-        Math.min(sum[0], own[0]),
-        Math.min(sum[1], own[1]),
-        Math.max(sum[2], own[2]),
-        Math.max(sum[3], own[3])
-      ]);
+    const box = entries.map(entry => entry.box).reduce(join);
     const isInside = ({ box: own, text = '', role }) => {
-      const [x, y] = [(own[0] + own[2]) / 2, (own[1] + own[3]) / 2];
+      const [x, y] = centerOf(own);
       const isIn = x > box[0] && x < box[2] && y > box[1] && y < box[3];
       return isIn && role !== 'Figure' && text.length > LONGEST_LABELS;
     };

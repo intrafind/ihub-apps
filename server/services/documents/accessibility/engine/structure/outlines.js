@@ -7,19 +7,8 @@
  *
  * @module services/documents/accessibility/engine/structure/outlines
  */
-import {
-  addTo,
-  areaOf,
-  around,
-  heightOf,
-  isInside,
-  last,
-  leastOf,
-  median,
-  mostOf,
-  shareInside,
-  widthOf
-} from './glyphs.js';
+import { areaOf, around, heightOf, isInside, shareInside, widthOf } from '../boxes.js';
+import { addTo, last, leastOf, median, mostOf } from './glyphs.js';
 import { clustersOf } from './shapes.js';
 
 /** Letters of a text that somebody can read, in points. */

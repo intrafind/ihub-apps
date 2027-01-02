@@ -7,6 +7,7 @@
  *
  * @module services/documents/accessibility/engine/repeatedWords
  */
+import { centerOf } from './boxes.js';
 
 /** Words. A shorter description can say in passing what the text says. */
 const LONG = 20;
@@ -167,7 +168,7 @@ export function takeSaidLabels(figures, plan, textOf) {
     if (!figure.alt || !figure.box || !plan.children.includes(figure)) continue;
     const page = pageOf(figure);
     const isOn = ({ box }) => {
-      const [x, y] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+      const [x, y] = centerOf(box);
       const [left, low, right, high] = figure.box;
       return x > left && x < right && y > low && y < high;
     };

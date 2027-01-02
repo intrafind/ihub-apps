@@ -8,7 +8,8 @@
  *
  * @module services/documents/accessibility/engine/structure/groupedAmounts
  */
-import { around, leastOf, linesOf, mostOf } from './glyphs.js';
+import { around } from '../boxes.js';
+import { leastOf, linesOf, mostOf } from './glyphs.js';
 
 const FEWEST = 3;
 /** In the size of the letters. */

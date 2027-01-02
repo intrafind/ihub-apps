@@ -10,6 +10,7 @@
  *
  * @module services/documents/accessibility/engine/structure/glyphs
  */
+import { around, centerOf, heightOf, isInside, widthOf } from '../boxes.js';
 import { curvedTextsIn } from '../curvedTexts.js';
 
 const TURNS = [
@@ -27,9 +28,6 @@ const TURNS = [
 export const boxAlong = (turn, box) => TURNS[turn].of(box);
 export const boxOnPage = (turn, box) => TURNS[turn].back(box);
 
-export const widthOf = box => box[2] - box[0];
-export const heightOf = box => box[3] - box[1];
-export const areaOf = box => Math.max(0, widthOf(box)) * Math.max(0, heightOf(box));
 export const last = list => list[list.length - 1];
 
 /** `Math.min` of a list of any length: a page can have more shapes than a call takes values. */
@@ -50,30 +48,6 @@ export function mostOf(values) {
 export function addTo(list, more) {
   // A copy first: `more` can be the list itself.
   for (const value of [...more]) list.push(value);
-}
-
-/** The smallest box around boxes. */
-export function around(boxes) {
-  const box = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const [l, b, r, t] of boxes) {
-    if (l < box[0]) box[0] = l;
-    if (b < box[1]) box[1] = b;
-    if (r > box[2]) box[2] = r;
-    if (t > box[3]) box[3] = t;
-  }
-  return box;
-}
-
-export const isInside = (box, u, v, room = 0) =>
-  u >= box[0] - room && u <= box[2] + room && v >= box[1] - room && v <= box[3] + room;
-
-/** How much of `inner` lies in `outer`, 0 to 1. */
-export function shareInside(inner, outer) {
-  const width = Math.min(inner[2], outer[2]) - Math.max(inner[0], outer[0]);
-  const height = Math.min(inner[3], outer[3]) - Math.max(inner[1], outer[1]);
-  if (width < 0 || height < 0) return 0;
-  const area = areaOf(inner);
-  return area > 0 ? (width * height) / area : 1;
 }
 
 export function median(values) {
@@ -124,7 +98,7 @@ export function glyphsOf({ characters, shapes }, pageBox) {
     const place = placed.get(text);
     const at = place.next;
     place.next += 1;
-    const [x, y] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    const [x, y] = centerOf(box);
     const isRecognised = text.isInvisible && pictures.some(picture => isInside(picture, x, y));
     const isUnseen = text.isHidden || (text.isInvisible && !isRecognised) || text.alpha < 0.02;
     if (isUnseen || !isInside(pageBox, x, y, 2)) {
@@ -209,6 +183,10 @@ export function lineOf(glyphs) {
     text: plain(drawn)
   };
 }
+
+/** The box of a line, and the one around several. */
+export const boxOf = ({ u0, v0, u1, v1 }) => [u0, v0, u1, v1];
+export const boxAround = lines => around(lines.map(boxOf));
 
 /** Letters set apart have a gap of this much of their size between nearly all of them. */
 const TRACKED = 0.07;
