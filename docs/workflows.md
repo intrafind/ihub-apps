@@ -179,6 +179,7 @@ These workflows come with iHub:
 | **Quick web research** (`research-assistant`) | the web, two or three planned searches |
 | **Topic overview** (`topic-deep-dive`) | what the model knows, one section of the outline at a time |
 | **Report from all matching iFinder documents** (`corpus-analysis`) | every document iFinder finds for your question and topics, with your rights |
+| **[Find overpaid supplier invoices](money-finder.md)** (`money-finder`) | the contracts and invoices iFinder finds with your rights, and the payment export you upload; you approve the draft letters |
 | **Task with a second check** (`claude-style-agent`) | the web, for the task you name; a reviewer checks the result with its own searches |
 | **Research report with a second check** (`claude-style-agent-phased`) | the web, one planned research task at a time, three at once; a reviewer checks the report |
 

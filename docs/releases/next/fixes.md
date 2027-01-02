@@ -1,5 +1,11 @@
 # Fixes — Unreleased
 
+## Uploads: umlauts in text files from Excel
+
+**For:** users
+
+Text files that Excel saves as CSV now keep their umlauts and other special letters when you upload them. Before, these letters were shown as question marks.
+
 ## Projects: no search for documents the model already has
 
 **For:** users · admins

@@ -8,6 +8,7 @@ import { readsOfSimpleStep, simpleKindKey } from './simpleSteps';
 import {
   EMPTY_STEP_CATALOG,
   READ_NOTES_ACTION,
+  isMoneyAction,
   integrationsOfCatalog,
   modelOptions,
   normalizeActionId,
@@ -336,7 +337,7 @@ function ActionField({ label, value, onChange, tools, personal = false }) {
       ? [
           [
             value,
-            tools === null
+            tools === null || isMoneyAction(picked)
               ? value
               : t('workflows.stepEditor.notAvailable', '{{name}} (not available)', { name: value })
           ]

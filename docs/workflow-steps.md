@@ -116,7 +116,7 @@ Conditions nest at most eight levels deep.
 | Check | `check` | `verdict`, `criteria`, `value`, `revised`, `rounds` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
 | Ask a person | `ask-person` | `answer`; `text` for a text to approve | `question`, `variables`, `answer` (`text`, `choice`, `confirm`, `review`), `options`, `draft`, `approvers` |
 | Branch | `branch` | nothing; the steps of the arm not taken are skipped | `when` (a condition), `ifTrue`, `ifFalse` (step ids) |
-| Action | `action` | `result`, `text` | `action` (`integration:action` of an installed integration, or `memory.read-section`), `with`, `onError` (`fail` or `empty`) |
+| Action | `action` | `result`, `text` | `action` (`integration:action` of an installed integration, or a built-in action), `with`, `onError` (`fail` or `empty`) |
 | Write result | `write-result` | `artifact` (`name`, `text`, `bytes`) | `name`, `template`, `variables` (each a reference; the template sees nothing else), `format` |
 
 A step holds no credentials. An Action uses the stored credentials of its integration.
@@ -311,6 +311,8 @@ An Action calls one action of an installed integration, without a model. Name it
 - The other system gets an idempotency key with every call that may change something. **Continue the run…** sends the same key again. HTTP and OpenAPI integrations send it as the header `Idempotency-Key`, MCP servers get it in the call's `_meta` as `ihub-apps/idempotency-key`, and A2A agents as the message id. A header `Idempotency-Key` that the integration sets itself stays.
 
 `memory.read-section` needs no integration. It reads the section of the person's notes whose heading is `with.section`, up to the next heading of the same level. It returns empty text when there are no notes or no such section. Personal workflows cannot use it.
+
+`money.check-files`, `money.match-tasks`, `money.open-cases`, `money.open-reviews`, `money.find` and `money.report` need no integration either. They are the calculations of the shipped workflow [`money-finder`](money-finder.md) and only read. Personal workflows cannot use them.
 
 A workflow cannot call a free URL. Call a system through an integration instead.
 

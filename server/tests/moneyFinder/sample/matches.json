@@ -1,0 +1,166 @@
+[
+  {
+    "id": "m1",
+    "papers": [
+      { "doc": "kb-vertrag", "contract": "kb-vertrag" },
+      { "doc": "kb-nachtrag-1", "contract": "kb-vertrag" },
+      { "doc": "kb-nachtrag-2", "contract": "kb-vertrag" }
+    ],
+    "bills": [
+      {
+        "key": "b1",
+        "contract": "kb-vertrag",
+        "scopes": [],
+        "items": [
+          {
+            "invoiceItem": "Unterhaltsreinigung Pauschale",
+            "agreedItems": ["Unterhaltsreinigung"],
+            "scopes": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m2",
+    "papers": [
+      { "doc": "sh-vertrag", "contract": "sh-vertrag" },
+      { "doc": "sh-preisliste", "contract": "sh-vertrag" },
+      { "doc": "sh-nachtrag", "contract": "sh-vertrag" }
+    ],
+    "bills": [
+      {
+        "key": "b1",
+        "contract": "sh-vertrag",
+        "scopes": [],
+        "items": [
+          { "invoiceItem": "Grobblech S355", "agreedItems": ["Grobblech S355"], "scopes": [] }
+        ]
+      },
+      {
+        "key": "b2",
+        "contract": "sh-vertrag",
+        "scopes": [],
+        "items": [
+          { "invoiceItem": "Grobblech S355", "agreedItems": ["Grobblech S355"], "scopes": [] },
+          { "invoiceItem": "Feinblech DC01", "agreedItems": ["Feinblech DC01"], "scopes": [] }
+        ]
+      },
+      {
+        "key": "b3",
+        "contract": "sh-vertrag",
+        "scopes": [],
+        "items": [
+          { "invoiceItem": "Feinblech DC01", "agreedItems": ["Feinblech DC01"], "scopes": [] }
+        ]
+      },
+      {
+        "key": "b4",
+        "contract": "sh-vertrag",
+        "scopes": [],
+        "items": [
+          {
+            "invoiceItem": "Rücknahme Feinblech DC01 (Falschlieferung)",
+            "agreedItems": [],
+            "scopes": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m3",
+    "papers": [
+      { "doc": "ec-contract", "contract": "ec-contract" },
+      { "doc": "ec-termination", "contract": "ec-contract" }
+    ],
+    "bills": [
+      {
+        "key": "b1",
+        "contract": "ec-contract",
+        "scopes": [],
+        "items": [
+          {
+            "invoiceItem": "Fleet Monitor subscription",
+            "agreedItems": ["subscription fee"],
+            "scopes": []
+          }
+        ]
+      },
+      {
+        "key": "b2",
+        "contract": "ec-contract",
+        "scopes": [],
+        "items": [{ "invoiceItem": "Additional data volume", "agreedItems": [], "scopes": [] }]
+      }
+    ]
+  },
+  {
+    "id": "m4",
+    "papers": [{ "doc": "ms-vertrag", "contract": "ms-vertrag" }],
+    "bills": [
+      {
+        "key": "b1",
+        "contract": "ms-vertrag",
+        "scopes": [],
+        "items": [
+          {
+            "invoiceItem": "Regeltour Musterstadt - Musterhafen",
+            "agreedItems": ["Regeltour Musterstadt - Musterhafen"],
+            "scopes": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m5",
+    "papers": [{ "doc": "bp-vertrag", "contract": "bp-vertrag" }],
+    "bills": [
+      {
+        "key": "b1",
+        "contract": "bp-vertrag",
+        "scopes": [],
+        "items": [
+          { "invoiceItem": "Helfer Montage", "agreedItems": ["Helfer Montage"], "scopes": [] }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m6",
+    "papers": [
+      { "doc": "sy-vertrag", "contract": "sy-vertrag" },
+      { "doc": "sy-nachtrag-a", "contract": "sy-vertrag" },
+      { "doc": "sy-nachtrag-b", "contract": "sy-vertrag" }
+    ],
+    "bills": [
+      {
+        "key": "b1",
+        "contract": "sy-vertrag",
+        "scopes": [],
+        "items": [
+          {
+            "invoiceItem": "Wartung der Serverräume",
+            "agreedItems": ["Wartung der Serverräume"],
+            "scopes": []
+          }
+        ]
+      },
+      {
+        "key": "b2",
+        "contract": "sy-vertrag",
+        "scopes": [],
+        "items": [
+          { "invoiceItem": "Einsatz vor Ort", "agreedItems": ["Einsätze vor Ort"], "scopes": [] }
+        ]
+      },
+      {
+        "key": "b3",
+        "contract": "sy-vertrag",
+        "scopes": [],
+        "items": [{ "invoiceItem": "Storno Einsatz vor Ort", "agreedItems": [], "scopes": [] }]
+      }
+    ]
+  }
+]

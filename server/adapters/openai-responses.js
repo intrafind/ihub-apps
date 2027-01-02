@@ -7,6 +7,7 @@
  * Reference: https://platform.openai.com/docs/api-reference/responses
  */
 import { convertToolsFromGeneric, serializeToolArguments } from './toolCalling/index.js';
+import { isStrictCompatible } from './toolCalling/OpenAIResponsesConverter.js';
 import { BaseAdapter } from './BaseAdapter.js';
 import logger from '../utils/logger.js';
 
@@ -204,13 +205,15 @@ class OpenAIResponsesAdapterClass extends BaseAdapter {
     // Structured outputs use text.format instead of response_format
     if (responseSchema) {
       const schemaClone = this.enforceSchemaNoExtras(responseSchema);
+      // OpenAI refuses a strict schema with an optional field; without `strict` it follows the
+      // schema as a guide, and the caller checks the answer against it.
 
       // Responses API uses text.format instead of response_format
       // Merge with existing text configuration
       body.text.format = {
         type: 'json_schema',
         name: 'response',
-        strict: true,
+        strict: isStrictCompatible(schemaClone),
         schema: schemaClone
       };
       logger.debug('Using response schema for structured output', {
