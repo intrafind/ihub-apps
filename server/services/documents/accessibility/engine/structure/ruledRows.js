@@ -20,7 +20,7 @@ const MOST_ABOVE = 2;
 /** More letters than this in most cells are a text in columns. */
 const LONGEST = 160;
 
-const isLike = (a, b) => Math.abs(a.from - b.from) < 5 && Math.abs(a.to - b.to) < 5;
+export const isLike = (a, b) => Math.abs(a.from - b.from) < 5 && Math.abs(a.to - b.to) < 5;
 
 /** Lines that were drawn cell by cell, put together. */
 export function wholeLines(rules) {

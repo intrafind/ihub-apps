@@ -15,7 +15,9 @@ export const TOWN = /^(?:[A-Z]{1,2}[- ]?)?\d{5} \p{Lu}/u;
 
 /** The character of a letter. One without a code is a space. */
 export const signOf = ({ code }) => String.fromCodePoint(code || 32);
-/** As above, for letters that can have been corrected already (`says`). */
+/** The same, where one without a code has to be seen. */
+export const charOf = ({ code }) => String.fromCodePoint(code || 0xfffd);
+/** The same, for letters that can have been corrected already (`says`). */
 export const saidBy = ({ code, says }) =>
   says ?? (code === 2 ? '-' : code >= 32 ? String.fromCodePoint(code) : ' ');
 /** How large the letters of a text are on the page. */

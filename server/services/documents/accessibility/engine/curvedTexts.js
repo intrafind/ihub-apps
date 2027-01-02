@@ -9,6 +9,7 @@
  * @module services/documents/accessibility/engine/curvedTexts
  */
 import { centerOf, heightOf, join, widthOf } from './boxes.js';
+import { sizeOf } from './letters.js';
 import { inGroups } from './runs.js';
 
 /** Letters of a word, and degrees from its first to its last one. */
@@ -38,7 +39,6 @@ const DEGREES = 180 / Math.PI;
 /** Between -180 and 180. */
 const turnFrom = (from, to) => ((((to - from + 180) % 360) + 360) % 360) - 180;
 const angleOf = ({ text: { matrix } }) => Math.atan2(matrix[1], matrix[0]) * DEGREES;
-const sizeOf = ({ text: { fontSize, matrix } }) => fontSize * Math.hypot(matrix[2], matrix[3]) || 1;
 const isDrawn = ({ code, text }) => code > 32 && !text.isHidden;
 
 /** The middle of the circle that points lie on, or null for those on a straight line. */

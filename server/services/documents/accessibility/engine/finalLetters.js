@@ -9,9 +9,9 @@
  * @module services/documents/accessibility/engine/finalLetters
  */
 import { readPages } from '../../../translation/engine/pdfPages.js';
+import { charOf } from './letters.js';
 
 const placeOf = ({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`;
-const charOf = ({ code }) => String.fromCodePoint(code || 0xfffd);
 
 function byPlace(letters) {
   const places = new Map();

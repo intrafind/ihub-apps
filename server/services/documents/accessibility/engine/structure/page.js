@@ -45,7 +45,7 @@ import { marginsOf } from './margins.js';
 import { joinPieces, outlinedBlocks, outlinedLines, withOutlined } from './outlines.js';
 import { partedAtNames, withRowsInGaps } from './rowGaps.js';
 import { hasNamedColumns, isWhole, partedAtNotes, uprightsBetween } from './piecedRules.js';
-import { ruledTablesOf, wholeLines } from './ruledRows.js';
+import { isLike, ruledTablesOf, wholeLines } from './ruledRows.js';
 import { partSignatures } from './signatures.js';
 import { foldOf, pagesOf } from './spreads.js';
 import { asInStatutes } from './statuteTables.js';
@@ -958,7 +958,6 @@ function openTablesOf(glyphs, rules, walls, state) {
     .filter(({ from, to, isEdge }) => !isEdge && to - from > 0.25 * widthOf(state.parts.sheet))
     .sort((a, b) => b.at - a.at);
   if (long.length < 3 || long.length > 300) return [];
-  const isLike = (a, b) => Math.abs(a.from - b.from) < 5 && Math.abs(a.to - b.to) < 5;
   const found = [];
   let end = Infinity;
   for (const [index, top] of long.entries()) {

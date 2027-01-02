@@ -15,7 +15,7 @@
 import { cellsIn, lastIdOf } from '../planNodes.js';
 import { around, gapsOf } from './boxes.js';
 import { findColumns, isInside, linesOf } from './formLayout.js';
-import { middleValue, sizeOf } from './letters.js';
+import { charOf, middleValue, sizeOf } from './letters.js';
 import { inRuns } from './runs.js';
 
 const BLOCKS = new Set(
@@ -45,7 +45,6 @@ const middleOf = (low, high) => (low + high) / 2;
 const isUpright = ({ letter: { text } }) => Math.abs(text.matrix[1]) <= Math.abs(text.matrix[0]);
 const isBold = ({ text }) =>
   Boolean(text.isBold) || /bold|heavy|black/i.test(text.font?.name || '');
-const charOf = ({ code }) => String.fromCodePoint(code || 0xfffd);
 /** How far apart two boxes are, across and up. */
 const isLevel = (a, b) => {
   const shared = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
