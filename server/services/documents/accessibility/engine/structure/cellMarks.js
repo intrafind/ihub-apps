@@ -7,7 +7,7 @@
  *
  * @module services/documents/accessibility/engine/structure/cellMarks
  */
-import { addTo, heightOf, isInside, widthOf } from './glyphs.js';
+import { addTo, around, heightOf, isInside, widthOf } from './glyphs.js';
 
 /** Points. */
 const SMALLEST = 3;
@@ -29,6 +29,18 @@ const paintOf = ({ isFilled, isLine, color, lineColor }) => {
 function dotsOf(shapes) {
   const dots = [];
   const places = new Map();
+  const ofPictures = new Map();
+  for (const shape of shapes) {
+    if (!shape.dot) continue;
+    if (!ofPictures.has(shape.dot)) ofPictures.set(shape.dot, []);
+    ofPictures.get(shape.dot).push(shape);
+  }
+  for (const [{ color }, own] of ofPictures) {
+    const box = around(own.map(shape => shape.box));
+    const [u, v] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+    const colors = [{ color, isFull: true }];
+    dots.push({ u, v, box, shapes: own, colors, width: widthOf(box) });
+  }
   for (const shape of shapes) {
     const { box, hasCurves, isPicture, isShading } = shape;
     const [width, height] = [widthOf(box), heightOf(box)];
@@ -75,6 +87,16 @@ function legendOf(dots, lines) {
 }
 
 /**
+ * Whether the signs of a column beside its values are those of a traffic light: one in each cell, and
+ * not all the same, as the marks of a list are.
+ */
+function isTrafficLight(filled) {
+  if (filled.length < FEWEST || filled.some(({ own }) => own.length > 1)) return false;
+  const hues = new Set(filled.map(({ own: [{ color }] }) => (isGrey(color) ? -1 : hueAt(color))));
+  return hues.size > 1 && [...hues].every(hue => TRAFFIC.has(hue));
+}
+
+/**
  * @param {Object[]} tables - Atoms of the kind `table`.
  * @param {{ shapes: Object[], lines: Object[] }} page - `lines`: those outside the tables.
  * @returns {{ figures: Object[], isUnsure: boolean }} A figure for each dot, to be put into its
@@ -82,6 +104,7 @@ function legendOf(dots, lines) {
  */
 export function marksInCells(tables, { shapes, lines }) {
   const figures = [];
+  let isUnsure = false;
   if (!tables.length || shapes.length > MOST_SHAPES) return { figures, isUnsure: false };
   const dots = dotsOf(shapes);
   const isIn = (box, { u, v }) => isInside(box, u, v);
@@ -98,7 +121,10 @@ export function marksInCells(tables, { shapes, lines }) {
       columns.set(column, [...(columns.get(column) || []), { own, isBare }]);
     }
     for (const filled of columns.values()) {
-      if (filled.filter(({ isBare }) => isBare).length < FEWEST) continue;
+      const isTraffic = isTrafficLight(filled);
+      if (filled.filter(({ isBare }) => isBare).length < FEWEST && !isTraffic) continue;
+      // What green and red stand for, those who see them are not told either.
+      isUnsure ||= !isTraffic && filled.some(({ own }) => own.some(({ key }) => !names.get(key)));
       addTo(
         figures,
         filled
@@ -112,7 +138,7 @@ export function marksInCells(tables, { shapes, lines }) {
       );
     }
   }
-  return { figures, isUnsure: figures.some(({ mark }) => !mark.name) };
+  return { figures, isUnsure };
 }
 
 const WORDS = {
@@ -129,17 +155,26 @@ const WORDS = {
 };
 /** Where each hue ends, in degrees. */
 const HUES = [15, 42, 70, 160, 195, 255, 330];
+/** Red, orange, yellow and green by their place in `HUES`. */
+const TRAFFIC = new Set([0, 1, 2, 3]);
 
-function colorAt(color) {
-  // One value is a grey.
-  const [r, g, b] = color.length < 3 ? [color[0], color[0], color[0]] : color;
+export const isGrey = color =>
+  color.length < 3 || Math.max(...color.slice(0, 3)) - Math.min(...color.slice(0, 3)) < 30;
+
+/** The place of the hue of a colour in `HUES`. */
+export function hueAt([r, g, b]) {
   const [high, low] = [Math.max(r, g, b), Math.min(r, g, b)];
-  if (high - low < 30) return high < 70 ? 7 : high < 235 ? 8 : 9;
   const span = high - low;
   const sector =
     high === r ? ((g - b) / span + 6) % 6 : high === g ? (b - r) / span + 2 : (r - g) / span + 4;
   const at = HUES.findIndex(end => sector * 60 < end);
   return at < 0 ? 0 : at;
+}
+
+function colorAt(color) {
+  if (!isGrey(color)) return hueAt(color);
+  const high = Math.max(...color.slice(0, 3));
+  return high < 70 ? 7 : high < 235 ? 8 : 9;
 }
 
 /** What a dot says: its name in the legend, or how it looks. */

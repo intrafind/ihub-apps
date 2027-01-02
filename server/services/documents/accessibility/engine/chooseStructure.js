@@ -10,6 +10,7 @@
  */
 
 import { putSignsIn } from './signsInOld.js';
+import { hasTornTables } from './tornTables.js';
 
 const LEAST_COVERAGE = 0.97;
 const LEAST_AGREEMENT = 0.85;
@@ -166,7 +167,8 @@ export function judgeOldStructure(plan, old, pages) {
     (ourRoles.L >= 3 && !oldRoles.L) ||
     // Every line a paragraph of its own.
     (oldRoles.P || 0) > 4 * ((ourRoles.P || 0) + (ourRoles.LI || 0) + (ourRoles.TD || 0) + 10) ||
-    meltedShare(plan, old, lengths) > MOST_MELTED;
+    meltedShare(plan, old, lengths) > MOST_MELTED ||
+    hasTornTables(old, pages);
   return {
     isKept: coverage >= LEAST_COVERAGE && agreement >= LEAST_AGREEMENT && !isPoor,
     coverage: Math.round(coverage * 1000) / 1000,

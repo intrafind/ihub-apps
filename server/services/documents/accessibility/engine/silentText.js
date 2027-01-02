@@ -157,11 +157,14 @@ export function silentLines(plan, pages) {
   const countedAt = new Map();
   const stand = ({ box: [l, b] }, what) => `${Math.round(l / 6)}/${Math.round(b / 6)}/${what}`;
   let heard = '';
+  const heardOn = [];
   const heardAt = new Set();
   texts.forEach(({ spoken, silent }, page) => {
     const read = linesOf(spoken);
     for (const { text, box } of read) heardAt.add(`${Math.round(box[0] / 6)}/${text}`);
-    heard += `${read.map(({ text }) => lettersOf(text)).join('')}\n`;
+    const own = read.map(({ text }) => lettersOf(text)).join('');
+    heard += `${own}\n`;
+    heardOn[page] = own.toLowerCase();
     for (const { text } of [...read, ...silent]) {
       const name = nameOf(text);
       if (!pagesWith.has(name)) pagesWith.set(name, new Set());
@@ -201,6 +204,9 @@ export function silentLines(plan, pages) {
         : pagesAt.get(stand({ box }, name)).size > 1;
       const isSaid = isWord(name) && heard.includes(name);
       if (isOuter ? isNumber || isAgain : isAgain && isSaid) return [];
+      // The name of a section in the head of the page, which is a heading on this page as well.
+      const isTitle = lettersOf(text).length > 7 && isAtEdge(box, pages[page], INNER);
+      if (isTitle && heardOn[page].includes(lettersOf(text).toLowerCase())) return [];
       // A unit in the head of a table that comes back on its next page.
       const isHeadAgain =
         /\p{L}/u.test(text) &&

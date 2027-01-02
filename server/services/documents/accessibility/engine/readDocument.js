@@ -10,6 +10,7 @@ import { PDFiumLibrary } from '@hyzyla/pdfium';
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFStream } from 'pdf-lib';
 import { readPages } from '../../../translation/engine/pdfPages.js';
 import { RepairRefusal } from '../errors.js';
+import { markColouredPictures } from './colouredPictures.js';
 import { dropDeleted } from './deletedObjects.js';
 import { markHiddenText } from './hiddenText.js';
 import { partJoinedSigns } from './joinedSigns.js';
@@ -248,6 +249,8 @@ export async function readDocument(bytes, doc, { onPage } = {}) {
     throw new RepairRefusal('damaged', 'The pages of the PDF cannot be counted');
   }
   if (!looksAt.has(doc)) looksAt.set(doc, new Map());
-  markHiddenText((await usePdfium()).module, bytes, pages, looksAt.get(doc));
+  const { module } = await usePdfium();
+  markHiddenText(module, bytes, pages, looksAt.get(doc));
+  markColouredPictures(module, bytes, pages);
   return pages.map(withTracedText);
 }

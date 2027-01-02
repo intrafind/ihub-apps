@@ -528,6 +528,23 @@ function isCounted(labels) {
   );
 }
 
+/**
+ * Signs with what each of them stands for: `0`, `.`, `x` and `/` below each other, as in the key to a
+ * table. Read by columns, nobody would hear which words belong to which sign.
+ */
+function isKey(labels, rest) {
+  const signs = new Set(labels.map(({ line }) => line.text.trim()));
+  return (
+    signs.size > 2 &&
+    signs.size === labels.length &&
+    [...signs].every(sign => sign.length <= 5) &&
+    [...signs].some(sign => !/[\p{L}\p{N}]/u.test(sign)) &&
+    labels.every(label =>
+      rest.some(item => item.line && isLevelWith(label, item) && /\p{L}{3}/u.test(item.line.text))
+    )
+  );
+}
+
 /** Puts a label into the line that starts beside it; the next lines of the text start there, too. */
 function joinLabel(part) {
   if (part.label.length > 1) return;
@@ -566,7 +583,8 @@ function labelledParts([labels, ...others], size, isRight = false) {
     return null;
   const isNamed = labels.filter(({ line }) => /[:?]$/.test(line.text)).length > 0.5 * labels.length;
   const isForm = rest.filter(hasFields).length >= 0.3 * rest.length;
-  const isMarked = labels.every(({ line }) => SIGN.test(line.text)) || isCounted(labels);
+  const hasKey = others.length === 1 && isKey(labels, rest);
+  const isMarked = hasKey || labels.every(({ line }) => SIGN.test(line.text)) || isCounted(labels);
   const isAside = (isRight || (!isNamed && !isMarked)) && isMarginal(labels, rest, size);
   if (isRight && !isAside) return null;
   if (!isNamed && !isMarked && !isAside && !(isForm && !isProse(labels))) return null;
@@ -591,7 +609,7 @@ function labelledParts([labels, ...others], size, isRight = false) {
     parts.unshift({ label: [], rest: [], top: Infinity });
   }
   if (parts.length < 2) return null;
-  const isJoined = isCounted(labels);
+  const isJoined = hasKey || isCounted(labels);
   for (const item of rest) {
     const own = parts.filter(({ top }) => topOf(item) < top);
     (last(own) || parts[0]).rest.push(item);

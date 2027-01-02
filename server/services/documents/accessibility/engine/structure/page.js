@@ -1888,6 +1888,35 @@ function widenMargin({ box, line }, margins = []) {
   }
 }
 
+/**
+ * Whether a dot or a dash is one of several signs that are explained, as in a list of what the signs in
+ * a table mean: they stand below each other, each with its words right of it. The signs of a plain
+ * list are all alike, and of no meaning.
+ */
+function isExplained({ text, u0, u1, base, size }, lines) {
+  if (!/^[_.…·=|–—-]+$/.test(text.trim())) return false;
+  const wordsBeside = line =>
+    lines.find(
+      other =>
+        Math.abs(other.base - line.base) < 0.3 * size &&
+        other.u0 > line.u1 &&
+        other.u0 - line.u1 < 8 * size &&
+        /\p{L}{3}/u.test(other.text)
+    );
+  const own = wordsBeside({ u1, base });
+  if (!own) return false;
+  const others = lines.filter(
+    line =>
+      line.turn === 0 &&
+      Math.abs(line.u0 - u0) < 1 &&
+      Math.abs(line.base - base) < 12 * size &&
+      line.text.trim().length <= 5 &&
+      !LONE.test(line.text) &&
+      Math.abs((wordsBeside(line)?.u0 ?? -99) - own.u0) < 1
+  );
+  return new Set(others.map(line => line.text.trim())).size > 1;
+}
+
 function layRegion(glyphs, atoms, boxes, state, context, notes) {
   const ticks = tickWalls(glyphs, state.parts.marks);
   const { lines, doubles } = linesOf(
@@ -1902,7 +1931,8 @@ function layRegion(glyphs, atoms, boxes, state, context, notes) {
       other =>
         Math.abs(other.base - base) < 0.3 * size && /\d/.test(other.text) && isNumeric(other.text)
     );
-  const isSign = line => (context.isCell ? BLANK : LONE).test(line.text) && !isNone(line);
+  const isSign = line =>
+    (context.isCell ? BLANK : LONE).test(line.text) && !isNone(line) && !isExplained(line, lines);
   for (const line of lines) {
     if (isSign(line)) for (const glyph of line.drawn) glyph.isExtra = true;
   }
@@ -2483,7 +2513,15 @@ export function layPage(state) {
         atoms.filter(({ kind }) => kind === 'table'),
         { shapes: parts.all, lines: loose.length ? loose : linesOf(glyphs, walls).lines }
       );
-  for (const figure of marks.figures) placeInCell(figure, atoms);
+  const standing = marks.figures.length ? atoms.flatMap(atomsInCells) : [];
+  for (const figure of marks.figures) {
+    // A sign that is a picture of its own can stand in its cell already, without words.
+    const known = standing.find(
+      ({ shapes }) => shapes?.length && shapes.every(shape => figure.shapes.includes(shape))
+    );
+    if (known) Object.assign(known, figure);
+    else placeInCell(figure, atoms);
+  }
   notes.unsureTable ||= marks.isUnsure;
   // What came into a figure that is none after all still has to be heard of.
   const heard = new Set(

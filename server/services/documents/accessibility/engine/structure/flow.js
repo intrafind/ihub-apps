@@ -354,13 +354,27 @@ const rowTexts = (table, row) =>
     .sort((a, b) => a.column - b.column)
     .map(cellText);
 
-/** Whether a row of names comes back, apart from a word that is broken or marked in another way. */
+/** A name without the mark of its note: `People 1)`. */
+const plainOf = text =>
+  text
+    .replace(/\s*(?:\(?\d{1,2}\)|[¹²³*]+)$/u, '')
+    .replace(/[^\p{L}\p{N}]/gu, '')
+    .toLowerCase();
+
+/** Whether two names say the same: one can be broken in another way, or have the mark of a note. */
+function isSameName(name, other) {
+  const [own, known] = [plainOf(name), plainOf(other)];
+  return own === known || own.replace(/\d$/, '') === known || known.replace(/\d$/, '') === own;
+}
+
+/** Whether a row of names comes back. What is left out then has to be said in the other row. */
 function isSameRow(row, other) {
   if (!row.some(Boolean) || row.length !== other.length) return false;
   if (row.join('|') === other.join('|')) return true;
   const names = row.filter(text => /\p{L}{2}/u.test(text)).length;
   const same = row.filter((text, at) => text === other[at]).length;
-  return names > 3 && names >= 0.4 * row.length && same >= 0.8 * row.length;
+  if (names <= 3 || names < 0.4 * row.length || same < 0.8 * row.length) return false;
+  return row.every((text, at) => !plainOf(text) || isSameName(text, other[at]));
 }
 
 /** Where the texts of each column start and end. */
@@ -596,8 +610,12 @@ function isHeadAgain(before, block, headRowsOf) {
       .join(' ');
   const names = wordsIn(before, own);
   const again = wordsIn(block, headRows).split(' ').filter(Boolean);
-  const same = again.filter(name => names.includes(name) || names.includes(name.slice(0, 6)));
-  return again.length > 0 && same.length >= 0.8 * again.length;
+  const isKnown = name =>
+    names.includes(name) ||
+    // A name that is broken in another way, but not one of another year.
+    (names.includes(name.slice(0, 6)) &&
+      (name.match(/\d{4}/g) || []).every(year => names.includes(year)));
+  return again.length > 0 && again.every(isKnown);
 }
 
 /** Whether a table has a title of its own over the names of the columns that come back. */

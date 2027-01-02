@@ -205,7 +205,7 @@ function textObjects(module, page) {
 }
 
 /** The picture of a part of a page in memory, without the rest of the page. */
-function drawn(module, page, { width, height }, [left, top, right, bottom]) {
+export function drawn(module, page, { width, height }, [left, top, right, bottom]) {
   const [wide, tall] = [right - left, bottom - top];
   const bitmap = module._FPDFBitmap_Create(wide, tall, 0);
   module._FPDFBitmap_FillRect(bitmap, 0, 0, wide, tall, 0xffffffff);
@@ -260,26 +260,42 @@ function stripsOf(boxes) {
   return strips.length > MOST_STRIPS ? [strips.reduce(join)] : strips;
 }
 
+/** Boxes of a page in points as whole pixels of its picture: `[left, top, right, bottom]`. */
+export function cornersOn(module, page, { width, height }, boxes) {
+  const at = module.wasmExports.malloc(8);
+  const corner = (x, y) => {
+    module._FPDF_PageToDevice(page, 0, 0, width, height, 0, x, y, at, at + 4);
+    return [...new Int32Array(module.HEAPU8.buffer, at, 2)];
+  };
+  const places = boxes.map(([l, b, r, t]) => {
+    const [one, other] = [corner(l, b), corner(r, t)];
+    return [
+      Math.min(one[0], other[0]),
+      Math.min(one[1], other[1]),
+      Math.max(one[0], other[0]),
+      Math.max(one[1], other[1])
+    ];
+  });
+  module.wasmExports.free(at);
+  return places;
+}
+
 /** Draws the places of the suspects of a page with and without them. */
 function lookAt(module, page, suspects, isCrowded) {
   const [wide, tall] = [module._FPDF_GetPageWidthF(page), module._FPDF_GetPageHeightF(page)];
   const scale = Math.min(PIXELS_PER_POINT, LONGEST_SIDE / Math.max(wide, tall));
   const size = { width: Math.ceil(wide * scale), height: Math.ceil(tall * scale) };
-  const at = module.wasmExports.malloc(8);
-  const corner = (x, y) => {
-    module._FPDF_PageToDevice(page, 0, 0, size.width, size.height, 0, x, y, at, at + 4);
-    return [...new Int32Array(module.HEAPU8.buffer, at, 2)];
-  };
-  const places = suspects.map(({ box: [l, b, r, t] }) => {
-    const [one, other] = [corner(l, b), corner(r, t)];
-    return [
-      Math.max(0, Math.min(one[0], other[0]) - 2),
-      Math.max(0, Math.min(one[1], other[1]) - 2),
-      Math.min(size.width, Math.max(one[0], other[0]) + 2),
-      Math.min(size.height, Math.max(one[1], other[1]) + 2)
-    ];
-  });
-  module.wasmExports.free(at);
+  const places = cornersOn(
+    module,
+    page,
+    size,
+    suspects.map(({ box }) => box)
+  ).map(([left, top, right, bottom]) => [
+    Math.max(0, left - 2),
+    Math.max(0, top - 2),
+    Math.min(size.width, right + 2),
+    Math.min(size.height, bottom + 2)
+  ]);
   const isOnPage = ([x0, y0, x1, y1]) => x1 > x0 && y1 > y0;
   const seen = places.filter(isOnPage);
   const strips = stripsOf(seen);
@@ -301,16 +317,16 @@ function lookAt(module, page, suspects, isCrowded) {
 }
 
 /** Looks at pages of a file. What cannot be drawn stays without a look. */
-function drawPages(module, bytes, wanted) {
+export function drawPages(module, bytes, wanted, look) {
   if (!wanted.length) return;
   const at = module.wasmExports.malloc(bytes.length);
   module.HEAPU8.set(bytes, at);
   const document = module._FPDF_LoadMemDocument(at, bytes.length, 0);
   try {
-    for (const { page, suspects } of wanted) {
-      const own = document && module._FPDF_LoadPage(document, page.index);
+    for (const entry of wanted) {
+      const own = document && module._FPDF_LoadPage(document, entry.page.index);
       if (!own) continue;
-      lookAt(module, own, suspects, page.shapes.length + page.texts.length >= MANY_OBJECTS);
+      look(own, entry);
       module._FPDF_ClosePage(own);
     }
   } finally {
@@ -341,7 +357,9 @@ export function markHiddenText(module, bytes, pages, looks = new Map()) {
   drawPages(
     module,
     bytes,
-    wanted.filter(({ place }) => !looks.has(place))
+    wanted.filter(({ place }) => !looks.has(place)),
+    (own, { page, suspects }) =>
+      lookAt(module, own, suspects, page.shapes.length + page.texts.length >= MANY_OBJECTS)
   );
   for (const { page, suspects, place } of wanted) {
     if (!looks.has(place)) {

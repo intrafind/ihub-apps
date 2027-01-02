@@ -404,8 +404,10 @@ class Normalizer {
 function wrapAnnotations(plan, pages, make) {
   const subtypeOf = ({ page, annotation }) =>
     pages[page]?.annotations.find(({ index }) => index === annotation)?.subtype;
-  const visit = node => {
+  const visit = (node, above) => {
     const others = [];
+    // The words of a link and the link itself in plain parts side by side: both are in it already.
+    const own = node.role || (above?.role === 'Form' ? null : above?.role);
     if (node.content) {
       let widgets = 0;
       node.content = node.content.filter(item => {
@@ -415,20 +417,20 @@ function wrapAnnotations(plan, pages, make) {
         if (subtype === 'PrinterMark') return false;
         const wanted = subtype === 'Widget' ? 'Form' : subtype === 'Link' ? 'Link' : 'Annot';
         if (wanted === 'Form' && node.role === 'Form') widgets += 1;
-        if (wanted === node.role && widgets < 2) return true;
+        if (wanted === own && widgets < 2) return true;
         others.push({ ...make(wanted), content: [item] });
         return false;
       });
       if (!node.content.length) delete node.content;
     }
-    node.children = node.children?.flatMap(visit);
+    node.children = node.children?.flatMap(child => visit(child, node));
     if (!others.length) return [node];
     // In a plain part the new element goes beside it, else into it.
     if (!node.role || node.role === 'Form') return node.content ? [node, ...others] : others;
     node.children = [...(node.children || []), ...others];
     return [node];
   };
-  plan.children = plan.children.flatMap(visit);
+  plan.children = plan.children.flatMap(node => visit(node));
 }
 
 /**

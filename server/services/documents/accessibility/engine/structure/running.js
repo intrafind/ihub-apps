@@ -33,6 +33,8 @@ const NAMED =
 const SOURCE = /^(?:(?:daten)?quellen?(?:angabe)?|sources?|legende|zeichenerklärung)\s?:/i;
 /** The note to a mark in the table on this page. */
 const MARKED = /^(?:\*{1,3}|[¹²³])\s?\)?\s?\p{L}|^(?:\*{1,3}|\d)\)\s?\p{L}/u;
+/** So many pages have something at one place of their heads before it is one for the name of a section. */
+const FEWEST_SLOTS = 5;
 const ROMAN = /^[-–—\s]*[ivxlc]{1,7}[-–—\s]*$/i;
 
 export const normal = text =>
@@ -284,6 +286,7 @@ export function markRunning(states) {
     if (needless.has(first) && !isRead(first)) drop(first);
     else for (const glyph of first.line.glyphs) glyph.isKept = true;
   }
+  for (const entry of namesOfSections(states, edges)) drop(entry);
   for (const [index, lines] of edges.entries()) keepNear(states[index], lines);
   for (const state of states) keepHeads(state);
   keepWhole(states, usual);
@@ -294,6 +297,30 @@ export function markRunning(states) {
       states[index],
       lines.filter(({ key }) => !heads.has(key))
     );
+}
+
+/**
+ * Names of sections in the head of a page that no other page has, because the section fits on one: at
+ * the place where other pages have theirs, and with the words of a heading on this very page.
+ */
+function namesOfSections(states, edges) {
+  const isGone = ({ line }) => line.drawn.some(({ isRunning }) => isRunning);
+  const tops = edges.flat().filter(({ isTop }) => isTop);
+  const gone = tops.filter(isGone);
+  return tops.filter(entry => {
+    const { key, page, at, line } = entry;
+    if (isGone(entry) || line.glyphs.some(({ isKept }) => isKept)) return false;
+    if (key.replace(/#/g, '').length <= 7) return false;
+    const isSlot = other =>
+      Math.abs(other.at - at) < 3 && Math.abs(other.line.size - line.size) < 0.03 * line.size;
+    const pages = new Set(gone.filter(isSlot).map(other => other.page));
+    if (pages.size < FEWEST_SLOTS || pages.size < 0.3 * states.length) return false;
+    const own = new Set(line.glyphs);
+    const rest = states[page].glyphs.filter(
+      glyph => !glyph.isRunning && !glyph.turn && !own.has(glyph)
+    );
+    return linesOf(rest).lines.some(other => normal(other.text) === key && other.base < line.base);
+  });
 }
 
 /** Lines at the top of most pages of a document, some of them with a running text: page heads. */

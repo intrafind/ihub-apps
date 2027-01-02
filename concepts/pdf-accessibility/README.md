@@ -59,6 +59,12 @@ the page itself shows that there is no doubt.
   also finds Roman numbers, and numbers beside a table. It took the pages with this flag from 122 to 113 in 240 files. In one
   file 41 pages keep it: each has another chart or map, with numbers of its own that its description leaves out. The writer looks at its finished instructions once more: a drawing without a mark
   becomes decoration, a text a paragraph at the end, and the page gets the same flag.
+  The name of a section in the head of a page that no other page has is dropped as well, when other pages have one at that
+  place and the same words are a heading on the page (`namesOfSections` in `structure/running.js`).
+- **The head of the next part of a table** is left out only when each of its names is said in the head of the first part,
+  apart from a break or the mark of a note. `Ansatz 2025` after `Ansatz 2024` is another name, and is read.
+- **Signs that are explained** (`0`, `.`, `x`, `/` below each other, each with its words) are read line by line, and a
+  lone dot among them is a sign, not a remnant (`isKey` in `structure/layout.js`, `isExplained` in `structure/page.js`).
 - **Text beside a drawing** is read, not counted as its label. A long line that touches an emblem or a photo does
   not make the picture reach over the text beside it (`withoutLongRules` in `structure/shapes.js`). A sign smaller
   than 100 points only takes small letters with it, unless shares or a legend stand around it. The unit of a table and
@@ -846,6 +852,11 @@ file of the blind round had one wrong row as the head of 30 pages:
 - A page whose texts are tagged in another order than we read them (more than 20 % of the pairs, weighed by letters)
   keeps the order of the author and gets `unsure-order`.
 - A tree that puts our headings into long texts (more than 10 % of the letters) is none of care, and ours is taken.
+- So is one with torn tables (`engine/tornTables.js`): the head of a table comes back at least twice as a row, and at
+  least two cells hold a sentence that stands in the column of another cell. A Word file had that on 18 pages: every word
+  was said, the numbers and names of the rows in the middle of the text before them.
+- A link of the author stays one link: the place to click gets no second `Link` in it. `GoTo` and `URI` as the words of a
+  link are what a program writes, and give way to the text under it.
 - `engine/dataRows.js`, for tables of an author and our own: a first row marked as head that holds a value like the rows
   below it (`289` above `290`, two columns with numbers of one shape) becomes a row. When the table on the page before
   has names for the same columns, both become one table. Years and names stay a head.
@@ -906,6 +917,11 @@ all others for each one. Three things are less obvious:
 `engine/structure/cellMarks.js`: a column with at least three cells that hold nothing but a dot gets a Figure for each dot.
 Its name is the word beside the dot of the same colour outside of the table. Without one the name is how it looks
 (`Punkt, blau`), and the page gets `unsure-table`.
+
+Traffic lights are often small pictures, some of them cut into a dozen strips. `engine/colouredPictures.js` draws the page
+where they stand and looks for one colour in a round shape. They can stand beside a value, too: at least three cells of a
+column with one dot each, in two or more of the colours red, orange, yellow and green. Those need no legend, since a
+reader who sees them is not told either, and the page gets no note for them. Dots that are all the same are the marks of a list.
 
 ### Signs that are drawn
 

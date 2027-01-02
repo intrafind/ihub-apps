@@ -47,6 +47,9 @@ const OTHER_KIND = ['Anmerkung', 'Annotation'];
 /** These show something that their kind does not say. */
 const SHOWS = new Set(['Stamp', 'Ink', 'FreeText', 'Screen', 'Movie', 'RichMedia', '3D']);
 
+/** What a program writes as the words of a link: what it does, and not where it leads. */
+const NO_WORDS = /^\s*(?:GoTo[RE]?|URI|Link|Launch|Named|JavaScript)?\s*$/i;
+
 const textOf = node =>
   [node.text || '', ...(node.children || []).map(textOf)].filter(Boolean).join(' ').trim();
 
@@ -241,7 +244,9 @@ export function describeAnnotations(doc, pages, placed, language = '') {
       }
       // Only for a printer, and not allowed: no viewer shows it.
       if (entry.subtype === 'TrapNet') annotation.set(name('F'), doc.context.obj(HIDDEN));
-      if (entry.contents.trim()) continue;
+      const isNamed =
+        entry.subtype === 'Link' ? !NO_WORDS.test(entry.contents) : entry.contents.trim();
+      if (isNamed) continue;
       const own = node ? textOf(node) : '';
       const comment = annotations.find(({ index: at }) => at === entry.owner);
       const link =
