@@ -47,6 +47,7 @@ import configCache from '../configCache.js';
 import { requireFeature } from '../featureRegistry.js';
 import { aiAcknowledgementRequired } from '../middleware/aiAcknowledgementRequired.js';
 import { authenticatedOnly } from '../middleware/authRequired.js';
+import { writeZip, ZipLimitError } from '../services/artifacts/artifactZip.js';
 import { logAudit } from '../services/AuditLogService.js';
 import { getAccessibilityRepairRepository } from '../services/documents/accessibility/service/AccessibilityRepairRepository.js';
 import { getAccessibilityRepairService } from '../services/documents/accessibility/service/AccessibilityRepairService.js';
@@ -57,7 +58,6 @@ import {
   reportCsv
 } from '../services/documents/accessibility/service/repairReport.js';
 import { repairSettings } from '../services/documents/accessibility/service/repairSettings.js';
-import { sendArchive } from '../services/documents/accessibility/service/sendArchive.js';
 import { usableAppFor } from '../services/userApps/usableApp.js';
 import { recordUpload } from '../telemetry/metrics.js';
 import { REVIEW_ROLES } from '../services/documents/accessibility/engine/applyReview.js';
@@ -545,8 +545,9 @@ export default function registerAccessibilityRepairRoutes(
       yield { path: REPORT_FILES.json, data: JSON.stringify(report, null, 2) };
     }
     try {
-      await sendArchive(entries(), res);
+      await writeZip(entries(), res);
     } catch (error) {
+      if (error instanceof ZipLimitError && error.code === 'closed') return;
       logger.error('The archive of a PDF repair could not be written', {
         component: 'PdfAccessibility',
         repairId: id,

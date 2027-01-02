@@ -13,6 +13,7 @@
  *
  * @module services/artifacts/artifactZip
  */
+import { once } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { ZipArchive } from 'archiver';
 import { safeArchivePath } from '../documents/generatedFiles.js';
@@ -121,11 +122,15 @@ function formatMegabytes(bytes) {
 }
 
 /**
- * Write a ZIP archive to a stream.
+ * Write a ZIP archive to a stream. Each entry is asked for when the one before is out, so files
+ * that are read on the way are never all in memory.
  *
- * @param {Array<{ path: string, data: Buffer, date?: string|Date }>} entries
+ * @param {Iterable<ZipEntry>|AsyncIterable<ZipEntry>} entries
  * @param {import('node:stream').Writable} output
  * @returns {Promise<void>} Resolves once the archive is finalized.
+ * @throws {ZipLimitError} `closed` when the reader has gone.
+ *
+ * @typedef {{ path: string, data: Buffer|string, date?: string|Date }} ZipEntry
  */
 export async function writeZip(entries, output) {
   const archive = new ZipArchive({ zlib: { level: 6 } });
@@ -136,26 +141,29 @@ export async function writeZip(entries, output) {
   // A client that goes away mid-download closes the response; nothing reads
   // the archive any more, so it would wait on backpressure for ever and hold
   // every payload. Abort it and settle instead.
+  const gone = new AbortController();
   const closed = new Promise((_, reject) => {
     output.once('close', () => {
       if (output.writableFinished) return;
+      gone.abort();
       archive.abort();
       reject(new ZipLimitError('The download was closed before it finished.', 'closed'));
     });
   });
   archive.pipe(output);
-  for (const entry of entries) {
-    const date = entry.date ? new Date(entry.date) : new Date();
-    archive.append(entry.data, {
-      name: entry.path,
-      date: Number.isNaN(date.getTime()) ? new Date() : date
-    });
-  }
-  // Settled once the race is decided; a late event must not surface as an
-  // unhandled rejection.
-  failed.catch(() => {});
-  closed.catch(() => {});
-  await Promise.race([archive.finalize(), failed, closed]);
+  const write = async () => {
+    for await (const entry of entries) {
+      const date = entry.date ? new Date(entry.date) : new Date();
+      const written = once(archive, 'entry', { signal: gone.signal });
+      archive.append(entry.data, {
+        name: entry.path,
+        date: Number.isNaN(date.getTime()) ? new Date() : date
+      });
+      await written;
+    }
+    await archive.finalize();
+  };
+  await Promise.race([write(), failed, closed]);
 }
 
 /**
