@@ -226,9 +226,20 @@ function WorkflowEditorPage() {
     draft: draftAdminWorkflow,
     language: i18n.language,
     keepHandWiring: true,
-    keepLanguages: !isNew
+    keepLanguages: !isNew,
+    tools: stepCatalog.tools
   });
   const { changeByHand, drafting, reset: resetConversation, usedChat, chatSaved } = conversation;
+  const { ask } = conversation;
+  // A failed test goes to the conversation, which opens for it beside the list.
+  const fixInConversation = useCallback(
+    text => {
+      setStepView('list');
+      setConversing(true);
+      ask(text);
+    },
+    [ask]
+  );
   // How the workflow was built, for the usage numbers of the server.
   const builtBy = isNew && convertFrom ? 'converted' : usedChat ? 'chat' : 'list';
   // The test of the steps as they stand, beside them.
@@ -552,6 +563,8 @@ function WorkflowEditorPage() {
                       onBusyChange={conversation.setDrafting}
                       disabled={saving}
                       onClose={() => setConversing(false)}
+                      request={conversation.request}
+                      onRequestTaken={conversation.requestTaken}
                     />
                   </div>
                 )}
@@ -651,6 +664,7 @@ function WorkflowEditorPage() {
               onTest={testAdminWorkflow}
               errorMessage={err => userWorkflowErrorMessage(err, t)}
               onProblems={showTestProblems}
+              onFix={fixInConversation}
               disabled={drafting}
               onClose={closeTest}
             />

@@ -484,7 +484,7 @@ describe('a whole workflow drafted in a conversation', () => {
         steps: [
           { id: 'find', lookFor: 'a; b' },
           { id: 'sum', task: 'Summarise in one line.' },
-          { id: 'route' },
+          { id: 'route', yes: [] },
           { kind: 'assistant', title: 'Dates', task: 'List the dates.' }
         ]
       },
@@ -494,7 +494,7 @@ describe('a whole workflow drafted in a conversation', () => {
     );
     expect({ added, changed, removed }).toEqual({
       added: ['agent_step'],
-      changed: ['sum'],
+      changed: ['sum', 'route'],
       removed: 1
     });
     expect(workflow.name).toEqual({ en: 'Digest', de: 'Übersicht' });

@@ -53,3 +53,14 @@ describe('useWorkflowConversation: usedChat', () => {
     }
   });
 });
+
+test('gives every request a key of its own, also after the one before was taken', () => {
+  const { result } = renderHook(useEditor);
+  const keys = [1, 2].map(() => {
+    act(() => result.current.ask('The test stopped.'));
+    const { key } = result.current.request;
+    act(() => result.current.requestTaken());
+    return key;
+  });
+  expect(new Set(keys).size).toBe(2);
+});
