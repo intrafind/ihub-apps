@@ -65,6 +65,9 @@ defineWalkthrough({
     const saveBar = page.getByRole('region', { name: t('admin.ui.saveBar.label') });
 
     // 1 · Admin → Features: Sub-agents is a preview feature, on in a new installation.
+    // Other journeys on the same server switch it off when they end.
+    const on = await page.request.put('/api/admin/features', { data: { subAgents: true } });
+    if (!on.ok()) throw new Error(`Switching the feature on failed: HTTP ${on.status()}`);
     await page.goto('/admin/features');
     // The switch is named by the feature's name, which comes from the server in the UI language.
     const toggle = page.locator('[aria-labelledby="feature-name-subAgents"]');

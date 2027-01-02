@@ -1017,7 +1017,7 @@ sub-agent works on its own and writes a report; the answer uses the reports. You
 switches sub-agents on for an app.
 
 - A sub-agent has the tools of the chat: web search, your projects and the connected systems. It asks
-  you before it changes something there.
+  you before it changes something there, unless your administrator lets that tool run without asking.
 - A line above the answer says what the sub-agents came to: **3 sub-agents · 2 done · 1 running**.
 - Select it to see a row per sub-agent, with its steps. **Report** opens its report beside the chat.
 - A sub-agent can ask you a question, on a card under the answer.

@@ -31,7 +31,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { removeDisposableContents } from '../../config/e2e-fresh-contents.mjs';
 import { jsonOf } from './lib.mjs';
 import { APP_FILE, MAX_ADDED_CHARS, problemsOf, targetsOf } from './changes.mjs';
-import { runBare } from './runners.mjs';
+import { forgetSession, runBare } from './runners.mjs';
 import { tasksOf } from './tasks.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -203,6 +203,7 @@ export function exampleOf(record, dumps) {
   return {
     task: record.task,
     attempt: record.attempt,
+    startedAt: record.startedAt,
     model: record.model,
     tools: request.body.tools || [],
     messages: [...request.body.messages, { role: 'assistant', content: record.answer }]
@@ -256,6 +257,7 @@ async function main() {
   /** Starts an iHub with these changes, gives it to `use` and stops it. */
   async function withIhub(changes, use) {
     keep('in-use.json', changes);
+    forgetSession(base);
     const keys = option('keys-from');
     const server = spawn(
       process.execPath,
@@ -297,15 +299,30 @@ async function main() {
     await runTasks(lane);
     // A run with an error gets one more try: a busy provider says nothing about the change.
     if (recordsIn(lane).some(record => record.error)) await runTasks(lane);
+    saveExamples(lane);
+    return recordsIn(lane);
+  }
+
+  /** Adds the good runs of a lane to `runs.jsonl`, each once, while iHub's request files exist. */
+  function saveExamples(lane) {
+    const file = path.join(out, 'runs.jsonl');
+    const keyOf = run => `${run.task}.${run.attempt}.${run.startedAt}`;
+    const saved = new Set(
+      fs.existsSync(file)
+        ? fs
+            .readFileSync(file, 'utf8')
+            .split('\n')
+            .filter(Boolean)
+            .map(line => keyOf(JSON.parse(line)))
+        : []
+    );
     const dumps = dumpsOf(contents);
-    const records = recordsIn(lane);
-    const examples = records
-      .filter(isRight)
+    const examples = recordsIn(lane)
+      .filter(record => isRight(record) && !saved.has(keyOf(record)))
       .map(record => exampleOf(record, dumps))
       .filter(Boolean)
       .map(example => `${JSON.stringify({ lane, ...example })}\n`);
-    fs.appendFileSync(path.join(out, 'runs.jsonl'), examples.join(''));
-    return records;
+    fs.appendFileSync(file, examples.join(''));
   }
   async function runTasks(lane) {
     for (const split of splits) {
@@ -348,9 +365,16 @@ async function main() {
     return null;
   }
 
+  // A start of iHub deletes the request files of a loop that was stopped: save its good runs first.
+  for (const entry of fs.readdirSync(out, { withFileTypes: true })) {
+    if (entry.isDirectory()) saveExamples(entry.name);
+  }
+
   for (let round = 1; round <= rounds; round += 1) {
-    const stayed = kept('kept.json');
     const log = kept('log.json');
+    // The log is written first, so it holds a change that a stop kept out of `kept.json`.
+    const stayed = log.filter(entry => entry.kept).map(entry => entry.change);
+    keep('kept.json', stayed);
     const number = log.length + 1;
     const lane = `with-${stayed.length}-changes`;
     console.log(`\nRound ${number}: every task with ${stayed.length} kept changes`);

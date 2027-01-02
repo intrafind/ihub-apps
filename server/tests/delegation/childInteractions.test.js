@@ -229,6 +229,14 @@ test('a call that may change something asks, unless an admin said that it never 
   const never = installation({ default: 'never' });
   assert.equal(asks(crm('write'), never), false, 'the admin chose it');
   assert.equal(asks(crm('destructive'), never), true, 'never for a call that deletes');
+  const allowed = sideEffect =>
+    asksBeforeChange(
+      crm(sideEffect),
+      { sideEffect, rule: { decision: 'allow' } },
+      { installationById: () => null }
+    );
+  assert.equal(allowed('write'), false, 'an admin wrote a rule that allows it');
+  assert.equal(allowed('destructive'), true, 'a rule does not cover a call that deletes');
 });
 
 test('a write the chat would run without asking is put to the person, with what it may do', async () => {

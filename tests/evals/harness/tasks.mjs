@@ -303,6 +303,10 @@ function reportTask(split, more = 0) {
   const spent = Object.fromEntries(
     sites.map(site => [site, planned[site] + random.int(-40, 60) * 1000])
   );
+  // A seed may keep every site within its budget, and the task needs one that is over.
+  if (sites.every(site => spent[site] <= planned[site])) {
+    spent[sites[0]] = planned[sites[0]] + 27000;
+  }
   const over = sites.filter(site => spent[site] > planned[site]);
   const corrected = random.pick(over);
   const late = spent[corrected] + 18000;

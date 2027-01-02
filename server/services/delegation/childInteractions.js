@@ -431,8 +431,9 @@ function stoppedPayload() {
 /**
  * Whether a sub-agent's call asks the person although its approval mode does
  * not: every call that is no read, as the chat counts it (a read an MCP server
- * claims is one), unless an admin lets the tool run without asking. A call
- * that deletes or overwrites always asks.
+ * claims is one), unless an admin lets the tool run without asking: with
+ * **Never ask**, or with an allow rule. A call that deletes or overwrites
+ * always asks.
  *
  * @param {Object} toolDef
  * @param {Object} policy - the tool's resolved approval policy

@@ -64,6 +64,9 @@ export function targetsOf(contents) {
 
 const count = (text, part) => text.split(part).length - 1;
 
+const edited = (text, edit) =>
+  edit.old === '' ? `${text}\n${edit.new}` : text.replace(edit.old, () => edit.new);
+
 /**
  * What is wrong with a change; an empty list when it may be tried. `tasks` are the test
  * tasks: a text that names one of their files teaches the test, not the work.
@@ -73,8 +76,10 @@ export function problemsOf(change, targets, tasks = []) {
   if (!Array.isArray(edits) || edits.length === 0) return ['The change has no edits.'];
   const problems = [];
   const changed = new Set(edits.map(edit => edit?.target));
+  // Each edit is checked against the text the edits before it leave, as `applyChange` writes it.
+  const now = new Map(targets);
   for (const edit of edits) {
-    const text = targets.get(edit?.target);
+    const text = now.get(edit?.target);
     if (text === undefined) {
       problems.push(`There is no text "${edit?.target}".`);
       continue;
@@ -85,6 +90,8 @@ export function problemsOf(change, targets, tasks = []) {
     }
     if (edit.old !== '' && count(text, edit.old) !== 1) {
       problems.push(`${edit.target}: "old" must stand in the text exactly once.`);
+    } else {
+      now.set(edit.target, edited(text, edit));
     }
     if (edit.old === edit.new) problems.push(`${edit.target}: nothing changes.`);
     if (edit.new.length - edit.old.length > MAX_ADDED_CHARS) {
@@ -116,8 +123,7 @@ export function applyChange(contents, change) {
     if (edit.old !== '' && count(text, edit.old) !== 1) {
       throw new Error(`${edit.target}: the text to replace is not there exactly once.`);
     }
-    parent[last] =
-      edit.old === '' ? `${text}\n${edit.new}` : text.replace(edit.old, () => edit.new);
+    parent[last] = edited(text, edit);
     fs.writeFileSync(full, `${JSON.stringify(json, null, 2)}\n`);
   }
 }

@@ -9,7 +9,8 @@ import {
   fileCharsInAll,
   fileForChild,
   readUpTo,
-  shareOfFiles
+  shareOfFiles,
+  weightOf
 } from '../../services/delegation/fileExcerpts.js';
 import { pageOfText } from '../../services/chat/chatContextTools.js';
 
@@ -29,6 +30,17 @@ describe('the files of a sub-agent', () => {
       shareOfFiles([70000, 90000], { perFile: 80000, inAll: Infinity }),
       [70000, 80000]
     );
+    const dense = '会议记录和项目预算的详细说明'.repeat(4000);
+    const plain = 'The budget of the project was approved by the board. '.repeat(1000);
+    assert.equal(weightOf(plain), 1);
+    assert.ok(weightOf(dense) > 1.5, 'a character of a dense script takes more tokens');
+    const [denseShare, plainShare] = shareOfFiles([dense.length, 1000], {
+      perFile: 80000,
+      inAll: 38400,
+      weights: [weightOf(dense), 1]
+    });
+    assert.ok(denseShare * weightOf(dense) <= 37400 && denseShare > 5000);
+    assert.equal(plainShare, 1000);
     assert.deepEqual(shareOfFiles([], { perFile: 10, inAll: 10 }), []);
   });
 

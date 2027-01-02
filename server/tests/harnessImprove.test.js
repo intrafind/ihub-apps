@@ -117,6 +117,13 @@ describe('the texts the improvement loop may change', () => {
     expect(problemsOf({ edits: [good.edits[0]] }, targets)[0]).toMatch(/system\.de must be/);
     const twice = both({ old: 'Be', new: 'x' }, { old: '', new: 'y' });
     expect(problemsOf(twice, targets)[0]).toMatch(/exactly once/);
+    const targetOf = good.edits[0].target;
+    const sameTwice = { edits: [{ target: targetOf, old: '', new: 'One.' }, ...good.edits] };
+    expect(problemsOf(sameTwice, targets)).toEqual([]);
+    const gone = { edits: [...sameTwice.edits, { target: targetOf, old: 'One.', new: 'Two.' }] };
+    expect(problemsOf(gone, targets)).toEqual([]);
+    gone.edits.push({ target: targetOf, old: 'One.', new: 'Three.' });
+    expect(problemsOf(gone, targets)[0]).toMatch(/exactly once/);
     const long = both({ old: '', new: 'x'.repeat(601) }, { old: '', new: 'y' });
     expect(problemsOf(long, targets)[0]).toMatch(/more than 600/);
     const taught = both({ old: '', new: 'Read orders.csv first.' }, { old: '', new: 'y' });
@@ -229,6 +236,9 @@ describe('the improvement loop', () => {
     expect(first).toHaveLength(5);
     expect(new Set(first.map(task => task.id)).size).toBe(5);
     const known = new Set(tasksOf('all').map(task => JSON.stringify(task.files)));
+    // With this seed every site stays within its budget, unless the task makes one go over it.
+    const report = tasksOf('practice-388').find(task => task.kind === 'long-report');
+    expect(JSON.stringify(report.files)).not.toMatch(/undefined|NaN/);
     for (const task of [...first, ...tasksOf('practice-2'), ...tasksOf('practice-3')]) {
       expect(known.has(JSON.stringify(task.files))).toBe(false);
       known.add(JSON.stringify(task.files));

@@ -68,7 +68,7 @@ say what it does.
 | --------------------------------------------- | ------------------------------------- | ---------------------------------- |
 | Only reads                                    | As in the chat                        | As in the chat, without a card     |
 | Changes something, or does not say what it does | Asks you every time                 | Not available                      |
-| The same, and an admin set it to **Never ask** | Runs without asking                  | Not available                      |
+| The same, and an admin set it to **Never ask** or allows it with a rule | Runs without asking                  | Not available                      |
 | Deletes or overwrites                         | Asks you every time                   | Not available                      |
 
 Many MCP servers do not say which of their tools only read. An admin can set it once per action:

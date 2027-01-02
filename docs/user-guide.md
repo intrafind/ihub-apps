@@ -411,7 +411,7 @@ administrator has switched them on for the app.
 
 A sub-agent works with the tools of your chat and with your rights: it searches the web, your projects
 and the connected systems. Before it sends, changes or creates something in a connected system, it asks
-you on a card under the answer.
+you on a card under the answer, unless your administrator lets that tool run without asking.
 
 ![A chat with two finished sub-agents and the report of one beside it](assets/screenshots/user-guide-sub-agents.png)
 

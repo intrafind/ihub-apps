@@ -93,7 +93,13 @@ import {
 } from './childInteractions.js';
 import { tallyRun } from '../chat/chatTokenUsage.js';
 import { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask } from './childRunIds.js';
-import { DEFAULT_MAX_FILE_CHARS, fileCharsInAll, readUpTo, shareOfFiles } from './fileExcerpts.js';
+import {
+  DEFAULT_MAX_FILE_CHARS,
+  fileCharsInAll,
+  readUpTo,
+  shareOfFiles,
+  weightOf
+} from './fileExcerpts.js';
 import { CHILD_REFUSAL_REASONS } from '../../../shared/runEvents.js';
 
 export { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask };
@@ -293,7 +299,7 @@ async function readFiles(fileIds, { user, chatId, perFile, inAll }) {
   }
   const shares = shareOfFiles(
     found.map(file => file.text.length),
-    { perFile, inAll }
+    { perFile, inAll, weights: found.map(file => weightOf(file.text)) }
   );
   return {
     files: found.map((file, index) => ({

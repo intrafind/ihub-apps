@@ -13,6 +13,8 @@
  * @module services/delegation/fileExcerpts
  */
 
+import { estimateTokensSampled } from '../../../shared/tokenEstimator.js';
+
 /** Characters of one file when no `maxFileChars` is set. */
 export const DEFAULT_MAX_FILE_CHARS = 80000;
 
@@ -40,21 +42,35 @@ export function fileCharsInAll({ contextWindow, tokenBudget }) {
 }
 
 /**
+ * How many times more tokens a character of this text takes than {@link CHARS_PER_TOKEN}
+ * assumes: 1 for most texts, about 3 for Chinese or Japanese.
+ *
+ * @param {string} text
+ * @returns {number} at least 1
+ */
+export function weightOf(text) {
+  return text ? Math.max(1, (estimateTokensSampled(text) * CHARS_PER_TOKEN) / text.length) : 1;
+}
+
+/**
  * The characters each file gives: at most `perFile`, and at most `inAll`
  * together, shared so that the shortest files are whole first.
  *
  * @param {number[]} lengths - characters of the files
- * @param {{perFile: number, inAll: number}} limits
+ * @param {{perFile: number, inAll: number, weights?: number[]}} limits - `weights`: how much
+ *   more of `inAll` a character of each file takes ({@link weightOf})
  * @returns {number[]} in the order of `lengths`
  */
-export function shareOfFiles(lengths, { perFile, inAll }) {
+export function shareOfFiles(lengths, { perFile, inAll, weights = [] }) {
   const shares = new Array(lengths.length).fill(0);
   let left = inAll;
-  const shortestFirst = lengths.map((_, index) => index).sort((a, b) => lengths[a] - lengths[b]);
+  const weight = index => weights[index] ?? 1;
+  const need = index => Math.min(lengths[index], perFile) * weight(index);
+  const shortestFirst = lengths.map((_, index) => index).sort((a, b) => need(a) - need(b));
   shortestFirst.forEach((index, position) => {
-    const fair = Math.floor(left / (lengths.length - position));
+    const fair = Math.floor(left / (lengths.length - position) / weight(index));
     shares[index] = Math.min(lengths[index], perFile, fair);
-    left -= shares[index];
+    left -= shares[index] * weight(index);
   });
   return shares;
 }

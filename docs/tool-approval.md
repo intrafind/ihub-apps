@@ -408,7 +408,7 @@ There is no persistent "always allow" per user. It may come later.
 
 A [sub-agent](sub-agents.md#questions-and-approvals-from-a-sub-agent) works with the
 tools of its chat. It asks where the approval mode asks, and for every call that is not a plain read,
-unless an admin set the tool to **Never ask**. A call that deletes or overwrites always asks. The card
+unless an admin set the tool to **Never ask** or allows it with a rule. A call that deletes or overwrites always asks. The card
 shows in the chat it works for, while the answer runs. The card names the sub-agent's task and offers **Approve** and **Reject** only:
 
 - **Approve & allow for this chat** is not offered, and the chat's own grants do not apply to the

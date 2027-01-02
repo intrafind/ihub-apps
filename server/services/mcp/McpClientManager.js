@@ -72,14 +72,18 @@ const IHUB_CONTEXT_KEYS = new Set([
   'appConfig',
   'passthrough',
   '_fileData',
-  'integrationScopes'
+  'integrationScopes',
+  'integrationSearches',
+  'contextChatId',
+  'turnSkills',
+  'chatToolSelection'
 ]);
 
 /**
- * `language` is a default iHub adds that the model may also set; it is
- * forwarded only when the tool actually declares it.
+ * Defaults iHub adds that the model may also set; they are forwarded only when
+ * the tool actually declares them.
  */
-const OPTIONAL_CONTEXT_KEYS = new Set(['language']);
+const OPTIONAL_CONTEXT_KEYS = new Set(['language', 'clientTimezone']);
 
 /**
  * The arguments to send to an MCP server: the call's params minus iHub's own
