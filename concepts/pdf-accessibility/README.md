@@ -142,7 +142,7 @@ Node = {
   content?: [{ page, keys: ['12', '0/4', 'p7', 'i2'] } | { page, annotation: 3 }],
   text?,                     // what a screen reader says, for the report only
   alt?, lang?, actualText?,
-  scope?: 'Column'|'Row', colSpan?, rowSpan?, headers?: [id],   // cells
+  scope?: 'Column'|'Row', colSpan?, rowSpan?,                   // cells
   numbering?: 'Disc'|'Decimal'|…,                               // L
   box?: [l, b, r, t], confidence?: 0..1
 }

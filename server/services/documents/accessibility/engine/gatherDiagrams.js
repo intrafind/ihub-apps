@@ -61,7 +61,8 @@ function splitAt(node, isIn, page) {
 /**
  * Diagrams that their drawing proves. A table or a figure that holds only their words goes away.
  *
- * @returns {Array<{ node: Object, before: Object, parts: Object[] }>} As `namedDiagrams`.
+ * @returns {Array<{ node: Object, before: Object, parts: Object[] }>} The figures, what each was
+ *   before, and what is now in it.
  */
 export function drawnDiagrams(nodes, page, nextId) {
   const letters = [...page.letters.values()]
