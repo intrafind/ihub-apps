@@ -313,14 +313,11 @@ function WebSearchSection({ app, onChange, engines = null }) {
                 <div>
                   <label
                     htmlFor="app-websearch-max-pages"
-                    className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                    className="block text-sm font-medium text-fg-secondary"
                   >
                     {t('admin.apps.edit.websearchMaxPages', 'Pages Read per Search')}
                   </label>
-                  <p
-                    id="app-websearch-max-pages-desc"
-                    className="text-xs text-gray-500 dark:text-gray-400 mt-0.5"
-                  >
+                  <p id="app-websearch-max-pages-desc" className="text-xs text-fg-muted mt-0.5">
                     {t(
                       'admin.apps.edit.websearchMaxPagesDesc',
                       'How many result pages a search reads. A page that cannot be read is replaced by the next result. The other results come with their short excerpt only. 1–20, default 3.'

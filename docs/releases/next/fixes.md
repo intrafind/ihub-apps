@@ -459,3 +459,14 @@ times. Gemini then built the whole file again. Now it makes only the change you 
 In **Admin → Skills**, you can now open the file picker of **Import Skill** with the keyboard, and a
 screen reader names the search field and the status filter. In the library, a screen reader now reads
 each skill card as text with separate buttons, not as one large button.
+
+## Web search: every result reaches the model once
+
+**For:** users · admins
+
+With Brave, Staan or SearXNG, the list of results went to the model twice, and long pages were cut
+after their start. Now each result is sent once, and from a long page the model gets the sections
+that match the search. The model is also told to search again when a fact is missing, and not to
+write placeholders or source numbers without a source.
+
+**Learn more:** [Web tools → Multi-step research](../../web-tools.md#multi-step-research)
