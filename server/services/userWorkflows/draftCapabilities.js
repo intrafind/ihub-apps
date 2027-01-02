@@ -82,6 +82,10 @@ function actionOf(tool, language) {
   };
 }
 
+/** The actions of these tools, without one whose name would break its line in the prompt. */
+const actionsOf = (tools, language) =>
+  tools.map(tool => actionOf(tool, language)).filter(({ id }) => isPlain(id, 200));
+
 /** The skills this person may use, when skills are on. */
 async function skillsOf(user, language) {
   if (!isFeatureEnabled('skills', configCache.getFeatures() || {})) return [];
@@ -115,7 +119,7 @@ export async function draftCapabilitiesFor({ user, language, settings = null, lo
     return {
       webSearch: engines[0] ?? null,
       webSearchIds: engines,
-      actions: actionToolsFor(usable, who).map(tool => actionOf(tool, language)),
+      actions: actionsOf(actionToolsFor(usable, who), language),
       skills
     };
   }
@@ -127,9 +131,10 @@ export async function draftCapabilitiesFor({ user, language, settings = null, lo
   return {
     webSearch: resolveWebSearchEngine(AUTO_ENGINE, { user, tools }) ? WEB_SEARCH : null,
     webSearchIds: [WEB_SEARCH],
-    actions: granted
-      .filter(tool => !engines.has(tool._integration.instanceId))
-      .map(tool => actionOf(tool, language)),
+    actions: actionsOf(
+      granted.filter(tool => !engines.has(tool._integration.instanceId)),
+      language
+    ),
     skills
   };
 }
