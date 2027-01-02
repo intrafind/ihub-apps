@@ -70,7 +70,7 @@ describe('the delegation setting of an app', () => {
     const select = screen.getByLabelText('Delegation to sub-agents');
     expect(select).toHaveValue('off');
     expect(screen.queryByTestId('app-delegation-numbers')).not.toBeInTheDocument();
-    expect(select).toHaveAccessibleDescription(/read-only tools/);
+    expect(select).toHaveAccessibleDescription(/work with the tools of the chat/);
 
     fireEvent.change(select, { target: { value: 'extensive' } });
     expect(onDelegationChange).toHaveBeenLastCalledWith('extensive');

@@ -1233,3 +1233,19 @@ Apps with other values keep their number of results and read three pages.
 ![The web search settings of an app, with ten results and three pages read per search](../../assets/screenshots/releases/web-search-pages-per-search.png)
 
 **Learn more:** [Web tools](../../web-tools.md#result-shape-and-filters)
+
+## Local Models Decide First Whether to Search the Web
+
+**For:** admins · **Action:** check, only if you use a local model in apps with web search
+
+**Affects you if:** you have a model with the provider `local` and apps that search the web. Before an
+answer in such an app, iHub now asks the model in a short extra call whether a search is needed. Small
+models then search when they should, instead of answering from memory. An answer without a search
+takes about one second longer.
+
+**What to do:** nothing, if you want this. To switch it off, open **Admin → Models**, edit the model
+and clear **Decide first whether to search** (`decideSearchFirst`).
+
+**If you do nothing:** local models make the extra call. All other models work as before.
+
+**Learn more:** [Decide first whether to search](../../models.md#decide-first-whether-to-search)

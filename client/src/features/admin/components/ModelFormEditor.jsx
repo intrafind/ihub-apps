@@ -39,7 +39,11 @@ import {
   supportsModelSync
 } from '../../../../../shared/llmProviders.js';
 import { apiTypeLabel } from '../utils/modelImport';
-import { TOOL_SUPPORT, TOOL_SUPPORT_VALUES } from '../../../../../shared/modelCapabilities.js';
+import {
+  decidesSearchFirst,
+  TOOL_SUPPORT,
+  TOOL_SUPPORT_VALUES
+} from '../../../../../shared/modelCapabilities.js';
 import EuAiActStateNote from './euAiAct/EuAiActStateNote';
 import GatewaySyncDialog from './GatewaySyncDialog';
 import ModelHintSection from './ModelHintSection';
@@ -1686,6 +1690,38 @@ function ModelFormEditor({
                               {t(
                                 'admin.models.hints.parallelToolCalls',
                                 'Only has an effect while the feature "Read-only tool calls side by side" is on (Admin → Features). Turn it off for a model whose tool calls should run one after the other.'
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                      {isChat && (
+                        <div className="flex items-start">
+                          <div className="flex items-center h-5">
+                            <input
+                              id="decideSearchFirst"
+                              name="decideSearchFirst"
+                              type="checkbox"
+                              checked={decidesSearchFirst(data)}
+                              onChange={handleInputChange}
+                              aria-describedby="decideSearchFirst-help"
+                              className={CHECKBOX_CLASS}
+                            />
+                          </div>
+                          <div className="ml-3 text-sm">
+                            <label
+                              htmlFor="decideSearchFirst"
+                              className="font-medium text-fg-secondary"
+                            >
+                              {t(
+                                'admin.models.fields.decideSearchFirst',
+                                'Decide first whether to search'
+                              )}
+                            </label>
+                            <p id="decideSearchFirst-help" className="text-fg-muted">
+                              {t(
+                                'admin.models.hints.decideSearchFirst',
+                                'In a chat with web search, iHub asks the model before each answer whether a search is needed. Helps small models, which often answer from memory. Adds about one second to an answer without a search.'
                               )}
                             </p>
                           </div>

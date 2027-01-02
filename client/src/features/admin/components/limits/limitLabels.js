@@ -309,6 +309,13 @@ export function limitFieldText(t, id) {
         'The answer reads a summary of this length. The full report is kept with the chat.'
       )
     ],
+    'runs.subAgents.maxFileChars': [
+      t('admin.limits.fields.subAgentsMaxFileChars', 'Characters of a file a sub-agent gets'),
+      t(
+        'admin.limits.fields.subAgentsMaxFileCharsHint',
+        'A longer file is cut after its beginning, and the sub-agent is told so. With a small model or several long files it can be less.'
+      )
+    ],
     'runs.subAgents.background': [
       t('admin.limits.fields.subAgentsBackground', 'Sub-agents may work on after the answer'),
       t(

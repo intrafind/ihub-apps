@@ -184,14 +184,17 @@ export function chatContextToolsFor({ inventory, language = null }) {
  * Run a chat context tool call (`runTool` dispatches every `chat_*` id here).
  *
  * @param {string} toolId
- * @param {Object} [params] - The model's arguments plus iHub's context (`user`, `chatId`).
+ * @param {Object} [params] - The model's arguments plus iHub's context (`user`, `chatId`,
+ *   `contextChatId` of a sub-agent).
  * @returns {Promise<Object>}
  * @throws {Error} When the id is not a chat context tool.
  */
 export async function runChatContextTool(toolId, params = {}) {
   const tool = DEFINITIONS.get(toolId);
   if (!tool) throw new Error(`Tool ${toolId} is not available`);
-  return runShippedTool(tool, params);
+  // A sub-agent works in a hidden chat and looks things up in the chat it works for.
+  const { contextChatId, ...own } = params;
+  return runShippedTool(tool, contextChatId ? { ...own, chatId: contextChatId } : own);
 }
 
 /** Characters one read returns at most. */

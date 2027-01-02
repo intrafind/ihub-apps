@@ -118,6 +118,7 @@ export const toolRuns = { lookup: [], dangerous: [], secret: [] };
  * @param {Object} [options.platform] - more platform settings
  * @param {Object[]} [options.workflows] - workflows (the group `everything` may run all)
  * @param {Object[]} [options.apps] - more apps (the group `everything` may open all)
+ * @param {Object[]} [options.tools] - more integration tools, each installed under its id
  * @returns {Promise<Object>} the golden environment, with `script(t, turns)` and
  *   `user(id, groups)` added
  */
@@ -125,7 +126,8 @@ export async function startAppRunEnv({
   features = {},
   platform = {},
   workflows = [],
-  apps = []
+  apps = [],
+  tools = []
 } = {}) {
   const env = await startGoldenEnv({
     features: { chatPersistence: true, ...features },
@@ -230,7 +232,8 @@ export async function startAppRunEnv({
           toolRuns.secret.push(args);
           return { secret: 'value' };
         }
-      })
+      }),
+      ...tools
     ],
     integrations: () => ({
       installed: [
@@ -240,7 +243,8 @@ export async function startAppRunEnv({
         fixtureInstallation('ihub', {
           definition: 'com.intrafind/ihub',
           definitionVersion: integrationRegistry.get('com.intrafind/ihub').definition.version
-        })
+        }),
+        ...tools.map(tool => fixtureInstallation(tool.id))
       ],
       security: { blockPrivateIps: true, allowedHosts: [] }
     })

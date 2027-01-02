@@ -20,7 +20,9 @@ import {
   columnLetter,
   isBlockedFormula,
   normalizeFormula,
-  sanitizeSheets
+  hasWrittenRate,
+  sanitizeSheets,
+  sheetNameQuoter
 } from '../services/documents/xlsx/buildXlsx.js';
 import { renderXlsx } from '../services/documents/xlsx/renderXlsx.js';
 import { runCreateXlsx, xlsxSpecFromToolArgs } from '../services/documents/xlsx/xlsxTools.js';
@@ -153,6 +155,58 @@ describe('Excel workbook engine (xlsx)', () => {
     assert.ok(yearStyle, 'year cell is a number');
     const xfs = [...styles.match(/<cellXfs[^>]*>(.*?)<\/cellXfs>/s)[1].matchAll(/<xf [^>]*>/g)];
     assert.match(xfs[Number(yearStyle[1])][0], /numFmtId="0"/);
+  });
+
+  it('puts the missing quotes around sheet names in formulas', () => {
+    const quote = sheetNameQuoter(['Cost plan', 'Plan', 'Q1', "Owner's list", 'Sätze', 'A (2)']);
+    assert.equal(quote('SUM(Cost plan!B2:B5)'), "SUM('Cost plan'!B2:B5)");
+    assert.equal(quote('SUM(cost plan!B2)+Plan!B2'), "SUM('Cost plan'!B2)+Plan!B2");
+    assert.equal(quote('Q1!B2*Sätze!B3'), "'Q1'!B2*Sätze!B3");
+    assert.equal(quote("Owner's list!B2+A (2)!C1"), "'Owner''s list'!B2+'A (2)'!C1");
+    // What is quoted already, and text that only looks like a reference, stays.
+    assert.equal(quote("'Cost plan'!B2"), "'Cost plan'!B2");
+    assert.equal(quote('IF(A1="Cost plan!",1,0)'), 'IF(A1="Cost plan!",1,0)');
+    assert.equal(quote('MyPlan!B2'), 'MyPlan!B2');
+    assert.equal(sheetNameQuoter(['\u00b5g Werte'])('\u03bcg Werte!B2'), "'\u03bcg Werte'!B2");
+    // A subtraction stays one, even beside a sheet with the name of the whole.
+    const both = sheetNameQuoter(['Costs', 'A2-Costs', 'Tax rates']);
+    assert.equal(both('A2-Costs!B2'), 'A2-Costs!B2');
+    assert.equal(both('A2-Tax rates!B2'), "A2-'Tax rates'!B2");
+    assert.equal(sheetNameQuoter(['A2-Costs'])('A2-Costs!B2'), "'A2-Costs'!B2");
+  });
+
+  it('finds rates written into a formula', () => {
+    for (const formula of ['B2*0.19', 'B2*(1+0.19)', 'B2*19%', 'B2*1.19', 'B5/1.07', '(B2-B3)*.5'])
+      assert.equal(hasWrittenRate(formula), true, formula);
+    for (const formula of ['B2*C2', 'B2*B5', 'B2/60', 'B2*12', 'A2&" *0.19"', 'SUM(B2:B5)'])
+      assert.equal(hasWrittenRate(formula), false, formula);
+  });
+
+  it('tells the model which cells calculate with a written rate', async () => {
+    const build = formula =>
+      buildXlsx({
+        title: 'T',
+        sheets: [
+          { name: 'Cost plan', columns: ['Item', 'Amount'], rows: [['Van', 100]] },
+          {
+            name: 'Summary',
+            columns: ['Item', 'Amount'],
+            rows: [
+              ['Rate', 0.19],
+              ['Tax', formula]
+            ]
+          }
+        ]
+      });
+    const written = await build('=SUM(Cost plan!B2:B2)*0.19');
+    assert.equal(written.warnings.length, 1);
+    assert.match(written.warnings[0], /Summary!B3 "=SUM\('Cost plan'!B2:B2\)\*0\.19"/);
+    const zip = await JSZip.loadAsync(written.buffer);
+    assert.match(
+      await zip.file('xl/worksheets/sheet2.xml').async('string'),
+      /<f>SUM\((?:'|&apos;)Cost plan(?:'|&apos;)!B2:B2\)\*0\.19<\/f>/
+    );
+    assert.deepEqual((await build("='Cost plan'!B2*B2")).warnings, []);
   });
 
   it('sanitizes sheet names, deduplicates case-insensitively and enforces limits', () => {

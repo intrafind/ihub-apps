@@ -8,6 +8,7 @@ import configCache from '../configCache.js';
 import { isFeatureEnabled } from '../featureRegistry.js';
 import { describeSkillCatalog, prepareActiveSkills } from './skillAccess.js';
 import logger from '../utils/logger.js';
+import { answerLanguageLine } from '../utils/messageLanguage.js';
 import { focusQueryFromMessages } from './knowledge/focusQuery.js';
 import { resolveProjectScope } from './knowledge/ProjectScope.js';
 import {
@@ -693,6 +694,14 @@ class PromptService {
           const schemaStr = JSON.stringify(outputSchema);
           systemPrompt += ` The JSON must match this schema: ${schemaStr}`;
         }
+      }
+
+      // Small local models answer in another language than the question's unless
+      // it is named. Last, so that the prompt before it stays the same (cache).
+      const model = findModel(configCache.getModels?.()?.data || [], modelId || modelName);
+      if (!outputSchema && model?.provider === 'local') {
+        const languageLine = answerLanguageLine(messages);
+        if (languageLine) systemPrompt += `\n\n${languageLine}`;
       }
 
       const systemMessage = { role: 'system', content: systemPrompt };

@@ -160,6 +160,7 @@ describe('GET /api/admin/run-limits', () => {
       'subAgents.maxConcurrent',
       'subAgents.maxConcurrentPerModel',
       'subAgents.maxConcurrentPerUser',
+      'subAgents.maxFileChars',
       'subAgents.maxOutputChars',
       'subAgents.maxPerRun',
       'subAgents.maxTokens',

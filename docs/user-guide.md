@@ -409,8 +409,9 @@ a task needs sub-agents: for research that takes many searches or reads a lot, s
 of several documents. Most questions need none. Sub-agents are a preview; you see them once your
 administrator has switched them on for the app.
 
-A sub-agent only reads. It searches and reads with the tools of your chat, with your rights, and it
-never sends, changes or creates anything.
+A sub-agent works with the tools of your chat and with your rights: it searches the web, your projects
+and the connected systems. Before it sends, changes or creates something in a connected system, it asks
+you on a card under the answer, unless your administrator lets that tool run without asking.
 
 ![A chat with two finished sub-agents and the report of one beside it](assets/screenshots/user-guide-sub-agents.png)
 

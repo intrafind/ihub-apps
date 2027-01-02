@@ -211,7 +211,11 @@ adds a short research instruction to the end of the system prompt:
 - stop once the question is answered; general knowledge that does not change needs no search, but
   figures, prices, dates, deadlines, legal rules and versions do.
 
-It is only added when web search is actually on for the turn (the user toggle, or
+Small models often do not search at all. For models of the provider `local`, iHub therefore first asks
+the model whether a search is needed, see
+[Decide first whether to search](models.md#decide-first-whether-to-search).
+
+The research instruction is only added when web search is actually on for the turn (the user toggle, or
 `enabledByDefault` when the user did not touch it). With web search off, the "web search is
 turned off" notice is added instead, never both. The instruction is added once per turn and
 only when the app has a system prompt.
@@ -269,8 +273,12 @@ with the searches in its header and two sections:
 - **Also considered**: what the searches returned, or the page reader read,
   without being cited.
 
-An answer that cites no page at all (some models, local ones especially, write
-no links) shows **Read for this answer** in place of the cited list, under the
+Some models, local ones especially, write no links. iHub then looks up the figures of the answer
+(amounts, rates, dates, versions) in the pages and excerpts of the searches. A passage whose figures
+stand together on one of them gets a link to it, at most eight per answer. A passage without such a
+page gets none.
+
+An answer that still cites no page shows **Read for this answer** in place of the cited list, under the
 answer and in the panel: the pages the search or the page reader read, which is
 what the answer was written from. The other results stay under **Also
 considered**. An empty list is never shown.
@@ -296,7 +304,7 @@ ordinary link. How the links get into the answer depends on the search path:
 
 | Path                          | Citations come from                                                                                                                                                                                                                                      |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Brave, Staan, your own engine | The model, which the source guidance (below) asks to cite with `[n](url)` links                                                                                                                                                                          |
+| Brave, Staan, your own engine | The model, which the source guidance (below) asks to cite with `[n](url)` links. When it cites nothing: iHub, which looks up the figures of the answer in what the searches returned                                                                                                                                                                          |
 | Anthropic                     | Claude's `citations`: a marker follows each cited text block. Uncited search results are listed under _Also considered_, the `cited_text` on the card                                                                                                    |
 | Google                        | The grounding supports: markers go after the passage each one backs. A grounding chunk no support rests on is listed under _Also considered_                                                                                                             |
 | OpenAI Responses              | The links OpenAI writes into the text. A `url_citation` annotation whose range does not link its source gets a marker after the range. Streamed annotations and `web_search_call` items are read into the same grounding metadata as the other providers |

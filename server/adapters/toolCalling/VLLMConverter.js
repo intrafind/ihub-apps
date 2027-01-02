@@ -80,6 +80,33 @@ export function isGrammarSafe(schema) {
 }
 
 /**
+ * Whether the grammar would make a model lose optional parameters. vLLM's
+ * grammar takes properties only in the order of the schema and a model writes
+ * them in its own: once it has written `fileIds`, an optional `sql` listed
+ * before it can no longer come, and the call goes out without it. Qwen3.6 on
+ * vLLM 0.30 lost the query of `chat_files_query` in 6 of 6 calls that way and
+ * in none without `strict`. Only an object whose last property alone is
+ * optional is safe.
+ * @param {Object} schema - Sanitized parameter schema
+ * @returns {boolean}
+ */
+export function losesParameters(schema) {
+  if (!schema || typeof schema !== 'object') return false;
+  const { properties, required } = schema;
+  if (properties && typeof properties === 'object' && !Array.isArray(properties)) {
+    const needed = new Set(Array.isArray(required) ? required : []);
+    const beforeLast = Object.keys(properties).slice(0, -1);
+    if (beforeLast.some(key => !needed.has(key))) return true;
+  }
+  // Only where a schema can stand: the map of the properties is none, and neither is a default.
+  const named = ['properties', 'patternProperties', '$defs', 'definitions'].flatMap(key =>
+    schema[key] && typeof schema[key] === 'object' ? Object.values(schema[key]) : []
+  );
+  const nested = ['items', 'prefixItems', 'additionalProperties', 'anyOf', 'oneOf', 'allOf'];
+  return [...named, ...nested.flatMap(key => schema[key] ?? [])].some(losesParameters);
+}
+
+/**
  * Convert generic tools to vLLM format (OpenAI-compatible with restrictions)
  * Filters out provider-specific special tools (googleSearch, webSearch, etc.)
  * @param {import('./GenericToolCalling.js').GenericTool[]} genericTools - Generic tools
@@ -114,11 +141,14 @@ export function convertGenericToolsToVLLM(genericTools = []) {
 
   return filteredTools.map(tool => {
     const parameters = sanitizeSchema(tool.parameters);
-    // `strict`: vLLM holds the arguments to the schema with its grammar. Without
-    // it, Qwen3.6 with thinking on writes broken JSON for nested lists in about
-    // 3 of 10 calls (`plan_set`'s steps); with it, in none of 32. A tool's own
-    // `strict` decides when set; else every schema vLLM can compile.
-    const strict = typeof tool.strict === 'boolean' ? tool.strict : isGrammarSafe(parameters);
+    // `strict`: vLLM holds the arguments to the schema with its grammar, which
+    // keeps the JSON of nested lists whole but can lose optional parameters. A
+    // broken list comes back to the model as an error it can correct; a lost
+    // parameter is never noticed, so it decides. A tool's own `strict` wins.
+    const strict =
+      typeof tool.strict === 'boolean'
+        ? tool.strict
+        : isGrammarSafe(parameters) && !losesParameters(parameters);
     return {
       type: 'function',
       function: {

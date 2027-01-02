@@ -43,6 +43,35 @@ function load(database, tables) {
   database.exec('COMMIT');
 }
 
+/**
+ * A model often names the file instead of the table: `FROM "orders.csv"`. A file
+ * that holds one table is found by its name too. The views are temporary, so the
+ * list of tables in `sqlite_master` stays as described.
+ */
+function nameByFile(database, tables) {
+  const taken = new Set(tables.map(table => table.name.toLowerCase()));
+  for (const { name, file } of tables) {
+    const key = file.toLowerCase();
+    // SQLite keeps names that start with `sqlite_` for itself.
+    if (
+      key.startsWith('sqlite_') ||
+      taken.has(key) ||
+      tables.filter(t => t.file.toLowerCase() === key).length > 1
+    )
+      continue;
+    database.exec(`CREATE TEMP VIEW ${quoted(file)} AS SELECT * FROM main.${quoted(name)}`);
+  }
+}
+
+/** `read_csv('orders.csv')`, as other databases read a file, means the table of that file. */
+const FILE_READ_RE =
+  /--[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]|'(?:[^']|'')*'|\bread_(?:csv|csv_auto|xlsx)\s*\(\s*'((?:[^']|'')+)'[^()]*\)/gi;
+const withoutFileReads = sql =>
+  // Quoted text and comments match first, and stay as they are.
+  sql.replace(FILE_READ_RE, (match, file) =>
+    file ? quoted(file.replaceAll("''", "'").split(/[\\/]/).at(-1)) : match
+  );
+
 /** The rows that fit the limits. They are counted here, so nothing huge reaches the server. */
 function select(database, sql, { maxRows, maxChars }) {
   const statement = database.prepare(sql);
@@ -75,6 +104,39 @@ const sample = row =>
   );
 const sizeOf = value => Buffer.byteLength(JSON.stringify(value));
 
+/** How many rows repeat an earlier row in every column, as after a double export. */
+function repeatedRows(rows) {
+  return rows.length - new Set(rows.map(row => JSON.stringify(row))).size;
+}
+
+/** `SELECT DISTINCT …` with no sum, count or the like among its columns. */
+const DISTINCT_ROWS_RE =
+  /\bselect\s+distinct\b(?:(?!\bfrom\b|\b(?:sum|count|avg|total|min|max|group_concat)\s*\()[\s\S])*\bfrom\b/i;
+
+/** Whether a query names this table: `orders_2` does not name `orders`. */
+const names = (sql, name) =>
+  new RegExp(
+    String.raw`(?<![\p{L}\p{N}_])${name.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}(?![\p{L}\p{N}_])`,
+    'iu'
+  ).test(sql);
+
+/**
+ * A model that was asked to count double lines once can forget it, and then says it
+ * did. So a result that may contain them says that they are there.
+ */
+function repeatNotes(tables, sql) {
+  // Only a list of rows: what is added up or counted beside a DISTINCT still has every row in it.
+  if (DISTINCT_ROWS_RE.test(sql)) return [];
+  return tables
+    .filter(({ name, file }) => names(sql, name) || names(sql, file))
+    .map(({ name, rows }) => ({ name, count: repeatedRows(rows) }))
+    .filter(({ count }) => count > 0)
+    .map(
+      ({ name, count }) =>
+        `${quoted(name)} has ${count} row(s) that repeat another row in every column, and this result counts them each time. If each must count once, query again FROM (SELECT DISTINCT * FROM ${quoted(name)}).`
+    );
+}
+
 /** What the model has to know about the tables to write a query. */
 function described(tables) {
   const list = tables.map(({ name, file, sheet, columns, rows }) => ({
@@ -82,6 +144,7 @@ function described(tables) {
     file,
     ...(sheet ? { sheet } : {}),
     rows: rows.length,
+    ...(repeatedRows(rows) ? { repeatedRows: repeatedRows(rows) } : {}),
     columns,
     firstRows: rows.slice(0, 3).map(sample),
     // A total at the end would be counted twice.
@@ -141,6 +204,7 @@ process.once('message', async ({ files, sql, maxRows, maxChars, xlsxUrl }) => {
       const database = new DatabaseSync(':memory:');
       database.exec(`PRAGMA hard_heap_limit = ${MEMORY_BYTES}`);
       load(database, tables);
+      nameByFile(database, tables);
       database.setAuthorizer((action, _first, second) =>
         ALLOWED.has(action) &&
         !(
@@ -150,7 +214,9 @@ process.once('message', async ({ files, sql, maxRows, maxChars, xlsxUrl }) => {
           ? constants.SQLITE_OK
           : constants.SQLITE_DENY
       );
-      answer = select(database, sql, { maxRows, maxChars });
+      answer = select(database, withoutFileReads(sql), { maxRows, maxChars });
+      const notes = answer.error ? [] : repeatNotes(tables, sql);
+      if (notes.length) answer.notes = notes;
     }
   } catch (error) {
     answer = { error: error.message, ...described(tables) };

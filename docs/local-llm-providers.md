@@ -592,6 +592,22 @@ with the model: the thinking process appears separately above the answer.
 
 ---
 
+### Tool Calls on vLLM
+
+vLLM can hold a model to the exact form of a tool call (`strict`). It then takes the values of a call
+only in the order in which the tool lists them. If the model writes them in another order, vLLM drops
+the optional ones without an error. iHub therefore asks for `strict` only for tools that cannot lose a
+value this way. This is the standard; a tool that sets `strict` itself keeps its own value. You do not
+need to set anything.
+
+## Language of the Answer
+
+Small models sometimes answer in another language than the one of the question. For a model with the
+provider `local`, iHub tells the model which language you write in, when this is clear from your
+message. It knows English, German, French, Spanish, Italian, Dutch, Polish and Portuguese. You do not
+need to set anything. Three cases stay as they are: an app with a prompt template of its own, an
+answer in a fixed JSON form, and a message in two languages.
+
 ## Troubleshooting
 
 ### Common Connection Issues

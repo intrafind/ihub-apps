@@ -427,6 +427,10 @@ const baseModelConfigSchema = z
     // model that orders its calls on purpose). Unset or `true` follows the
     // feature. It never turns the feature on.
     parallelToolCalls: z.boolean().optional(),
+    // In a chat with web search, ask the model before each answer whether to
+    // search (services/loop/lookupDecision.js). Unset: on for provider `local`
+    // (shared/modelCapabilities.js, `decidesSearchFirst`).
+    decideSearchFirst: z.boolean().optional(),
     // Sub-agents on this model (feature `subAgents`): `normal` lets an app use
     // at most the level Normal, `off` offers none. Unset or `allowed` follows the
     // app's level. It never raises a level (`shared/delegationLevels.js`).

@@ -191,3 +191,29 @@ describe('the opt-out of a model from read-only tool calls side by side', () => 
     expect(screen.queryByLabelText(LABEL)).not.toBeInTheDocument();
   });
 });
+
+describe('"Decide first whether to search" of a model', () => {
+  const SEARCH = en.admin.models.fields.decideSearchFirst;
+
+  test('follows the provider until it is set: on for a local model only', async () => {
+    await loadModel({ ...MODEL, provider: 'local' });
+    expect(screen.getByLabelText(SEARCH)).toBeChecked();
+    fireEvent.click(saveButton());
+    expect(await savedBody()).not.toHaveProperty('decideSearchFirst');
+  });
+
+  test('is off for another provider, and switching it on is stored', async () => {
+    await loadModel(MODEL);
+    expect(screen.getByLabelText(SEARCH)).not.toBeChecked();
+    fireEvent.click(screen.getByLabelText(SEARCH));
+    fireEvent.click(saveButton());
+    expect((await savedBody()).decideSearchFirst).toBe(true);
+  });
+
+  test('switching it off for a local model is stored', async () => {
+    await loadModel({ ...MODEL, provider: 'local' });
+    fireEvent.click(screen.getByLabelText(SEARCH));
+    fireEvent.click(saveButton());
+    expect((await savedBody()).decideSearchFirst).toBe(false);
+  });
+});

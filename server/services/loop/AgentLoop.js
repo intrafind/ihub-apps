@@ -61,6 +61,7 @@ import {
   resolveNativeWebSearchFallbackTools as defaultResolveNativeWebSearchFallbackTools
 } from './nativeWebSearchFallback.js';
 import {
+  isForcedToolUseUnavailable,
   isToolChoiceRejection,
   markForcedToolUseUnavailable,
   planToolChoice,
@@ -116,7 +117,9 @@ import { readResume } from './loopResume.js';
 import { isTrustedReadOnly } from '../../utils/toolApproval.js';
 import { killPoint } from '../../utils/killPoint.js';
 import { HOLDER_UNKNOWN, checkHold } from '../run/jobs/fencing.js';
-import { recordToolCall } from '../../telemetry/metrics.js';
+import { recordLookupDecision, recordToolCall } from '../../telemetry/metrics.js';
+import { isWebSearchEngineTool } from '../search/webSearchEngines.js';
+import { decideLookup, decidedStream } from './lookupDecision.js';
 import { countToolCall } from '../usage/workUsage.js';
 import { toolCallOutcomeOf } from '../chat/answerOriginMetrics.js';
 import {
@@ -546,8 +549,16 @@ export class AgentLoop {
 
     // A turn that already holds a tool call (it resumed after the model asked a
     // question) has had its first call: nothing is forced again.
-    const priorToolUse = policies.tools.choice === 'required' && turnHasToolCalls(startMessages);
+    const priorToolUse = policies.tools.choice !== 'auto' && turnHasToolCalls(startMessages);
+    // `choice: 'decide'`: asked once, before the first step (`loop/lookupDecision.js`).
+    let decidesLookup =
+      policies.tools.choice === 'decide' &&
+      !priorToolUse &&
+      toolExecution !== 'caller' &&
+      !isForcedToolUseUnavailable(model.id);
     let forcedToolUseRejected = false;
+    // Reasoning used up the whole output limit once: the answer is asked for without it.
+    let withoutReasoning = false;
 
     let forceFinish = false;
     let forceReason = null;
@@ -875,8 +886,7 @@ export class AgentLoop {
           const availableTools = tools.filter(
             t => !ctx.disabledTools.has(t.id) && !(wrapUp && gathers(t))
           );
-          const offeredTools =
-            availableTools.length > 0 && !forceFinish ? availableTools : undefined;
+          let offeredTools = availableTools.length > 0 && !forceFinish ? availableTools : undefined;
           ctx.offeredTools = offeredTools || [];
 
           // "Call a tool first": forced through the provider where the model
@@ -911,43 +921,98 @@ export class AgentLoop {
             });
           }
           callMessageCount = ctx.messages.length;
-          const stream = await this.llmClient.execute({
-            model,
-            messages: choicePlan.nudge
-              ? [...ctx.messages, nudgeMessage(choicePlan.nudge)]
-              : ctx.messages,
-            options: {
-              ...options,
-              ...(choicePlan.force ? { toolChoice: 'required' } : {}),
-              tools: offeredTools,
-              nativeWebSearch:
-                (!forceFinish && !wrapUp) || (forceReason === 'rounds' && searchesAtRoundCap())
-                  ? nativeWebSearch
-                  : null,
-              responseSchema,
-              responseFormat: options.responseFormat
-            },
-            language: request.language,
-            signal,
-            timeoutMs: request.timeoutMs,
-            // When the model is busy or down: which model may take over (#4516).
-            ...(request.failover ? { failover: request.failover } : {}),
-            telemetry: {
-              runId,
-              step: iteration,
-              purpose,
-              toolExecution: offeredTools ? toolExecution : 'none',
-              segment: segmentId,
-              appId: ctx.refs.appId,
-              userId: ctx.refs.userId,
-              chatId: ctx.refs.chatId,
-              executionId: ctx.refs.executionId,
-              // A workflow or agent run carries its user on the request, not in
-              // the provider options: name it on the usage record only (no
-              // usage-limit enforcement for workflows).
-              reportUser: request.user ?? null
+          // A search the model decided on beforehand stands in for this call.
+          let decided = null;
+          const searchTools = decidesLookup ? ctx.offeredTools.filter(isWebSearchEngineTool) : [];
+          decidesLookup = false;
+          if (searchTools.length > 0) {
+            const { decision, response } = await decideLookup({
+              llmClient: this.llmClient,
+              model,
+              messages: ctx.messages,
+              searchTools,
+              options,
+              language: request.language,
+              signal,
+              timeoutMs: request.timeoutMs,
+              telemetry: {
+                runId,
+                step: iteration,
+                segment: segmentId,
+                appId: ctx.refs.appId,
+                userId: ctx.refs.userId,
+                chatId: ctx.refs.chatId,
+                executionId: ctx.refs.executionId,
+                reportUser: request.user ?? null
+              },
+              logger: this.logger
+            });
+            if (decision) recordLookupDecision(model.id, decision);
+            if (response?.usage) {
+              usage = addUsage(usage, response.usage);
+              runBudget.input += response.usage.promptTokens || 0;
+              runBudget.output += response.usage.completionTokens || 0;
+              runBudget.total = runBudget.input + runBudget.output;
             }
-          });
+            if (decision === 'search') {
+              // Its tokens are counted above, and say nothing about the size of the
+              // real prompt. What it wrote or thought beside the call is not kept.
+              decided = {
+                requestId: response.requestId,
+                content: '',
+                toolCalls: response.toolCalls,
+                finishReason: response.finishReason,
+                usage: normalizeUsage({ promptTokens: 0, completionTokens: 0 }, 'provider')
+              };
+            } else if (tokensUsedUp()) {
+              // The decision took the last tokens: this call is the last one, without tools.
+              closeTokenBudget(iteration);
+              offeredTools = undefined;
+              ctx.offeredTools = [];
+              choicePlan = { ...choicePlan, force: false, nudge: null };
+              callMessageCount = ctx.messages.length;
+            }
+          }
+          const stream = decided
+            ? decidedStream(decided)
+            : await this.llmClient.execute({
+                model,
+                messages: choicePlan.nudge
+                  ? [...ctx.messages, nudgeMessage(choicePlan.nudge)]
+                  : ctx.messages,
+                options: {
+                  ...options,
+                  ...(withoutReasoning ? { thinkingEnabled: false } : {}),
+                  ...(choicePlan.force ? { toolChoice: 'required' } : {}),
+                  tools: offeredTools,
+                  nativeWebSearch:
+                    (!forceFinish && !wrapUp) || (forceReason === 'rounds' && searchesAtRoundCap())
+                      ? nativeWebSearch
+                      : null,
+                  responseSchema,
+                  responseFormat: options.responseFormat
+                },
+                language: request.language,
+                signal,
+                timeoutMs: request.timeoutMs,
+                // When the model is busy or down: which model may take over (#4516).
+                ...(request.failover ? { failover: request.failover } : {}),
+                telemetry: {
+                  runId,
+                  step: iteration,
+                  purpose,
+                  toolExecution: offeredTools ? toolExecution : 'none',
+                  segment: segmentId,
+                  appId: ctx.refs.appId,
+                  userId: ctx.refs.userId,
+                  chatId: ctx.refs.chatId,
+                  executionId: ctx.refs.executionId,
+                  // A workflow or agent run carries its user on the request, not in
+                  // the provider options: name it on the usage record only (no
+                  // usage-limit enforcement for workflows).
+                  reportUser: request.user ?? null
+                }
+              });
           ctx.stream = stream;
           for await (const chunk of stream) {
             for (const text of chunk.content || []) {
@@ -1228,6 +1293,26 @@ export class AgentLoop {
             budgetReason = 'tokens';
           } else if (iteration >= maxRounds) budgetReason = 'rounds';
           const canRetry = budgetReason === null;
+          // Reasoning took the whole output limit and left no room for the answer
+          // (small local models do this): once more, without reasoning.
+          if (
+            canRetry &&
+            !withoutReasoning &&
+            !stepText.trim() &&
+            finishReason === 'length' &&
+            model.thinking?.enabled &&
+            result.thinking?.length > 0
+          ) {
+            withoutReasoning = true;
+            finishReason = null;
+            this.logger.warn('Reasoning used up the output limit; asking again without it', {
+              component: COMPONENT,
+              runId,
+              modelId: model.id,
+              provider: model.provider
+            });
+            continue;
+          }
           // Tools called, then no answer (only reasoning): the run's text would be
           // just the notes written between the calls, and a workflow step would
           // hand those on as its result. Asked once; not after the output limit,
@@ -2243,7 +2328,7 @@ export class AgentLoop {
   /**
    * The circuit breaker for one call that ran:
    * counts its failure, and disables the tool for the rest of the segment once
-   * it failed too often in a row (or was rate-limited too often). Run once per
+   * it failed in too many steps in a row (or was rate-limited too often). Run once per
    * call, after its batch, in the model's call order.
    *
    * @private
@@ -2256,9 +2341,15 @@ export class AgentLoop {
     const key = toolId;
     if (verdict.failed) {
       if (verdict.rateLimited) ctx._rateLimitFails = bump(ctx._rateLimitFails, key);
-      ctx._consecutiveFails = bump(ctx._consecutiveFails, key);
+      // Calls of one step were all written before the model saw the first
+      // error, so together they are one try: it gets to correct them.
+      if (ctx._failedInStep?.get(key) !== iteration) {
+        ctx._consecutiveFails = bump(ctx._consecutiveFails, key);
+        ctx._failedInStep = new Map(ctx._failedInStep).set(key, iteration);
+      }
     } else {
       ctx._consecutiveFails = reset(ctx._consecutiveFails, key);
+      ctx._failedInStep?.delete(key);
     }
     const rl = ctx._rateLimitFails?.get(key) || 0;
     const streak = ctx._consecutiveFails?.get(key) || 0;

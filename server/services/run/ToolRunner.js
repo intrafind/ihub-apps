@@ -226,6 +226,7 @@ export function buildToolParams({ toolId, toolDef, args, toolContext }) {
   if (argsFrom === 'caller') set('language', toolContext.language);
   set('integrationScopes', toolContext.integrationScopes);
   set('integrationSearches', toolContext.integrationSearches);
+  set('contextChatId', toolContext.contextChatId);
   set('turnSkills', toolContext.turnSkills);
   // The tools and web search the user switched on for the chat, which a task
   // the scheduling tools propose from it copies (`tools/scheduledTaskTools.js`).
@@ -321,6 +322,8 @@ export class ToolRunner {
    * @param {'model'|'caller'} [request.toolContext.argsFrom='model'] - who wrote the arguments
    * @param {Object} [request.toolContext.integrationScopes]
    * @param {Object} [request.toolContext.integrationSearches] - the search attached per integration
+   * @param {string} [request.toolContext.contextChatId] - a sub-agent's: its parent's chat,
+   *   which the chat context tools read (`chat/chatContextTools.js`)
    * @param {Object} [request.toolContext.turnSkills]
    * @param {Object|null} [request.toolContext.chatToolSelection] - the chat's tools and web search
    * @param {string} [request.toolContext.clientTimezone]

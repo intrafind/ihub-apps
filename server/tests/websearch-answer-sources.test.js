@@ -103,7 +103,7 @@ function cachePage(url, title, text) {
   setCachedPage(key, doc, text.length, 60_000);
 }
 cachePage(WEATHER, 'Berlin weather', 'Sunny, 24 degrees, light wind from the west.');
-cachePage(NEWS, 'Berlin today', 'The city opens its outdoor pools this weekend.');
+cachePage(NEWS, 'Berlin today', 'The city opens its outdoor pools on 8 May 2027.');
 
 /**
  * The shipped Brave engine's search action as the tool loader offers it, with
@@ -288,4 +288,15 @@ test('an answer that cites a page names its sources itself: nothing is listed as
     'url:news.example/berlin-today',
     'url:10.20.30.40/berlin'
   ]);
+});
+
+test('an answer that cites nothing gets a link where its figures stand on a page it read', async () => {
+  const passage = 'The outdoor pools open on May 8, 2027.';
+  const { summary, frames: sent } = await searchAndAnswer(`Nice weather ahead.\n\n${passage}`);
+
+  const supports = [{ text: passage, urls: [NEWS] }];
+  // On the stream, for the open chat, and in the summary, for the stored answer.
+  const last = sent.findLast(frame => frame.type === SSE_V2_EVENTS.SOURCES_ADDED);
+  assert.deepEqual(last.data.supports, supports);
+  assert.deepEqual(summary.sources.supports, supports);
 });

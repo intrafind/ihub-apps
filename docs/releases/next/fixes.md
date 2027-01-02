@@ -470,3 +470,41 @@ that match the search. The model is also told to search again when a fact is mis
 write placeholders or source numbers without a source.
 
 **Learn more:** [Web tools → Multi-step research](../../web-tools.md#multi-step-research)
+
+## Local models: no more empty answers after long reasoning
+
+**For:** users · admins
+
+A local model could use its whole output limit for reasoning, and the answer stayed empty. iHub now
+asks the model once more without reasoning, if the limits of the answer still allow it.
+
+## Local models on vLLM: tools get all the values the model chose
+
+**For:** users · admins
+
+With a model on vLLM, a tool could run without values the model wanted to send: a table
+calculation without its query, an iFinder search without the requested fields, a web page read in
+full although only a part was asked for. iHub asked vLLM for strict tool calls, and vLLM then
+dropped optional values that came in another order. iHub now asks for strict tool calls only where
+nothing can get lost. You do not need to change anything.
+
+**Learn more:** [Local LLM providers → Tool calls on vLLM](../../local-llm-providers.md#tool-calls-on-vllm)
+
+## Excel files: rates you can change, and formulas that open without an error
+
+**For:** users
+
+A small model often wrote a rate into a formula, such as `=B5*0.19`. To change the tax rate, you
+had to edit every formula. iHub now tells the model to give each rate a cell of its own, and names
+examples of cells where it did not. A formula that names a sheet with a space, such as `=SUM(Cost plan!B2:B5)`,
+also made Excel report the file as damaged. iHub now adds the missing quotes.
+
+## Local models: the answer is in the language of your question
+
+**For:** users
+
+A small local model sometimes answered an English question in German, or a German one in English,
+for example when the files held European names and amounts in euros. For a model with the provider
+`local`, iHub now names the language you write in, when your message makes it clear. You can still ask for another language, for example for a translation.
+
+**Learn more:** [Local LLM providers → Language of the answer](../../local-llm-providers.md#language-of-the-answer)

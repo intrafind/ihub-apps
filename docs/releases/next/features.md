@@ -1013,9 +1013,12 @@ You can now add a skill to every app at once, instead of listing it in each app.
 **For:** users · **Available:** preview, off by default
 
 For research that takes many searches, a chat can now hand parts of the task to sub-agents. Each
-sub-agent reads on its own and writes a report; the answer uses the reports. Your administrator
+sub-agent works on its own and writes a report; the answer uses the reports. Your administrator
 switches sub-agents on for an app.
 
+- A sub-agent has the tools of the chat: web search, your projects and the connected systems. It asks
+  you before it changes something there, unless your administrator lets that tool run without asking.
+- A sub-agent gets up to 80,000 characters of a file with its task and can read on by itself.
 - A line above the answer says what the sub-agents came to: **3 sub-agents · 2 done · 1 running**.
 - Select it to see a row per sub-agent, with its steps. **Report** opens its report beside the chat.
 - A sub-agent can ask you a question, on a card under the answer.
@@ -1899,6 +1902,7 @@ Gemini can now search the web and use the app's other tools in the same answer. 
 Upload a CSV or Excel file and ask for totals, averages, rankings or comparisons. iHub now calculates the result from the rows of your file. It tells the model when only the beginning of a file is stored. Before, the model added up the rows itself, which was slow and could be wrong.
 
 - German and English number formats both work.
+- If rows are in the file twice, iHub tells the model, so that it does not count them twice by mistake.
 - Your file is only read, never changed.
 - The model must support tools.
 
@@ -1912,3 +1916,22 @@ The **Chat** app now delivers a finished result you can use, and commits to one 
 
 - If you changed the instructions of the **Chat** app in one language, that text stays as it is.
 - To change the new text, open **Admin → Apps → Chat** and edit the system prompt.
+
+## Local Models Search the Web When Needed, and Show Their Sources
+
+**For:** admins · users · **Available:** on by default for models of a local server
+
+Small local models often answered from memory, even with web search on, and gave old prices, rates or
+versions. iHub now asks the model before each answer whether a web search is needed. If it is, the
+search comes first.
+
+- If the model names no sources, iHub links the amounts, rates and dates in the answer to the pages it
+  found them on.
+- Both work in chats that search with Brave, Staan or SearXNG.
+- An answer without a search takes about one second longer.
+- To switch it off, or on for another small model, open **Admin → Models**, edit the model and change
+  **Decide first whether to search**.
+
+![The setting "Decide first whether to search" of a model](../../assets/screenshots/releases/model-decide-search-first.png)
+
+**Learn more:** [Decide first whether to search](../../models.md#decide-first-whether-to-search)

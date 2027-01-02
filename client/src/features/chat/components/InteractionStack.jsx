@@ -224,6 +224,17 @@ export function SubAgentCard({ card, position, total }) {
             </dd>
           </>
         )}
+        {subAgent.mayChange && (
+          <>
+            <dt className="font-medium">{t('chat.subAgent.mayLabel', 'May')}</dt>
+            <dd data-testid="subagent-may-change">
+              {t(
+                'chat.subAgent.mayChange',
+                'Use the tools of this chat, also the ones that change something.'
+              )}
+            </dd>
+          </>
+        )}
         {subAgent.readOutside && (
           <>
             <dt className="font-medium">{t('chat.subAgent.hasReadLabel', 'Has read')}</dt>

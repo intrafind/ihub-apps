@@ -170,6 +170,60 @@ describe('running a query', () => {
     assert.equal((await run('SELECT * FROM sales')).more, true);
   });
 
+  it('says that rows are in the table twice, unless the query counts them once', async () => {
+    const twice = [csv('orders.csv', 'id;amount\nA1;10\nA2;4\nA1;10\nA3;4\n')];
+    const ask = sql => run(sql, { loadFiles: async () => twice });
+    const { rows, notes } = await ask('SELECT sum(amount) FROM orders');
+    assert.deepEqual(rows, [[28]]);
+    assert.equal(notes.length, 1);
+    assert.match(
+      notes[0],
+      /^"orders" has 1 row\(s\) that repeat .*SELECT DISTINCT \* FROM "orders"/
+    );
+    const once = await ask('SELECT sum(amount) FROM (SELECT DISTINCT * FROM orders)');
+    assert.deepEqual(once, { columns: ['sum(amount)'], rows: [[18]], more: false });
+    // These count a repeated row as often as it is there.
+    for (const sql of [
+      'SELECT count(DISTINCT id), sum(amount)',
+      'SELECT DISTINCT sum(amount)',
+      'SELECT DISTINCT id, sum(amount)'
+    ]) {
+      assert.equal((await ask(`${sql} FROM orders GROUP BY id`)).notes.length, 1, sql);
+    }
+    assert.equal((await ask('')).tables[0].repeatedRows, 1);
+    // `orders_2024` is another table than `orders`.
+    const two = [...twice, csv('orders_2024.csv', 'id;amount\nA1;10\n')];
+    const other = await run('SELECT sum(amount) FROM orders_2024', { loadFiles: async () => two });
+    assert.equal(other.notes, undefined, other.error);
+  });
+
+  it('finds a file with one table by its file name, also in the words of other databases', async () => {
+    for (const from of [
+      '"sales.csv"',
+      "'sales.csv'",
+      "read_csv_auto('/data/sales.csv', header=true)"
+    ]) {
+      const { rows, error } = await run(`SELECT sum(amount) FROM ${from}`);
+      assert.deepEqual(rows, [[15.5]], `${from}: ${error}`);
+    }
+    // The list of tables stays as it was described.
+    assert.deepEqual((await run('SELECT name FROM sqlite_master')).rows, [['sales']]);
+  });
+
+  it('leaves quoted text alone, and takes file names with an apostrophe or a reserved start', async () => {
+    const text = "read_csv('sales.csv')";
+    const asText = `'${text.replaceAll("'", "''")}'`;
+    assert.deepEqual((await run(`SELECT ${asText} /* ${text} */`)).rows, [[text]]);
+    const loadFiles = async () => [
+      csv("Anna's list.csv", 'id;amount\nA1;10\n'),
+      csv('sqlite_export.csv', 'id;amount\nA1;7\n')
+    ];
+    const { rows, error } = await run("SELECT amount FROM read_csv('Anna''s list.csv')", {
+      loadFiles
+    });
+    assert.deepEqual(rows, [[10]], error);
+  });
+
   it('refuses everything but reading', async () => {
     for (const sql of [
       "ATTACH '/tmp/other.db' AS other",

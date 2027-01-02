@@ -55,6 +55,7 @@ import {
   questionSeam,
   structuredOutputSeam
 } from '../../loop/seams/index.js';
+import { figureSupportsSeam } from '../../sources/figureSupports.js';
 import { createChatChannel } from '../../chat/chatChannel.js';
 import { chatSteerSeam, createLeftover } from '../../chat/chatSteering.js';
 import {
@@ -1614,7 +1615,12 @@ export class ChatHost {
         runId,
         stream,
         repository: turn.chatStored ? persist.repository : null
-      })
+      }),
+      // Links for an answer that names no source. Not when it has to be JSON:
+      // the links go into its text.
+      ...(outputSeam || turn.responseSchema || turn.responseFormat === 'json'
+        ? []
+        : [figureSupportsSeam])
     ];
     return {
       channel,
