@@ -14,6 +14,7 @@
  * @module services/userWorkflows/workflowDraftFields
  */
 import { isDeepStrictEqual } from 'node:util';
+import { storedName } from '../../../shared/workflowNames.js';
 import { clean, cleanLines, localText, shortened, uncut } from './draftText.js';
 import { WEB_SEARCH } from './draftCapabilities.js';
 
@@ -84,18 +85,6 @@ const isObject = value => Boolean(value) && typeof value === 'object' && !Array.
 const isScalar = value =>
   ['string', 'number', 'boolean'].includes(typeof value) &&
   (typeof value !== 'number' || Number.isFinite(value));
-
-/** A name a step or a template can read: letters, digits and `_`. */
-function cleanName(value) {
-  const name = clean(value, 60)
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/ß/g, 'ss')
-    .replace(/[^A-Za-z0-9_]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  if (!name) return '';
-  return /^[A-Za-z]/.test(name) ? name : `f_${name}`;
-}
 
 // ---------------------------------------------------------------------------
 // What the model is told
@@ -400,7 +389,7 @@ function cleanFieldList(value, schema) {
   for (const entry of Array.isArray(value) ? value : []) {
     const given = clean(entry?.name, 200);
     const old = Object.hasOwn(existing, given) ? existing[given] : null;
-    const name = old ? given : cleanName(given);
+    const name = old ? given : storedName(given);
     if (!name || fields.has(name) || !FIELD_TYPES.has(entry.type)) continue;
     if (!old && added === FIELDS_MAX) continue;
     if (!old) added += 1;
@@ -417,10 +406,10 @@ function cleanFieldList(value, schema) {
 
 /** The path of a field in a result: names with dots between them, or ''. */
 function cleanPath(value) {
-  // A field named with a space is stored with `_` (see `cleanName`).
+  // A field named with a space is stored with `_` (see `storedName`).
   const path = clean(value, 200)
     .split('.')
-    .map(part => (/^[A-Za-z0-9_-]+$/.test(part) ? part : cleanName(part)))
+    .map(part => (/^[A-Za-z0-9_-]+$/.test(part) ? part : storedName(part)))
     .join('.');
   return /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/.test(path) ? path : '';
 }
@@ -732,7 +721,7 @@ export function cleanInputs(value, existing, places, leave) {
   for (const entry of Array.isArray(value) ? value : []) {
     // The name of an input that exists is taken as it is: it may hold a hyphen.
     const given = clean(entry?.name, 64);
-    const name = Object.hasOwn(existing, given) ? given : cleanName(given);
+    const name = Object.hasOwn(existing, given) ? given : storedName(given);
     if (!name || inputs.has(name) || inputs.size === INPUTS_MAX) continue;
     const old = Object.hasOwn(existing, name) ? existing[name] : null;
     const label = clean(entry.label, TITLE_MAX);
@@ -766,48 +755,28 @@ const stepsBelow = steps =>
   ]);
 
 /**
- * The steps of an answer, with the names they read as they are stored: a new
- * Start input or field whose name was cleaned ("Customer name" is
- * `Customer_name`) is still found by the steps that the same answer lets read
- * it. A name that a step has is never changed.
+ * The steps of an answer, with the fields they read under the names these are
+ * stored by: a new field "risk-level" is `risk_level`. A name that a step has
+ * is never changed. The editor finds a new Start input by either name.
  *
  * @param {Object[]|null} steps - The cleaned steps of the answer.
- * @param {Object[]} inputs - Its cleaned Start inputs.
  * @param {Object[]} existing - The steps of the workflow as it stands.
  * @returns {Object[]|null}
  */
-export function withStoredNames(steps, inputs, existing) {
-  const all = stepsBelow(steps);
-  const textsOf = value => (isObject(value) ? Object.values(value) : [value]);
-  const stepNames = new Set(
-    [...all, ...existing]
-      .flatMap(step => [step.id, ...textsOf(step.title)])
-      .filter(name => typeof name === 'string')
-      .map(name => name.trim().toLowerCase())
-  );
-  const inputNames = new Map(inputs.map(({ name }) => [name.toLowerCase(), name]));
-  const fieldNames = new Set([
-    ...all.flatMap(step => (step.fields || []).map(({ name }) => name)),
+export function withStoredFields(steps, existing) {
+  const known = new Set([
+    ...stepsBelow(steps).flatMap(step => (step.fields || []).map(({ name }) => name)),
     ...existing.flatMap(step => Object.keys(schemaOf(step)?.properties || {}))
   ]);
-  const nameOf = from =>
-    stepNames.has(from.toLowerCase())
-      ? from
-      : (inputNames.get(cleanName(from).toLowerCase()) ?? from);
   const partOf = part =>
-    !fieldNames.has(part) && fieldNames.has(cleanName(part)) ? cleanName(part) : part;
+    !known.has(part) && known.has(storedName(part)) ? storedName(part) : part;
   const source = value => {
     if (Array.isArray(value)) return value.map(source);
-    if (!isObject(value)) return value;
-    return {
-      ...value,
-      from: nameOf(value.from),
-      ...(value.field ? { field: value.field.split('.').map(partOf).join('.') } : {})
-    };
+    if (!isObject(value) || !value.field) return value;
+    return { ...value, field: value.field.split('.').map(partOf).join('.') };
   };
   const one = step => {
     const next = { ...step };
-    if (next.of) next.of = nameOf(next.of);
     if (next.if) next.if = source(next.if);
     if (next.with) {
       next.with = Object.fromEntries(

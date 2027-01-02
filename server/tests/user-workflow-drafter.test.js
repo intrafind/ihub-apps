@@ -871,9 +871,8 @@ describe('sanitizeWorkflowDraft: steps of every kind', () => {
     assert.deepEqual(one(way, { if: { from: 'a', is: null } }).steps, [{ id: 'w' }]);
   });
 
-  it('lets steps read a new input or field by the name the answer gave it', () => {
+  it('lets steps read a new field by the name the answer gave it', () => {
     const draft = clean({
-      inputs: [{ name: 'Customer name', type: 'text' }],
       steps: [
         {
           kind: 'assistant',
@@ -890,17 +889,15 @@ describe('sanitizeWorkflowDraft: steps of every kind', () => {
               kind: 'action',
               title: 'T',
               action: 'jira:create',
-              with: { summary: { from: 'customer name' } }
+              with: { summary: { from: 'Rate', field: 'risk-level' } }
             }
           ]
-        },
-        { kind: 'check', title: 'C', criteria: ['x'], of: 'Customer name' }
+        }
       ]
     });
-    const [, way, check] = draft.steps;
+    const [, way] = draft.steps;
     assert.equal(way.if.field, 'risk_level');
-    assert.deepEqual(way.yes[0].with, { summary: { from: 'Customer_name' } });
-    assert.equal(check.of, 'Customer_name');
+    assert.deepEqual(way.yes[0].with, { summary: { from: 'Rate', field: 'risk_level' } });
   });
 });
 

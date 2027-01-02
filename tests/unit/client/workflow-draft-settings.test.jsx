@@ -318,6 +318,33 @@ describe('changing steps that exist in a conversation', () => {
     });
   });
 
+  it('finds a new input by the name the answer gave it, also when a later step is called so', () => {
+    const { workflow } = apply(
+      starter(),
+      [
+        {
+          kind: 'action',
+          title: 'Send',
+          action: 'mail:send',
+          with: { to: { from: 'Customer name' } }
+        },
+        { kind: 'assistant', title: 'Customer name', task: 'x' },
+        {
+          kind: 'action',
+          title: 'Send again',
+          action: 'mail:send',
+          with: { to: { from: 'Customer name' } }
+        }
+      ],
+      { inputs: [{ name: 'Customer_name', type: 'text', label: 'Customer' }] }
+    );
+    const step = byTitle(workflow, 'Customer name');
+    expect(byTitle(workflow, 'Send').with).toEqual({ to: { ref: 'input.Customer_name' } });
+    expect(byTitle(workflow, 'Send again').with).toEqual({
+      to: { ref: `steps.${step.id}.output.text` }
+    });
+  });
+
   it('compares a yes or no of an entry with yes', () => {
     const { workflow } = apply(starter(), [
       { kind: 'find', title: 'Find', lookFor: 'x' },

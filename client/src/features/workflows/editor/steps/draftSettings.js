@@ -4,6 +4,7 @@
 import { missingActionInputs } from './stepCatalog';
 import { missingFieldsOf } from './stepListModel';
 import { knownValuesOf, schemaOfReference, typeOfSchema } from './stepValues';
+import { storedName } from '../../../../../../shared/workflowNames.js';
 import { fieldTypeOf } from './fieldSchemas';
 
 /**
@@ -258,9 +259,11 @@ function resolve(place, source) {
     const loop = near.find(entry => entry.id === step.parent);
     return loop ? referenceOfStep(loop) : null;
   }
-  const input = Object.keys(inputs).find(
-    name => sameText(name, from) || isNamed(inputs[name]?.label, from)
-  );
+  // By its name, its label, or the name the draft gave it before it was stored.
+  const names = Object.keys(inputs);
+  const input =
+    names.find(name => sameText(name, from) || isNamed(inputs[name]?.label, from)) ??
+    names.find(name => sameText(name, storedName(from)));
   if (input) return [`input.${input}`, field].filter(Boolean).join('.');
   if (reader.parent && sameText('entry', from)) return ['item', field].filter(Boolean).join('.');
   return null;
