@@ -244,6 +244,23 @@ export const MAX_MEMBERS = 100;
  */
 export { KNOWLEDGE_MODES } from '../../../shared/knowledgeModes.js';
 
+/** Where the excerpts of a searched project go: the system prompt, or the question they were found for. */
+export const EXCERPT_PLACEMENTS = Object.freeze(['system', 'message']);
+
+/** What an excerpt is: whole sections (long ones in parts of 6,000 characters), or the paragraphs around the match. */
+export const EXCERPT_UNITS = Object.freeze(['section', 'passage']);
+
+/** Most excerpt sections per question an admin may set. */
+export const MAX_EXCERPT_SECTIONS = 50;
+
+/** Built-in `platform.projects.excerpts` values. */
+export const DEFAULT_EXCERPT_SETTINGS = Object.freeze({
+  placement: 'system',
+  unit: 'section',
+  maxSections: 12,
+  minRelativeScore: 0.2
+});
+
 /** Search indexes kept per process unless `projects.indexCache.maxEntries` says otherwise. */
 export const DEFAULT_INDEX_CACHE_ENTRIES = 32;
 /** Upper bound of `projects.indexCache.maxEntries`. */

@@ -3382,6 +3382,12 @@
     "status": 200,
     "shape": {
       "defaultAppId": "string",
+      "excerpts": {
+        "maxSections": "number",
+        "minRelativeScore": "number",
+        "placement": "string",
+        "unit": "string"
+      },
       "indexCache": {
         "maxEntries": "number",
         "maxHeapShare": "null"
@@ -4092,16 +4098,19 @@
           "default": "object",
           "description": "object",
           "enabled": "object",
+          "endpoints": "object",
           "entities": "object",
           "failover": "object",
           "hint": "object",
           "id": "object",
           "imageGeneration": "object",
+          "maxFileTokens": "object",
           "maxOutputTokens": "object",
           "modelId": "object",
           "modelType": "object",
           "name": "object",
           "nativeWebSearch": "object",
+          "oneLongPromptAtATime": "object",
           "parallelToolCalls": "object",
           "promptCaching": "object",
           "provider": "object",
@@ -4109,6 +4118,7 @@
           "requestDelayMs": "object",
           "routing": "object",
           "sampling": "object",
+          "shortPromptsFirst": "object",
           "streamIdleTimeoutMs": "object",
           "subAgents": "object",
           "supportsAudio": "object",

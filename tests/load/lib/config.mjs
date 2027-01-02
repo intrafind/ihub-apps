@@ -31,6 +31,9 @@ export const DEFAULTS = {
   gracefulStopSec: 120,
   // Open-ended capacity runs: end the ramp after this many failing load levels.
   stopOnFailure: false,
+  // A number (LT_SEED) gives every user the same choices in each run: scenarios, files,
+  // questions, pauses. Use it to compare two versions. null: new choices each time.
+  seed: null,
   failuresBeforeStop: 1,
   // Share of sessions that start with a page load (new tab / reload).
   pageLoadProbability: 0.3,
@@ -111,6 +114,16 @@ export const DEFAULTS = {
       // 'auto' lets project chats call the knowledge_* tools (vLLM must run with
       // --enable-auto-tool-choice); 'none' keeps every turn a single LLM call.
       supportsTools: 'auto',
+      // Registers the model with `thinking.preserveThinking` (LT_PRESERVE_THINKING=on): with
+      // LT_THINKING=off, earlier answers then stay byte-identical in the prompt cache.
+      preserveThinking: false,
+      // Registers the model with `shortPromptsFirst` (LT_SHORT_FIRST=on); vLLM must run with
+      // --scheduling-policy priority.
+      shortPromptsFirst: false,
+      // Registers the model with `oneLongPromptAtATime` (LT_ONE_LONG=on).
+      oneLongPromptAtATime: false,
+      // Registers the model with `maxFileTokens` (LT_MAX_FILE_TOKENS); null sends every file whole.
+      maxFileTokens: null,
       // iHub's own queue in front of the model (1–100). The platform default of 5
       // would make iHub, not the GPU, the limit.
       concurrency: 100
@@ -258,6 +271,7 @@ export function loadConfig(argv = process.argv.slice(2), env = process.env) {
   set(['sampling', 'prometheus', 'gpuSelector'], env.LT_PROM_GPU_SELECTOR);
   if (env.LT_STOP_ON_FAILURE)
     cfg.stopOnFailure = env.LT_STOP_ON_FAILURE === '1' || env.LT_STOP_ON_FAILURE === 'true';
+  set(['seed'], num(env.LT_SEED));
   set(['rateLimitUsersPerIp'], num(env.LT_USERS_PER_IP));
   set(['sizing', 'targetConcurrentUsers'], num(args.target || env.LT_TARGET_CONCURRENT_USERS));
   set(['setup', 'stub', 'url'], args['stub-url'] || env.LT_STUB_MODEL_URL);
@@ -267,7 +281,14 @@ export function loadConfig(argv = process.argv.slice(2), env = process.env) {
   set(['setup', 'gpu', 'apiKey'], env.LT_LLM_API_KEY);
   set(['setup', 'gpu', 'supportsTools'], env.LT_LLM_SUPPORTS_TOOLS);
   set(['setup', 'gpu', 'concurrency'], num(env.LT_LLM_CONCURRENCY));
+  if (['on', 'true'].includes(env.LT_PRESERVE_THINKING)) cfg.setup.gpu.preserveThinking = true;
+  if (['off', 'false'].includes(env.LT_PRESERVE_THINKING)) cfg.setup.gpu.preserveThinking = false;
+  if (['on', 'true'].includes(env.LT_SHORT_FIRST)) cfg.setup.gpu.shortPromptsFirst = true;
+  if (['off', 'false'].includes(env.LT_SHORT_FIRST)) cfg.setup.gpu.shortPromptsFirst = false;
+  if (['on', 'true'].includes(env.LT_ONE_LONG)) cfg.setup.gpu.oneLongPromptAtATime = true;
+  if (['off', 'false'].includes(env.LT_ONE_LONG)) cfg.setup.gpu.oneLongPromptAtATime = false;
   set(['setup', 'gpu', 'contextWindow'], num(env.LT_LLM_CONTEXT_WINDOW));
+  set(['setup', 'gpu', 'maxFileTokens'], num(env.LT_MAX_FILE_TOKENS));
   set(['scenarios', 'projectChat', 'preferShared'], num(env.LT_PREFER_SHARED));
   set(['scenarios', 'projectChat', 'hotShare'], num(env.LT_HOT_SHARE));
   set(['setup', 'docsPerProject'], num(env.LT_DOCS_PER_PROJECT));

@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { normalizeModelHint } from '../components/ModelHintSection';
+import { endpointsPayload } from './modelEndpoints';
 import { PRESIDIO_MODEL_ID } from '../../../../../shared/guardrails/entityModels.js';
 
 /**
  * The parts of a model form that a save drops before it sends the model: the
  * `tts` block of a model that is no longer a text-to-speech model, the
  * `entities` block of one that is no longer an entity model, voices
- * added without a voice ID, and hint languages without text (a hint without
- * any text goes). The save sends what this returns, and the form validates
+ * added without a voice ID, the `url` of a model with `endpoints`, and hint
+ * languages without text (a hint without any text goes). The save sends what this returns, and the form validates
  * it, so a field the save would drop never blocks a save.
  *
  * @param {object} model - The model as the form holds it.
@@ -38,6 +39,14 @@ export function withoutDroppedParts(model) {
     result.tts = { ...result.tts };
     if (voices.length) result.tts.voices = Object.fromEntries(voices);
     else delete result.tts.voices;
+  }
+  // Several servers replace the one URL.
+  const endpoints = endpointsPayload(result);
+  if (endpoints) {
+    result.endpoints = endpoints;
+    delete result.url;
+  } else {
+    delete result.endpoints;
   }
   const hint = normalizeModelHint(result.hint);
   if (hint) result.hint = hint;

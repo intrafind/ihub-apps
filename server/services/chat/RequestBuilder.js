@@ -28,8 +28,17 @@ import {
   webSearchNeedsToolModel
 } from '../../../shared/modelCapabilities.js';
 import { applyHistoryFileBudget } from '../../../shared/historyFileBudget.js';
+import {
+  hasTooLongFile,
+  limitLongFiles,
+  longFileLimit,
+  tooLongFiles
+} from '../chatFiles/longFileLimit.js';
+import { recordLongFiles } from '../../telemetry/metrics.js';
 import { copyKnownTokenParts } from '../../../shared/tokenEstimator.js';
-import { chatContextInventory } from './chatContextTools.js';
+import { chatContextInventory, readableChat } from './chatContextTools.js';
+import { isChatStorageAvailable, offersContextToolsFromFirstTurn } from './chatPersistence.js';
+import { isPersistableChatId } from './ChatRepository.js';
 import { excerptTables, hasTableFiles } from '../tables/tableFiles.js';
 import { toolRuleFor } from '../../utils/toolApproval.js';
 import { CHAT_CONTEXT_TOOL_IDS_BY_KIND } from './chatContextToolIds.js';
@@ -869,6 +878,17 @@ class RequestBuilder {
             }
           : null;
       }
+      // The same tools on every turn, whether or not there is something to look
+      // up yet: the start of the prompt never changes (`chats.contextTools`).
+      const canReadChatFiles =
+        app.sendChatHistory !== false &&
+        user &&
+        modelSupportsTools(model) &&
+        isPersistableChatId(chatId) &&
+        isChatStorageAvailable();
+      if (canReadChatFiles && offersContextToolsFromFirstTurn(configCache.getPlatform())) {
+        chatContext = { ...chatContext, sources: true, files: true, artifacts: true };
+      }
       // A table is calculated with from the turn that brings it on: its text
       // is in the prompt, but a model that adds up rows itself is slow and wrong.
       if (modelSupportsTools(model) && hasTableFiles(messages)) {
@@ -885,8 +905,36 @@ class RequestBuilder {
       // How many files of earlier turns the budget left out: the history is then
       // not the one the last answer's stored context counted.
       let historyFilesOmitted = 0;
+      // A large table goes as an excerpt; the file tools are its way back to the whole text.
+      if (chatContext?.tables) {
+        const excerpted = excerptTables(promptMessages);
+        if (excerpted !== promptMessages) chatContext = { ...chatContext, files: true };
+        promptMessages = excerpted;
+      }
+      // A file over the model's limit is sent in part. That needs the tool that
+      // reads its rest, on the first turn too, and a stored chat the tool may
+      // read. An app with a template or an answer format has a task of its own
+      // for all of the material. In both cases the whole file is sent.
+      const fileLimit = longFileLimit(model);
+      if (fileLimit && hasTooLongFile(promptMessages, fileLimit)) {
+        const tooLong = tooLongFiles(promptMessages, fileLimit).length;
+        let outcome = 'part';
+        if (bypassAppPrompts || promptApp.prompt || promptApp.outputSchema) outcome = 'whole_app';
+        else if (!canReadChatFiles || !(await readableChat({ chatId, user })))
+          outcome = 'whole_unreadable';
+        else {
+          const limited = limitLongFiles(promptMessages, fileLimit);
+          if (limited.some((message, at) => message !== promptMessages[at])) {
+            chatContext = { ...chatContext, files: true };
+          }
+          promptMessages = limited;
+        }
+        recordLongFiles(outcome, tooLong);
+      }
       if (chatContext?.files) {
-        const budgeted = applyHistoryFileBudget(messages, { contextWindow: model.contextWindow });
+        const budgeted = applyHistoryFileBudget(promptMessages, {
+          contextWindow: model.contextWindow
+        });
         promptMessages = budgeted.messages;
         historyFilesOmitted = budgeted.omitted || 0;
         if (budgeted.omitted > 0) {
@@ -896,13 +944,6 @@ class RequestBuilder {
             omitted: budgeted.omitted
           });
         }
-      }
-
-      // A large table goes as an excerpt; the file tools are its way back to the whole text.
-      if (chatContext?.tables) {
-        const excerpted = excerptTables(promptMessages);
-        if (excerpted !== promptMessages) chatContext = { ...chatContext, files: true };
-        promptMessages = excerpted;
       }
 
       let llmMessages = await processMessageTemplates(
@@ -923,7 +964,9 @@ class RequestBuilder {
       // The raw file/image data of the last user message, next to its rendered
       // content: workflow tools receive the structured file object for their
       // inputFiles mechanism.
-      const lastUserMsg = [...llmMessages].reverse().find(m => m.role === 'user');
+      // From the request: a message of the prompt can hold a file in part, or one
+      // that came with an earlier message (`longFileLimit.js`).
+      const lastUserMsg = [...messages].reverse().find(m => m.role === 'user');
       const userFileData = lastUserMsg?.fileData || lastUserMsg?.imageData || null;
 
       logger.debug('File data extraction from messages', {

@@ -320,6 +320,7 @@ export async function buildEvidence({
           model: data.model,
           provider: data.provider,
           modelId: data.modelId,
+          endpoint: data.endpoint,
           messagesHash: data.messagesHash,
           messageCount: data.messageCount,
           messages: { from, append: added.map(message => messageEntry(collector, message)) },
@@ -341,6 +342,8 @@ export async function buildEvidence({
       case RUN_LOG_EVENTS.REQUEST_RETRY: {
         const call = callsByRequest.get(data.requestId);
         if (!call) break;
+        // The endpoint that answered is the last one the call moved to.
+        if (data.endpoint) call.endpoint = data.endpoint;
         call.attempt = Math.max(call.attempt, (data.attempt || 1) + 1);
         (call.retries ||= []).push(
           compact({ attempt: data.attempt, code: data.code, status: data.status })

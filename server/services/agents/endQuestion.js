@@ -16,6 +16,7 @@
  *
  * @module services/agents/endQuestion
  */
+import { splitProjectExcerpts } from '../../../shared/projectExcerpts.js';
 import { causeOfSignal } from '../chat/abortCause.js';
 import logger from '../../utils/logger.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
@@ -100,7 +101,7 @@ function requestOf(messages) {
   const start = said.findLastIndex(message => !message._steer);
   return said
     .slice(Math.max(start, 0))
-    .map(message => textOf(message.content).trim())
+    .map(message => splitProjectExcerpts(message, textOf(message.content)).rest.trim())
     .join('\n\n');
 }
 

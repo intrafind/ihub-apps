@@ -10,6 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import modelDiscoveryService from '../services/ModelDiscoveryService.js';
+import { chatCompactThresholdTokens } from '../services/chat/chatTurnPolicies.js';
 
 const model = {
   id: 'test-discovery-model',
@@ -92,6 +93,45 @@ test('a discovery reads max_model_len and serves it as the context window', asyn
   } finally {
     modelDiscoveryService.clearCache(served.id);
     await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('a model on several servers counts on the smallest context window of them', () => {
+  const [a, b] = ['http://gpu-a/v1', 'http://gpu-b/v1'];
+  const several = { id: 'several', endpoints: [{ url: a }, { url: b }] };
+  const windows = modelDiscoveryService.endpointWindows;
+  try {
+    windows.set(`several\n${a}`, 131072);
+    // The other one is unknown: it may be smaller.
+    assert.equal(modelDiscoveryService.getSafeContextWindow(several), null);
+    windows.set(`several\n${b}`, 32768);
+    assert.equal(modelDiscoveryService.getSafeContextWindow(several), 32768);
+    windows.set(`several\n${a}`, 131072);
+    assert.equal(modelDiscoveryService.getSafeContextWindow(several), 32768);
+    assert.equal(chatCompactThresholdTokens(several), 16384);
+    modelDiscoveryService.clearCache('several');
+    assert.equal(modelDiscoveryService.getSafeContextWindow(several), null);
+  } finally {
+    windows.clear();
+  }
+});
+
+test('a server keeps its model name when another one is removed from the list', async () => {
+  const at = (url, index) => ({ ...model, id: 'several', url, endpoint: { index } });
+  const original = modelDiscoveryService._performDiscovery;
+  modelDiscoveryService._performDiscovery = async function (m) {
+    const modelId = m.url.includes('gpu-a') ? 'served-a' : 'served-b';
+    this.cache.set(this._cacheKey(m), { modelId, timestamp: Date.now() });
+    return modelId;
+  };
+  try {
+    const ask = m => modelDiscoveryService.getEffectiveModelId(m, 'k');
+    assert.equal(await ask(at('http://gpu-a/v1', 0)), 'served-a');
+    assert.equal(await ask(at('http://gpu-b/v1', 1)), 'served-b');
+    assert.equal(await ask(at('http://gpu-b/v1', 0)), 'served-b', 'first in the list now');
+  } finally {
+    modelDiscoveryService._performDiscovery = original;
+    modelDiscoveryService.clearCache('several');
   }
 });
 

@@ -298,6 +298,7 @@ export default function registerAdminProjectsRoutes(app) {
       indexCache,
       textCache,
       knowledgeModes,
+      excerpts,
       loadAllMaxTokens
     } = projectSettings(platformConfig);
     return {
@@ -313,6 +314,7 @@ export default function registerAdminProjectsRoutes(app) {
       indexCache,
       textCache,
       knowledgeModes,
+      excerpts,
       loadAllMaxTokens,
       maxFilesCeiling: MAX_FILES_CEILING
     };
@@ -345,7 +347,9 @@ export default function registerAdminProjectsRoutes(app) {
    *       item-text caches, a `maxHeapShare` of null being the built-in budget
    *       (#3650) and `loadAllMaxTokens` (the most tokens of project text a
    *       request loads in full; null: no cap, 40 % of the model's context
-   *       window). Full admins only.
+   *       window) and `excerpts` (the sections of a searched project a question
+   *       brings into the prompt: `placement` `system` or `message`,
+   *       `maxSections`, `minRelativeScore` 0 to 1). Full admins only.
    *     tags: [Admin Projects]
    *   put:
    *     summary: Change the sharing audiences, the tier policy, the default app and the limits
@@ -392,6 +396,7 @@ export default function registerAdminProjectsRoutes(app) {
             ? { textCache: mergeCacheSettings(stored.textCache, body.textCache) }
             : {}),
           ...(body.knowledgeModes ? { knowledgeModes: [...new Set(body.knowledgeModes)] } : {}),
+          ...(body.excerpts ? { excerpts: { ...stored.excerpts, ...body.excerpts } } : {}),
           ...(typeof body.loadAllMaxTokens === 'number'
             ? { loadAllMaxTokens: body.loadAllMaxTokens }
             : {})
@@ -423,6 +428,7 @@ export default function registerAdminProjectsRoutes(app) {
         ...flatten('indexCache', body.indexCache),
         ...flatten('textCache', body.textCache),
         ...(body.knowledgeModes ? { knowledgeModes: body.knowledgeModes.join('|') } : {}),
+        ...flatten('excerpts', body.excerpts),
         ...(body.loadAllMaxTokens !== undefined
           ? { loadAllMaxTokens: body.loadAllMaxTokens ?? 'none' }
           : {}),

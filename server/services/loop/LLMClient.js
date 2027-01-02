@@ -48,6 +48,7 @@ import { isClearedFor } from '../../../shared/routing/levels.js';
 import { chatLevelOf } from '../routing/chatLevels.js';
 import { failoverReasonOf } from '../routing/failoverReasons.js';
 import { isCircuitOpen, recordModelFailure } from '../routing/modelCircuit.js';
+import { hasEndpoints } from '../../../shared/modelEndpoints.js';
 import { resolveMaxOutputTokens } from '../../../shared/outputTokens.js';
 import { recordGuardrailModelCheckWait, recordModelFailover } from '../../telemetry/metrics.js';
 import config from '../../config.js';
@@ -57,7 +58,7 @@ import ErrorHandler from '../../utils/ErrorHandler.js';
 import logger from '../../utils/logger.js';
 import { recordGeneratedImage, stampGeneratedImage } from '../provenance/mediaMarking.js';
 import { getGenAIInstrumentation } from '../../telemetry.js';
-import { currentRunScope } from '../../utils/runScope.js';
+import { currentRootChat, currentRunScope } from '../../utils/runScope.js';
 import { resolveProviderName, resolveOperation } from '../../telemetry/providerMap.js';
 import runLogSingleton, { hashPayload } from './RunLog.js';
 import { LLMError, LLM_ERROR_CODES, isLLMError } from './contracts/errors.js';
@@ -73,6 +74,13 @@ import {
 } from './llmRetry.js';
 import { normalizeUsage, mergeUsage, addUsage } from './llmUsage.js';
 import { mergeToolCallDeltas } from './toolCallMerge.js';
+import {
+  describeEndpoint,
+  endpointFailureOf,
+  endpointThrottleId,
+  openEndpointRoute
+} from './endpointRoute.js';
+import { longPromptPlace } from './longPrompts.js';
 import { resolveSurface, outcomeOf, errorCodeOf } from '../usage/callRecord.js';
 import { currentUsageAttribution } from '../usage/usageAttribution.js';
 import { dumpRequest, summarizeRequestShape, isDumpAllEnabled } from './llmDebug.js';
@@ -109,6 +117,40 @@ function hasVisibleText(chunk) {
   return (
     Array.isArray(content) && content.some(part => typeof part === 'string' && part.length > 0)
   );
+}
+
+/** Whether a raw chunk is the start of the answer, its end or its error, not only a preamble. */
+function isAnswerStart(raw) {
+  if (!raw) return false;
+  const chunk = normalizeChunk(raw);
+  return (
+    chunk.complete ||
+    chunk.error ||
+    chunk.content.some(part => part !== '') ||
+    chunk.thinking.length > 0 ||
+    chunk.tool_calls.length > 0 ||
+    chunk.images?.length > 0
+  );
+}
+
+/**
+ * The error a stream reports in a chunk instead of an answer.
+ *
+ * @param {Object} chunk - A normalized chunk with `error`
+ * @param {Object} model
+ * @param {number} [status] - The HTTP status the frame names, where the caller acts on it
+ * @returns {LLMError}
+ */
+function streamErrorOf(chunk, model, status) {
+  const code = status ? mapProviderCode(null, status) : LLM_ERROR_CODES.PROVIDER_ERROR;
+  return new LLMError(chunk.errorMessage || 'Error processing LLM response', {
+    code: looksLikeOverflow(chunk.errorMessage) ? LLM_ERROR_CODES.CONTEXT_WINDOW_EXCEEDED : code,
+    providerCode: 'STREAM_ERROR',
+    status,
+    provider: model.provider,
+    modelId: model.id,
+    details: chunk.errorMessage
+  });
 }
 
 /** Providers whose adapters only speak a streaming protocol. */
@@ -757,6 +799,8 @@ export class LLMClient {
    *   out, the level a routed turn of `telemetry.chatId` holds (`routing/chatLevels.js`)
    * @param {Object|false} [params.guardrails] - What the chat's pre-check checked
    *   already (`{ checkedHashes }`); `false` skips the content guardrails (none do today)
+   * @param {number} [params.endpointIndex] - Call only this one of the model's `endpoints`
+   *   (the admin's model test)
    * @returns {Promise<LLMStream>}
    */
   /**
@@ -982,6 +1026,8 @@ export class LLMClient {
     const source = stream[Symbol.asyncIterator]();
     const noteFailure = err => {
       if (!model?.id || isStopError(err) || !failoverReasonOf(err)) return;
+      // An answer that broke off says that one endpoint failed, not the model.
+      if (hasEndpoints(model)) return;
       recordModelFailure(model.id, circuit());
       err[COUNTED] = true;
     };
@@ -1374,24 +1420,34 @@ export class LLMClient {
      * though we have stopped reading from it.
      *
      * Only used from the second read onwards — see the loop.
+     *
+     * With `attempt`, only that attempt ends: another endpoint can still answer the call.
      */
-    const raceStreamIdle = pending => {
+    const raceStreamIdle = (pending, attempt = null) => {
       if (!streamIdleEnabled) return pending;
       return new Promise((resolve, reject) => {
         clearStreamIdle();
-        idleTimer = setTimeout(() => {
-          idleTimer = null;
-          streamIdleTimedOut = true;
-          idleController.abort(STREAM_IDLE_REASON);
-          reject(toLLMError(new Error('LLM stream went idle'), errCtx()));
+        // Its own handle: the read of an aborted attempt may settle late, and
+        // must not end the deadline of the read that replaced it.
+        const own = setTimeout(() => {
+          if (idleTimer === own) idleTimer = null;
+          if (!attempt) streamIdleTimedOut = true;
+          (attempt || idleController).abort(STREAM_IDLE_REASON);
+          const idle = new Error('LLM stream went idle');
+          reject(toLLMError(idle, { ...errCtx(), streamIdleTimedOut: true }));
         }, streamIdleTimeoutMs);
+        idleTimer = own;
+        const settled = () => {
+          clearTimeout(own);
+          if (idleTimer === own) idleTimer = null;
+        };
         pending.then(
           value => {
-            clearStreamIdle();
+            settled();
             resolve(value);
           },
           err => {
-            clearStreamIdle();
+            settled();
             reject(err);
           }
         );
@@ -1400,13 +1456,38 @@ export class LLMClient {
     const failEarly = err => {
       if (timer) clearTimeout(timer);
       clearStreamIdle();
+      route?.release();
       outputFilter?.close();
       // With the id, so the Safety tab's link from a guardrail event finds the call.
       recordUsage({ err, requestId: llmRequestId });
       throw err;
     };
 
-    const keyResult = await this.resolveApiKey(model, { language, apiKey: params.apiKey });
+    // A guardrail's own model check needs no place: the call it checks may hold it.
+    const longPlace = params.guardrailCall ? null : longPromptPlace(model, messages);
+    // A model with several endpoints: which server this call goes to
+    // (`endpointRoute.js`). Null for a model with a `url`. `target` is the model
+    // as it is reached there, and changes when another endpoint takes over.
+    const route = openEndpointRoute(
+      model,
+      currentRootChat() ||
+        telemetry.chatId ||
+        options.chatId ||
+        telemetry.refs?.chatId ||
+        telemetry.runId ||
+        llmRequestId,
+      params.endpointIndex,
+      { waits: longPlace !== null }
+    );
+    let target = route ? await route.pick() : model;
+    const resolveTargetKey = () =>
+      this.resolveApiKey(target, {
+        language,
+        // An endpoint's own key wins over one the caller resolved for the model.
+        apiKey: target.endpoint?.ownKey ? undefined : params.apiKey
+      });
+
+    const keyResult = await resolveTargetKey();
     if (!keyResult.success) {
       const err = keyResult.error;
       failEarly(
@@ -1419,7 +1500,7 @@ export class LLMClient {
         })
       );
     }
-    const apiKey = keyResult.apiKey;
+    let apiKey = keyResult.apiKey;
 
     const effectiveStream = STREAM_ONLY_PROVIDERS.has(model.provider) ? true : stream !== false;
     const adapterOptions = buildAdapterOptions(options, model, effectiveStream);
@@ -1437,7 +1518,7 @@ export class LLMClient {
       // that ignores the signal still cannot outlive the deadline.
       request = await raceAbort(
         () =>
-          this.createRequest(model, wireMessages, apiKey, adapterOptions, { signal: callSignal }),
+          this.createRequest(target, wireMessages, apiKey, adapterOptions, { signal: callSignal }),
         callSignal,
         () => abortError('Aborted while the request was built')
       );
@@ -1477,7 +1558,7 @@ export class LLMClient {
       runId,
       step,
       requestId: llmRequestId,
-      model,
+      model: target,
       request,
       messages,
       adapterOptions,
@@ -1490,7 +1571,7 @@ export class LLMClient {
     }
 
     const callTelemetry = this._beginCallTelemetry({
-      model,
+      model: target,
       messages,
       request,
       telemetry,
@@ -1509,7 +1590,56 @@ export class LLMClient {
       stream: effectiveStream
     });
 
+    // Moves and retries in one sequence: how many attempts were made before.
+    let failedAttempts = 0;
+    let lastEndpointError = null;
+    /** Send the request to the endpoint picked last instead of the one before. */
+    const moveTo = async (next, err) => {
+      const from = target.endpoint.index;
+      target = next;
+      const key = await resolveTargetKey();
+      if (!key.success) throw key.error;
+      apiKey = key.apiKey;
+      request = await raceAbort(
+        () =>
+          this.createRequest(target, wireMessages, apiKey, adapterOptions, { signal: callSignal }),
+        callSignal,
+        () => abortError('Aborted while the request was built')
+      );
+      meta.request = request;
+      if (target.endpoint.index === from) return;
+      callTelemetry?.movedTo?.(target);
+      this._ledger(runId, RUN_LOG_EVENTS.REQUEST_RETRY, {
+        step,
+        requestId: llmRequestId,
+        attempt: ++failedAttempts,
+        code: String(err?.code || 'NETWORK'),
+        status: typeof err?.status === 'number' ? err.status : null,
+        delayMs: 0,
+        endpoint: describeEndpoint(target)
+      });
+    };
+    /**
+     * After a failed attempt: mark its endpoint when the failure is the
+     * endpoint's, and move to the next one. True when the call can go on there.
+     */
+    const failOver = async rawErr => {
+      if (!route) return false;
+      const err = toLLMError(rawErr, errCtx());
+      const reason = endpointFailureOf(err, callSignal?.aborted);
+      if (!reason) return false;
+      lastEndpointError = err;
+      route.failed(reason);
+      if (callSignal?.aborted) return false;
+      const next = await route.pick();
+      if (!next) return false;
+      await moveTo(next, err);
+      return true;
+    };
+
     let response;
+    // The start of the answer, read ahead (a model with several endpoints).
+    let answerStart = null;
     try {
       response = await runWithRetries(
         async () => {
@@ -1518,20 +1648,50 @@ export class LLMClient {
             abortErr.name = 'AbortError';
             throw abortErr;
           }
-          // The LLM span is active around the request, so the HTTP client
-          // span (auto-instrumentation) becomes its child.
-          let res = await inCallContext(callTelemetry, () =>
-            this._connect(request, callSignal, model)
-          );
-          if (isFailedResponse(res) && (await this._reviseAfterError(res, request, model))) {
-            res = await inCallContext(callTelemetry, () =>
-              this._connect(request, callSignal, model)
-            );
+          // Every endpoint failed and the retry budget grants another round.
+          if (route && !route.current) await moveTo(await route.pick(), lastEndpointError);
+          for (;;) {
+            // Ends one endpoint's attempt without ending the call.
+            const attempt = route ? new AbortController() : null;
+            const attemptSignal =
+              attempt && callSignal
+                ? AbortSignal.any([callSignal, attempt.signal])
+                : (attempt?.signal ?? callSignal);
+            try {
+              await longPlace?.take(target, callSignal);
+              route?.started();
+              // The LLM span is active around the request, so the HTTP client
+              // span (auto-instrumentation) becomes its child.
+              let res = await inCallContext(callTelemetry, () =>
+                this._connect(request, attemptSignal, target)
+              );
+              if (isFailedResponse(res) && (await this._reviseAfterError(res, request, target))) {
+                res = await inCallContext(callTelemetry, () =>
+                  this._connect(request, attemptSignal, target)
+                );
+              }
+              if (isFailedResponse(res)) {
+                throw await this._httpError(res, target, language, request, telemetry);
+              }
+              // vLLM sends its headers before it works on the answer, so only
+              // the first token says that this endpoint answers.
+              if (route) {
+                answerStart = await this._readAnswerStart(res, {
+                  model: target,
+                  request,
+                  llmRequestId,
+                  stream: effectiveStream,
+                  raceStreamIdle: pending => raceStreamIdle(pending, attempt)
+                });
+                route.answered();
+              }
+              return res;
+            } catch (err) {
+              // Whatever this server still sends is not read any more.
+              attempt?.abort();
+              if (!(await failOver(err))) throw err;
+            }
           }
-          if (isFailedResponse(res)) {
-            throw await this._httpError(res, model, language, request, telemetry);
-          }
-          return res;
         },
         {
           signal: callSignal,
@@ -1558,7 +1718,7 @@ export class LLMClient {
             this._ledger(runId, RUN_LOG_EVENTS.REQUEST_RETRY, {
               step,
               requestId: llmRequestId,
-              attempt: attempt + 1,
+              attempt: ++failedAttempts,
               code: String(err?.code || 'NETWORK'),
               status: typeof err?.status === 'number' ? err.status : null,
               delayMs
@@ -1578,6 +1738,12 @@ export class LLMClient {
           errorCode: err.code
         });
       }
+      if (route) {
+        // For the admin's error text: the server that failed, not the first of the list.
+        Object.defineProperty(err, 'endpointUrl', { value: target.url, configurable: true });
+        route.release();
+      }
+      longPlace?.release();
       this._recordError({ runId, step, err, callTelemetry });
       outputFilter?.close();
       recordUsage({ err, requestId: llmRequestId });
@@ -1714,7 +1880,15 @@ export class LLMClient {
       return processChunk(normalizeChunk({ content: [], complete: true }));
     };
     const client = this;
+    // A stream that is stopped before anyone reads it never gets to the
+    // `finally` below, and would hold its place at the server.
+    const releaseUnread = () => {
+      route?.release();
+      longPlace?.release();
+      Promise.resolve(answerStart?.chunks?.return()).catch(() => {});
+    };
     const rawIterate = async function* () {
+      callSignal?.removeEventListener('abort', releaseUnread);
       let failure = null;
       // A provider can pause a server-tool turn (`stop_reason: pause_turn`,
       // e.g. a long Anthropic web search). The turn is continued on a fresh
@@ -1730,10 +1904,11 @@ export class LLMClient {
           let paused = null;
           if (effectiveStream) {
             const adapter = getAdapter(model.provider);
-            const ctx = { model, chatId: llmRequestId, request: currentRequest };
-            const chunks = adapter
-              .parseResponseStream(currentResponse, ctx)
-              [Symbol.asyncIterator]();
+            const ctx = { model: target, chatId: llmRequestId, request: currentRequest };
+            const chunks =
+              answerStart?.chunks ??
+              adapter.parseResponseStream(currentResponse, ctx)[Symbol.asyncIterator]();
+            answerStart = null;
             // The first read is left to the whole-call deadline: a reasoning
             // model can be silent for a long time before its first token, and
             // that is not the same failure as a stream that stops mid-answer.
@@ -1752,15 +1927,7 @@ export class LLMClient {
                 if (!raw) continue;
                 const chunk = normalizeChunk(raw);
                 if (chunk.error) {
-                  throw new LLMError(chunk.errorMessage || 'Error processing LLM response', {
-                    code: looksLikeOverflow(chunk.errorMessage)
-                      ? LLM_ERROR_CODES.CONTEXT_WINDOW_EXCEEDED
-                      : LLM_ERROR_CODES.PROVIDER_ERROR,
-                    providerCode: 'STREAM_ERROR',
-                    provider: model.provider,
-                    modelId: model.id,
-                    details: chunk.errorMessage
-                  });
+                  throw streamErrorOf(chunk, model);
                 }
                 const pausedBlocks = pausedTurnContent(chunk);
                 if (pausedBlocks && continuations < MAX_PAUSE_TURN_CONTINUATIONS) {
@@ -1804,7 +1971,8 @@ export class LLMClient {
               }
             }
           } else {
-            const text = await currentResponse.text();
+            const text = answerStart?.text ?? (await currentResponse.text());
+            answerStart = null;
             const raw = await convertResponseToGeneric(text, model.provider, llmRequestId);
             const chunk = normalizeChunk({ ...raw, complete: true });
             if (chunk.error) {
@@ -1887,14 +2055,14 @@ export class LLMClient {
           }
           currentRequest = await raceAbort(
             () =>
-              client.createRequest(model, currentMessages, apiKey, adapterOptions, {
+              client.createRequest(target, currentMessages, apiKey, adapterOptions, {
                 signal: callSignal
               }),
             callSignal,
             () => abortError('Aborted while the continuation request was built')
           );
           const res = await inCallContext(callTelemetry, () =>
-            client._connect(currentRequest, callSignal, model)
+            client._connect(currentRequest, callSignal, target)
           );
           if (!res || res.ok === false || (typeof res.status === 'number' && res.status >= 400)) {
             throw await client._httpError(res, model, language, currentRequest, telemetry);
@@ -1903,8 +2071,12 @@ export class LLMClient {
         }
       } catch (rawErr) {
         failure = toLLMError(rawErr, errCtx());
+        const reason = route && endpointFailureOf(failure, callSignal?.aborted);
+        if (reason) route.failed(reason);
         throw failure;
       } finally {
+        route?.release();
+        longPlace?.release();
         outputFilter?.close();
         // Requests before a `pause_turn` reported their own usage: it counts
         // however the call ends, a failed or stopped continuation included.
@@ -2051,6 +2223,12 @@ export class LLMClient {
     // A stream nobody iterates never reaches the `finally` above, and its span
     // would stay open forever. When it is collected, end the span as abandoned.
     if (callTelemetry) abandonedStreams.register(llmStream, callTelemetry, callTelemetry);
+    if (route) abandonedPlaces.register(llmStream, route);
+    if (longPlace) abandonedPlaces.register(llmStream, longPlace);
+    if (route || longPlace) {
+      if (callSignal?.aborted) releaseUnread();
+      else callSignal?.addEventListener('abort', releaseUnread, { once: true });
+    }
     return llmStream;
   }
 
@@ -2251,12 +2429,56 @@ export class LLMClient {
    */
   async _connect(request, callSignal, model) {
     const ms = this._connectTimeoutMsFor(model);
-    return throttledRun(model.id, () => {
+    return throttledRun(endpointThrottleId(model), () => {
       if (!Number.isFinite(ms) || ms <= 0) {
         return this.transport(request, { signal: callSignal, model });
       }
       return this._connectWithin(ms, request, callSignal, model);
     });
+  }
+
+  /**
+   * Read a response up to the start of its answer, so a call whose endpoint
+   * dies before the first token can still move to another one. Nothing read
+   * here is lost: `chunks` hands it out again before it reads on.
+   *
+   * @private
+   * @returns {Promise<{chunks: AsyncIterator}|{text: string}>}
+   */
+  async _readAnswerStart(response, { model, request, llmRequestId, stream, raceStreamIdle }) {
+    if (!stream) return { text: await response.text() };
+    const source = getAdapter(model.provider)
+      .parseResponseStream(response, { model, chatId: llmRequestId, request })
+      [Symbol.asyncIterator]();
+    const read = [];
+    try {
+      for (;;) {
+        // As in the stream itself, only a pause after the first chunk is timed.
+        const next = await (read.length ? raceStreamIdle(source.next()) : source.next());
+        if (!next.done && next.value?.error) {
+          // A server in trouble says so in the stream too, after an HTTP 200.
+          const err = streamErrorOf(normalizeChunk(next.value), model, next.value.errorStatus);
+          if (endpointFailureOf(err)) throw err;
+        }
+        read.push(next);
+        if (next.done || isAnswerStart(next.value)) break;
+      }
+    } catch (err) {
+      // Not awaited: a read that is still pending ends with the attempt's signal.
+      Promise.resolve(source.return?.()).catch(() => {});
+      try {
+        clearStreamingState(model.provider, llmRequestId);
+      } catch {
+        /* providers without converter state */
+      }
+      throw err;
+    }
+    return {
+      chunks: {
+        next: () => (read.length ? Promise.resolve(read.shift()) : source.next()),
+        return: () => source.return?.()
+      }
+    };
   }
 
   /** `_connect`'s timed inner half; runs inside the throttle slot. */
@@ -2525,6 +2747,7 @@ export class LLMClient {
       model: model.id,
       provider: model.provider,
       modelId: model.modelId,
+      ...(model.endpoint ? { endpoint: describeEndpoint(model) } : {}),
       requestHash: hashPayload(request.body ?? {}),
       messagesHash,
       ...(contentHash ? { contentHash } : {}),
@@ -2689,6 +2912,9 @@ function inCallContext(callTelemetry, fn) {
 
 /** Ends the span of a stream that was dropped without being iterated (see execute()). */
 const abandonedStreams = new FinalizationRegistry(callTelemetry => callTelemetry.abandon());
+
+/** Gives back the places such a stream holds at its server. */
+const abandonedPlaces = new FinalizationRegistry(place => place.release());
 
 /** The quota service, loaded on first use (it reads config this module must not import early). */
 let quotaModule = null;

@@ -22,6 +22,7 @@
  * @module services/inference/appTurn
  */
 import crypto from 'node:crypto';
+import { splitProjectExcerpts } from '../../../shared/projectExcerpts.js';
 import { withAppPrompt } from '../chat/appPrompt.js';
 import { assembleTurn } from '../run/assemble/fromApp.js';
 import { requestRunContext } from '../run/principalResolver.js';
@@ -223,7 +224,8 @@ export async function prepareAppTurn({
     model: prep.model,
     label,
     format,
-    renderedContent: typeof renderedUser?.content === 'string' ? renderedUser.content : ''
+    // Without the project excerpts: they are found again on every turn, for whoever asks then.
+    renderedContent: splitProjectExcerpts(renderedUser).rest
   };
 }
 

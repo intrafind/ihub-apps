@@ -39,6 +39,7 @@
  */
 import { isLLMError, LLM_ERROR_CODES } from '../loop/contracts/errors.js';
 import { describeLlmFailure } from '../loop/llmFailureCause.js';
+import { modelUrl } from '../../../shared/modelEndpoints.js';
 import { isDnsFailure } from '../../utils/dnsGuard.js';
 
 /**
@@ -97,7 +98,10 @@ export function chatFailureCause(err, { model, keyless = false, revealEndpoint =
   if (CAUSELESS_CODES.has(err.code) || CAUSELESS_PROVIDER_CODES.has(err.providerCode)) {
     return null;
   }
-  const failure = describeLlmFailure(err, { url: model?.url, keyless });
+  const failure = describeLlmFailure(err, {
+    url: err.endpointUrl ?? modelUrl(model),
+    keyless
+  });
   if (!failure.messageKey || failure.messageKey === UNKNOWN_CAUSE) return null;
   return {
     failureCause: failure.messageKey,

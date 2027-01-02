@@ -59,6 +59,12 @@ export const CONTEXT_WINDOW_MIN = 1;
 export const CONTEXT_WINDOW_MAX = 10000000; // headroom for 1M+ context models
 
 /**
+ * Lowest `maxFileTokens` of a model. The part that is sent of a longer file can
+ * take about 10,000 tokens: a lower limit would save little.
+ */
+export const MAX_FILE_TOKENS_MIN = 20000;
+
+/**
  * Max output tokens validation
  * The provider response cap sent as max_tokens / maxOutputTokens.
  */

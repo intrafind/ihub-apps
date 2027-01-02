@@ -5,11 +5,13 @@ import { z } from 'zod';
 import {
   CONTEXT_WINDOW_MIN,
   CONTEXT_WINDOW_MAX,
+  MAX_FILE_TOKENS_MIN,
   MAX_OUTPUT_TOKENS_MIN,
   MAX_OUTPUT_TOKENS_MAX,
   MODEL_ID_PATTERN
 } from '../../shared/validationPatterns.js';
 import { TOOL_SUPPORT, TOOL_SUPPORT_VALUES } from '../../shared/modelCapabilities.js';
+import { hasEndpoints, MAX_MODEL_ENDPOINTS } from '../../shared/modelEndpoints.js';
 import { MODEL_SUB_AGENT_SETTINGS } from '../../shared/delegationLevels.js';
 import { usageLimitBucketSchema } from './common.js';
 import {
@@ -77,7 +79,11 @@ const thinkingSchema = z
     // vLLM only: the budget as a number, instead of the level's. Setting it
     // turns `tokenBudget` on. Capped at 75% of `max_tokens` either way, so an
     // answer has room.
-    budgetTokens: z.number().int().positive().optional()
+    budgetTokens: z.number().int().positive().optional(),
+    // vLLM (provider "local") only: with thinking off, send
+    // `preserve_thinking: true`, so Qwen3.6's chat template writes an earlier
+    // answer the way it was generated and vLLM's prefix cache covers it.
+    preserveThinking: z.boolean().optional()
   })
   .strict();
 
@@ -262,6 +268,37 @@ const ttsSchema = z
   })
   .strict();
 
+// One of several servers behind one model (one vLLM per GPU). `modelId` (a server
+// may serve the model under another name), `concurrency` and `apiKey` fall back to
+// the model's own.
+const modelEndpointSchema = z
+  .object({
+    url: z
+      .string()
+      .refine(
+        val => val.includes('${') || val.startsWith('http://') || val.startsWith('https://'),
+        'Endpoint URL must be an http(s) URL or an environment variable reference'
+      ),
+    modelId: z.string().min(1, 'Model ID cannot be empty').optional(),
+    concurrency: z
+      .number()
+      .int()
+      .min(1, 'Concurrency must be at least 1')
+      .max(100, 'Concurrency cannot exceed 100')
+      .optional(),
+    apiKey: z.string().optional() // Encrypted like the model's key
+  })
+  .strict();
+
+/** The `endpoints` of a model: each address once. Instead of `url`, never beside it. */
+export const modelEndpointsSchema = z
+  .array(modelEndpointSchema)
+  .min(1)
+  .max(MAX_MODEL_ENDPOINTS)
+  .refine(list => new Set(list.map(({ url }) => url)).size === list.length, {
+    message: 'Each endpoint URL can be listed only once'
+  });
+
 const baseModelConfigSchema = z
   .object({
     // Required fields
@@ -289,6 +326,9 @@ const baseModelConfigSchema = z
         'URL must be a valid URI format or environment variable reference'
       )
       .optional(),
+    // Several servers with the same weights instead of one `url`: iHub spreads the
+    // chats over them and keeps each chat on one (services/loop/endpointRoute.js).
+    endpoints: modelEndpointsSchema.optional(),
     provider: z.enum(
       [
         'openai',
@@ -436,6 +476,22 @@ const baseModelConfigSchema = z
     // app's level. It never raises a level (`shared/delegationLevels.js`).
     subAgents: z.enum(MODEL_SUB_AGENT_SETTINGS).optional(),
     supportsUsageTracking: z.boolean().optional(),
+    // vLLM (provider "local") only: send a `priority`, so short prompts overtake
+    // very long ones while the server is full. Opt-in because vLLM answers 400
+    // to it unless it runs with `--scheduling-policy priority`.
+    shortPromptsFirst: z.boolean().optional(),
+    // Your own model server: a prompt of 40,000 tokens or more waits in iHub until
+    // the one before it is answered (services/loop/longPrompts.js).
+    oneLongPromptAtATime: z.boolean().optional(),
+    // The longest uploaded file the model gets as a whole, in tokens. A longer one is
+    // sent in part, and the model reads the rest with a tool
+    // (services/chatFiles/longFileLimit.js). Empty: every file is sent whole.
+    maxFileTokens: z
+      .number()
+      .int()
+      .min(MAX_FILE_TOKENS_MIN, `Longest file must be at least ${MAX_FILE_TOKENS_MIN} tokens`)
+      .nullable()
+      .optional(),
     // Per-user token budget of this model per reset window — the ceiling
     // groups and users can only lower (services/quota/limitResolver.js).
     usageLimits: usageLimitBucketSchema.optional(),
@@ -537,8 +593,25 @@ export const modelConfigSchema = baseModelConfigSchema.superRefine((data, ctx) =
       path: ['tts']
     });
   }
+  if (hasEndpoints(data)) {
+    const issue = endpointsIssue(data);
+    if (issue) ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue, path: ['endpoints'] });
+  }
   refineEntityModel(data, ctx);
 });
+
+/**
+ * Why a model cannot have the `endpoints` it lists, or null when it can.
+ *
+ * @param {Object} model - A model with `endpoints`
+ * @returns {string|null}
+ */
+export function endpointsIssue(model) {
+  if (model.url) return 'A model has either a "url" or "endpoints", not both';
+  if ((model.modelType || 'chat') !== 'chat') return 'Only a chat model can have "endpoints"';
+  if (model.provider === 'bedrock') return 'A Bedrock model has no "endpoints"';
+  return null;
+}
 
 /** An entity model needs an entity provider and its settings; no other model has either. */
 function refineEntityModel(data, ctx) {

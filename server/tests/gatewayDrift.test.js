@@ -253,3 +253,15 @@ test('a clone of an imported model is reported on its own', () => {
     ]
   );
 });
+
+test('a hand-made model on several servers counts for each of them', () => {
+  const entry = listed(CHAT);
+  const { providerId: _none, url: _url, ...byHand } = imported(CHAT, { id: 'by-hand' });
+  const items = computeGatewayDrift({
+    provider,
+    models: [{ ...byHand, endpoints: [{ url: 'http://gpu-1/v1' }, { url: entry.url }] }],
+    entries: [entry],
+    modelsUrl: MODELS_URL
+  });
+  assert.deepEqual(items, []);
+});

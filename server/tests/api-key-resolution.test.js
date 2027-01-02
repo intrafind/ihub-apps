@@ -20,6 +20,7 @@
  * Native ESM: run with `node --experimental-vm-modules` (the test scripts do).
  */
 import { jest } from '@jest/globals';
+import http from 'node:http';
 import request from 'supertest';
 import express from 'express';
 
@@ -27,6 +28,7 @@ import express from 'express';
 delete process.env.OPENAI_API_KEY;
 delete process.env.LOCAL_API_KEY;
 delete process.env.DEFAULT_API_KEY;
+delete process.env.MISTRAL_API_KEY;
 process.env.GATEWAY_API_KEY = 'gateway-env-key';
 process.env.ANTHROPIC_API_KEY = 'sk-ant-env';
 
@@ -139,6 +141,8 @@ const { default: registerAdminProvidersRoutes } = await import('../routes/admin/
 const { resolveModelApiKey, getApiKeyForModel } = await import('../utils.js');
 const { default: ApiKeyVerifier } = await import('../utils/ApiKeyVerifier.js');
 const { default: logger } = await import('../utils/logger.js');
+const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { default: llmClient } = await import('../services/loop/LLMClient.js');
 const { allowsMissingApiKey } = await import('../../shared/llmProviders.js');
 const { default: VLLMAdapter } = await import('../adapters/vllm.js');
 const { default: AnthropicAdapter } = await import('../adapters/anthropic.js');
@@ -147,6 +151,7 @@ const app = express();
 app.use(express.json());
 registerAdminModelsRoutes(app);
 registerAdminProvidersRoutes(app);
+app.use(errorHandler);
 
 beforeEach(reset);
 
@@ -505,5 +510,97 @@ describe('request headers', () => {
       {}
     );
     expect(req.headers['x-api-key']).toBe('sk-ant');
+  });
+});
+
+describe('a model on several servers', () => {
+  const url = 'https://api.mistral.ai/v1/chat/completions';
+  const several = endpoints => ({ id: 'several', provider: 'mistral', endpoints });
+  const verifier = new ApiKeyVerifier();
+
+  it('passes with a key at a server only, and does not hand that key out', async () => {
+    const model = several([{ url, apiKey: 'enc:sk-one' }]);
+    expect(await verifier.verifyApiKey(model)).toEqual({ success: true, apiKey: null });
+    expect((await verifier.validateEnabledModelsApiKeys([{ ...model, enabled: true }])).valid).toBe(
+      true
+    );
+  });
+
+  it('fails without any key, and the start-up check names a server without one', async () => {
+    expect((await verifier.verifyApiKey(several([{ url }]))).success).toBe(false);
+    const model = {
+      ...several([{ url, apiKey: 'enc:sk-one' }, { url: `${url}/2` }]),
+      enabled: true
+    };
+    expect(await verifier.validateEnabledModelsApiKeys([model])).toMatchObject({
+      valid: false,
+      missing: { mistral: ['several'] }
+    });
+    addModel(model);
+    const { body } = await request(app).get('/api/admin/models/_key-status');
+    expect(body.items).toEqual([expect.objectContaining({ id: 'several', state: 'missing' })]);
+  });
+
+  describe('that run here', () => {
+    const servers = [];
+    let urls;
+    beforeAll(async () => {
+      // The configuration of these is not part of the mocked cache.
+      Object.assign(llmClient, {
+        contentGuardrails: null,
+        guardrail: null,
+        quota: null,
+        usage: null
+      });
+      for (const refuses of [false, true]) {
+        const server = http.createServer((req, res) => {
+          const ok = req.method === 'GET' || !refuses;
+          res.writeHead(ok ? 200 : 401, { 'Content-Type': 'application/json' });
+          if (req.method === 'GET') return res.end('{"object":"list","data":[{"id":"m"}]}');
+          const message = { role: 'assistant', content: 'hi' };
+          return res.end(
+            JSON.stringify(ok ? { choices: [{ message, finish_reason: 'stop' }] } : { error: {} })
+          );
+        });
+        await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+        servers.push(server);
+      }
+      urls = servers.map(server => `http://127.0.0.1:${server.address().port}/v1/chat/completions`);
+    });
+    afterAll(() => Promise.all(servers.map(server => new Promise(done => server.close(done)))));
+
+    const testModel = async endpoints => {
+      addModel({ id: 'gpus', provider: 'openai', endpoints });
+      return (await request(app).post('/api/admin/models/gpus/_test')).body;
+    };
+
+    it('the test says that the key of the failing server was refused, and names it', async () => {
+      const body = await testModel([{ url: urls[0] }, { url: urls[1], apiKey: 'enc:sk-old' }]);
+      expect(body.details).toMatchObject({
+        messageKey: 'authenticationFailed',
+        host: new URL(urls[1]).host
+      });
+    });
+
+    it('the test names the server whose stored key cannot be read', async () => {
+      const body = await testModel([{ url: urls[0] }, { url: urls[1], apiKey: 'enc:bad-1' }]);
+      expect(body.details).toMatchObject({
+        messageKey: 'apiKeyUndecryptable',
+        host: new URL(urls[1]).host
+      });
+    });
+
+    it('is found again when the models of any of its servers are listed', async () => {
+      addModel({
+        id: 'gpus',
+        modelId: 'another-name',
+        provider: 'openai',
+        endpoints: [{ url: urls[0] }, { url: urls[1], modelId: 'm' }]
+      });
+      const { body } = await request(app)
+        .post('/api/admin/models/_discover')
+        .send({ url: urls[1], provider: 'openai' });
+      expect(body.models).toEqual([expect.objectContaining({ id: 'm', existingModelId: 'gpus' })]);
+    });
   });
 });

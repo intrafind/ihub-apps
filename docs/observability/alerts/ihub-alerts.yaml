@@ -64,6 +64,15 @@ groups:
           description: >-
             Another model took over, was offered, or none could (failover_outcome). Check the
             model's provider; an open circuit (ihub_model_circuit_open) means it is skipped now.
+      - alert: IHubModelEndpointDown
+        expr: sum by (job, gen_ai_request_model, model_endpoint) (increase(ihub_model_endpoint_down_marks_total[20m])) > 1.5
+        labels: { severity: warning }
+        annotations:
+          summary: 'Server {{ $labels.model_endpoint }} of model {{ $labels.gen_ai_request_model }} keeps failing'
+          description: >-
+            Marked as down at least twice in 20 minutes. A server that stays down is tried again, and
+            marked again, every 5 minutes at most. The other servers of the model take its calls. The number is the position in the
+            model's list of servers, starting at 0.
       - alert: IHubTimeToFirstChunkSlow
         expr: |
           histogram_quantile(0.95, sum by (le, job, server_address)

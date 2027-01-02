@@ -11,8 +11,13 @@
  * `<content type="document" …>…</content>` block. Those blocks are the
  * `attachments` part; the rest of the last user message is `userMessage`.
  *
+ * The project excerpts a user message can start with (`shared/projectExcerpts.js`)
+ * are not the person's words and no file of theirs: they stay in the
+ * `systemPrompt` part, where they are when they stand in the system prompt.
+ *
  * @module services/guardrails/messageParts
  */
+import { splitProjectExcerpts } from '../../../shared/projectExcerpts.js';
 
 /** A rendered document block, from its opening tag to its closing tag. */
 const OPEN_TAG = '<content';
@@ -103,7 +108,8 @@ export function partsFromMessages(messages) {
   const history = [];
   let current = { userMessage: '', attachments: '' };
   messages.forEach((message, index) => {
-    const text = textOf(message?.content);
+    const { excerpts, rest: text } = splitProjectExcerpts(message, textOf(message?.content));
+    if (excerpts) system.push(excerpts);
     if (!text) return;
     if (message.role === 'system') system.push(text);
     else if (index === lastUser) current = splitUserMessage(text);

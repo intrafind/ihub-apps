@@ -31,6 +31,7 @@ import { isEuAiActEnabled } from '../../euAiAct/conformity.js';
 import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
 import { inspectModelApiKey } from '../../../utils.js';
+import { primaryEndpointModel } from '../../../../shared/modelEndpoints.js';
 import { recordWatermarkDetection } from '../../../telemetry/metrics.js';
 import { callGatewayDetector, callModelDetector } from './DetectorClient.js';
 import { watermarkSettings } from './watermarkSettings.js';
@@ -144,7 +145,8 @@ function keySourceOf(model) {
  *
  * @param {Object} model
  */
-export function detectorConfigOf(model) {
+export function detectorConfigOf(configured) {
+  const model = primaryEndpointModel(configured);
   const marking = model?.contentMarking?.text;
   if (marking?.by !== 'ihub') return null;
   const base = {
@@ -419,7 +421,7 @@ export async function modelDetectorApiKey(detector) {
   // Read the model again: its URL may have changed since the detector list was
   // built, and the key goes only to the origin the model uses now.
   const models = configCache.getModels(true)?.data || [];
-  const model = models.find(item => item.id === detector.modelId);
+  const model = primaryEndpointModel(models.find(item => item.id === detector.modelId));
   if (!model || !sameOrigin(detector.detectorUrl, model.url)) return null;
   return inspectModelApiKey(model, { quiet: true }).apiKey;
 }

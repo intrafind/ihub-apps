@@ -16,6 +16,7 @@ import { applySystemCaDefault } from './utils/systemCa.js';
 // bus. Imported here so the primary always registers them; a worker asking a
 // primary that never loaded one would wait for an answer that never comes.
 import './requestThrottler.js';
+import './services/loop/endpointLoad.js';
 import './utils/clusterRateLimitStore.js';
 import './utils/loginLockout.js';
 import './services/quota/QuotaLedger.js';

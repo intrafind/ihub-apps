@@ -85,6 +85,67 @@ export function resolveThinkingTokenBudget(model, level, maxTokens) {
   return Math.min(wanted, ceiling);
 }
 
+/**
+ * Whether a request asks the chat template to keep the (empty) thinking block
+ * of earlier answers, `preserve_thinking: true`.
+ *
+ * With thinking off, Qwen3.6's template starts the answer with an empty
+ * `<think></think>` and leaves it out when the same answer is part of the
+ * history. The next turn's prompt then differs from what vLLM has cached from
+ * the start of the last answer on, and that part is read again. Opt-in
+ * (`thinking.preserveThinking`): another model's template may not know the
+ * argument, or may mean something else by it. With thinking on nothing is
+ * sent: iHub does not send the reasoning of earlier answers back, so an empty
+ * block would not match either.
+ *
+ * @param {Object} model - Model config
+ * @param {Object} kwargs - `chat_template_kwargs` of the request so far
+ * @returns {boolean}
+ */
+function keepsEmptyThinking(model, kwargs) {
+  if (model.thinking?.preserveThinking !== true || kwargs.preserve_thinking !== undefined) {
+    return false;
+  }
+  const values = Object.values(kwargs);
+  return (
+    kwargs.enable_thinking === false ||
+    kwargs.thinking === false ||
+    (values.length === 1 && values[0] === false)
+  );
+}
+
+// How long a prompt lets later, shorter ones pass, in ms per token: about 2.5 s
+// for 10,000 tokens and 30 s for 120,000. It is roughly the time one card needs
+// to read the prompt, so a long one waits a while but never forever.
+const WAIT_MS_PER_TOKEN = 0.25;
+const CHARS_PER_TOKEN = 4;
+
+/**
+ * The scheduling priority of a request, for `shortPromptsFirst`.
+ *
+ * vLLM takes requests in the order they arrive and admits one only when its
+ * whole prompt fits into the free cache. One 120,000-token file then holds up
+ * every short question behind it. Started with `--scheduling-policy priority`,
+ * vLLM orders by this number instead, smallest first. The number is the arrival
+ * time plus a wait that grows with the prompt, so that short prompts overtake
+ * long ones, and a long one keeps its place against whatever arrives later than
+ * its wait.
+ *
+ * @param {Array<Object>} messages - Formatted messages of the request
+ * @param {number} [now] - Arrival time in ms
+ * @returns {number} Integer priority
+ */
+export function shortFirstPriority(messages, now = Date.now()) {
+  let chars = 0;
+  for (const { content } of messages) {
+    if (typeof content === 'string') chars += content.length;
+    else if (Array.isArray(content)) {
+      for (const part of content) if (typeof part?.text === 'string') chars += part.text.length;
+    }
+  }
+  return Math.round(now + (chars / CHARS_PER_TOKEN) * WAIT_MS_PER_TOKEN);
+}
+
 class VLLMAdapterClass extends BaseAdapter {
   /**
    * Format messages for vLLM API (same as OpenAI, including audio support —
@@ -117,6 +178,9 @@ class VLLMAdapterClass extends BaseAdapter {
     if (sampling.temperature !== undefined) body.temperature = sampling.temperature;
     if (sampling.topP !== undefined) body.top_p = sampling.topP;
     if (sampling.topK !== undefined) body.top_k = sampling.topK;
+    // Opt-in: vLLM answers 400 to a priority unless it was started with
+    // `--scheduling-policy priority`.
+    if (model.shortPromptsFirst === true) body.priority = shortFirstPriority(formattedMessages);
     // iHub's own text watermark (#3331): decided from the model config alone.
     const marking = this.applyTextWatermark(body, model, options, sampling);
 
@@ -148,6 +212,9 @@ class VLLMAdapterClass extends BaseAdapter {
         }
       } else {
         chatTemplateKwargs = { enable_thinking: thinkingEnabled };
+      }
+      if (keepsEmptyThinking(model, chatTemplateKwargs)) {
+        chatTemplateKwargs.preserve_thinking = true;
       }
       if (Object.keys(chatTemplateKwargs).length > 0) {
         body.chat_template_kwargs = chatTemplateKwargs;

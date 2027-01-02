@@ -21,7 +21,7 @@ import { questionsFor } from '../lib/fixtures.mjs';
 export default async function projectChat(ctx) {
   const s = ctx.config.scenarios.projectChat;
   const { own, shared } = ctx.projects;
-  let pool = Math.random() < s.preferShared ? shared : own;
+  let pool = ctx.random() < s.preferShared ? shared : own;
   if (pool.length === 0) pool = own.length ? own : shared;
   if (pool.length === 0) {
     const err = new Error('no LT-chat project visible to this user — run setup.mjs first');
@@ -29,7 +29,7 @@ export default async function projectChat(ctx) {
     throw err;
   }
   const hot =
-    pool === shared && Math.random() < (s.hotShare || 0)
+    pool === shared && ctx.random() < (s.hotShare || 0)
       ? shared.find(p => / shared-1$/.test(p.name))
       : null;
   const project = hot || ctx.pick(pool);

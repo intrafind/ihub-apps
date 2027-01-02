@@ -181,7 +181,10 @@ for (const g of flags['skip-models'] ? [] : cfg.setup.gpus) {
     // Without it iHub never sends `enable_thinking`, so LT_THINKING has no effect
     // and the chat template's default applies. With it, thinking is on
     // unless a turn sends thinkingEnabled=false (LT_THINKING=off).
-    thinking: { enabled: true },
+    thinking: { enabled: true, preserveThinking: g.preserveThinking === true },
+    ...(g.shortPromptsFirst === true ? { shortPromptsFirst: true } : {}),
+    ...(g.oneLongPromptAtATime === true ? { oneLongPromptAtATime: true } : {}),
+    ...(g.maxFileTokens ? { maxFileTokens: g.maxFileTokens } : {}),
     enabled: true,
     ...(g.apiKey ? { apiKey: g.apiKey } : {})
   });

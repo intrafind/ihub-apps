@@ -16,6 +16,8 @@
  * models carry `providerId`. One key on the provider then serves all of them.
  */
 
+import { modelUrl } from './modelEndpoints.js';
+
 /**
  * Provider entries named after an API type. They are never deleted, and their
  * API type is their id.
@@ -230,11 +232,11 @@ export function allowsMissingApiKey(model, providerEntry) {
   if (isGatewayProvider(providerEntry)) return true;
   if (providerEntry?.requiresApiKey === false) return true;
   if (model.provider === 'local') return true;
-  if (model.provider !== 'openai' || model.providerId || typeof model.url !== 'string') {
+  if (model.provider !== 'openai' || model.providerId || typeof modelUrl(model) !== 'string') {
     return false;
   }
   try {
-    const { hostname } = new URL(model.url);
+    const { hostname } = new URL(modelUrl(model));
     return Boolean(hostname) && !KEY_REQUIRED_HOSTS.includes(hostname.toLowerCase());
   } catch {
     return false;

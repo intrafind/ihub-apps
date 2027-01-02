@@ -31,7 +31,7 @@ import {
   supportsPromptCaching
 } from '../../../../../shared/promptCaching.js';
 import { DEFAULT_MAX_OUTPUT_TOKENS } from '../../../../../shared/outputTokens.js';
-import { MODEL_ID_PATTERN } from '../../../../../shared/validationPatterns.js';
+import { MAX_FILE_TOKENS_MIN, MODEL_ID_PATTERN } from '../../../../../shared/validationPatterns.js';
 import {
   findModelProvider,
   isCustomLlmProvider,
@@ -54,6 +54,9 @@ import {
 } from '../../../../../shared/guardrails/entityModels.js';
 import { CHECKBOX_CLASS, INPUT_CLASS, MONO_INPUT_CLASS } from './formStyles';
 import { urlForProvider } from '../utils/modelEndpointUrl';
+import { canHaveEndpoints, endpointErrors, endpointLabels } from '../utils/modelEndpoints';
+import { hasEndpoints, modelUrl } from '../../../../../shared/modelEndpoints.js';
+import ModelEndpointsField from './ModelEndpointsField';
 
 /** English fallbacks for the tool calling dropdown (`admin.models.toolSupport.*`). */
 const TOOL_SUPPORT_LABELS = {
@@ -317,7 +320,9 @@ export function modelFieldErrors(formModel, schema, t, { isNewModel, takenIds })
   // Bedrock builds its URL; an entity model whose files run in iHub has none.
   const needsUrl =
     model.provider !== 'bedrock' && !(model.modelType === 'entities' && model.provider === 'onnx');
-  if (!errors.url && needsUrl && isBlank(model.url)) {
+  if (model.endpoints) {
+    Object.assign(errors, endpointErrors(model.endpoints, t));
+  } else if (!errors.url && needsUrl && isBlank(model.url)) {
     errors.url = t(FIELD_KEYS.urlRequired);
   }
   // Checked with or without the schema: a model ID with an uppercase letter
@@ -329,6 +334,16 @@ export function modelFieldErrors(formModel, schema, t, { isNewModel, takenIds })
     errors.id = t(FIELD_KEYS.idTaken);
   }
   return errors;
+}
+
+/** The address, or the addresses, of a model after its provider changed. */
+function addressesForProvider(model, provider) {
+  if (!hasEndpoints(model)) return { url: urlForProvider(model.url, provider) };
+  const endpoints = model.endpoints.map(endpoint => ({
+    ...endpoint,
+    url: urlForProvider(endpoint.url, provider)
+  }));
+  return { endpoints };
 }
 
 /** Strips trailing slashes with a loop instead of /\/+$/: no backtracking regex. */
@@ -498,12 +513,12 @@ function ModelFormEditor({
         ...data,
         providerId: custom.id,
         provider: custom.apiType,
-        url: urlForProvider(data.url, custom.apiType)
+        ...addressesForProvider(data, custom.apiType)
       });
       return;
     }
     const { providerId: _unlinked, ...rest } = data;
-    const next = { ...rest, provider: value, url: urlForProvider(data.url, value) };
+    const next = { ...rest, provider: value, ...addressesForProvider(data, value) };
     // An analyzer names its entity types itself: start from those for names and places.
     if (value === 'presidio' && !Object.keys(data.entities?.kinds || {}).length) {
       next.entities = { ...data.entities, kinds: { ...PRESIDIO_DEFAULT_KINDS } };
@@ -636,6 +651,8 @@ function ModelFormEditor({
   const isEntities = data.modelType === 'entities';
   // Model files that run in iHub: no URL, no key, no remote model name.
   const runsInIhub = isEntities && data.provider === 'onnx';
+  // A model that cannot have several servers any more needs its one URL again.
+  const showsEndpoints = hasEndpoints(data) && canHaveEndpoints(data);
   // A Presidio analyzer serves no models by name.
   const isAnalyzer = isEntities && data.provider === 'presidio';
   // Chat-only settings (context window, reasoning, …) mean nothing to a model
@@ -776,9 +793,11 @@ function ModelFormEditor({
     url: t('admin.models.fields.url', 'URL'),
     contextWindow: t('admin.models.fields.contextWindow', 'Context Window'),
     maxOutputTokens: t('admin.models.fields.maxOutputTokens', 'Max Output Tokens'),
+    maxFileTokens: t('admin.models.fields.maxFileTokens', 'Longest file (tokens)'),
     'sampling.temperature': t('admin.models.fields.samplingTemperature', 'Temperature'),
     'sampling.topP': t('admin.models.fields.samplingTopP', 'Top P'),
-    'sampling.topK': t('admin.models.fields.samplingTopK', 'Top K')
+    'sampling.topK': t('admin.models.fields.samplingTopK', 'Top K'),
+    ...endpointLabels(data.endpoints, t)
   };
 
   // Optional sampling overrides; the bounds mirror the model schema. The
@@ -1044,7 +1063,7 @@ function ModelFormEditor({
                 Bedrock builds its endpoint URL from `region` + `modelId` at request time, so
                 a URL field would only confuse admins. Hide the field entirely for Bedrock.
               */}
-                {data.provider !== 'bedrock' && !runsInIhub && (
+                {data.provider !== 'bedrock' && !runsInIhub && !showsEndpoints && (
                   <div className="col-span-6">
                     <label
                       htmlFor="url"
@@ -1124,6 +1143,10 @@ function ModelFormEditor({
                       </p>
                     )}
                   </div>
+                )}
+
+                {canHaveEndpoints(data) && (
+                  <ModelEndpointsField model={data} errors={errors} onChange={onChange} />
                 )}
 
                 {isTts && (
@@ -1420,9 +1443,48 @@ function ModelFormEditor({
                       {errors.maxOutputTokens && (
                         <p
                           id={fieldErrorId('maxOutputTokens')}
-                          className="mt-2 text-sm text-red-600 dark:text-red-400"
+                          className="mt-2 text-sm text-danger"
                         >
                           {errors.maxOutputTokens}
+                        </p>
+                      )}
+                    </div>
+                    <div className="col-span-6 sm:col-span-2">
+                      <label
+                        htmlFor="maxFileTokens"
+                        className="block text-sm font-medium text-admin-fg-body dark:text-admin-fg-body-dark"
+                      >
+                        {t('admin.models.fields.maxFileTokens', 'Longest file (tokens)')}
+                      </label>
+                      <input
+                        type="number"
+                        name="maxFileTokens"
+                        id="maxFileTokens"
+                        {...fieldErrorAttributes(
+                          'maxFileTokens',
+                          errors.maxFileTokens,
+                          'maxFileTokens-help'
+                        )}
+                        value={data.maxFileTokens ?? ''}
+                        onChange={handleInputChange}
+                        min={MAX_FILE_TOKENS_MIN}
+                        className={`${INPUT_CLASS} mt-1 block ${
+                          errors.maxFileTokens ? 'border-danger' : ''
+                        }`}
+                        placeholder={t('admin.models.placeholders.maxFileTokens', 'No limit')}
+                      />
+                      <p
+                        id="maxFileTokens-help"
+                        className="mt-1 text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                      >
+                        {t(
+                          'admin.models.hints.maxFileTokens',
+                          'A longer file is sent in part: its beginning, its outline and the paragraphs that match the question. The model can read more. Leaves room for more users, but answers about such a file can miss something. One page is about 500 tokens.'
+                        )}
+                      </p>
+                      {errors.maxFileTokens && (
+                        <p id={fieldErrorId('maxFileTokens')} className="mt-2 text-sm text-danger">
+                          {errors.maxFileTokens}
                         </p>
                       )}
                     </div>
@@ -1659,6 +1721,73 @@ function ModelFormEditor({
                             </div>
                           </div>
                         </>
+                      )}
+                      {isChat && data.provider === 'local' && (
+                        <div className="flex items-start">
+                          <div className="flex items-center h-5">
+                            <input
+                              id="shortPromptsFirst"
+                              name="shortPromptsFirst"
+                              type="checkbox"
+                              checked={data.shortPromptsFirst === true}
+                              onChange={handleInputChange}
+                              aria-describedby="shortPromptsFirst-help"
+                              className={CHECKBOX_CLASS}
+                            />
+                          </div>
+                          <div className="ml-3 text-sm">
+                            <label
+                              htmlFor="shortPromptsFirst"
+                              className="font-medium text-admin-fg-body dark:text-admin-fg-body-dark"
+                            >
+                              {t('admin.models.fields.shortPromptsFirst', 'Short questions first')}
+                            </label>
+                            <p
+                              id="shortPromptsFirst-help"
+                              className="text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                            >
+                              {t(
+                                'admin.models.hints.shortPromptsFirst',
+                                'While the server is busy, short questions overtake those with very long files. Only for vLLM started with --scheduling-policy priority; otherwise every request fails.'
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                      {isChat && isVllmProvider && (
+                        <div className="flex items-start">
+                          <div className="flex items-center h-5">
+                            <input
+                              id="oneLongPromptAtATime"
+                              name="oneLongPromptAtATime"
+                              type="checkbox"
+                              checked={data.oneLongPromptAtATime === true}
+                              onChange={handleInputChange}
+                              aria-describedby="oneLongPromptAtATime-help"
+                              className={CHECKBOX_CLASS}
+                            />
+                          </div>
+                          <div className="ml-3 text-sm">
+                            <label
+                              htmlFor="oneLongPromptAtATime"
+                              className="font-medium text-admin-fg-body dark:text-admin-fg-body-dark"
+                            >
+                              {t(
+                                'admin.models.fields.oneLongPromptAtATime',
+                                'One very long file at a time'
+                              )}
+                            </label>
+                            <p
+                              id="oneLongPromptAtATime-help"
+                              className="text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                            >
+                              {t(
+                                'admin.models.hints.oneLongPromptAtATime',
+                                'Only one file or prompt of about 40,000 tokens or more is answered at a time on each server; the next one waits. Short questions stay fast, but a very long file can wait a minute or more when others are ahead of it.'
+                              )}
+                            </p>
+                          </div>
+                        </div>
                       )}
                       {isChat && (
                         <div className="flex items-start">
@@ -1985,7 +2114,7 @@ function ModelFormEditor({
                                 maxLength={500}
                                 value={data.contentMarking?.text?.detectorUrl ?? ''}
                                 onChange={e => handleMarkingChange('detectorUrl', e.target.value)}
-                                placeholder={derivedDetectorUrl(data.url)}
+                                placeholder={derivedDetectorUrl(modelUrl(data))}
                                 aria-describedby="contentMarking.text.detectorUrl-help"
                                 className={`${INPUT_CLASS} mt-1`}
                               />
@@ -2240,6 +2369,39 @@ function ModelFormEditor({
                                     {t(
                                       'admin.models.hints.thinkingTokenBudget',
                                       'Sends thinking_token_budget, so the model stops thinking and answers once the budget is spent. The vLLM server needs a reasoning parser with start and end markers (for example qwen3) or --reasoning-config; otherwise every request fails.'
+                                    )}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex items-start">
+                                <div className="flex items-center h-5">
+                                  <input
+                                    id="thinking.preserveThinking"
+                                    type="checkbox"
+                                    checked={data.thinking?.preserveThinking === true}
+                                    onChange={e =>
+                                      handleThinkingChange(
+                                        'preserveThinking',
+                                        e.target.checked || undefined
+                                      )
+                                    }
+                                    className={CHECKBOX_CLASS}
+                                  />
+                                </div>
+                                <div className="ml-3 text-sm">
+                                  <label
+                                    htmlFor="thinking.preserveThinking"
+                                    className="font-medium text-admin-fg-body dark:text-admin-fg-body-dark"
+                                  >
+                                    {t(
+                                      'admin.models.fields.thinkingPreserve',
+                                      'Reuse earlier answers from the prompt cache'
+                                    )}
+                                  </label>
+                                  <p className="text-admin-fg-muted dark:text-admin-fg-muted-dark">
+                                    {t(
+                                      'admin.models.hints.thinkingPreserve',
+                                      'For Qwen3.6 on vLLM. When thinking is off, sends preserve_thinking, so the last answer reads in the next turn as it was generated and vLLM does not process it again. Leave it off for models whose chat template does not know this argument.'
                                     )}
                                   </p>
                                 </div>

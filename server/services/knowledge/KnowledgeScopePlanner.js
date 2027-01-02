@@ -45,6 +45,12 @@
  * outline, not its first characters. Without a question (a workflow node, an
  * empty message) the plan is what it was before.
  *
+ * With `settings.excerpts.placement: "message"` those excerpts leave the system
+ * prompt: each question of the chat keeps its own next to it
+ * (`messageExcerpts.js`), so the prompt of a turn starts with the bytes of the
+ * turn before and a prompt cache holds. Only the question-based cut of the hard
+ * limit still changes the system prompt with the question.
+ *
  * A project whose usable documents could not all be loaded (a failed link,
  * an iFinder search without a configured query, a link its source cut at its
  * length limit) is `searched` as well: what did load is injected, the rest is
@@ -56,19 +62,28 @@
  * @module services/knowledge/KnowledgeScopePlanner
  */
 import { estimateTokens, estimateTokensMemo } from '../../../shared/tokenEstimator.js';
+import { recordExcerptTurn } from '../../telemetry/metrics.js';
 import { modelSupportsTools } from '../../../shared/modelCapabilities.js';
 import { selectContent } from '../../sources/documentRetrieval.js';
 import logger from '../../utils/logger.js';
-import { mayNameItems, projectReaderOnce } from '../projects/projectItemLinks.js';
+import { loadLinkedItem, mayNameItems, projectReaderOnce } from '../projects/projectItemLinks.js';
 import { neutralizeStructuralTags } from '../../../shared/promptContext.js';
 import { projectDescription, projectName } from '../projects/projectView.js';
 import { providerFor } from './registry.js';
 import configCache from '../../configCache.js';
 import projectActivityTracker from '../../telemetry/ProjectActivityTracker.js';
 import { isRefreshExpired } from '../projects/refreshTtl.js';
-import { projectSettings } from '../projects/projectSettings.js';
+import { DEFAULT_EXCERPT_SETTINGS, projectSettings } from '../projects/projectSettings.js';
 import { docOf } from './types.js';
 import { renderExcerptSection } from './corpusSearch.js';
+import {
+  MESSAGE_EXCERPTS_NOTE,
+  MESSAGE_EXCERPTS_NOTE_TOOLS,
+  PARTIAL_SECTIONS_NOTE,
+  PARTIAL_SECTIONS_NOTE_TOOLS,
+  renderMessageExcerpts,
+  selectMessageExcerpts
+} from './messageExcerpts.js';
 import { DEFAULT_KNOWLEDGE_MODE, KNOWLEDGE_MODES } from '../../../shared/knowledgeModes.js';
 
 export const CONTEXT_SHARE = 0.4;
@@ -87,9 +102,6 @@ const HARD_CONTEXT_SHARE = 0.75;
  * later project that fits in full is not starved by an earlier one that does not.
  */
 export const EXCERPT_SHARE = 0.5;
-
-/** Most excerpt sections one project asks its search for. */
-const EXCERPT_HITS = 12;
 
 /** Below this many tokens of room, a cut document keeps its start, not excerpts. */
 const MIN_EXCERPT_ROOM_TOKENS = 1500;
@@ -273,6 +285,126 @@ function pinnedFirst(docs) {
   return [...docs.filter(({ doc }) => doc.pinned), ...docs.filter(({ doc }) => !doc.pinned)];
 }
 
+/** The documents excerpts are taken from: every usable one that is not pinned. */
+function excerptDocIds(project, pinnedIds) {
+  const pinned = new Set(pinnedIds);
+  return (project.items || [])
+    .filter(item => (item.status === 'ready' || item.status === 'stale') && !pinned.has(item.id))
+    .map(item => item.id);
+}
+
+/**
+ * Whether what a project holds depends on the question: a saved iFinder search
+ * without a query of its own searches with the question. Its older questions
+ * would each cost a search in iFinder, and its text changes with every turn, so
+ * its excerpts stay in the system prompt. A link to such a search is one too.
+ *
+ * @param {Object} project
+ * @param {Object} user - The reader.
+ * @param {(projectId: string) => Promise<Object|null>} readProject - For the links.
+ * @returns {Promise<boolean>}
+ */
+async function heldByQuestion(project, user, readProject) {
+  const asks = item => item.kind === 'ifinder-query' && !item.ref?.query;
+  const items = project.items || [];
+  if (items.some(asks)) return true;
+  for (const item of items.filter(({ kind }) => kind === 'project-item')) {
+    try {
+      if (asks((await loadLinkedItem(project, item, user, { readProject })).item)) return true;
+    } catch {
+      // A link that cannot be read adds no text, whatever it points to.
+    }
+  }
+  return false;
+}
+
+/**
+ * What every question of the chat finds in a project, for excerpts next to the
+ * questions. Never throws, like {@link excerptsFor}: a search that fails leaves
+ * the turn without excerpts of the project.
+ *
+ * @returns {Promise<Array<Array<Object>|null>>} Per message of the chat.
+ */
+async function hitsPerQuestion(
+  provider,
+  project,
+  ctx,
+  { questions, roomTokens, pinnedIds, excerpts }
+) {
+  const none = questions.map(() => null);
+  const docIds = excerptDocIds(project, pinnedIds);
+  if (roomTokens <= 0 || !docIds.length) return none;
+  try {
+    const hits = await provider.searchMany(project, ctx, questions, {
+      limit: excerpts.maxSections,
+      minRelativeScore: excerpts.minRelativeScore,
+      passages: excerpts.unit === 'passage',
+      docIds,
+      budgetChars: roomTokens * 4,
+      sections: true
+    });
+    return questions.map((question, index) => (question ? hits[index] || [] : null));
+  } catch (error) {
+    logger.warn('Project excerpts could not be searched', {
+      component: 'KnowledgeScopePlanner',
+      projectId: project.id,
+      error: error.message
+    });
+    return none;
+  }
+}
+
+/** What the question of this turn, the last one, brought: the label of `ihub.knowledge.excerpt.turns`. */
+function excerptOutcome(selected, questions) {
+  const last = questions.findLastIndex(Boolean);
+  const entry = selected.messages[last];
+  // Seen on the turn the reset happens on; later turns find the same reset in the history.
+  if (selected.lastReset !== null && selected.lastReset === last) return 'reset';
+  if (entry?.fresh.length) return 'new';
+  return entry?.repeated.length ? 'repeated' : 'none';
+}
+
+/**
+ * Fill in the excerpts that go next to the questions, once everything else of
+ * the prompt is planned: they take what the hard limit leaves.
+ *
+ * @param {Array<{planned: Object, provider: Object, project: Object, roomTokens: number,
+ *   pinnedIds: string[]}>} pending - In scope order.
+ * @param {{questions: Array<string|null>, asked: Array<string|Object|null>, ctx: Object,
+ *   roomTokens: number, excerpts: Object}} options - `asked`: what is searched for, per message
+ * @returns {Promise<ReturnType<typeof selectMessageExcerpts>>}
+ */
+async function planMessageExcerpts(pending, { questions, asked, ctx, roomTokens, excerpts }) {
+  const sources = await Promise.all(
+    pending.map(async ({ planned, provider, project, roomTokens: own, pinnedIds }) => {
+      const room = Math.min(own, roomTokens);
+      return {
+        projectId: planned.id,
+        roomTokens: room,
+        hits: await hitsPerQuestion(
+          provider,
+          project,
+          { ...ctx, query: questions.findLast(Boolean) },
+          { questions: asked, roomTokens: room, pinnedIds, excerpts }
+        )
+      };
+    })
+  );
+  const selected = selectMessageExcerpts(sources, { roomTokens });
+  pending.forEach(({ planned }, index) => {
+    planned.messageExcerpts = selected.messages
+      .flatMap(message => message?.fresh || [])
+      .filter(part => part.at === index)
+      .reduce((sum, part) => ({ sections: sum.sections + 1, tokens: sum.tokens + part.tokens }), {
+        sections: 0,
+        tokens: 0
+      });
+    planned.tokens += planned.messageExcerpts.tokens;
+  });
+  recordExcerptTurn(excerptOutcome(selected, questions));
+  return selected;
+}
+
 /**
  * The sections of a project's unpinned documents that best match the question,
  * verbatim, one excerpt per document (the best document first), within
@@ -284,22 +416,34 @@ function pinnedFirst(docs) {
  * @param {Object} provider
  * @param {Object} project
  * @param {Object} ctx
- * @param {{question: string, roomTokens: number, loaded: Object, pinnedIds: string[]}} options
+ * @param {{question: string, roomTokens: number, loaded: Object, pinnedIds: string[],
+ *   excerpts: {maxSections: number, minRelativeScore: number}}} options
  * @returns {Promise<Array>} Injected entries, `excerpt: true`.
  */
-async function excerptsFor(provider, project, ctx, { question, roomTokens, loaded, pinnedIds }) {
+async function excerptsFor(
+  provider,
+  project,
+  ctx,
+  { question, focus, roomTokens, loaded, pinnedIds, excerpts }
+) {
   if (roomTokens <= 0) return [];
-  const pinned = new Set(pinnedIds);
-  const docIds = (project.items || [])
-    .filter(item => (item.status === 'ready' || item.status === 'stale') && !pinned.has(item.id))
-    .map(item => item.id);
+  const docIds = excerptDocIds(project, pinnedIds);
   if (!docIds.length) return [];
   let found;
   try {
     found = await provider.search(
       project,
       { ...ctx, query: question },
-      { query: question, limit: EXCERPT_HITS, docIds, budgetChars: roomTokens * 4, sections: true }
+      {
+        query: focus?.query || question,
+        context: focus?.context,
+        limit: excerpts.maxSections,
+        minRelativeScore: excerpts.minRelativeScore,
+        passages: excerpts.unit === 'passage',
+        docIds,
+        budgetChars: roomTokens * 4,
+        sections: true
+      }
     );
   } catch (error) {
     logger.warn('Project excerpts could not be searched', {
@@ -348,7 +492,7 @@ async function relevantExcerpts(
   provider,
   project,
   ctx,
-  { query, capabilities, injected, remaining, excerptRoom, loaded, pinnedIds }
+  { query, focus, capabilities, injected, remaining, excerptRoom, loaded, pinnedIds, excerpts }
 ) {
   if (!query || !capabilities.search) return [];
   const pinnedTokens = injected.reduce(
@@ -357,9 +501,11 @@ async function relevantExcerpts(
   );
   return excerptsFor(provider, project, ctx, {
     question: query,
+    focus,
     roomTokens: Math.min(remaining - pinnedTokens, excerptRoom),
     loaded,
-    pinnedIds
+    pinnedIds,
+    excerpts
   });
 }
 
@@ -402,23 +548,44 @@ async function fillCatalogs(pending, user) {
  * @param {string|null} [options.question] - What the turn asks (the user's latest
  *   message, `focusQueryFromMessages`); null when there is none. Decides which
  *   sections an `auto` project that does not fit injects, and what the hard limit keeps
+ * @param {Array<string|null>} [options.questions] - What each message of the chat asked
+ *   (`focusQueriesFromMessages`), by message index. With `settings.excerpts.placement`
+ *   `message` the excerpts of every question go into its message (`plan.messageExcerpts`,
+ *   rendered by {@link renderExcerptsOfMessage}); without the list they stay in the system prompt
+ * @param {Array<{query: string, context: string[]}|null>} [options.focuses] - The same per
+ *   message with the user's questions before it apart (`focusesFromMessages`), for
+ *   `settings.excerpts.unit` `passage`
  * @param {number} [options.budgetTokens] - The load-all budget, instead of
  *   {@link loadAllBudget}: a caller that spends more or less on a turn (a research
  *   depth) says so here
  * @returns {Promise<{projects: Array, budgetTokens: number, usedTokens: number, tools: boolean,
- *   toolless: boolean}>} `tools`: a project is left to the knowledge tools; `toolless`: the
+ *   toolless: boolean, messageExcerpts: Object|null}>} `tools`: a project is left to the knowledge tools; `toolless`: the
  *   model cannot call them
  */
 export async function planKnowledgeScope(
   scope,
-  { model, settings, ctx, question = null, budgetTokens: budgetOverride }
+  {
+    model,
+    settings,
+    ctx,
+    question = null,
+    questions = null,
+    focuses = null,
+    budgetTokens: budgetOverride
+  }
 ) {
   const budgetTokens =
     Number.isFinite(budgetOverride) && budgetOverride > 0
       ? Math.floor(budgetOverride)
       : loadAllBudget(model, settings);
   const query = typeof question === 'string' && question.trim() ? question.trim() : null;
+  const excerpts = settings?.excerpts || DEFAULT_EXCERPT_SETTINGS;
+  const passages = excerpts.unit === 'passage' && Array.isArray(focuses);
+  const focus = passages ? focuses.findLast(Boolean) || null : null;
+  const besideQuestions =
+    excerpts.placement === 'message' && Array.isArray(questions) && takesUserMessages(model);
   let excerptRoom = Math.floor(budgetTokens * EXCERPT_SHARE);
+  const readLinkedProject = projectReaderOnce();
   const limitTokens = hardLimit(model, settings);
   // A model that cannot be given tools cannot call the knowledge tools either.
   // A model that does not say (a bare test double, an unknown model) is taken to have them.
@@ -428,6 +595,8 @@ export async function planKnowledgeScope(
   const projects = [];
   // The planned projects whose catalog is filled in once the loop is done.
   const pendingCatalogs = [];
+  // The searched projects whose excerpts go next to the questions.
+  const pendingExcerpts = [];
   let tools = false;
   for (const entry of scope) {
     const { project } = entry;
@@ -497,6 +666,14 @@ export async function planKnowledgeScope(
     else if (knowledgeMode === 'tools') effective = 'searched';
     else effective = 'auto';
 
+    // Excerpts next to the questions are planned after the loop, so they change
+    // neither what a later project may load nor the document lists.
+    const inMessages =
+      besideQuestions &&
+      capabilities.search &&
+      typeof provider.searchMany === 'function' &&
+      !(await heldByQuestion(project, ctx.user, readLinkedProject));
+    let wantsExcerpts = false;
     let injected = [];
     let unavailable = [];
     let tokens = 0;
@@ -512,17 +689,22 @@ export async function planKnowledgeScope(
           injected = loaded.docs.filter(({ doc }) => doc.pinned);
           // The question's sections of the documents that did not fit, within
           // what the pinned ones leave of the budget and of the excerpts' share.
-          const excerpts = await relevantExcerpts(provider, project, ctx, {
-            query,
-            capabilities,
-            injected,
-            remaining,
-            excerptRoom,
-            loaded,
-            pinnedIds
-          });
-          excerptRoom -= excerpts.reduce((sum, entry) => sum + entry.tokens, 0);
-          injected = [...injected, ...excerpts];
+          if (inMessages) wantsExcerpts = true;
+          else {
+            const found = await relevantExcerpts(provider, project, ctx, {
+              query,
+              focus,
+              capabilities,
+              injected,
+              remaining,
+              excerptRoom,
+              loaded,
+              pinnedIds,
+              excerpts
+            });
+            excerptRoom -= found.reduce((sum, entry) => sum + entry.tokens, 0);
+            injected = [...injected, ...found];
+          }
         }
       } else {
         injected = loaded.docs;
@@ -536,17 +718,22 @@ export async function planKnowledgeScope(
     if (effective === 'relevant') {
       // The pinned documents, and the best sections of every other one for
       // the question, whether or not the project would have fit.
-      const excerpts = await relevantExcerpts(provider, project, ctx, {
-        query,
-        capabilities,
-        injected,
-        remaining,
-        excerptRoom,
-        loaded: null,
-        pinnedIds
-      });
-      excerptRoom -= excerpts.reduce((sum, entry) => sum + entry.tokens, 0);
-      injected = [...injected, ...excerpts];
+      if (inMessages) wantsExcerpts = true;
+      else {
+        const found = await relevantExcerpts(provider, project, ctx, {
+          query,
+          focus,
+          capabilities,
+          injected,
+          remaining,
+          excerptRoom,
+          loaded: null,
+          pinnedIds,
+          excerpts
+        });
+        excerptRoom -= found.reduce((sum, entry) => sum + entry.tokens, 0);
+        injected = [...injected, ...found];
+      }
       effective = 'searched';
     }
     // A usable document whose text could not be loaded (its source failed,
@@ -592,6 +779,9 @@ export async function planKnowledgeScope(
       catalog: []
     };
     projects.push(planned);
+    if (wantsExcerpts) {
+      pendingExcerpts.push({ planned, provider, project, pinnedIds, roomTokens: remaining });
+    }
     pendingCatalogs.push({ planned, project, usable });
   }
   await fillCatalogs(pendingCatalogs, ctx?.user);
@@ -628,8 +818,25 @@ export async function planKnowledgeScope(
     planned.documentList = list.lines;
     listRoom = Math.max(0, listRoom - list.tokens);
   }
+  // What the hard limit leaves beside the text and the lists of the system prompt.
+  const messageExcerpts = pendingExcerpts.length
+    ? await planMessageExcerpts(pendingExcerpts, {
+        questions,
+        asked: passages ? focuses : questions,
+        ctx,
+        excerpts,
+        roomTokens: Math.max(
+          0,
+          Math.min(excerptRoom, limitTokens - usedTokens - (listBudgetTokens - listRoom))
+        )
+      })
+    : null;
+  if (messageExcerpts) usedTokens += messageExcerpts.tokens;
   return {
     projects,
+    messageExcerpts,
+    // Not by what was found: the system prompt must not change with the question.
+    partialSections: passages && projects.some(project => project.mode === 'searched'),
     budgetTokens,
     limitTokens,
     toolless,
@@ -637,6 +844,29 @@ export async function planKnowledgeScope(
     usedTokens: Math.min(budgetTokens, usedTokens),
     tools
   };
+}
+
+/**
+ * Whether the model is sent the chat's user messages. The iAssistant
+ * conversation API takes the last one alone, as the question to search with:
+ * document text in it would become part of the question.
+ */
+function takesUserMessages(model) {
+  return String(model?.provider || '').toLowerCase() !== 'iassistant-conversation';
+}
+
+/**
+ * The block of excerpts one message of the chat starts with.
+ *
+ * @param {Awaited<ReturnType<typeof planKnowledgeScope>>} plan
+ * @param {number} index - The message, as in `options.questions`.
+ * @returns {{text: string, known: Array<{text: string, tokens: number}>}} '' for a message without one.
+ */
+export function renderExcerptsOfMessage(plan, index) {
+  return renderMessageExcerpts(
+    plan?.messageExcerpts?.messages[index] || null,
+    neutralizeProjectText
+  );
 }
 
 /**
@@ -672,7 +902,7 @@ function escapeAttribute(value) {
  * gives its content blocks, whose tags are escaped here too.
  */
 const PROJECT_TAG_RE =
-  /<(\/?)(projects|project-instructions|project|document-list|document)((?:\s[^<>]*)?\/?)>/gi;
+  /<(\/?)(projects|project-instructions|project-excerpts|project|document-list|document)((?:\s[^<>]*)?\/?)>/gi;
 
 /**
  * Text from a document, a document's name, title or description, or a
@@ -820,6 +1050,14 @@ export function renderProjectsBlock(plan, knownParts = null) {
   if (!plan.toolless && plan.projects.some(project => project.mode === 'searched')) {
     lines.push(SCOPE_NOTE_TOOLS);
   }
+  if (plan.messageExcerpts) {
+    lines.push(MESSAGE_EXCERPTS_NOTE);
+    if (!plan.toolless) lines.push(MESSAGE_EXCERPTS_NOTE_TOOLS);
+  }
+  if (plan.partialSections) {
+    lines.push(PARTIAL_SECTIONS_NOTE);
+    if (!plan.toolless) lines.push(PARTIAL_SECTIONS_NOTE_TOOLS);
+  }
   // An id is what `knowledge_read` takes. Without the tools it is of no use to
   // the model, which would repeat it in its answer. What `knowledge_list` tells
   // about a document's source is then only known from here.
@@ -958,10 +1196,12 @@ export function scopeSummary(plan) {
       // Whether the project's text went into the prompt: the first half of "the
       // answer rests on it". A searched project also contributes when a search
       // of the turn returns its documents, which only the end of the turn knows.
-      contributed: Boolean(project.injected?.length),
+      contributed: Boolean(project.injected?.length || project.messageExcerpts?.sections),
       ...(project.mode === 'unavailable' && project.reason ? { reason: project.reason } : {}),
       ...(project.overBudget ? { overBudget: true } : {}),
-      ...(project.injected?.some(entry => entry.excerpt) ? { excerpted: true } : {}),
+      ...(project.injected?.some(entry => entry.excerpt) || project.messageExcerpts?.sections
+        ? { excerpted: true }
+        : {}),
       ...(project.cut?.length ? { cut: project.cut.length } : {}),
       ...(project.unavailable?.length ? { unavailable: project.unavailable.length } : {}),
       ...(project.outdated ? { outdated: project.outdated } : {})

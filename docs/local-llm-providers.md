@@ -480,6 +480,90 @@ support reasoning — iHub reads `reasoning` (current vLLM) or `reasoning_conten
 > `--reasoning-parser`. Without it, vLLM inlines the chain-of-thought into the normal
 > content and no separate thinking stream is shown.
 
+### Keep the Prompt Cache of Your Model Server
+
+vLLM keeps the prompts it has read and reads only what follows the first change. The more of a chat
+stays the same from turn to turn, the more users one card serves. These settings keep the start of
+the prompt the same. All of them are off by default:
+
+| Setting | What it keeps the same |
+| ------- | ---------------------- |
+| **Admin → Projects → Project settings → Where the sections go: Next to the question** (`projects.excerpts.placement: "message"` in `platform.json`) | The system prompt of a chat with a large project. See [Projects](projects.md#excerpts-next-to-the-question). |
+| `chats.contextTools.fromFirstTurn: true` in `platform.json` | The list of tools. By default the tools that look up earlier sources, files and created files appear once a chat has some, usually on the second turn. With the setting every chat has all six from the start (about 1,100 tokens, the same for every chat of an app). |
+| **Admin → Models → Reuse earlier answers from the prompt cache** (`thinking.preserveThinking: true` in the model) | The last answer, when thinking is off. For Qwen3.6: its chat template writes an empty thinking block before a new answer and leaves it out of older ones. The setting sends `preserve_thinking: true` in `chat_template_kwargs`. Leave it off for models whose template does not know this argument. |
+
+Some changes always make the server read a chat again: a new day (the prompt holds the date), another
+language, model or tool selection, a skill that becomes active, and a file of an earlier turn that no
+longer fits. An app prompt that uses `{{time}}` changes the prompt on every turn; use `{{date}}` instead.
+
+To check the effect, compare `gen_ai.client.inference.usage.cache_read.input_tokens` with the input
+tokens (see [Telemetry](telemetry.md)). vLLM reports cached tokens when it is started with
+`--enable-prompt-tokens-details`.
+
+### Let Short Questions Overtake Long Files
+
+A question with a very long file can fill most of the card's memory. By default vLLM serves requests
+in the order they arrive, so every short question behind the file waits until it is read.
+
+1. Start vLLM with `--scheduling-policy priority`. Without it, vLLM rejects every request of the
+   model with an error.
+2. In iHub, turn on **Admin → Models → Short questions first** (`shortPromptsFirst: true` in the
+   model). It is off by default.
+
+A long prompt then waits up to about 2.5 seconds longer per 10,000 tokens while the server is full. It
+is never held back for longer than that. Other programs that use the same server without a priority
+go before iHub.
+
+### Answer Very Long Files One at a Time
+
+vLLM starts a request only when its whole prompt fits into the free memory of the card. When two very
+long files arrive together, the second one waits, and every request behind it waits too.
+
+Turn on **Admin → Models → One very long file at a time** (`oneLongPromptAtATime: true` in the
+model). A prompt of 40,000 tokens or more then waits in iHub until the one before it is answered.
+Short questions go past it. The setting is off by default and counts each server of a model on its own.
+All workers of one iHub installation share the count; separate installations and other programs do not.
+
+**The price:** a very long file can wait a minute or more when others are ahead of it. The wait
+counts toward the time limit of the request (`REQUEST_TIMEOUT`, 5 minutes by default).
+`ihub.llm.requests.queued` shows how many requests wait (see [Telemetry](telemetry.md)).
+
+Use it together with **Short questions first**. While a long prompt is read, vLLM can also read
+short ones beside it when it runs with a low `--long-prefill-token-threshold`.
+
+### Limit the Length of Files
+
+One file of 130,000 tokens, about 260 pages, can take half of the memory a 48 GB card has for all
+chats. You decide how long a file may be before iHub stops sending it as a whole.
+
+Enter a number in **Admin → Models → Longest file (tokens)** (`maxFileTokens` in the
+model). 500 tokens are about one page. The lowest number is 20,000. Empty means no limit, which is
+the default.
+
+Of a longer file, iHub sends three things, about 10,000 tokens at most:
+
+- its beginning
+- its outline, or the start of its parts when it has no headings
+- the paragraphs that match the question
+
+Each later question adds the paragraphs that match it. The model reads more with its file tool when it
+needs it. Users see a note under the message field when a file is over the limit.
+
+> [!WARNING]
+> An answer about a file over the limit can miss something, above all when the question is about the
+> whole file, such as a summary or a comparison. Choose the limit so that the usual files of your
+> users stay below it.
+
+**iHub still sends the whole file** when the model cannot read on from a part:
+
+- the model has no tools
+- the chat is temporary or chats are not stored
+- the app has a prompt template or an answer format, for example a translation app
+
+The limit applies to files uploaded to a chat. Projects have a limit of their own, see
+[Projects](projects.md). The metric `ihub.chat.long_files` shows how many files were over the limit
+(see [Telemetry](telemetry.md)).
+
 ### Limiting Reasoning on Your Own vLLM Server
 
 Reasoning models such as Qwen3 can think for thousands of tokens before they answer, which can
@@ -729,7 +813,15 @@ services:
               capabilities: [gpu]
 ```
 
+### One Model on Several Servers
+
+List every server in the model, and iHub spreads the chats over them. See
+[Run One Model on Several Servers](models.md#run-one-model-on-several-servers).
+
 ### Load Balancing Multiple Providers
+
+If you already run a load balancer in front of your model servers, keep it. Enter its address as the
+only **API URL** of the model:
 
 ```json
 // contents/models/load-balanced-local.json
@@ -746,6 +838,9 @@ services:
   "enabled": true
 }
 ```
+
+A load balancer usually sends the next question of a chat to any server, which then reads the whole
+chat again. The server list in iHub keeps each chat on one server.
 
 ### Monitoring and Logging
 

@@ -314,6 +314,7 @@ export function publicRouterEntry(policy, models) {
       ? TOOL_SUPPORT.AUTO
       : TOOL_SUPPORT.NONE,
     ...(smallest('contextWindow') ? { contextWindow: smallest('contextWindow') } : {}),
+    ...(smallest('maxFileTokens') ? { maxFileTokens: smallest('maxFileTokens') } : {}),
     ...(smallest('maxOutputTokens') ? { maxOutputTokens: smallest('maxOutputTokens') } : {})
   };
 }

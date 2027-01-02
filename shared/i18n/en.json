@@ -1931,6 +1931,10 @@
         "thinkingThoughts": "Show reasoning",
         "thinkingBudgetTokens": "Reasoning budget",
         "thinkingBudgetTokensPlaceholder": "From reasoning effort",
+        "shortPromptsFirst": "Short questions first",
+        "maxFileTokens": "Longest file (tokens)",
+        "oneLongPromptAtATime": "One very long file at a time",
+        "thinkingPreserve": "Reuse earlier answers from the prompt cache",
         "thinkingTokenBudget": "Limit reasoning in tokens",
         "samplingTemperature": "Temperature",
         "markingBy": "Marking",
@@ -1974,6 +1978,10 @@
         "thinkingEnabled": "Ask the model to think before answering. The reasoning is returned separately from the answer; leave off and a reasoning model writes its thinking into the answer text instead.",
         "thinkingLevel": "Sent as reasoning_effort (OpenAI, vLLM) or thinkingLevel (Gemini). Servers that do not support it ignore the value. On vLLM with \"Limit reasoning in tokens\" it also sets the reasoning budget.",
         "thinkingThoughts": "Surface the reasoning to users behind the \"Show thinking\" toggle. Turn off to keep it hidden.",
+        "shortPromptsFirst": "While the server is busy, short questions overtake those with very long files. Only for vLLM started with --scheduling-policy priority; otherwise every request fails.",
+        "maxFileTokens": "A longer file is sent in part: its beginning, its outline and the paragraphs that match the question. The model can read more. Leaves room for more users, but answers about such a file can miss something. One page is about 500 tokens.",
+        "oneLongPromptAtATime": "Only one file or prompt of about 40,000 tokens or more is answered at a time on each server; the next one waits. Short questions stay fast, but a very long file can wait a minute or more when others are ahead of it.",
+        "thinkingPreserve": "For Qwen3.6 on vLLM. When thinking is off, sends preserve_thinking, so the last answer reads in the next turn as it was generated and vLLM does not process it again. Leave it off for models whose chat template does not know this argument.",
         "thinkingTokenBudget": "Sends thinking_token_budget, so the model stops thinking and answers once the budget is spent. The vLLM server needs a reasoning parser with start and end markers (for example qwen3) or --reasoning-config; otherwise every request fails.",
         "thinkingBudgetTokens": "Empty uses the reasoning effort: minimal 512, low 1,024, medium 2,048, high 8,192, extra high 16,384 tokens (none set: medium). Never more than half of the output limit.",
         "maxOutputTokens": "Empty means the default ({{value}}), not unlimited. Reasoning models spend their thinking tokens from this limit, so keep it well above the longest answer you expect.",
@@ -1997,6 +2005,7 @@
         "presidioUrl": "Address of the Presidio analyzer you run (its /analyze endpoint; /analyze is added when missing). It is asked in the first three languages listed below, English when none is. Texts go there to be read."
       },
       "placeholders": {
+        "maxFileTokens": "No limit",
         "maxOutputTokens": "Default: {{value}}",
         "samplingDefault": "Provider default",
         "selectProvider": "Select a provider",
@@ -2036,6 +2045,16 @@
         "low": "Low (1K)",
         "medium": "Medium (2K)",
         "high": "High (4K)"
+      },
+      "endpoints": {
+        "title": "Servers",
+        "hint": "Normally each server runs the same model. iHub spreads the chats over them, keeps each chat on one server and skips a server that does not answer. If a server knows the model under another name, enter that name as its API Model ID.",
+        "add": "Add another server",
+        "addHint": "For a model you run on several servers, for example one per graphics card.",
+        "server": "Server {{number}}",
+        "remove": "Remove server {{number}}",
+        "likeModel": "As the model",
+        "duplicate": "This server is already in the list."
       },
       "ttsVoices": {
         "addLanguage": "+ Add a voice for a language",
@@ -9131,6 +9150,29 @@
         "label": "Files and web pages checked at once",
         "help": "Per server process. Checking whether a file or page changed takes little memory; what changed is then read into text one file at a time per server process."
       },
+      "excerpts": {
+        "legend": "Sections of searched projects in the prompt",
+        "placement": {
+          "label": "Where the sections go",
+          "system": "In the system prompt",
+          "message": "Next to the question",
+          "help": "When a project is too large to load in full, each question brings its best matching sections. Next to the question: the start of the prompt stays the same from turn to turn, so a model server with a prompt cache reads only what is new and serves more users. In the system prompt: every question changes the start of the prompt."
+        },
+        "unit": {
+          "label": "What is sent of a section",
+          "section": "Whole sections",
+          "passage": "Matching paragraphs",
+          "help": "Whole sections: a long section is sent in full, up to 6,000 characters a part. Matching paragraphs: only the paragraphs around the match, so a question is cheaper; the numbers below then count paragraph groups of about 1,200 characters. Set 24 and 40 % with it."
+        },
+        "maxSections": {
+          "label": "Most sections per question",
+          "help": "Per project. Fewer sections make a question cheaper, but a low number loses answers: prefer the minimum match below."
+        },
+        "minScore": {
+          "label": "Minimum match (% of the best section)",
+          "help": "A section that matches the question less well than this share of the best one is left out. A higher number sends less text when one section clearly matches best."
+        }
+      },
       "loadAllCap": {
         "label": "Most tokens loaded in full per request",
         "none": "No limit",
@@ -12987,6 +13029,7 @@
     "documentTooLarge": "\"{{fileName}}\" is large (~{{estimatedTokens}} estimated tokens) and may exceed the model's context window of {{tokenLimit}} tokens. The request may fail. Consider using a shorter document or selecting a model with a larger context window.",
     "documentTooLargeCombined": "The {{fileCount}} attached documents together are large (~{{estimatedTokens}} estimated tokens combined) and may exceed the model's context window of {{tokenLimit}} tokens. The request may fail. Consider removing some documents or selecting a model with a larger context window.",
     "documentTooLargeFileItem": "{{fileName}}: ~{{estimatedTokens}} tokens",
+    "fileSentInPart": "“{{fileName}}” is very long. The assistant reads the parts that match your question and can look up more. Ask about specific points for the best answer.",
     "rendererError": "Renderer Error",
     "noComponentFound": "No renderer found",
     "fields": {

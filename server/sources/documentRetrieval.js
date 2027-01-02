@@ -706,7 +706,12 @@ export function searchCorpus(index, query, { docIds } = {}) {
 export function collectHits(
   index,
   query,
-  { limit = MAX_SEARCH_RESULTS, budgetChars = RESULT_BUDGET_CHARS, docIds } = {}
+  {
+    limit = MAX_SEARCH_RESULTS,
+    budgetChars = RESULT_BUDGET_CHARS,
+    docIds,
+    minRelativeScore = MIN_RELATIVE_SCORE
+  } = {}
 ) {
   const ranked = searchCorpus(index, query, { docIds });
   if (!ranked.length) return [];
@@ -715,7 +720,7 @@ export function collectHits(
   const hits = [];
   let used = 0;
   for (const { partIndex, score } of ranked) {
-    if (hits.length >= limit || score < best * MIN_RELATIVE_SCORE) break;
+    if (hits.length >= limit || score < best * minRelativeScore) break;
     if (included.has(partIndex)) continue;
     const hit = index.parts[partIndex];
     const section = index.sections[hit.sectionIndex];
@@ -748,6 +753,281 @@ export function collectHits(
     });
   }
   return hits;
+}
+
+// Passage selection ({@link collectPassages}). The values come from GermanQuAD's training
+// split and MultiDoc2Dial's training dialogues, not from a held-out test set.
+/** Target length of a passage: about 250–300 tokens. */
+const PASSAGE_CHARS = 1200;
+/** Parts whose passages are compared; the rest rank too low to matter. */
+const PASSAGE_PARTS = 30;
+/** Weight of a passage's own match next to the match of the part it stands in. */
+const PASSAGE_WEIGHT = 2;
+const PASSAGE_K1 = 2;
+const PASSAGE_PREFIX_WEIGHT = 0.3;
+const PASSAGE_COMPOUND_WEIGHT = 0.5;
+/** Terms a passage of {@link PASSAGE_CHARS} holds on average, for the length norm. */
+const PASSAGE_TERMS = PASSAGE_CHARS / 7;
+/** Weight of the user's previous question, and how it falls for each one before it. */
+const CONTEXT_WEIGHT = 0.3;
+const CONTEXT_DECAY = 0.7;
+const MIN_COMPOUND_CHARS = 9;
+const MIN_COMPOUND_HALF = 4;
+
+/**
+ * Most passages of table rows from one document. Rows repeat each other: a lookup
+ * finds its row among the best few, and a question about many rows is not
+ * answered by some of them.
+ */
+const MAX_TABLE_PASSAGES = 6;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_RULE = /^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$/;
+
+/** Whether a passage is mostly rows of a table. */
+function isTableRows(text) {
+  const lines = text.split('\n').filter(line => line.trim());
+  return lines.filter(line => TABLE_ROW.test(line)).length > lines.length / 2;
+}
+
+/**
+ * The column names of a table that began before a passage: the row above the
+ * nearest `|---|` line in the text before it. '' when the passage has them itself.
+ */
+function tableHeaderOf(index, partIndex, passage) {
+  const [first, second = ''] = passage.split('\n', 2);
+  if (!TABLE_ROW.test(first) || TABLE_RULE.test(second)) return '';
+  const { sectionIndex, text } = index.parts[partIndex];
+  const before = text.slice(0, Math.max(0, text.indexOf(passage)));
+  for (let at = partIndex; index.parts[at]?.sectionIndex === sectionIndex; at--) {
+    const lines = (at === partIndex ? before : index.parts[at].text).split('\n');
+    const rule = lines.findLastIndex(line => TABLE_RULE.test(line));
+    if (rule > 0) return `${lines[rule - 1]}\n${lines[rule]}`;
+  }
+  return '';
+}
+
+/** The indexed terms in order, so the terms with a prefix are one range. */
+function vocabularyOf(index) {
+  index.vocabulary ??= [...index.postings.keys()].sort();
+  return index.vocabulary;
+}
+
+/** Where the terms that are not smaller than `term` start. */
+function lowerBound(vocabulary, term) {
+  let low = 0;
+  let high = vocabulary.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (vocabulary[middle] < term) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** The two indexed words a compound is made of ("Personenbahnhof" → "person", "bahnhof"), or none. */
+function compoundHalves(index, term) {
+  if (term.length < MIN_COMPOUND_CHARS || !LETTERS_ONLY_RE.test(term)) return [];
+  for (let at = term.length - MIN_COMPOUND_HALF; at >= MIN_COMPOUND_HALF; at--) {
+    const tail = term.slice(at);
+    if (!index.postings.has(tail)) continue;
+    const head = term.slice(0, at);
+    // German joins with "s", "n", "en" or "e" ("Leistungs-träger").
+    const bare = head.replace(/(?:s|en|n|e)$/, '');
+    if (index.postings.has(head)) return [head, tail];
+    if (bare.length >= MIN_COMPOUND_HALF && index.postings.has(bare)) return [bare, tail];
+  }
+  return [];
+}
+
+/** The indexed terms a query term stands for, with their weight and rarity. */
+function passageTerms(index, term) {
+  const found = [];
+  const add = (docTerm, weight) => {
+    const list = index.postings.get(docTerm);
+    const df = list.length / 2;
+    const idf = Math.log(1 + (index.parts.length - df + 0.5) / (df + 0.5));
+    found.push({ docTerm, list, weight: weight * idf });
+  };
+  if (index.postings.has(term)) add(term, 1);
+  if (term.length >= 4) {
+    const vocabulary = vocabularyOf(index);
+    const prefixed = [];
+    for (let i = lowerBound(vocabulary, term); vocabulary[i]?.startsWith(term); i++) {
+      if (vocabulary[i] !== term) prefixed.push(vocabulary[i]);
+    }
+    prefixed
+      .sort((a, b) => index.postings.get(b).length - index.postings.get(a).length)
+      .slice(0, MAX_PREFIX_EXPANSIONS)
+      .forEach(candidate => add(candidate, PASSAGE_PREFIX_WEIGHT));
+  }
+  compoundHalves(index, term).forEach(half => add(half, PASSAGE_COMPOUND_WEIGHT));
+  return found;
+}
+
+const saturate = (tf, length, average) =>
+  (tf * (PASSAGE_K1 + 1)) / (tf + PASSAGE_K1 * (1 - B + (B * length) / (average || 1)));
+
+/** Rank the parts for weighted query terms: BM25, up to doubled by how many terms match. */
+function rankParts(index, terms, allowed) {
+  const scores = new Map();
+  for (const { weight, docTerms } of terms) {
+    const matched = new Map();
+    for (const { list, weight: termWeight } of docTerms) {
+      for (let i = 0; i < list.length; i += 2) {
+        const part = index.parts[list[i]];
+        if (allowed && !allowed.has(part.docId)) continue;
+        const score = weight * termWeight * saturate(list[i + 1], part.length, index.avgLength);
+        matched.set(list[i], (matched.get(list[i]) || 0) + score);
+      }
+    }
+    for (const [partIndex, score] of matched) {
+      const entry = scores.get(partIndex) || { score: 0, matched: 0 };
+      entry.score += score;
+      entry.matched++;
+      scores.set(partIndex, entry);
+    }
+  }
+  return [...scores]
+    .map(([partIndex, { score, matched }]) => ({
+      partIndex,
+      score: score * (1 + matched / terms.length)
+    }))
+    .sort((a, b) => b.score - a.score || a.partIndex - b.partIndex);
+}
+
+/** How well a passage's own words match. */
+function scorePassage(text, terms) {
+  const words = tokenize(text);
+  const tf = new Map();
+  for (const word of words) tf.set(word, (tf.get(word) || 0) + 1);
+  let score = 0;
+  let matched = 0;
+  for (const { weight, docTerms } of terms) {
+    let own = 0;
+    for (const { docTerm, weight: termWeight } of docTerms) {
+      const count = tf.get(docTerm);
+      if (count) own += weight * termWeight * saturate(count, words.length, PASSAGE_TERMS);
+    }
+    if (own) matched++;
+    score += own;
+  }
+  return score * (1 + matched / terms.length);
+}
+
+/**
+ * The passages of a corpus that answer `query`, best first: like
+ * {@link collectHits}, but a long section gives only the paragraphs around the
+ * match, not up to 6,000 characters. Parts are ranked by the same index;
+ * passages of the best parts are then ranked by their own words and by their
+ * part's score. Neighbouring passages come back as one hit. Section ids are
+ * those of {@link collectHits}, so the rest of a section can be read by its id.
+ *
+ * @param {ReturnType<typeof buildCorpusIndex>} index
+ * @param {string} query - The user's latest question
+ * @param {{context?: string[], limit?: number, budgetChars?: number,
+ *   minRelativeScore?: number, docIds?: Iterable<string>}} [options] - `context`:
+ *   the user's questions before it, latest first; their words count less.
+ *   `limit`: most passages; `minRelativeScore`: passages below this share of the
+ *   best one are left out
+ * @returns {Array<Object>} As {@link collectHits}, with `passages` (the texts a hit
+ *   joins), `header` (the column names above rows of a table, part of `text`) and
+ *   `partial` (its section holds more than the hit)
+ */
+export function collectPassages(
+  index,
+  query,
+  {
+    context = [],
+    limit = 16,
+    budgetChars = RESULT_BUDGET_CHARS,
+    minRelativeScore = MIN_RELATIVE_SCORE,
+    docIds
+  } = {}
+) {
+  const weights = new Map();
+  [query, ...context].forEach((text, i) => {
+    const weight = i === 0 ? 1 : CONTEXT_WEIGHT * CONTEXT_DECAY ** (i - 1);
+    for (const term of tokenize(text)) if (!weights.has(term)) weights.set(term, weight);
+  });
+  if (!weights.size || !index.parts.length) return [];
+  const terms = [...weights].map(([term, weight]) => ({
+    weight,
+    docTerms: passageTerms(index, term)
+  }));
+  const ranked = rankParts(index, terms, docIds ? new Set(docIds) : null);
+  const passages = [];
+  for (const { partIndex, score } of ranked.slice(0, PASSAGE_PARTS)) {
+    const texts = splitIntoParts(index.parts[partIndex].text, PASSAGE_CHARS);
+    texts.forEach((text, at) => {
+      // A heading that stands alone says nothing its hit's path does not.
+      if (texts.length > 1 && HEADING_RE.test(text.trim())) return;
+      const own = texts.length > 1 ? scorePassage(text, terms) : score;
+      passages.push({ partIndex, at, text, score: score + PASSAGE_WEIGHT * own });
+    });
+  }
+  passages.sort((a, b) => b.score - a.score || a.partIndex - b.partIndex || a.at - b.at);
+
+  const joint = '\n\n';
+  const chosen = new Map();
+  let used = 0;
+  let count = 0;
+  const tableRows = new Map();
+  for (const passage of passages) {
+    if (count >= limit || passage.score < passages[0].score * minRelativeScore) break;
+    const { docId } = index.parts[passage.partIndex];
+    const isTable = isTableRows(passage.text);
+    if (isTable && (tableRows.get(docId) || 0) >= MAX_TABLE_PASSAGES) continue;
+    // Neighbours come back as one text: what joins them counts as well.
+    const neighbours = (chosen.get(passage.partIndex) || []).filter(
+      ({ at }) => Math.abs(at - passage.at) === 1
+    ).length;
+    // With a neighbour the column names may be counted twice, never too little.
+    passage.header = isTable ? tableHeaderOf(index, passage.partIndex, passage.text) : '';
+    const chars =
+      passage.text.length +
+      neighbours * joint.length +
+      (passage.header ? passage.header.length + 1 : 0);
+    if (used + chars > budgetChars) continue;
+    if (isTable) tableRows.set(docId, (tableRows.get(docId) || 0) + 1);
+    used += chars;
+    count++;
+    if (!chosen.has(passage.partIndex)) chosen.set(passage.partIndex, []);
+    chosen.get(passage.partIndex).push(passage);
+  }
+
+  const hits = [];
+  for (const [partIndex, members] of chosen) {
+    const part = index.parts[partIndex];
+    const section = index.sections[part.sectionIndex];
+    members.sort((a, b) => a.at - b.at);
+    const runs = [];
+    for (const passage of members) {
+      const run = runs.at(-1);
+      if (run && run.at(-1).at + 1 === passage.at) run.push(passage);
+      else runs.push([passage]);
+    }
+    for (const run of runs) {
+      const { header } = run[0];
+      const joined = run.map(passage => passage.text).join(joint);
+      const text = header ? `${header}\n${joined}` : joined;
+      hits.push({
+        partIndex,
+        docId: part.docId ?? null,
+        sectionId: partId(section, part.part, part.partCount),
+        title: section.title,
+        path: [...section.path, section.title],
+        part: part.part,
+        partCount: part.partCount,
+        text,
+        passages: run.map(passage => passage.text),
+        ...(header ? { header } : {}),
+        partial: joined.length < part.text.length,
+        score: Math.max(...run.map(passage => passage.score)),
+        chars: text.length
+      });
+    }
+  }
+  return hits.sort((a, b) => b.score - a.score || a.partIndex - b.partIndex);
 }
 
 function escapeAttribute(value) {

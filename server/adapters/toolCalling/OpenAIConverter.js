@@ -12,6 +12,7 @@ import {
   createGenericTool,
   createGenericToolCall,
   createGenericStreamingResponse,
+  errorFrameStatus,
   createGenericUsage,
   normalizeFinishReason,
   cloneAndWalkSchema
@@ -321,6 +322,7 @@ export async function convertOpenAIResponseToGeneric(data, streamId = 'default')
     if (parsed.error) {
       result.error = true;
       result.errorMessage = parsed.error.message || 'Unknown error';
+      Object.assign(result, errorFrameStatus(parsed.error));
       result.complete = true;
       logger.info('Detected error response', {
         component: 'OpenAIConverter',

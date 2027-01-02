@@ -42,6 +42,11 @@ import {
   countIndexCacheMiss,
   setIndexCacheSizeProbe
 } from './indexCacheStats.js';
+import {
+  recordExcerptCacheLookup,
+  registerExcerptCacheObservers
+} from '../../telemetry/metrics.js';
+import { createExcerptCache } from './excerptCache.js';
 import { evictSearchIndexes, searchCacheSize, searchProjectIndex } from './searchPool.js';
 
 /**
@@ -64,9 +69,14 @@ export function indexCacheLimits(platformConfig = configCache.getPlatform?.()) {
 
 setIndexCacheSizeProbe(() => ({ ...searchCacheSize(), ...indexCacheLimits() }));
 
+/** What questions asked before found, for the excerpts next to them. */
+const excerptCache = createExcerptCache();
+registerExcerptCacheObservers({ getStats: () => excerptCache.size() });
+
 /** Test and cascade hook: forget every cached index of a project (or all). */
 export function evictProjectIndex(projectId) {
   evictSearchIndexes(projectId);
+  excerptCache.evictProject(projectId);
 }
 
 /**
@@ -250,16 +260,20 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
    * hold the index, so searching a large, unchanged project neither decrypts it
    * again nor copies it.
    *
-   * @returns {Promise<{texts: Array, unavailable: Array, found: Object}>}
+   * @returns {Promise<{texts: Array, unavailable: Array, key: string, found: Object}>}
    */
   async _rank(project, ctx, itemIds, request) {
+    return this._rankEntries(project, ctx, await this._keyEntries(project, itemIds, ctx), request);
+  }
+
+  /** {@link _rank} for entries that are gathered already ({@link _keyEntries}). */
+  async _rankEntries(project, ctx, entries, request) {
     const limits = indexCacheLimits();
-    const entries = await this._keyEntries(project, itemIds, ctx);
     const warmKey = this._indexKey(project, ctx, entries.texts);
     let found = await searchProjectIndex(project.id, { ...request, key: warmKey, limits });
     if (!found.miss) {
       countIndexCacheHit();
-      return { ...entries, found };
+      return { ...entries, key: warmKey, found };
     }
     // The stored texts now, beside those read for the key: a stored text that
     // cannot be read is unavailable, and the key is that of the rest.
@@ -290,7 +304,7 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
       // invalidation after a change, not cache pressure.
       countIndexCacheEvictions(found.evicted);
     }
-    return { texts, unavailable, found };
+    return { texts, unavailable, key, found };
   }
 
   _assertWritable(project) {
@@ -344,12 +358,23 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
    *   indexed (a different index per subset); `docIds` only filters the ranked hits of
    *   the project's one cached index, so a caller that wants "everything but the
    *   pinned documents" does not pay for a second index; `sections` adds each hit's
-   *   excerpt `section` and `sectionTokens` (the scope planner's excerpts)
+   *   excerpt `section` and `sectionTokens` (the scope planner's excerpts);
+   *   `minRelativeScore` leaves out what scores below that share of the best match
    */
   async search(
     project,
     ctx,
-    { query, limit = 8, itemIds, docIds, budgetChars = RESULT_BUDGET_CHARS, sections = false } = {}
+    {
+      query,
+      limit = 8,
+      itemIds,
+      docIds,
+      budgetChars = RESULT_BUDGET_CHARS,
+      sections = false,
+      minRelativeScore,
+      passages = false,
+      context
+    } = {}
   ) {
     projectActivityTracker.recordProjectUse(project);
     const q = typeof query === 'string' ? query.trim() : '';
@@ -359,7 +384,10 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
       limit,
       budgetChars,
       docIds: docIds ? [...docIds] : undefined,
-      sections
+      sections,
+      minRelativeScore,
+      passages,
+      context
     });
     const byId = new Map(texts.map(({ item }) => [item.id, item]));
     const hits = found.hits.map(hit => ({
@@ -385,6 +413,67 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
         returnedTokens: Math.round(hits.reduce((sum, hit) => sum + hit.chars, 0) / 4)
       }
     };
+  }
+
+  /**
+   * What each question of a chat finds. The documents are read once, with the
+   * reader's rights, however many questions there are; a question that was asked
+   * of the same texts before is answered from the cache. The cache key holds the
+   * fingerprint of the texts this reader could read just now, so a reader never
+   * gets a hit from a document they cannot read.
+   *
+   * @param {Object} project
+   * @param {import('./KnowledgeProvider.js').KnowledgeContext} ctx
+   * @param {Array<string|null>} queries
+   * @param {{limit: number, docIds: string[], budgetChars: number, sections: boolean,
+   *   minRelativeScore: number}} options - As for {@link search}
+   * @returns {Promise<Array<Array<Object>|null>>} Hits per query; null where there is none
+   */
+  async searchMany(project, ctx, queries, options) {
+    projectActivityTracker.recordProjectUse(project);
+    if (!queries.some(Boolean)) return queries.map(() => null);
+    let entries = await this._keyEntries(project, undefined, ctx);
+    let key = this._indexKey(project, ctx, entries.texts);
+    const names = new Map((project.items || []).map(item => [item.id, item.name]));
+    const settings = hash(
+      JSON.stringify([
+        options.limit,
+        options.budgetChars,
+        options.sections === true,
+        options.minRelativeScore ?? null,
+        options.passages === true,
+        options.docIds || null
+      ])
+    );
+    const out = [];
+    // One after the other: a long chat must not queue all its questions on the
+    // search thread at once, and only the first one finds the index missing.
+    for (const asked of queries) {
+      if (!asked) {
+        out.push(null);
+        continue;
+      }
+      const { query, context } = typeof asked === 'string' ? { query: asked } : asked;
+      // One encoding for all: a question typed like one with context must not find its hits.
+      const said = JSON.stringify([query, ...(context || [])]);
+      let hits = excerptCache.get(`${key}:${settings}:${said}`);
+      recordExcerptCacheLookup(hits ? 'hit' : 'miss');
+      if (!hits) {
+        const ranked = await this._rankEntries(project, ctx, entries, {
+          ...options,
+          query,
+          context
+        });
+        entries = { texts: ranked.texts, unavailable: ranked.unavailable };
+        key = ranked.key;
+        hits = ranked.found.hits;
+        excerptCache.set(`${key}:${settings}:${said}`, hits);
+      }
+      out.push(
+        hits.map(hit => ({ ...hit, projectId: project.id, name: names.get(hit.docId) || '' }))
+      );
+    }
+    return out;
   }
 
   /**

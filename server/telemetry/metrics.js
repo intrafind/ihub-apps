@@ -12,6 +12,7 @@ import logger from '../utils/logger.js';
 import { errorTypeOf } from './spans.js';
 import { SURFACES } from '../services/usage/callRecord.js';
 import { CLIENT_CHANNELS } from './channel.js';
+import { MAX_MODEL_ENDPOINTS } from '../../shared/modelEndpoints.js';
 import { NOTIFICATION_KINDS } from '../../shared/notifications/kinds.js';
 import {
   FACTS,
@@ -73,6 +74,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   // website searches of the project URL picker: SITE_CRAWL_OUTCOMES
   'crawl.outcome',
   'crawl.continued',
+  // project excerpts next to the questions: EXCERPT_OUTCOMES
+  'excerpt.outcome',
+  // files over the limit of a model: LONG_FILE_OUTCOMES
+  'long_file.outcome',
   'source.type',
   'config.file',
   'feedback.rating',
@@ -248,6 +253,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'routing.decided_as',
   'failover.reason',
   'failover.outcome',
+  // endpoints of a model with several servers: the position in its list, ENDPOINT_CALL_OUTCOMES
+  'model.endpoint',
+  'endpoint.outcome',
   // whether a model searches the web before it answers: LOOKUP_DECISIONS
   'lookup.decision'
 ]);
@@ -336,6 +344,12 @@ let pendingStepActivityCacheProvider = null;
 let indexBuildDurationHistogram = null;
 let extractionDurationHistogram = null;
 let extractionQueueHistogram = null;
+let excerptTurnsCounter = null;
+let longFilesCounter = null;
+let excerptCacheLookupsCounter = null;
+let excerptCacheEntriesGauge = null;
+let excerptCacheCharsGauge = null;
+let pendingExcerptCacheProvider = null;
 let pendingIndexCacheProvider = null;
 let runsActiveGauge = null;
 let pendingRunsProvider = null;
@@ -412,6 +426,8 @@ let pendingEntityQueueProvider = null;
 let routingDecisionsCounter = null;
 let modelFailoversCounter = null;
 let modelCircuitOpenGauge = null;
+let modelEndpointCallsCounter = null;
+let modelEndpointDownCounter = null;
 let lookupDecisionsCounter = null;
 /** The models whose circuit is open now (`services/routing/modelCircuit.js`). */
 let circuitOpenSource = () => [];
@@ -693,6 +709,35 @@ export function initializeMetrics(meterSource) {
     unit: '{character}'
   });
 
+  // ---- Project excerpts next to the questions ----
+
+  longFilesCounter = meter.createCounter('ihub.chat.long_files', {
+    description:
+      'Uploaded files over the limit of their model (maxFileTokens), sent in part or whole',
+    unit: '{file}'
+  });
+  excerptTurnsCounter = meter.createCounter('ihub.knowledge.excerpt.turns', {
+    description:
+      'Chat turns whose project excerpts stand next to the questions, by outcome: new, repeated (the earlier excerpts cover the question), reset (older excerpts were dropped to make room, so the prompt cache is lost once) or none',
+    unit: '{turn}'
+  });
+
+  excerptCacheLookupsCounter = meter.createCounter('ihub.knowledge.excerpt.cache.lookups', {
+    description:
+      'Lookups of what an earlier question found, by outcome: hit or miss, each miss one search (per process)',
+    unit: '{lookup}'
+  });
+
+  excerptCacheEntriesGauge = meter.createObservableGauge('ihub.knowledge.excerpt.cache.entries', {
+    description: 'Questions whose excerpts are currently cached (per process)',
+    unit: '{question}'
+  });
+
+  excerptCacheCharsGauge = meter.createObservableGauge('ihub.knowledge.excerpt.cache.chars', {
+    description: 'Characters of document text the excerpt cache holds (per process)',
+    unit: '{character}'
+  });
+
   stepActivityCacheHitsCounter = meter.createCounter('ihub.workflow.step_activity.cache.hits', {
     description: 'Lookups of what the steps of a run did, served from the cache (per process)',
     unit: '{lookup}'
@@ -766,6 +811,7 @@ export function initializeMetrics(meterSource) {
 
   attachStepActivityCacheObserver();
   attachIndexCacheObservers();
+  attachExcerptCacheObservers();
   attachRunsObserver();
   attachTelemetryStatusObservers();
   attachFilesystemObservers();
@@ -878,6 +924,63 @@ function attachIndexCacheObservers() {
   pendingIndexCacheProvider = null;
   indexCacheEntriesGauge.addCallback(result => result.observe(provider.getStats().entries));
   indexCacheCharsGauge.addCallback(result => result.observe(provider.getStats().chars));
+}
+
+/**
+ * Register what the excerpt-cache gauges read, like the index-cache provider.
+ *
+ * @param {{getStats: () => {entries: number, chars: number}}} provider
+ */
+export function registerExcerptCacheObservers(provider) {
+  if (!provider) return;
+  pendingExcerptCacheProvider = provider;
+  attachExcerptCacheObservers();
+}
+
+function attachExcerptCacheObservers() {
+  const provider = pendingExcerptCacheProvider;
+  if (!provider || !excerptCacheEntriesGauge || !excerptCacheCharsGauge) return;
+  pendingExcerptCacheProvider = null;
+  excerptCacheEntriesGauge.addCallback(result => result.observe(provider.getStats().entries));
+  excerptCacheCharsGauge.addCallback(result => result.observe(provider.getStats().chars));
+}
+
+/** What the excerpts of a turn's question were (`ihub.knowledge.excerpt.turns`). */
+export const EXCERPT_OUTCOMES = Object.freeze(['new', 'repeated', 'reset', 'none']);
+
+/**
+ * Count a chat turn whose project excerpts stand next to the questions.
+ * @param {'new'|'repeated'|'reset'|'none'} outcome
+ */
+export function recordExcerptTurn(outcome) {
+  if (!EXCERPT_OUTCOMES.includes(outcome)) return;
+  excerptTurnsCounter?.add(1, filterMetricLabels({ 'excerpt.outcome': outcome }));
+}
+
+/**
+ * How a file over the limit of its model was sent (`longFileLimit.js`): in part, or whole because
+ * of the app's own task (`whole_app`) or because the model could not read the rest
+ * (`whole_unreadable`).
+ */
+export const LONG_FILE_OUTCOMES = Object.freeze(['part', 'whole_app', 'whole_unreadable']);
+
+/**
+ * Count the files of a turn that are longer than the model's `maxFileTokens`.
+ * @param {string} outcome - One of {@link LONG_FILE_OUTCOMES}
+ * @param {number} files
+ */
+export function recordLongFiles(outcome, files) {
+  if (!files || !LONG_FILE_OUTCOMES.includes(outcome)) return;
+  longFilesCounter?.add(files, filterMetricLabels({ 'long_file.outcome': outcome }));
+}
+
+/**
+ * Count a lookup of what an earlier question found.
+ * @param {'hit'|'miss'} outcome
+ */
+export function recordExcerptCacheLookup(outcome) {
+  if (outcome !== 'hit' && outcome !== 'miss') return;
+  excerptCacheLookupsCounter?.add(1, filterMetricLabels({ 'excerpt.outcome': outcome }));
 }
 
 /**
@@ -2249,6 +2352,16 @@ function initializeOperationsInstruments(meter) {
     description:
       'Model calls that failed for load or an outage and what came of it: switched to another model, offered to the person, or no model could take over (per process: sum across workers)',
     unit: '{failover}'
+  });
+  modelEndpointCallsCounter = meter.createCounter('ihub.model.endpoint.calls', {
+    description:
+      'Calls sent to each endpoint of a model with several, by whether the endpoint answered, failed, or neither, such as a stop or a bad request (per process: sum across workers)',
+    unit: '{call}'
+  });
+  modelEndpointDownCounter = meter.createCounter('ihub.model.endpoint.down_marks', {
+    description:
+      'Times a worker started to skip an endpoint of a model because it failed (per process: sum across workers)',
+    unit: '{mark}'
   });
   lookupDecisionsCounter = meter.createCounter('ihub.model.lookup_decisions', {
     description:
@@ -4603,6 +4716,55 @@ export function recordModelFailover({ modelId, reason, outcome }) {
       'gen_ai.request.model': String(modelId || 'unknown'),
       'failover.reason': inSet(reason, FAILOVER_REASON_SET),
       'failover.outcome': inSet(outcome, FAILOVER_OUTCOME_SET)
+    });
+  });
+}
+
+/** What came of one call to one endpoint (`ihub.model.endpoint.calls`). */
+export const ENDPOINT_CALL_OUTCOMES = Object.freeze(['answered', 'failed', 'other']);
+const ENDPOINT_OUTCOME_SET = new Set(ENDPOINT_CALL_OUTCOMES);
+
+/** The labels of an endpoint: its model and its position in the model's list, both from config. */
+function endpointLabels(modelId, index) {
+  const known = Number.isInteger(index) && index >= 0 && index < MAX_MODEL_ENDPOINTS;
+  return {
+    'gen_ai.request.model': configLabel(modelId),
+    'model.endpoint': known ? String(index) : 'unknown'
+  };
+}
+
+/**
+ * Record one call sent to an endpoint of a model with several (`ihub.model.endpoint.calls`).
+ *
+ * @param {Object} input
+ * @param {string} input.modelId
+ * @param {number} input.index - Position of the endpoint in the model's list
+ * @param {string} input.outcome - One of {@link ENDPOINT_CALL_OUTCOMES}
+ */
+export function recordEndpointCall({ modelId, index, outcome }) {
+  if (!modelEndpointCallsCounter) return;
+  safely('model endpoint call', () => {
+    modelEndpointCallsCounter.add(1, {
+      ...endpointLabels(modelId, index),
+      'endpoint.outcome': inSet(outcome, ENDPOINT_OUTCOME_SET)
+    });
+  });
+}
+
+/**
+ * Record that this worker skips an endpoint for a while (`ihub.model.endpoint.down_marks`).
+ *
+ * @param {Object} input
+ * @param {string} input.modelId
+ * @param {number} input.index - Position of the endpoint in the model's list
+ * @param {string} input.reason - One of {@link FAILOVER_METRIC_REASONS}
+ */
+export function recordEndpointDown({ modelId, index, reason }) {
+  if (!modelEndpointDownCounter) return;
+  safely('model endpoint down', () => {
+    modelEndpointDownCounter.add(1, {
+      ...endpointLabels(modelId, index),
+      'failover.reason': inSet(reason, FAILOVER_REASON_SET)
     });
   });
 }

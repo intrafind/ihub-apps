@@ -58,6 +58,7 @@ import {
   suggestModelId
 } from '../../shared/modelImportConfig.js';
 import { comparableUrl, stripTrailingSlashes } from './ModelEndpointDiscovery.js';
+import { hasEndpoints, modelUrl, modelUrls } from '../../shared/modelEndpoints.js';
 import { providerMarkingFacts } from './provenance/providerMarking.js';
 
 /** Order the items are reported in. */
@@ -161,7 +162,7 @@ export function providerMarkingOffer(model) {
     model.provider,
     { id: model.modelId || model.id, type: 'chat' },
     {
-      baseUrl: model.url
+      baseUrl: modelUrl(model)
     }
   );
   const next = markingToAdopt(model, {
@@ -182,8 +183,10 @@ function changesOf(model, entry, apiType) {
   };
 
   // A Bedrock listing has no URLs: the adapter builds them from the region.
+  // The addresses of a model with several endpoints are the admin's own list.
   if (
     typeof entry.url === 'string' &&
+    !hasEndpoints(model) &&
     stripTrailingSlashes(model.url || '') !== stripTrailingSlashes(entry.url)
   ) {
     push('url', model.url, entry.url);
@@ -351,7 +354,9 @@ function addedItems({ provider, models, entries, modelsUrl, linked, byRemoteId, 
   // A model imported under an alias counts as importing the entry the alias resolves to.
   const linkedEntries = new Set(linked.map(model => byRemoteId.get(model.modelId)));
   const configured = new Set(
-    models.filter(scope.configures).map(m => scope.configuredKey(m.modelId, m.url))
+    models
+      .filter(scope.configures)
+      .flatMap(m => modelUrls(m).map(url => scope.configuredKey(m.modelId, url)))
   );
   const taken = new Set(models.map(model => model.id));
   const items = [];

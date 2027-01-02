@@ -11,6 +11,9 @@ import {
   MAX_BATCH_ITEMS,
   MAX_CRAWL_PAGES_CEILING,
   MAX_FILES_CEILING,
+  EXCERPT_PLACEMENTS,
+  EXCERPT_UNITS,
+  MAX_EXCERPT_SECTIONS,
   MAX_INDEX_CACHE_ENTRIES,
   MIN_CACHE_HEAP_SHARE,
   MAX_ATTACHED_PROJECTS,
@@ -664,6 +667,17 @@ export const projectSharingSettingsSchema = z
       .max(Number.MAX_SAFE_INTEGER)
       .nullable()
       .optional(),
+    // The sections of a searched project a question brings into the prompt.
+    excerpts: z
+      .object({
+        placement: z.enum(EXCERPT_PLACEMENTS),
+        unit: z.enum(EXCERPT_UNITS),
+        maxSections: z.number().int().min(1).max(MAX_EXCERPT_SECTIONS),
+        minRelativeScore: z.number().min(0).max(1)
+      })
+      .partial()
+      .strict()
+      .optional(),
     // Per-process caches (#3650). `maxHeapShare: null` goes back to the built-in budget.
     indexCache: z
       .object({
@@ -696,9 +710,10 @@ export const projectSharingSettingsSchema = z
       body.indexCache !== undefined ||
       body.textCache !== undefined ||
       body.knowledgeModes !== undefined ||
+      body.excerpts !== undefined ||
       body.loadAllMaxTokens !== undefined,
     {
       message:
-        'Send sharing, tierPolicy, defaultAppId, limits, refreshTtl, refreshMode, refreshIdleDays, refreshWaitSeconds, ingest, indexCache, textCache, knowledgeModes or loadAllMaxTokens'
+        'Send sharing, tierPolicy, defaultAppId, limits, refreshTtl, refreshMode, refreshIdleDays, refreshWaitSeconds, ingest, indexCache, textCache, knowledgeModes, excerpts or loadAllMaxTokens'
     }
   );

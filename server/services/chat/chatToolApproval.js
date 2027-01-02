@@ -43,6 +43,7 @@
  *
  * @module services/chat/chatToolApproval
  */
+import { splitProjectExcerpts } from '../../../shared/projectExcerpts.js';
 import { isCondensedContent } from '../loop/findingsDigest.js';
 import { cutBeforeSecrets, installationSecretsOrNone } from '../guardrails/detectors/secrets.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../loop/nudges.js';
@@ -241,7 +242,8 @@ export function continuationMessages(llmMessages, transcript, { question = null 
  */
 export function pausedTurnQuestion(startMessage) {
   if (startMessage?.role !== 'user' || typeof startMessage.content !== 'string') return null;
-  return cut(startMessage.content, MAX_TRANSCRIPT_MESSAGE_CHARS) || null;
+  // The question itself: project excerpts in front of it would take its place in the cut.
+  return cut(splitProjectExcerpts(startMessage).rest, MAX_TRANSCRIPT_MESSAGE_CHARS) || null;
 }
 
 /**

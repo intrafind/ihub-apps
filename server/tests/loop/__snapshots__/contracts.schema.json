@@ -772,6 +772,21 @@
               "modelId": {
                 "type": "string"
               },
+              "endpoint": {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "host": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": ["index", "host"],
+                "additionalProperties": false
+              },
               "requestHash": {
                 "type": "string"
               },
@@ -958,6 +973,21 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "endpoint": {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "host": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": ["index", "host"],
+                "additionalProperties": false
               }
             },
             "required": ["step", "requestId", "attempt", "code", "delayMs"],

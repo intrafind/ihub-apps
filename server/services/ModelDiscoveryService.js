@@ -15,6 +15,7 @@
  * - Falls back to configured modelId if discovery fails
  */
 
+import { hasEndpoints } from '../../shared/modelEndpoints.js';
 import logger from '../utils/logger.js';
 import { throttledFetch } from '../requestThrottler.js';
 
@@ -69,6 +70,14 @@ class ModelDiscoveryService {
      * @type {Map<string, Promise>}
      */
     this.pendingRequests = new Map();
+
+    /**
+     * Context length each endpoint of a model reported last, by model and address.
+     * Without expiry: a chat may reach a server nobody asked for a while. The next call
+     * to that server asks again once its discovery result is too old, and corrects this.
+     * @type {Map<string, number|null>}
+     */
+    this.endpointWindows = new Map();
   }
 
   /**
@@ -79,8 +88,11 @@ class ModelDiscoveryService {
    * @returns {Promise<string|null>} - Discovered model ID or null if discovery fails
    */
   async discoverModel(model, apiKey, cacheTtlMs = this.DEFAULT_CACHE_TTL_MS) {
+    // Each endpoint of a model is asked and remembered on its own: one that is
+    // down must not hide the name another one serves.
+    const cacheKey = this._cacheKey(model);
     // Return cached result if still valid
-    const cached = this.cache.get(model.id);
+    const cached = this.cache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < (cached.ttlMs ?? cacheTtlMs)) {
       logger.debug('Using cached model discovery result', {
         component: 'ModelDiscoveryService',
@@ -92,24 +104,24 @@ class ModelDiscoveryService {
     }
 
     // Check if there's already a pending request for this model
-    if (this.pendingRequests.has(model.id)) {
+    if (this.pendingRequests.has(cacheKey)) {
       logger.debug('Waiting for pending model discovery request', {
         component: 'ModelDiscoveryService',
         modelConfigId: model.id
       });
-      return await this.pendingRequests.get(model.id);
+      return await this.pendingRequests.get(cacheKey);
     }
 
     // Create and track the discovery request
     const discoveryPromise = this._performDiscovery(model, apiKey);
-    this.pendingRequests.set(model.id, discoveryPromise);
+    this.pendingRequests.set(cacheKey, discoveryPromise);
 
     try {
       const result = await discoveryPromise;
       return result;
     } finally {
       // Clean up pending request tracking
-      this.pendingRequests.delete(model.id);
+      this.pendingRequests.delete(cacheKey);
     }
   }
 
@@ -162,7 +174,7 @@ class ModelDiscoveryService {
           status: response.status,
           statusText: response.statusText
         });
-        return this._rememberFailure(model.id);
+        return this._rememberFailure(this._cacheKey(model));
       }
 
       const data = await response.json();
@@ -174,7 +186,7 @@ class ModelDiscoveryService {
           modelConfigId: model.id,
           responseKeys: Object.keys(data)
         });
-        return this._rememberFailure(model.id);
+        return this._rememberFailure(this._cacheKey(model));
       }
 
       // Get the first available model (vLLM typically serves one model at a time)
@@ -194,11 +206,14 @@ class ModelDiscoveryService {
       });
 
       // Cache the result
-      this.cache.set(model.id, {
+      const discovered = {
         modelId: discoveredModelId,
         maxModelLen: Number.isFinite(maxModelLen) && maxModelLen > 0 ? maxModelLen : null,
         timestamp: Date.now()
-      });
+      };
+      this.cache.set(this._cacheKey(model), discovered);
+      if (model.endpoint)
+        this.endpointWindows.set(`${model.id}\n${model.url}`, discovered.maxModelLen);
 
       return discoveredModelId;
     } catch (error) {
@@ -208,8 +223,15 @@ class ModelDiscoveryService {
         error: error.message,
         errorCode: error.code
       });
-      return this._rememberFailure(model.id);
+      return this._rememberFailure(this._cacheKey(model));
     }
+  }
+
+  /** By URL, not by place in the list: a removed server moves the others up.
+   * @private
+   */
+  _cacheKey(model) {
+    return model.endpoint ? `${model.id}@${model.url}` : model.id;
   }
 
   /**
@@ -301,6 +323,22 @@ class ModelDiscoveryService {
   }
 
   /**
+   * The context length a call of the model can rely on, wherever it goes: for a
+   * model with several endpoints the smallest they reported, and null while one
+   * of them has not reported any.
+   *
+   * @param {Object} model - Model configuration object
+   * @returns {number|null}
+   */
+  getSafeContextWindow(model) {
+    if (!hasEndpoints(model)) return this.getDiscoveredContextWindow(model.id);
+    const windows = model.endpoints.map(({ url }) =>
+      this.endpointWindows.get(`${model.id}\n${url}`)
+    );
+    return windows.every(Boolean) ? Math.min(...windows) : null;
+  }
+
+  /**
    * Check if model discovery is supported for this provider
    * @param {Object} model - Model configuration object
    * @returns {boolean}
@@ -319,12 +357,20 @@ class ModelDiscoveryService {
   clearCache(modelConfigId = null) {
     if (modelConfigId) {
       this.cache.delete(modelConfigId);
+      // A model with several servers has an entry for each of them.
+      for (const key of [...this.cache.keys()]) {
+        if (key.startsWith(`${modelConfigId}@`)) this.cache.delete(key);
+      }
+      for (const key of [...this.endpointWindows.keys()]) {
+        if (key.startsWith(`${modelConfigId}\n`)) this.endpointWindows.delete(key);
+      }
       logger.debug('Cleared model discovery cache', {
         component: 'ModelDiscoveryService',
         modelConfigId
       });
     } else {
       this.cache.clear();
+      this.endpointWindows.clear();
       logger.debug('Cleared all model discovery cache', {
         component: 'ModelDiscoveryService'
       });
