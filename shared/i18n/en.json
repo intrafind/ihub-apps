@@ -4119,6 +4119,8 @@
         "websearchMaxResults": "Max Results",
         "websearchExtractContent": "Extract Content",
         "websearchExtractContentDesc": "Fetch and extract full page content from search results",
+        "websearchMaxPages": "Pages Read per Search",
+        "websearchMaxPagesDesc": "How many result pages a search reads. A page that cannot be read is replaced by the next result. The other results come with their short excerpt only. 1–20, default 3.",
         "websearchContentMaxLength": "Content Max Length",
         "websearchContentMaxLengthDesc": "Maximum characters extracted per page (500–50000)",
         "websearchEnabledByDefault": "Enabled by Default",

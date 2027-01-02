@@ -272,9 +272,9 @@ function WebSearchSection({ app, onChange, engines = null }) {
                   type="number"
                   min="1"
                   max="20"
-                  value={app.websearch?.maxResults ?? 5}
+                  value={app.websearch?.maxResults ?? 10}
                   onChange={e =>
-                    handleWebSearchChange({ maxResults: Number.parseInt(e.target.value) || 5 })
+                    handleWebSearchChange({ maxResults: Number.parseInt(e.target.value) || 10 })
                   }
                   className={`${INPUT_CLASS} mt-1`}
                 />
@@ -307,6 +307,41 @@ function WebSearchSection({ app, onChange, engines = null }) {
                   aria-describedby="websearch-extract-content-desc"
                 />
               </div>
+
+              {/* Pages read per search */}
+              {(app.websearch?.extractContent ?? true) && (
+                <div>
+                  <label
+                    htmlFor="app-websearch-max-pages"
+                    className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                  >
+                    {t('admin.apps.edit.websearchMaxPages', 'Pages Read per Search')}
+                  </label>
+                  <p
+                    id="app-websearch-max-pages-desc"
+                    className="text-xs text-gray-500 dark:text-gray-400 mt-0.5"
+                  >
+                    {t(
+                      'admin.apps.edit.websearchMaxPagesDesc',
+                      'How many result pages a search reads. A page that cannot be read is replaced by the next result. The other results come with their short excerpt only. 1–20, default 3.'
+                    )}
+                  </p>
+                  <input
+                    id="app-websearch-max-pages"
+                    type="number"
+                    min="1"
+                    max="20"
+                    aria-describedby="app-websearch-max-pages-desc"
+                    value={app.websearch?.maxPages ?? 3}
+                    onChange={e =>
+                      handleWebSearchChange({
+                        maxPages: Math.min(20, Math.max(1, Number.parseInt(e.target.value) || 3))
+                      })
+                    }
+                    className={`${INPUT_CLASS} mt-1`}
+                  />
+                </div>
+              )}
 
               {/* Content Max Length */}
               {(app.websearch?.extractContent ?? true) && (

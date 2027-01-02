@@ -276,12 +276,20 @@ export function resolveAppNativeWebSearch(app, modelProvider, websearchEnabled, 
  * @returns {Object} tool definition ready to offer to the model
  */
 function buildWebsearchTool(toolDef, websearch = {}) {
-  const { maxResults = 5, extractContent = true, contentMaxLength = 3000 } = websearch || {};
   const cloned = JSON.parse(JSON.stringify(toolDef));
   const props = cloned.parameters?.properties || {};
+  const {
+    // An engine without `maxPages` (a third-party one) reads the page of every
+    // result, so it gets fewer of them unless the app says otherwise.
+    maxResults = props.maxPages ? 10 : 5,
+    maxPages = 3,
+    extractContent = true,
+    contentMaxLength = 3000
+  } = websearch || {};
 
   // Override parameter defaults with admin-configured websearch values
   if (props.maxResults) props.maxResults.default = clampToSchema(maxResults, props.maxResults);
+  if (props.maxPages) props.maxPages.default = clampToSchema(maxPages, props.maxPages);
   if (props.extractContent) props.extractContent.default = extractContent;
   if (props.contentMaxLength) {
     props.contentMaxLength.default = clampToSchema(contentMaxLength, props.contentMaxLength);

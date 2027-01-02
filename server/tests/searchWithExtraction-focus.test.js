@@ -83,26 +83,22 @@ describe('search extraction with a focus', () => {
       ...extra
     });
 
-  test('a page longer than contentMaxLength contributes the section that answers the question', async () => {
-    const plain = (await run()).extractedContent[0].extractedContent;
+  test('a page longer than contentMaxLength contributes the section that answers the focus', async () => {
+    const plain = (await run({ query: 'zzzqqq' })).results[0];
     expect(plain.content).not.toContain('4711');
-    expect(plain.excerpted).toBeUndefined();
 
-    const focused = (await run({ focus: 'enterprise plan price per seat' })).extractedContent[0];
+    const focused = (await run({ query: 'zzzqqq', focus: 'enterprise plan price per seat' }))
+      .results[0];
     expect(focused.contentExtracted).toBe(true);
-    expect(focused.extractedContent.content).toContain('The enterprise plan costs 4711 euros');
-    expect(focused.extractedContent.excerpted).toBe(true);
-    expect(focused.extractedContent.content.length).toBeLessThanOrEqual(3000);
-    expect(focused.extractedContent.content).not.toMatch(/Outline/);
-    expect(focused.extractedContent.note).not.toMatch(/outline/i);
+    expect(focused.content).toContain('The enterprise plan costs 4711 euros');
+    expect(focused.truncated).toBe(true);
+    expect(focused.content.length).toBeLessThanOrEqual(3000);
+    expect(focused.content).not.toMatch(/Outline/);
   });
 
-  test('without a focus the extraction is what it was', async () => {
-    const first = (await run()).extractedContent[0].extractedContent;
+  test('without a focus the query is the focus', async () => {
     for (const focus of [undefined, '', '   ']) {
-      const again = (await run({ focus })).extractedContent[0].extractedContent;
-      expect(again.content).toBe(first.content);
-      expect(again.excerpted).toBeUndefined();
+      expect((await run({ focus })).results[0].content).toContain('4711');
     }
   });
 
@@ -113,24 +109,18 @@ describe('search extraction with a focus', () => {
     expect(reported).toHaveLength(1);
     expect(reported[0]).toMatchObject({ provider: 'web', kind: 'page', url });
     expect(reported[0].passages[0].text).toContain('The enterprise plan costs 4711 euros');
-
-    const none = [];
-    await runToolCallScope(none, () => run());
-    expect(none).toEqual([]);
   });
 
-  test('a focus that matches nothing reads the page from its start, without an outline', async () => {
-    const plain = (await run()).extractedContent[0].extractedContent;
-    const none = (await run({ focus: 'zzzqqq' })).extractedContent[0].extractedContent;
-    expect(none.content).toBe(plain.content);
-    expect(none.excerpted).toBeUndefined();
-    expect(none.nextOffset).toBe(plain.nextOffset);
+  test('a focus that matches nothing reads the page from its start', async () => {
+    const none = (await run({ focus: 'zzzqqq' })).results[0];
+    expect(none.content).toContain('Welcome to the manual');
+    expect(none.nextOffset).toBeGreaterThan(0);
   });
 
   test('a focus without extractContent does nothing', async () => {
     const result = await run({ extractContent: false, focus: 'enterprise plan' });
-    expect(result.extractedContent).toBeUndefined();
     expect(result.results).toHaveLength(1);
+    expect(result.results[0].content).toBeUndefined();
     expect(throttledFetchMock).not.toHaveBeenCalled();
   });
 });
