@@ -235,14 +235,14 @@ describe('read_url refused pages', () => {
 
       // The search finds the host blocked and remembers it for the chat ...
       const first = await search();
-      expect(first.extractedContent[0].extractionErrorCode).toBe('BOT_PROTECTION');
+      expect(first.results[0].extractionErrorCode).toBe('BOT_PROTECTION');
       expect(throttledFetchMock).toHaveBeenCalledTimes(1);
 
       // ... so neither a later read_url nor another search asks that host again.
       const read = await readUrl({ url: 'https://8.8.8.8/other', chatId: 'chat-s' });
       expect(read.error.code).toBe('BOT_PROTECTION');
       const second = await search();
-      expect(second.extractedContent[0].extractionErrorCode).toBe('BOT_PROTECTION');
+      expect(second.results[0].extractionErrorCode).toBe('BOT_PROTECTION');
       expect(throttledFetchMock).toHaveBeenCalledTimes(1);
     });
 
@@ -272,7 +272,7 @@ describe('read_url refused pages', () => {
         component: 'Test',
         extractContent: true
       });
-      const [blocked, open] = result.extractedContent;
+      const [blocked, open] = result.results;
       expect(blocked).toMatchObject({
         title: 'Blocked shop',
         description: 'A shop',

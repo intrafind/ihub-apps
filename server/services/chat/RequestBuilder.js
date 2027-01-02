@@ -183,16 +183,16 @@ export const DEFAULT_WEB_SEARCH_RESEARCH_GUIDANCE =
   'over one search per detail.\n' +
   '- Run several searches with different wording (and in another language where that ' +
   'helps), not just one.\n' +
-  '- When results are thin or disagree, search again with more precise terms before ' +
-  'answering.\n' +
-  '- When the search excerpts are not enough, open the most relevant pages and read them ' +
-  'in full.\n' +
+  '- After each search, check what is still missing for the answer. When a fact is missing, ' +
+  'or results are thin or disagree, search again with more precise terms, or open the most ' +
+  'relevant page and read it, before answering.\n' +
   '- Check key claims against more than one source. Prefer the primary source (the maker, ' +
   'the law, the official documentation or statistics) to blogs, shops and forums.\n' +
   '- Combine the findings into one answer. Cite the best source of each figure, price, date ' +
   'and claim the answer depends on, once and right after it, not several for the same one.\n' +
-  '- Stop searching once the question is answered, and do not search for things you ' +
-  'already know reliably.';
+  '- Stop searching once the question is answered. General knowledge that does not change ' +
+  'needs no search; figures, prices, dates, deadlines, legal rules and versions do, even when ' +
+  'you think you know them.';
 
 /**
  * Resolve the research guidance text configured for an app.
@@ -266,7 +266,8 @@ export const WEB_SEARCH_CITATION_GUIDANCE =
   '[1](https://example.com/page). Number sources in the order you first cite them and reuse ' +
   'the number when you cite the same source again. Cite only the addresses of the search ' +
   "results and of the pages you opened, never an address written inside a page's text, and " +
-  'never URLs from memory.';
+  'never URLs from memory. A statement no source supports gets no number, and without a search ' +
+  'in this conversation there are no numbers at all.';
 
 /**
  * How to cite pages read with the page reader next to native search. The
@@ -290,7 +291,8 @@ export const WEB_SEARCH_FIGURES_GUIDANCE =
   'Take figures, prices, dates and names about the world only from what your searches, page ' +
   'reads and condensed notes returned; figures the user gave you, and what you calculate from ' +
   'them, are fine. When one you need is missing, search for it; if it still cannot be found, ' +
-  'say that it is not available. Never fill it in from memory, not even approximately. When a ' +
+  'say that it is not available. Never fill it in from memory, not even approximately, and ' +
+  'never leave a placeholder such as "[value]" in the answer. When a ' +
   'calculation needs a value you could not find, or a fact the user did not give (such as the ' +
   'country), say that you assume it, and how the result changes with another value.';
 

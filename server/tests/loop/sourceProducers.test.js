@@ -129,6 +129,20 @@ test('web: extracted pages are read or not readable; one sighting per page', () 
   );
 });
 
+test('web: a hit that carries its page text is read; one whose page was not tried says nothing', () => {
+  const { items } = extract('staanSearch', {
+    results: [
+      { title: 'A', url: 'https://a.example/', contentExtracted: true, content: 'text' },
+      { title: 'B', url: 'https://b.example/', contentExtracted: false },
+      { title: 'C', url: 'https://c.example/' }
+    ]
+  });
+  assert.deepEqual(
+    items.map(item => item.read),
+    [{ ok: true }, { ok: false }, undefined]
+  );
+});
+
 test('web: a page the reader read is private, with words read and truncation', () => {
   const [page] = extract('read_url', {
     url: 'https://intranet.example/long',

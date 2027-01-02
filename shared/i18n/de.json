@@ -4945,6 +4945,8 @@
         "websearchMaxResults": "Max. Ergebnisse",
         "websearchExtractContent": "Inhalt extrahieren",
         "websearchExtractContentDesc": "Vollständigen Seiteninhalt aus Suchergebnissen abrufen und extrahieren",
+        "websearchMaxPages": "Gelesene Seiten pro Suche",
+        "websearchMaxPagesDesc": "Wie viele Ergebnisseiten eine Suche liest. Für eine nicht lesbare Seite rückt das nächste Ergebnis nach. Die übrigen Ergebnisse kommen nur mit ihrem kurzen Auszug. 1–20, Standard 3.",
         "websearchContentMaxLength": "Max. Inhaltslänge",
         "websearchContentMaxLengthDesc": "Maximale Zeichen pro extrahierter Seite (500–50000)",
         "websearchEnabledByDefault": "Standardmäßig aktiviert",
