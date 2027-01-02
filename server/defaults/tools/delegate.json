@@ -35,8 +35,8 @@
         },
         "maxItems": 5,
         "description": {
-          "en": "Ids of files of this chat (file_…, from chat_files_list) whose text the sub-agent gets with the task. Of a very long file it gets the beginning and is told so",
-          "de": "IDs von Dateien dieses Chats (file_…, aus chat_files_list), deren Text der Sub-Agent mit der Aufgabe erhält. Von einer sehr langen Datei erhält er den Anfang und wird darauf hingewiesen"
+          "en": "Ids of files of this chat (file_…, from chat_files_list) whose text the sub-agent gets with the task. It can read on in a long file and calculate with a table itself, but sees no other file of this chat",
+          "de": "IDs von Dateien dieses Chats (file_…, aus chat_files_list), deren Text der Sub-Agent mit der Aufgabe erhält. In einer langen Datei kann er selbst weiterlesen und mit einer Tabelle selbst rechnen, sieht aber keine andere Datei dieses Chats"
         }
       },
       "background": {

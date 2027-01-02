@@ -477,6 +477,7 @@ write placeholders or source numbers without a source.
 
 A sub-agent got only the first 20,000 characters of a file, about seven pages. Now it gets up to
 80,000. With a small model or several long files it can be less, so that the sub-agent keeps room to
-work. Admins can change the limit in **Admin → Platform → Limits & retention**, or lower it for a group.
+work. It can also read on in the file by itself when it needs more, and calculate with a table it was
+given. Admins can change the limit in **Admin → Platform → Limits & retention**, or lower it for a group.
 
 **Learn more:** [Sub-agents → Limits](../../sub-agents.md#files-for-a-sub-agent)

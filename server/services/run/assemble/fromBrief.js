@@ -25,6 +25,9 @@
  *   questions go to its parent's chat (`canAsk`,
  *   `delegation/childInteractions.js`).
  *
+ * A child that was given files of the chat can open those files, and no
+ * others, itself (`delegation/handedFiles.js`).
+ *
  * Tool search is not offered to a child: the tools it could load are not
  * known when its grant is made.
  *
@@ -42,6 +45,10 @@ import { createEnvelope } from '../events/envelope.js';
 import { frameData } from './dataFrame.js';
 import { isStepApp } from './fromStep.js';
 import { reportLanguageNote } from '../../delegation/reportHeadings.js';
+import { fileForChild } from '../../delegation/fileExcerpts.js';
+import { handedFileTools } from '../../delegation/handedFiles.js';
+import { CHAT_FILES_READ_TOOL_ID } from '../../chat/chatContextToolIds.js';
+import { modelSupportsTools } from '../../../../shared/modelCapabilities.js';
 
 /** Tools a child is never given, read-only or not. */
 export const CHILD_DENIED_TOOL_IDS = Object.freeze(['delegate']);
@@ -115,15 +122,20 @@ function installationOfTool(tool) {
  * @param {Object} brief
  * @param {string} brief.task
  * @param {string} [brief.context]
- * @param {Array<{name: string, text: string}>} [brief.files]
+ * @param {Array<{id?: string, name: string, text: string, totalChars?: number, note?: string}>} [brief.files]
  * @param {Readonly<Object>|string} run - the child's run context (its frame delimiter), or a delimiter
+ * @param {string[]} [fileToolIds] - the tools the child can open its files with
  * @returns {{role: 'user', content: string}}
  */
-export function briefMessage({ task, context = '', files = [] }, run) {
+export function briefMessage({ task, context = '', files = [] }, run, fileToolIds = []) {
+  const access = {
+    canOpen: fileToolIds.length > 0,
+    canReadOn: fileToolIds.includes(CHAT_FILES_READ_TOOL_ID)
+  };
   const parts = [`Your task:\n${task}`];
   const handedOver = [
     context ? `Context from the assistant that gave you the task:\n${context}` : '',
-    ...files.map(file => `File "${file.name}":\n${file.text}`)
+    ...files.map(file => fileForChild(file, access))
   ].filter(Boolean);
   if (handedOver.length > 0) {
     parts.push(
@@ -216,13 +228,22 @@ export async function assembleFromBrief({
   });
   if (!prepared.success) return { ok: false, error: prepared.error };
   const parentGrant = new Set(parent.toolGrant || []);
-  const tools = (prepared.data.tools || []).filter(tool =>
-    isChildTool(tool, parentGrant, installationOfTool, { canAsk })
-  );
+  const fileTools = modelSupportsTools(prepared.data.model)
+    ? handedFileTools({ files: brief.files || [], app, language })
+    : [];
+  const fileToolIds = fileTools.map(tool => tool.id);
+  const tools = [
+    ...(prepared.data.tools || []).filter(
+      tool =>
+        !fileToolIds.includes(tool.id) &&
+        isChildTool(tool, parentGrant, installationOfTool, { canAsk })
+    ),
+    ...fileTools
+  ];
   const asks = tools.some(tool => tool.id === CHILD_QUESTION_TOOL_ID);
   const llmMessages = [
     { role: 'system', content: systemPromptOf(prepared.data.llmMessages, { asks }) },
-    briefMessage(brief, delimiter)
+    briefMessage(brief, delimiter, fileToolIds)
   ];
   return {
     ok: true,

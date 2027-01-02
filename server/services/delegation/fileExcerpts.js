@@ -60,25 +60,37 @@ export function shareOfFiles(lengths, { perFile, inAll }) {
 }
 
 /**
- * What a sub-agent gets of a file: its first part, and a note when it goes on or when only
- * its beginning was read at the upload. One that does not know its file is cut reports half
- * of it as the whole.
+ * A file as a sub-agent reads it in its first message: its name, its id where the sub-agent
+ * can open it itself, the text it is given, and a note when the file goes on or when only its
+ * beginning was read at the upload. One that does not know its file is cut reports half of it
+ * as the whole.
  *
- * @param {{text: string, totalChars?: number, note?: string}} file
- * @param {number} [maxChars]
+ * @param {{id?: string, name: string, text: string, totalChars?: number, note?: string}} file
+ * @param {{canOpen?: boolean, canReadOn?: boolean}} [options] - whether the sub-agent has a tool
+ *   for its files, and whether it is `chat_files_read`
  * @returns {string}
  */
-export function fileExcerpt(
-  { text, totalChars = text.length, note },
-  maxChars = DEFAULT_MAX_FILE_CHARS
+export function fileForChild(
+  { id, name, text, totalChars = text.length, note },
+  { canOpen = false, canReadOn = false } = {}
 ) {
-  const part = text.slice(0, maxChars);
-  const goesOn =
-    part.length < totalChars
-      ? `The file goes on: you have the first ${part.length} of ${totalChars} characters of its text.`
-      : '';
-  const missing = [goesOn, note].filter(Boolean).join(' ');
-  return missing ? `${part}\n\n[${missing} Say so in your report.]` : part;
+  const title = canOpen && id ? `File "${name}" (fileId ${id})` : `File "${name}"`;
+  const notes = [];
+  if (text.length < totalChars) {
+    notes.push(
+      `The file goes on: you have the first ${text.length} of ${totalChars} characters of its text.`
+    );
+    if (canReadOn && id) {
+      notes.push(
+        `When the task needs more of it, read on with chat_files_read, fileId "${id}", offset ${text.length}.`
+      );
+    }
+  }
+  if (note) notes.push(note);
+  const ending = notes.length
+    ? `\n\n[${notes.join(' ')} Say in your report which part you did not read.]`
+    : '';
+  return `${title}:\n${text}${ending}`;
 }
 
 /**

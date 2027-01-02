@@ -7,7 +7,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   fileCharsInAll,
-  fileExcerpt,
+  fileForChild,
   readUpTo,
   shareOfFiles
 } from '../../services/delegation/fileExcerpts.js';
@@ -50,15 +50,21 @@ describe('the files of a sub-agent', () => {
     assert.equal(await readUpTo(async () => ({ error: 'no such file' }), 100), null);
   });
 
-  it('say so when they are cut', () => {
-    assert.equal(fileExcerpt({ text: 'whole', totalChars: 5 }), 'whole');
+  it('say so when they are cut, and how to read on when the sub-agent can', () => {
+    const file = { id: 'file_1', name: 'a.txt', text: 'x'.repeat(200), totalChars: 500 };
+    assert.equal(fileForChild({ name: 'a.txt', text: 'whole' }), 'File "a.txt":\nwhole');
+
+    const cut = fileForChild(file);
+    assert.match(cut, /first 200 of 500 characters.*Say in your report/);
+    assert.ok(!cut.includes('chat_files_read') && !cut.includes('file_1'));
+
+    const open = fileForChild(file, { canOpen: true, canReadOn: true });
+    assert.match(open, /^File "a\.txt" \(fileId file_1\):/);
+    assert.match(open, /read on with chat_files_read, fileId "file_1", offset 200/);
+
     assert.match(
-      fileExcerpt({ text: 'x'.repeat(30000), totalChars: 50000 }, 20000),
-      /first 20000 of 50000 characters/
-    );
-    assert.match(
-      fileExcerpt({ text: 'start', totalChars: 5, note: 'Only the beginning was extracted.' }),
-      /\[Only the beginning was extracted\. Say so/
+      fileForChild({ name: 'a.txt', text: 'start', note: 'Only the beginning was extracted.' }),
+      /\[Only the beginning was extracted\. Say in your report/
     );
   });
 });

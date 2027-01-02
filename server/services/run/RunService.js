@@ -984,6 +984,8 @@ export class RunService {
                 integrationScopes: spec.integrationScopes || {},
                 // A sub-agent searches inside the parent chat's attached search too.
                 integrationSearches: spec.integrationSearches || {},
+                // The files a sub-agent was given, the only ones it can open.
+                ...(spec.handedFiles ? { handedFiles: spec.handedFiles } : {}),
                 turnSkills,
                 // No chat whose tool selection a proposed scheduled task could copy.
                 chatToolSelection: null,
@@ -1498,6 +1500,8 @@ export class RunService {
    * @param {Object} params.app - the parent's app
    * @param {string} [params.modelId] - the parent's model
    * @param {Object} params.brief - `{ task, context?, files? }`
+   * @param {{chatId: string, fileIds: string[]}|null} [params.handedFiles] - the files of the
+   *   parent's chat the child may open itself: those of its brief, and no others
    * @param {string} params.chatId - the chat the child works in
    * @param {string} [params.language='en']
    * @param {boolean} [params.websearchEnabled]
@@ -1515,6 +1519,7 @@ export class RunService {
       app,
       modelId,
       brief,
+      handedFiles = null,
       chatId,
       language = 'en',
       websearchEnabled,
@@ -1590,6 +1595,7 @@ export class RunService {
         language,
         integrationScopes,
         integrationSearches,
+        handedFiles,
         signal
       }),
       host

@@ -93,13 +93,7 @@ import {
 } from './childInteractions.js';
 import { tallyRun } from '../chat/chatTokenUsage.js';
 import { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask } from './childRunIds.js';
-import {
-  DEFAULT_MAX_FILE_CHARS,
-  fileCharsInAll,
-  fileExcerpt,
-  readUpTo,
-  shareOfFiles
-} from './fileExcerpts.js';
+import { DEFAULT_MAX_FILE_CHARS, fileCharsInAll, readUpTo, shareOfFiles } from './fileExcerpts.js';
 import { CHILD_REFUSAL_REASONS } from '../../../shared/runEvents.js';
 
 export { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask };
@@ -283,7 +277,8 @@ export class ChildHost extends HeadlessHost {
  * The text of the parent chat's files a call names, or the id of one the
  * user cannot read there.
  *
- * @returns {Promise<{files: Array<{name: string, text: string}>}|{denied: string}>}
+ * @returns {Promise<{files: Array<{id: string, name: string, text: string, totalChars?: number,
+ *   note?: string}>}|{denied: string}>}
  */
 async function readFiles(fileIds, { user, chatId, perFile, inAll }) {
   const ids = [...new Set(fileIds.map(id => String(id).trim()).filter(Boolean))];
@@ -294,7 +289,7 @@ async function readFiles(fileIds, { user, chatId, perFile, inAll }) {
   for (const fileId of ids.slice(0, MAX_FILES)) {
     const file = await readUpTo(offset => read({ fileId, offset, user, chatId }), most);
     if (!file) return { denied: fileId };
-    found.push({ ...file, name: String(file.name || fileId) });
+    found.push({ ...file, id: fileId, name: String(file.name || fileId) });
   }
   const shares = shareOfFiles(
     found.map(file => file.text.length),
@@ -302,8 +297,8 @@ async function readFiles(fileIds, { user, chatId, perFile, inAll }) {
   );
   return {
     files: found.map((file, index) => ({
-      name: file.name,
-      text: fileExcerpt(file, shares[index])
+      ...file,
+      text: file.text.slice(0, shares[index])
     }))
   };
 }
@@ -1081,6 +1076,8 @@ async function runChild({
         app,
         modelId,
         brief: { task, context, files },
+        handedFiles:
+          files.length > 0 ? { chatId: params.chatId, fileIds: files.map(file => file.id) } : null,
         chatId: hidden?.chat?.id || `agent:${run.runId}:${childRunId.slice(-8)}`,
         language: params.language,
         websearchEnabled: params.chatToolSelection?.websearchEnabled ?? undefined,

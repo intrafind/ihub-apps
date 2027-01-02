@@ -34,7 +34,8 @@ side, and the answer waits for their reports.
   integration action that an admin or its definition declares as a read. It never gets a tool that
   writes, sends or creates something, or a tool that only a remote server calls read-only.
 - It can ask you a short question, when the chat can ask questions (see below).
-- It never gets a tool the chat does not have.
+- It never gets a tool the chat does not have. One exception: it can always open the files it was
+  given, and only those.
 - It cannot start a sub-agent of its own.
 - It starts with no knowledge of the chat. It gets the task, the context the model writes for it,
   and the text of up to five files of the chat that the model names. A file you cannot read is
@@ -123,8 +124,10 @@ its last step, and a group can set other limits for its members.
 **Files for a sub-agent.** A sub-agent gets up to five files of the chat, each up to `maxFileChars`. All
 its files together use at most 40 % of the model's context window and a third of the tokens the sub-agent
 may use. This keeps room for its work, above all with a small local model. Short files are kept whole,
-and the longer ones share the rest. When a file is cut, the sub-agent gets its beginning, is told how
-much is missing, and is asked to say so in its report.
+and the longer ones share the rest. When a file is cut, the sub-agent gets its beginning and is told how
+much is missing. It can then read on in the file by itself, and it says in its report which part it did
+not read. With a table (CSV or Excel) it can also calculate. It can open only the files it was given, no
+other file of the chat. A model without tools cannot read on.
 
 `maxTokensPerAnswer` holds for the sub-agents of one answer together. Each sub-agent gets its own
 limit or what is left for the answer, whichever is less, and what it does not use goes back to the
