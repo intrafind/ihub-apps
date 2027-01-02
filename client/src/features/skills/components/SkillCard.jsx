@@ -49,7 +49,7 @@ function SkillCard({ skill, userSkillsEnabled, onOpen, onDuplicate, onEdit }) {
                   defaultValue: 'Show skill {{name}}',
                   name: skill.name
                 })}
-                className="block max-w-full truncate text-left focus:outline-hidden after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-purple-500"
+                className="block max-w-full truncate text-left focus:outline-hidden after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-focus"
               >
                 {skill.name}
               </button>
