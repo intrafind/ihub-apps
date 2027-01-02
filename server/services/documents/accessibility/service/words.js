@@ -11,7 +11,10 @@
 export const tidy = text =>
   typeof text === 'string' ? text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim() : '';
 
-export const lettersOf = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+export const lettersOf = text =>
+  String(text ?? '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '');
 
 /** Whether two names say the same: `Mieter` and `Mieterhaushalte (in %)` do not. */
 export const isSame = (one, other) => lettersOf(one) === lettersOf(other);

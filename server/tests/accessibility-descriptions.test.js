@@ -20,9 +20,9 @@ import {
   requestOf,
   wordsOf
 } from '../services/documents/accessibility/service/describePictures.js';
-
 import { classesAt } from '../services/documents/accessibility/service/areaClasses.js';
 import { picturesOf } from '../services/documents/accessibility/service/pagePictures.js';
+import { lacksOf } from '../services/documents/accessibility/service/thinAnswer.js';
 
 const BLUE = [0, 0, 200];
 const RED = [200, 0, 0];
@@ -549,6 +549,16 @@ describe('a chart whose bars have no written numbers', () => {
     assert.ok(isSure(words));
     // Without a value it still says what matters.
     assert.ok(isSure(say(facts, [])));
+  });
+
+  it('takes names that a model gives as a number or not at all', () => {
+    const facts = cities([12, 24, 9, 20]);
+    const values = [7, null, undefined, {}].map(name => entry(name, name, '12', 'estimate'));
+    assert.deepEqual(
+      lacksOf(answer(values, 'Vier Städte.'), { facts }).map(({ text }) => text),
+      ['the value of the highest bar, at "Bern"']
+    );
+    assert.doesNotThrow(() => say(facts, values));
   });
 
   it('says of bars that lie which one is the longest, and names two of one length', () => {
