@@ -10,6 +10,7 @@
  *
  * @module services/documents/accessibility/service/askAboutImages
  */
+import { answerTokensFor } from '../../../../utils/answerRoom.js';
 import logger from '../../../../utils/logger.js';
 
 const CALLS_AT_ONCE = 3;
@@ -33,7 +34,7 @@ export async function atOnce(items, work) {
  * @param {string} [options.appId]
  * @param {AbortSignal} [options.signal]
  * @param {string} options.purpose - For telemetry.
- * @param {number} options.maxTokens
+ * @param {number} options.maxTokens - At most; less in a small context window.
  * @param {Object} options.schema - Of the answer.
  * @param {string} options.failure - What the log says about a failed call.
  * @returns {(messages: Object[]) => Promise<{ content: string|null }|null>} `content` is null when
@@ -58,7 +59,7 @@ export function createImageAsker({
         model,
         messages,
         options: {
-          maxTokens,
+          maxTokens: answerTokensFor(model, messages, maxTokens),
           thinkingEnabled: false,
           responseFormat: 'json',
           responseSchema: schema,
