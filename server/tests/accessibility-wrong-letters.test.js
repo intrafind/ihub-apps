@@ -17,7 +17,11 @@ import {
   partOf
 } from '../services/documents/accessibility/engine/oldLayer.js';
 import { pageOfWords } from '../services/documents/accessibility/engine/textLayer.js';
-import { isSenseless } from '../services/documents/accessibility/engine/wrongLetters.js';
+import { openPdf, readDocument } from '../services/documents/accessibility/engine/readDocument.js';
+import {
+  isSenseless,
+  readWrongLetters
+} from '../services/documents/accessibility/engine/wrongLetters.js';
 import { fontProgram } from '../services/documents/accessibility/fontPrograms.js';
 import { repairPdf } from '../services/documents/accessibility/repairPdf.js';
 
@@ -116,6 +120,26 @@ describe('a font whose letters say something else', () => {
     const result = await repairPdf(bytes, { fontProgram, ...reader(words) });
     assert.equal(result.plan.letters, undefined);
     assert.ok(readingOf(result).includes('Opening'));
+  });
+
+  it('is looked at closely only when its words look wrong', async () => {
+    const check = async textOf => {
+      const opened = await openPdf((await made(textOf)).bytes);
+      const pages = await readDocument(opened.bytes, opened.doc, {});
+      let asked = 0;
+      const options = {
+        fontProgram: (...font) => {
+          asked += 1;
+          return fontProgram(...font);
+        }
+      };
+      return { found: await readWrongLetters(opened, pages, undefined, options), asked };
+    };
+    const clean = await check(code => String.fromCharCode(code));
+    assert.deepEqual(clean, { found: null, asked: 0 });
+    const wrong = await check(shifted);
+    assert.ok(wrong.asked > 0);
+    assert.deepEqual(wrong.found.doubtful, [0]);
   });
 });
 
