@@ -346,6 +346,13 @@ whole correction, and a table must keep a head.
 - **A picture that says its whole page is not read.** A page can be one picture with its text over it. When nine of
   ten rows of three words in a long description are in the text of the page, the picture is decoration. From half of
   them on it goes to a person. Lists of values and words of a person stay (`engine/repeatedWords.js`).
+- **Each word once.** A quotation of eight words or more that the page reads itself keeps its first four: `„Weimar ist nicht
+  nur …“`. Loose labels on a picture go into it when its words say every text that lies there. Otherwise only
+  `Foto: Erika Muster` does. A heading never goes into a picture.
+- **The message of an office program** in place of a picture it did not find ("Das verknüpfte Bild kann nicht angezeigt
+  werden") is no text when its letters are smaller than 2.5 points (`engine/missingPictures.js`).
+- **The title over a picture** (`engine/pageTitles.js`). On a page with only a picture, nothing says that the line above is a heading.
+  It is one when three other pages have a heading in the same letters at the same place. It is read before the picture.
 - **Out of scope so far:** cells of a table, cutting a block in two, and taking a saved join apart.
 
 ## Engine contract
@@ -591,6 +598,25 @@ is only unsure.
 that count something, marked areas (`has`). An answer that has only the title of such a map, a chart without values, and a
 chart without its highest bar or the highest point of a curve are asked for once more, and the second question names what is
 missing. The better answer is kept. When something is still missing, the page goes to a person.
+
+- **Numbers on a map that is only a picture.** The model says how many it left out (`unsaid`). It is asked again, and a number that
+  is left is said: "Etwa 12 weitere Zahlen der Karte sind hier nicht genannt." For a map with letters in the file, the
+  file counts them.
+- **North without an arrow.** The sentence would be dropped, and it can be the one that says what the picture shows. So
+  the model is asked to say it with "at the top" and "on the left".
+
+**The values of a chart that its author described** (`engine/printedValues.js`, `engine/namedRows.js`). Words of an author
+are never written again, so no model is asked and the check above never sees them. When more than 30 % of the printed values
+are heard nowhere, they are added behind these words: "Werte (Fläche / Bevölkerung): EU-27 4.225,1 / 450,6; …". Each number
+needs a name of its own in the file. One way to prove it is a column of names with one number per row on one side or on
+both. When one number does not fit, nothing is added: a list that leaves something out without a word would take the flag
+away with it. So names that have no number are said ("Ohne gedruckte Zahl: …"), and so are the unit and other short texts on
+the chart. Of 29 countries under each other, some values had passed for an axis, as they were 71.4, 71.3, 71.2. They are
+values when every name has one. A chart nobody described gets the same list, and its page stays with a person. In 240 files,
+24 charts with an author's words and 37 without any get their values.
+
+**The values of a map that is only a picture** (`service/mapAnswer.js`). The file has nothing to compare them with. They were dropped
+without a word before. Now they are said with their places, the unsure ones for themselves, and the page always goes to a person.
 
 **Two charts on one page** (`ownersOf` in `engine/chartFacts.js`). A title between two charts belongs to the lower one when the upper one
 has a title above it, also when it stands closer to the upper one. A short line with a year right above a chart is a title too.

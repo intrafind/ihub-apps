@@ -168,6 +168,8 @@ When it is not sure, the picture stays on the list for a person.
 iHub also finds pictures that lie behind text, in the cell of a table or in several strips. Plain backgrounds and pictures
 that come back on each page are decoration.
 
+A text that stands in a picture and beside it is read once. The description then quotes only its first words.
+
 **Charts.** A chart is one picture together with its numbers and names. Its description is a sentence and a list of its values.
 iHub compares each value with the numbers in the file:
 
@@ -197,6 +199,8 @@ iHub compares each value with the numbers in the file:
 - When the model leaves out the values, the highest value or the legend, iHub asks it once more. When they are still missing, the page is on your
   list.
 - When numbers of a chart are still read as loose text, the page is always on your list.
+- Sometimes the author described a chart without its values. iHub keeps these words and adds the values, when the file
+  shows which name each number belongs to.
 - When the chart is a photo or a scan, there is nothing to compare with. Its page is always on your list.
 
 **Curves.** The description names the first, the last, the highest and the lowest value, and clear peaks and slumps.
@@ -225,10 +229,12 @@ highest and the lowest.
 - When the map is a plain image, iHub cannot compare its places with the file. The description is then a proposal, and the
   page is always on your list. The same goes for a chart whose values can only be read by eye,
   unless its curves in the file prove them.
+- On such an image, the description lists the numbers the model read, each with its place. When the model left numbers out,
+  the description says about how many.
 - When nobody and no model has described a map, iHub still says the entries of its legend, under their headings, and its scale. The page stays on your
   list.
 - The description says "at the top" or "on the left". It names north or south only when the map has a north arrow that
-  points up, or when the document says so. When iHub leaves out a sentence for
+  points up, or when the document says so. Otherwise iHub asks the model once more. When iHub leaves out a sentence for
   this reason, the page is on your list, unless the rest still says every name and number of the picture.
 
 **Organisation charts and other diagrams of boxes.** A diagram is one picture together with the words in its boxes. iHub takes
