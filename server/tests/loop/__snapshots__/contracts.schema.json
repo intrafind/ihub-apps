@@ -4535,7 +4535,7 @@
               },
               "choice": {
                 "type": "string",
-                "enum": ["auto", "required"]
+                "enum": ["auto", "required", "decide"]
               }
             },
             "required": [

@@ -61,6 +61,7 @@ import {
   resolveNativeWebSearchFallbackTools as defaultResolveNativeWebSearchFallbackTools
 } from './nativeWebSearchFallback.js';
 import {
+  isForcedToolUseUnavailable,
   isToolChoiceRejection,
   markForcedToolUseUnavailable,
   planToolChoice,
@@ -116,7 +117,9 @@ import { readResume } from './loopResume.js';
 import { isTrustedReadOnly } from '../../utils/toolApproval.js';
 import { killPoint } from '../../utils/killPoint.js';
 import { HOLDER_UNKNOWN, checkHold } from '../run/jobs/fencing.js';
-import { recordToolCall } from '../../telemetry/metrics.js';
+import { recordLookupDecision, recordToolCall } from '../../telemetry/metrics.js';
+import { isWebSearchEngineTool } from '../search/webSearchEngines.js';
+import { decideLookup, decidedStream } from './lookupDecision.js';
 import { countToolCall } from '../usage/workUsage.js';
 import { toolCallOutcomeOf } from '../chat/answerOriginMetrics.js';
 import {
@@ -546,7 +549,13 @@ export class AgentLoop {
 
     // A turn that already holds a tool call (it resumed after the model asked a
     // question) has had its first call: nothing is forced again.
-    const priorToolUse = policies.tools.choice === 'required' && turnHasToolCalls(startMessages);
+    const priorToolUse = policies.tools.choice !== 'auto' && turnHasToolCalls(startMessages);
+    // `choice: 'decide'`: asked once, before the first step (`loop/lookupDecision.js`).
+    let decidesLookup =
+      policies.tools.choice === 'decide' &&
+      !priorToolUse &&
+      toolExecution !== 'caller' &&
+      !isForcedToolUseUnavailable(model.id);
     let forcedToolUseRejected = false;
 
     let forceFinish = false;
@@ -911,43 +920,90 @@ export class AgentLoop {
             });
           }
           callMessageCount = ctx.messages.length;
-          const stream = await this.llmClient.execute({
-            model,
-            messages: choicePlan.nudge
-              ? [...ctx.messages, nudgeMessage(choicePlan.nudge)]
-              : ctx.messages,
-            options: {
-              ...options,
-              ...(choicePlan.force ? { toolChoice: 'required' } : {}),
-              tools: offeredTools,
-              nativeWebSearch:
-                (!forceFinish && !wrapUp) || (forceReason === 'rounds' && searchesAtRoundCap())
-                  ? nativeWebSearch
-                  : null,
-              responseSchema,
-              responseFormat: options.responseFormat
-            },
-            language: request.language,
-            signal,
-            timeoutMs: request.timeoutMs,
-            // When the model is busy or down: which model may take over (#4516).
-            ...(request.failover ? { failover: request.failover } : {}),
-            telemetry: {
-              runId,
-              step: iteration,
-              purpose,
-              toolExecution: offeredTools ? toolExecution : 'none',
-              segment: segmentId,
-              appId: ctx.refs.appId,
-              userId: ctx.refs.userId,
-              chatId: ctx.refs.chatId,
-              executionId: ctx.refs.executionId,
-              // A workflow or agent run carries its user on the request, not in
-              // the provider options: name it on the usage record only (no
-              // usage-limit enforcement for workflows).
-              reportUser: request.user ?? null
+          // A search the model decided on beforehand stands in for this call.
+          let decided = null;
+          const searchTools = decidesLookup ? ctx.offeredTools.filter(isWebSearchEngineTool) : [];
+          decidesLookup = false;
+          if (searchTools.length > 0) {
+            const { decision, response } = await decideLookup({
+              llmClient: this.llmClient,
+              model,
+              messages: ctx.messages,
+              searchTools,
+              options,
+              language: request.language,
+              signal,
+              timeoutMs: request.timeoutMs,
+              telemetry: {
+                runId,
+                step: iteration,
+                segment: segmentId,
+                appId: ctx.refs.appId,
+                userId: ctx.refs.userId,
+                chatId: ctx.refs.chatId,
+                executionId: ctx.refs.executionId,
+                reportUser: request.user ?? null
+              },
+              logger: this.logger
+            });
+            recordLookupDecision(model.id, decision);
+            if (response?.usage) {
+              usage = addUsage(usage, response.usage);
+              runBudget.input += response.usage.promptTokens || 0;
+              runBudget.output += response.usage.completionTokens || 0;
+              runBudget.total = runBudget.input + runBudget.output;
             }
-          });
+            if (decision === 'search') {
+              // Its tokens are counted above, and say nothing about the size of the
+              // real prompt. What it wrote or thought beside the call is not kept.
+              decided = {
+                requestId: response.requestId,
+                content: '',
+                toolCalls: response.toolCalls,
+                finishReason: response.finishReason,
+                usage: normalizeUsage({ promptTokens: 0, completionTokens: 0 }, 'provider')
+              };
+            }
+          }
+          const stream = decided
+            ? decidedStream(decided)
+            : await this.llmClient.execute({
+                model,
+                messages: choicePlan.nudge
+                  ? [...ctx.messages, nudgeMessage(choicePlan.nudge)]
+                  : ctx.messages,
+                options: {
+                  ...options,
+                  ...(choicePlan.force ? { toolChoice: 'required' } : {}),
+                  tools: offeredTools,
+                  nativeWebSearch:
+                    (!forceFinish && !wrapUp) || (forceReason === 'rounds' && searchesAtRoundCap())
+                      ? nativeWebSearch
+                      : null,
+                  responseSchema,
+                  responseFormat: options.responseFormat
+                },
+                language: request.language,
+                signal,
+                timeoutMs: request.timeoutMs,
+                // When the model is busy or down: which model may take over (#4516).
+                ...(request.failover ? { failover: request.failover } : {}),
+                telemetry: {
+                  runId,
+                  step: iteration,
+                  purpose,
+                  toolExecution: offeredTools ? toolExecution : 'none',
+                  segment: segmentId,
+                  appId: ctx.refs.appId,
+                  userId: ctx.refs.userId,
+                  chatId: ctx.refs.chatId,
+                  executionId: ctx.refs.executionId,
+                  // A workflow or agent run carries its user on the request, not in
+                  // the provider options: name it on the usage record only (no
+                  // usage-limit enforcement for workflows).
+                  reportUser: request.user ?? null
+                }
+              });
           ctx.stream = stream;
           for await (const chunk of stream) {
             for (const text of chunk.content || []) {

@@ -247,7 +247,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'routing.review_outcome',
   'routing.decided_as',
   'failover.reason',
-  'failover.outcome'
+  'failover.outcome',
+  // whether a model searches the web before it answers: LOOKUP_DECISIONS
+  'lookup.decision'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -410,6 +412,7 @@ let pendingEntityQueueProvider = null;
 let routingDecisionsCounter = null;
 let modelFailoversCounter = null;
 let modelCircuitOpenGauge = null;
+let lookupDecisionsCounter = null;
 /** The models whose circuit is open now (`services/routing/modelCircuit.js`). */
 let circuitOpenSource = () => [];
 let routingDurationHistogram = null;
@@ -2246,6 +2249,11 @@ function initializeOperationsInstruments(meter) {
     description:
       'Model calls that failed for load or an outage and what came of it: switched to another model, offered to the person, or no model could take over (per process: sum across workers)',
     unit: '{failover}'
+  });
+  lookupDecisionsCounter = meter.createCounter('ihub.model.lookup_decisions', {
+    description:
+      'Decisions of a model whether to search the web before it answers (per process: sum across workers)',
+    unit: '{decision}'
   });
   modelCircuitOpenGauge = meter.createObservableGauge('ihub.model.circuit_open', {
     description:
@@ -4595,6 +4603,28 @@ export function recordModelFailover({ modelId, reason, outcome }) {
       'gen_ai.request.model': String(modelId || 'unknown'),
       'failover.reason': inSet(reason, FAILOVER_REASON_SET),
       'failover.outcome': inSet(outcome, FAILOVER_OUTCOME_SET)
+    });
+  });
+}
+
+/** What a model decided at the start of an answer (`ihub.model.lookup_decisions`). */
+export const LOOKUP_DECISIONS = Object.freeze(['search', 'direct', 'failed']);
+const LOOKUP_DECISION_SET = new Set(LOOKUP_DECISIONS);
+
+/**
+ * Count one decision of a model whether to search the web before it answers.
+ *
+ * @param {string} modelId - A configured model id
+ * @param {'search'|'direct'|'failed'} decision - `failed`: no decision, the answer goes on without
+ * @example
+ * recordLookupDecision('local-qwen', 'search');
+ */
+export function recordLookupDecision(modelId, decision) {
+  if (!lookupDecisionsCounter) return;
+  safely('lookup decision', () => {
+    lookupDecisionsCounter.add(1, {
+      'gen_ai.request.model': String(modelId || 'unknown'),
+      'lookup.decision': inSet(decision, LOOKUP_DECISION_SET)
     });
   });
 }

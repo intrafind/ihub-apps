@@ -211,7 +211,11 @@ adds a short research instruction to the end of the system prompt:
 - stop once the question is answered; general knowledge that does not change needs no search, but
   figures, prices, dates, deadlines, legal rules and versions do.
 
-It is only added when web search is actually on for the turn (the user toggle, or
+Small models often do not search at all. For models of the provider `local`, iHub therefore first asks
+the model whether a search is needed, see
+[Decide first whether to search](models.md#decide-first-whether-to-search).
+
+The research instruction is only added when web search is actually on for the turn (the user toggle, or
 `enabledByDefault` when the user did not touch it). With web search off, the "web search is
 turned off" notice is added instead, never both. The instruction is added once per turn and
 only when the app has a system prompt.
