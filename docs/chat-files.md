@@ -27,6 +27,8 @@ must be stored.
 - German and English numbers are both read, such as `1.234,56` and `1,234.56`. If a column can be
   read both ways, iHub takes the form of the table's other columns. If they don't show one, the
   column stays text, and the model is told so.
+- If rows are in a table twice, as after a double export, the model is told how many. It can then count
+  each of them once.
 - Percentages become fractions: `12%` is `0.12`, as in Excel. The model is told so.
 - Numbers with a leading zero, such as postcodes, and numbers of more than 15 digits stay text.
 - From 20,000 characters on, the model gets the first rows of the table instead of the whole text. It

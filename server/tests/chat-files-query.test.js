@@ -170,6 +170,21 @@ describe('running a query', () => {
     assert.equal((await run('SELECT * FROM sales')).more, true);
   });
 
+  it('says that rows are in the table twice, unless the query counts them once', async () => {
+    const twice = [csv('orders.csv', 'id;amount\nA1;10\nA2;4\nA1;10\nA3;4\n')];
+    const ask = sql => run(sql, { loadFiles: async () => twice });
+    const { rows, notes } = await ask('SELECT sum(amount) FROM orders');
+    assert.deepEqual(rows, [[28]]);
+    assert.equal(notes.length, 1);
+    assert.match(
+      notes[0],
+      /^"orders" has 1 row\(s\) that repeat .*SELECT DISTINCT \* FROM "orders"/
+    );
+    const once = await ask('SELECT sum(amount) FROM (SELECT DISTINCT * FROM orders)');
+    assert.deepEqual(once, { columns: ['sum(amount)'], rows: [[18]], more: false });
+    assert.equal((await ask('')).tables[0].repeatedRows, 1);
+  });
+
   it('finds a file with one table by its file name, also in the words of other databases', async () => {
     for (const from of [
       '"sales.csv"',

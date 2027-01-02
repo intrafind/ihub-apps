@@ -95,6 +95,30 @@ const sample = row =>
   );
 const sizeOf = value => Buffer.byteLength(JSON.stringify(value));
 
+/** How many rows repeat an earlier row in every column, as after a double export. */
+function repeatedRows(rows) {
+  return rows.length - new Set(rows.map(row => JSON.stringify(row))).size;
+}
+
+/**
+ * A model that was asked to count double lines once can forget it, and then says it
+ * did. So a result that may contain them says that they are there.
+ */
+function repeatNotes(tables, sql) {
+  if (/\bdistinct\b/i.test(sql)) return [];
+  const text = sql.toLowerCase();
+  return tables
+    .filter(
+      ({ name, file }) => text.includes(name.toLowerCase()) || text.includes(file.toLowerCase())
+    )
+    .map(({ name, rows }) => ({ name, count: repeatedRows(rows) }))
+    .filter(({ count }) => count > 0)
+    .map(
+      ({ name, count }) =>
+        `${quoted(name)} has ${count} row(s) that repeat another row in every column, and this result counts them each time. If each must count once, query again FROM (SELECT DISTINCT * FROM ${quoted(name)}).`
+    );
+}
+
 /** What the model has to know about the tables to write a query. */
 function described(tables) {
   const list = tables.map(({ name, file, sheet, columns, rows }) => ({
@@ -102,6 +126,7 @@ function described(tables) {
     file,
     ...(sheet ? { sheet } : {}),
     rows: rows.length,
+    ...(repeatedRows(rows) ? { repeatedRows: repeatedRows(rows) } : {}),
     columns,
     firstRows: rows.slice(0, 3).map(sample),
     // A total at the end would be counted twice.
@@ -172,6 +197,8 @@ process.once('message', async ({ files, sql, maxRows, maxChars, xlsxUrl }) => {
           : constants.SQLITE_DENY
       );
       answer = select(database, withoutFileReads(sql), { maxRows, maxChars });
+      const notes = answer.error ? [] : repeatNotes(tables, sql);
+      if (notes.length) answer.notes = notes;
     }
   } catch (error) {
     answer = { error: error.message, ...described(tables) };

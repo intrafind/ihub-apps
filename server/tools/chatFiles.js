@@ -207,6 +207,12 @@ async function tableFilesOf({ store, scopes }, fileIds, mayGoOn) {
   return { files, notes };
 }
 
+/** The note of a result with what the query process has to say about its tables. */
+const noteWith = (note, notes = []) => {
+  const text = [note.note, ...notes].filter(Boolean).join(' ');
+  return text ? { note: text } : {};
+};
+
 /**
  * `chat_files_query`
  *
@@ -252,7 +258,7 @@ export async function query(params) {
             truncated: `Only the first ${answer.rows.length} rows. Aggregate or add LIMIT and OFFSET.`
           }
         : {}),
-      ...note
+      ...noteWith(note, answer.notes)
     };
   } catch (error) {
     return chatContextError(error.message || 'The tables could not be queried.', 'QUERY_FAILED');
