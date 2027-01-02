@@ -257,7 +257,8 @@ const lasting = answer => [
  * @param {Object[]} pages - From `readDocument`.
  * @param {(requests: Array<{ page: number, text: string, marks: Object[] }>, plan: Object) =>
  *   Promise<Map<number, Object>>} reviewPages - The answers by the index of the page. A page
- *   without one stays as it is.
+ *   without one stays as it is. Null when the look failed: then it gets `not-looked-at`, and only the
+ *   first page when every look failed.
  * @returns {Promise<Object>} How many pages were `skipped`, `confirmed`, `corrected`, `doubted`,
  *   `unfounded`, `small` and `failed`, and how many steps of corrections were `refusals`, by code;
  *   `taken-back`: pages whose table is again as it was before it was laid; `unproven`: the same for a
@@ -421,11 +422,14 @@ export async function reviewPlan(plan, pages, reviewPages) {
   const notes = new Map();
   /** Pages that are as before, because nothing of a correction was possible. */
   const unchanged = new Set();
+  /** Pages that were to be looked at, and it could not be done. */
+  const failed = [];
   for (const view of views) {
     const { index } = view;
-    const answer = answers.has(index) && checked(view, answers.get(index));
+    const answer = answers.get(index) && checked(view, answers.get(index));
     if (!answer) {
       stats.failed += 1;
+      if (answers.has(index)) failed.push(index);
       continue;
     }
     if (isRight(answer)) {
@@ -456,6 +460,9 @@ export async function reviewPlan(plan, pages, reviewPages) {
       leave(index, openAfter(view, answer));
     } else doubt(index, [...reasonsOf(view, answer), ...apartFields(view, answer)]);
   }
+  // No look worked at all: said once for the file, and not on hundreds of pages.
+  for (const index of failed.length === views.length ? failed.slice(0, 1) : failed)
+    leave(index, ['not-looked-at']);
   if (!changed.size) return finish(all);
 
   continueTables();
@@ -468,7 +475,7 @@ export async function reviewPlan(plan, pages, reviewPages) {
       page => changed.get(page)
     )) || new Map();
   const answerTo = view =>
-    second.has(view.index) ? checked(view, second.get(view.index)) : undefined;
+    second.get(view.index) ? checked(view, second.get(view.index)) : undefined;
   const wrong = new Set(
     again
       .filter(view => laid.has(view.index) && isLaidWrong(view, answerTo(view)))

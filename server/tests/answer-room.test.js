@@ -181,7 +181,8 @@ describe('a model with a window of 8,192 tokens', () => {
         { page: 1, png, text: 'Wort um Wort '.repeat(1500) }
       ]
     });
-    assert.deepEqual([...answers.keys()], [0]);
+    assert.equal(answers.get(0).verdict, 'right');
+    assert.equal(answers.get(1), null);
     assert.equal(asked.length, 1);
     assert.ok(asked[0] >= 500);
   });

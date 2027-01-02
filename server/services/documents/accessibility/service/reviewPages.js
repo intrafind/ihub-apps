@@ -191,7 +191,7 @@ export function answerOf(content) {
  *
  * @param {Object} options - As for `createPictureDescriber`.
  * @returns {(message: { requests: Array<{ page: number, png: Uint8Array, text: string }> }) =>
- *   Promise<Map<number, Object>>} The answers by page; a page without one stays as it is.
+ *   Promise<Map<number, Object>>} The answers by page, null when a page could not be looked at.
  */
 export function createPageReviewer({ llmClient, model, user, appId, signal }) {
   const ask = createImageAsker({
@@ -210,8 +210,7 @@ export function createPageReviewer({ llmClient, model, user, appId, signal }) {
     const answers = new Map();
     await atOnce(requests, async request => {
       const response = await ask(messagesFor(request));
-      const answer = response && answerOf(response.content);
-      if (answer) answers.set(request.page, answer);
+      answers.set(request.page, response && answerOf(response.content));
     });
     return answers;
   };
